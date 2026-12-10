@@ -1,5 +1,6 @@
 # Kconfig settings for compiling and running the micro-controller code
 # in a Linux process
+# Modified 2026 by LuKo - add LINUX_GPIO_SIM option (simulated GPIO)
 
 if MACH_LINUX
 
@@ -11,6 +12,14 @@ config LINUX_SELECT
     select HAVE_GPIO_SPI
     select HAVE_GPIO_I2C
     select HAVE_GPIO_HARD_PWM
+
+config LINUX_GPIO_SIM
+    bool "Use simulated GPIO (testing without hardware)"
+    default n
+    help
+        Replace the /dev/gpiochip driver with in-memory GPIO lines so
+        steppers, endstops and output pins can be configured on a PC or
+        VM without any GPIO hardware. Never use on a real machine.
 
 config BOARD_DIRECTORY
     string
