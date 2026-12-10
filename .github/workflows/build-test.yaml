@@ -1,4 +1,5 @@
 # Perform continuous integration tests on updates and pull requests
+# Modified 2026 by LuKo - full history + print-mode regression vs upstream
 name: Build test
 on: [push, pull_request]
 
@@ -7,6 +8,8 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
     - uses: actions/checkout@v5
+      with:
+        fetch-depth: 0
 
     - name: Setup cache
       uses: actions/cache@v5
@@ -19,6 +22,9 @@ jobs:
 
     - name: Test
       run: ./scripts/ci-build.sh 2>&1
+
+    - name: Print-mode regression vs upstream (klippy -o, bit for bit)
+      run: ./scripts/ci-regression.sh 2>&1
 
     - name: Upload micro-controller data dictionaries
       uses: actions/upload-artifact@v4
