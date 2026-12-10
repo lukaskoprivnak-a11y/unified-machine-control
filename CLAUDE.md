@@ -1,4 +1,4 @@
-# CLAUDE.md – Univerzálny riadiaci systém (CNC / 3D tlač / robot)
+# CLAUDE.md – Unimo (pracovný názov) – univerzálny riadiaci systém (CNC / 3D tlač / robot)
 
 ## Komunikácia
 - S používateľom (LuKo) komunikuj **vždy po slovensky** – v termináli, vo vláknach aj v dokumentácii v `docs/`.
@@ -11,6 +11,18 @@ neskôr robotické ramená a celé výrobné linky (podávanie, pálenie, zvára
 **Jeden firmvér na dosky, jedno jadro, jeden konfig, jedno rozhranie.**
 
 Základom je **fork Klippera (GPL-3)**. LinuxCNC slúži iba ako vzor CNC logiky – **jeho kód nepreberať** (licencia).
+
+## NÁZOV A ZNAČKA
+- Pracovný (testovací) názov systému: **Unimo** (UNIfied MOtion). Názov je **dočasný** – pred verejným vydaním sa pravdepodobne zmení.
+- Schéma názvov častí:
+  - **Unimo Core** – jadro (fork Klippera: `klippy/` + MCU firmvér `src/`)
+  - **Unimo Link** – API server (budúci fork Moonrakeru)
+  - **Unimo Studio** – webové rozhranie (budúci fork / nové UI na základe Mainsailu)
+- **Názov musí byť ľahko zameniteľný:** nikdy ho nepíš natvrdo po celom kóde. Drž ho na **jednom mieste** (napr. konštanta / konfigurácia značky `branding` – názov, krátky názov, logo, URL) a všade inde ho načítavaj odtiaľ. Rovnako logá a ikony drž v jednom priečinku (napr. `branding/`).
+- **Čo premenovať na Unimo (viditeľné pre používateľa):** názov produktu, inštalátor, systemd služby, príkazy/CLI, titulok a logo webového rozhrania, dokumentácia pre používateľov.
+- **Čo NEpremenovávať:** vnútornú štruktúru kódu Klippera / Moonrakeru / Mainsailu (napr. priečinok `klippy/`, názvy Python modulov) – kvôli preberaniu opráv z upstreamu. Výnimku navrhni a odôvodni.
+- **Inštalátor a hlavné rozhranie** nemusia spomínať Klipper, Moonraker ani Mainsail. Zmienky však musia zostať v zdrojových súboroch (hlavičky), v `COPYING`/licenciách, v `README.md` (sekcia „Based on“) a na obrazovke **„O aplikácii / Licencie“** (pozri nižšie).
+- **Logá a názvy Klipper, Moonraker, Mainsail** nikdy nepoužívaj ako súčasť značky Unimo; pôvodné logá Mainsailu vo forku úplne nahraď.
 
 ## LICENCIA – povinné pravidlá (GPL v3)
 Projekt je odvodený od Klippera, ktorý je pod licenciou **GNU GPL v3 (alebo novšou)**. Celý tento repozitár preto zostáva pod **GPL v3**.
@@ -31,10 +43,11 @@ Projekt je odvodený od Klippera, ktorý je pod licenciou **GNU GPL v3 (alebo no
   - **LinuxCNC kód nepreberať** – iba vzor logiky, písať vlastnými slovami.
   - Kód z Mainsail, Fluidd, Moonraker, gSender je GPL v3 – použiť sa dá, ale so zachovaním hlavičiek a zdroja.
 - **Názov „Klipper“** nepoužívaj ako meno tohto projektu, binárok, balíkov ani v UI tak, aby to vzbudzovalo dojem oficiálneho produktu alebo podpory autorov Klippera. Povolená je len formulácia typu „založené na Klipperi“ (based on Klipper) v dokumentácii.
-- `README.md` musí obsahovať: že projekt je fork / založený na Klipperi (s odkazom na https://github.com/Klipper3d/klipper), licenciu GPL v3 a vyznačenie, že ide o nezávislý projekt.
+- `README.md` musí obsahovať: že Unimo je fork / založený na Klipperi (s odkazom na https://github.com/Klipper3d/klipper), licenciu GPL v3 a vyznačenie, že ide o nezávislý projekt.
 - **Žiadny uzavretý (closed-source) kód** v tomto repozitári. Ak by vznikla potreba uzavretej časti (napr. samostatné rozhranie komunikujúce len cez API), **nerob ju v tomto repozitári** a najprv sa opýtaj – rozhoduje o tom LuKo, prípadne po konzultácii s právnikom.
 - **Príspevky od iných ľudí:** neprijímaj cudzie pull requesty ani kód bez výslovného súhlasu LuKa (kvôli prípadnej budúcej CLA / duálnej licencii).
 - Pri vytváraní vydaní (release) vždy prilož zdrojový kód a licenciu.
+- **Obrazovka „O aplikácii / Licencie“** je povinná v každom používateľskom rozhraní (Unimo Studio, mobilná aplikácia): zoznam použitých projektov (Klipper, Moonraker, Mainsail a ďalšie), ich autori, licencia GPL v3 (s textom alebo odkazom), upozornenie, že softvér je bez záruky, a odkaz na zdrojový kód Unimo. (GPL v3 vyžaduje pri interaktívnych programoch „primerané právne upozornenia“.)
 
 ## Architektúra (štýl Klipper)
 - **MCU firmvér** (`src/`): univerzálny, písaný pre rodiny čipov (STM32, RP2040, ESP32). Konkrétna doska = pin mapa v konfigu.
