@@ -1,0 +1,97 @@
+# CLAUDE.md – Univerzálny riadiaci systém (CNC / 3D tlač / robot)
+
+## Komunikácia
+- S používateľom (LuKo) komunikuj **vždy po slovensky** – v termináli, vo vláknach aj v dokumentácii v `docs/`.
+- **Kód, názvy premenných, komentáre v kóde a commit správy po anglicky** (projekt má byť open-source).
+- Odpovedaj stručne a vecne. Pri väčších zmenach najprv krátko popíš plán.
+
+## Cieľ projektu
+Open-source univerzálny riadiaci systém pre stroje: 3D tlačiarne, CNC frézy, plazmu, laser,
+neskôr robotické ramená a celé výrobné linky (podávanie, pálenie, zváranie).
+**Jeden firmvér na dosky, jedno jadro, jeden konfig, jedno rozhranie.**
+
+Základom je **fork Klippera (GPL-3)**. LinuxCNC slúži iba ako vzor CNC logiky – **jeho kód nepreberať** (licencia).
+
+## LICENCIA – povinné pravidlá (GPL v3)
+Projekt je odvodený od Klippera, ktorý je pod licenciou **GNU GPL v3 (alebo novšou)**. Celý tento repozitár preto zostáva pod **GPL v3**.
+
+- **Nikdy nemaž ani neupravuj** súbor `COPYING` ani pôvodné copyright hlavičky v súboroch Klippera (autori Klippera musia zostať uvedení).
+- **Pri úprave existujúceho súboru** Klippera ponechaj pôvodnú hlavičku a pridaj pod ňu riadok, napr.:
+  `# Modified 2026 by LuKo – <stručne čo sa zmenilo>`
+- **Každý nový súbor** začni hlavičkou s copyrightom a licenciou, napr. (Python):
+  ```
+  # <stručný popis modulu>
+  #
+  # Copyright (C) 2026  LuKo
+  #
+  # This file may be distributed under the terms of the GNU GPLv3 license.
+  ```
+  (v C súboroch rovnaký text v komentári `//`).
+- **Nepreberaj kód s nekompatibilnou licenciou.** Kód z iných projektov smieš použiť len vtedy, ak je jeho licencia kompatibilná s GPL v3 (napr. GPL v3, LGPL, MIT, BSD, Apache 2.0) – a vždy uveď zdroj a pôvodnú licenciu v hlavičke súboru. Pri pochybnosti sa najprv opýtaj.
+  - **LinuxCNC kód nepreberať** – iba vzor logiky, písať vlastnými slovami.
+  - Kód z Mainsail, Fluidd, Moonraker, gSender je GPL v3 – použiť sa dá, ale so zachovaním hlavičiek a zdroja.
+- **Názov „Klipper“** nepoužívaj ako meno tohto projektu, binárok, balíkov ani v UI tak, aby to vzbudzovalo dojem oficiálneho produktu alebo podpory autorov Klippera. Povolená je len formulácia typu „založené na Klipperi“ (based on Klipper) v dokumentácii.
+- `README.md` musí obsahovať: že projekt je fork / založený na Klipperi (s odkazom na https://github.com/Klipper3d/klipper), licenciu GPL v3 a vyznačenie, že ide o nezávislý projekt.
+- **Žiadny uzavretý (closed-source) kód** v tomto repozitári. Ak by vznikla potreba uzavretej časti (napr. samostatné rozhranie komunikujúce len cez API), **nerob ju v tomto repozitári** a najprv sa opýtaj – rozhoduje o tom LuKo, prípadne po konzultácii s právnikom.
+- **Príspevky od iných ľudí:** neprijímaj cudzie pull requesty ani kód bez výslovného súhlasu LuKa (kvôli prípadnej budúcej CLA / duálnej licencii).
+- Pri vytváraní vydaní (release) vždy prilož zdrojový kód a licenciu.
+
+## Architektúra (štýl Klipper)
+- **MCU firmvér** (`src/`): univerzálny, písaný pre rodiny čipov (STM32, RP2040, ESP32). Konkrétna doska = pin mapa v konfigu.
+- **Jadro na hostiteľovi** (`klippy/`): Python. Plánovač pohybu v dvoch režimoch:
+  - tlač: dlhá fronta pohybov,
+  - CNC: krátka, okamžite prerušiteľná fronta (feed hold, override posuvu/otáčok, jog).
+- **Kinematika** ako vymeniteľný modul (cartesian, corexy, delta, neskôr `arm6`). Poloha **XYZABC** sa počíta od začiatku.
+- **Multi-MCU** (USB, CAN) – hlavná doska + hlavové/IO dosky.
+- **Konfig** v textovom súbore ako `printer.cfg`, nová sekcia:
+  ```
+  [machine]
+  type: printer | mill | plasma | laser
+  kinematics: cartesian | corexy | delta | arm6
+  ```
+- **Moduly procesov** (`klippy/extras/`): tlač; frézovanie (G54–G59, G43, sondovanie, vreteno); plazma (THC, arc OK, pierce delay); laser; neskôr zváranie.
+- **API** ako Moonraker, **webové rozhranie** v štýle Mainsail + gSender (prispôsobí sa typu stroja), neskôr mobilná aplikácia.
+- **Hardvérová vrstva**: BTT dosky, step/dir na externé servá / closed-loop motory, neskôr EtherCAT.
+
+## Zásady pre kód
+- Nové funkcie dávaj prednostne do **samostatných modulov** (`klippy/extras/…`, nové triedy, napr. `CncToolHead`) namiesto prepisovania jadra Klippera – kvôli zlučovaniu zmien z upstreamu.
+- Keď je zásah do jadra nevyhnutný, drž ho malý a zdokumentuj v `docs/` prečo.
+- Ku každej novej funkcii pridaj testy (`test/`) a ukážkový konfig (`config/`).
+- Pravidelne synchronizuj s upstreamom: `git fetch upstream && git merge upstream/master` (len na vyžiadanie).
+
+## Git
+- Vetva `master` = zrkadlo upstreamu Klippera. **Vývoj na vlastných vetvách** (napr. `feature/cnc-mode`), zlučovanie cez pull request.
+- Commit správy po anglicky, krátke a výstižné (napr. `cnc: add feed hold to motion queue`).
+- **Nikdy** nerob `git push --force` na `master` ani nemaž vetvy bez výslovného súhlasu.
+
+## Prostredie
+- Vývojový počítač **`cnc`**: Debian 13 (VM v Proxmoxe), používateľ `luko`, projekty v `/home/luko/projekty`.
+- VM je testovacia, má snapshoty – v rámci `/home/luko/projekty` pracuj samostatne.
+- Toolchain: `gcc-arm-none-eabi`, `build-essential`, `python3` + `venv`, `dfu-util`, `nodejs`/`npm`, `git`, `gh`.
+- Kompilácia firmvéru: `make menuconfig` → `make` → výstup v `out/klipper.bin`.
+
+## BEZPEČNOSŤ – povinné pravidlá
+- **Nikdy nenahrávaj firmvér do pripojenej dosky** (`make flash`, `dfu-util`, kopírovanie na SD) **bez výslovného potvrdenia** od LuKa v danom momente.
+- **Nikdy neposielaj pohybové ani výkonové príkazy reálnemu stroju** (G-kód, zapnutie vretena, plazmy, lasera, ohrevu) bez výslovného potvrdenia. Pripojený stroj sa môže fyzicky pohnúť a spôsobiť úraz alebo škodu.
+- E-stop a bezpečnostné funkcie musia byť vždy **hardvérové, nezávislé od softvéru**. Softvér ich nesmie obchádzať ani nahrádzať.
+- Pred mazaním súborov **mimo** `/home/luko/projekty` sa opýtaj.
+- Žiadne heslá, tokeny ani kľúče do repozitára.
+
+## Hardvér používateľa (kontext)
+- **BTT Manta M8P v2** (STM32H723, 8 slotov, CAN) + Raspberry Pi CM4 (BTT CB1 ako rezerva) – hlavná testovacia doska.
+- **CNC plazmový stôl** (komerčná výroba dielov), teraz riadený doskou **Doberman ESP32 (FluidNC)**.
+- Plánovaná **CNC frézka cca 1000 × 600 mm**.
+- **Voron Tridex** (Trident + viac StealthBurner hláv na CAN doskách).
+- Neskôr **6-osové robotické rameno** (Arctos / AR4) – plazma a zváranie.
+
+## Míľniky
+1. **CNC režim na portáli** – feed hold, override, jog, G54, sondovanie (test na plazme/fréze s Mantou M8P).
+2. **Plazma modul** – THC, arc OK, pierce delay.
+3. **Jednotné webové rozhranie.**
+4. **Mobilná aplikácia.**
+5. **Robotické rameno** – inverzná kinematika, TCP, singularity, limity kĺbov.
+6. **Robotická bunka**, potom **linka**.
+
+## Dokumentácia
+- Návrhy a rozhodnutia ukladaj do `docs/design/` po slovensky (napr. `docs/design/cnc-planner.md`).
+- Pri každom väčšom rozhodnutí zapíš: čo sa rozhodlo, prečo, aké boli alternatívy.
