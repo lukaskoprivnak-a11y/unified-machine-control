@@ -248,7 +248,8 @@ def test_overrides():
     return res
 
 TESTS = {'overrides': test_overrides, 'feed_hold': test_feed_hold, 'hold_on_path': test_hold_on_path,
-         'cycle_stop': test_cycle_stop, 'stop_while_held': test_stop_while_held}
+         'cycle_stop': test_cycle_stop,
+         'stop_while_held': test_stop_while_held}
 
 def main():
     global BASE
