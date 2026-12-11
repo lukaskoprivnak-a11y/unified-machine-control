@@ -54,10 +54,39 @@ ktoré zostáva na `/`. Nainštaluje sa skriptom `scripts/install-studio.sh`
   licencie, ostatné sú v ďalších častiach.
 - Náhľad zatiaľ kreslí pracovný priestor, pracovnú nulu a polohu horáka.
 
+## Časť 2 – náhľad G-kódu
+
+- `js/gcode.js` načíta program (G0–G3 vrátane I/J aj R, G90/G91,
+  G20/G21, komentáre, modálne pohyby) a rozloží ho na úsečky XY s
+  bajtovou pozíciou riadku. Oblúky sa delia na úsečky max. 1 mm.
+- **Diel** = jedno zapnutie nástroja (M3 … M5). Pri plazme je to jeden
+  obrys (otvor alebo obvod) – presne to, čo operátor vidí prepaľovať.
+  Alternatíva (diely podľa komentárov z CAM) závisí od postprocesora,
+  dá sa pridať neskôr.
+- **Aktuálna poloha v programe:** `virtual_sdcard.file_position` je pozícia
+  čítania (o pár riadkov vpredu), preto sa od nej hľadá späť úsečka
+  najbližšie k skutočnej polohe horáka. Z nej sa určí hotová časť
+  (modrá), aktuálny diel (oranžový s rámikom), aktuálny riadok G-kódu
+  a zostávajúci čas.
+- **Čas:** odhad z dĺžok a posuvov (rýchloposuv = `max_velocity`),
+  zostávajúci čas sa delí korekciou posuvu. Uplynulý čas je
+  `total_duration` (pri 3D tlači `print_duration`).
+- **Prstenec oblúka:** v strede napätie oblúka, keď ho stroj hlási
+  (`arc_voltage` v stave nástroja – príde s THC), inak percento programu;
+  výplň prstenca je priebeh programu.
+- Vykresľovanie: celá dráha sa kreslí raz do skrytej vrstvy, hotové rezy
+  sa pridávajú postupne do druhej vrstvy; každý snímok kreslí iba
+  aktuálny diel a horák. Zvládne aj programy s desaťtisícmi úsečiek.
+- Ovládanie: Zhora (celý program), Sledovať horák (priblíženie okolo
+  horáka), celá obrazovka (skryje bočné stĺpce), koliesko myši = zoom,
+  ťahanie = posun, dvojklik = späť.
+
 ## Testovanie
 
 `node scripts/studio_test.js [url] [priečinok-na-snímky]` (Playwright,
 nie v CI, iba simulácia) – overí rozloženie na 1280×1024 a 1920×1080,
 dotykové ciele ≥ 44 px, preklady, klávesnicu s G10 L20, nulovanie,
 krokový posun, korekciu posuvu, angličtinu, svetlý režim, obrazovku
-O programe a kompaktnú veľkosť.
+O programe a kompaktnú veľkosť. Nahrá ukážkový program (12 dielov),
+spustí ho, overí diel, riadok, percento a zostávajúci čas, pozastaví,
+pokračuje a zastaví.

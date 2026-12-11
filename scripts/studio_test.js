@@ -12,9 +12,40 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 'use strict';
 const { chromium } = require('playwright');
-const URL = process.argv[2] || 'http://localhost/studio/';
+const BASE = process.argv[2] || 'http://localhost/studio/';
 const SHOTS = process.argv[3] || '.';
 const SIZES = [[1280, 1024], [1920, 1080]];
+const DEMO = 'studio_demo_nest.nc';
+
+// Plasma nest: 3 x 2 plates 120 x 80 mm, each with a 30 mm hole
+// (hole first, then the outline), lead-ins, M3/M5 per contour.
+function demoProgram() {
+  const L = ['(Studio preview demo nest)', 'G90 G21', 'F3000'];
+  for (let j = 0; j < 2; j++) {
+    for (let i = 0; i < 3; i++) {
+      const x = 40 + i * 160;
+      const y = 40 + j * 120;
+      const cx = x + 60;
+      const cy = y + 40;
+      L.push('(part ' + (j * 3 + i + 1) + ')');
+      L.push('G0 X' + (cx + 5) + ' Y' + cy, 'M3', 'G1 X' + (cx + 15),
+             'G3 X' + (cx + 15) + ' Y' + cy + ' I-15 J0', 'M5');
+      L.push('G0 X' + (x - 5) + ' Y' + (y - 5), 'M3', 'G1 X' + x + ' Y' + y,
+             'G1 X' + (x + 120), 'G1 Y' + (y + 80), 'G1 X' + x,
+             'G1 Y' + y, 'M5');
+    }
+  }
+  L.push('G0 X0 Y0', 'M30');
+  return L.join('\n') + '\n';
+}
+
+async function upload(base, name, text) {
+  const fd = new FormData();
+  fd.append('file', new Blob([text]), name);
+  const r = await fetch(new URL('/server/files/upload', base), {
+    method: 'POST', body: fd });
+  if (!r.ok) throw new Error('upload ' + r.status);
+}
 
 async function layoutChecks(p, ok, tag, cycle) {
   // Nothing may overflow the window and every control must be >= 44 px
@@ -38,7 +69,8 @@ async function layoutChecks(p, ok, tag, cycle) {
       if (!el.textContent.trim()) out.missing.push(el.dataset.i18n);
     });
     // Untranslated keys show up as the raw key (e.g. "set_machine")
-    const raw = document.body.innerText.match(/\b[a-z]+_[a-z_]+\b/g);
+    const pvText = document.getElementById('preview').innerText;
+    const raw = document.body.innerText.replace(pvText, '').match(/\b[a-z]+_[a-z_]+\b/g);
     if (raw) out.missing.push(...raw);
     out.cycleH = document.getElementById('btn-start')
       .getBoundingClientRect().height;
@@ -62,7 +94,7 @@ async function main() {
   for (const [w, h] of SIZES) {
     const p = await b.newPage({ viewport: { width: w, height: h } });
     p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(URL);
+    await p.goto(BASE);
     await p.evaluate(() => localStorage.clear());
     await p.reload();
     await p.waitForFunction(() => window.studio.api.connected &&
@@ -99,6 +131,47 @@ async function main() {
       await p.waitForTimeout(2000);
       const y1 = Number(await p.textContent('[data-m="Y"]'));
       ok.jog_step = Math.abs(y1 - y0 - 10) < 0.01;
+      // Preview of a running job: parts, current line, progress, time
+      await upload(BASE, DEMO, demoProgram());
+      await p.evaluate(() => window.studio.api.gcode(
+        'G90\nG0 X0 Y0 Z20\nG10 L20 P0 X0 Y0 Z0'));
+      await p.evaluate((f) => { window.studio.ui.file = f; }, DEMO);
+      await p.waitForFunction(() => window.studio.ui.prog, null,
+                              { timeout: 10000 });
+      ok.preview_parsed = await p.evaluate(() =>
+        window.studio.ui.prog.parts.length === 12);
+      ok.preview_info = (await p.textContent('#pv-info')).includes('12');
+      await p.screenshot({ path: SHOTS + '/studio-preview-loaded.png' });
+      await p.click('#btn-start');
+      await p.waitForFunction(() => document.getElementById('pg-label')
+        .textContent.match(/ [3-9] \/ 12/), null, { timeout: 90000 });
+      await p.waitForTimeout(1500);
+      ok.preview_line = (await p.textContent('#gl-cur')).length > 3;
+      ok.preview_pct = parseInt(await p.textContent('#pg-pct')) > 5;
+      ok.preview_remaining = /\d:\d\d/.test(
+        await p.textContent('#pg-remaining'));
+      console.log('job:', await p.textContent('#pg-label'), '|',
+                  await p.textContent('#pg-pct'), '|',
+                  await p.textContent('#pg-remaining'), '|',
+                  await p.textContent('#gl-cur'));
+      await p.screenshot({ path: SHOTS + '/studio-preview-running.png' });
+      await layoutChecks(p, ok, 'running', 80);
+      await p.click('#pv-follow');
+      await p.waitForTimeout(500);
+      await p.screenshot({ path: SHOTS + '/studio-preview-follow.png' });
+      await p.click('#pv-top');
+      await p.click('#btn-pause');
+      await p.waitForFunction(() => document.getElementById(
+        'btn-start-text').textContent === 'POKRAČOVAŤ', null,
+        { timeout: 10000 });
+      ok.pause_resume_label = true;
+      await p.click('#btn-start');
+      await p.waitForTimeout(1500);
+      await p.click('#btn-stop');
+      await p.waitForFunction(() => !['printing', 'paused'].includes(
+        (window.studio.api.status.print_stats || {}).state), null,
+        { timeout: 20000 });
+      ok.stopped = true;
       // Feed override
       await p.click('#feed-down');
       await p.waitForTimeout(600);

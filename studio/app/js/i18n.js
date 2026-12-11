@@ -53,6 +53,8 @@ const T = {
   remaining: ['zostáva', 'remaining'],
   part: ['Diel', 'Part'],
   progress: ['Priebeh', 'Progress'],
+  parts_count: ['dielov', 'parts'],
+  cut_len: ['rez', 'cut'],
   ring_arc: ['oblúk', 'arc'],
   ring_job: ['program', 'job'],
   start: ['ŠTART', 'START'],

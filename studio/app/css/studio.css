@@ -79,20 +79,20 @@ input, select { font: inherit; color: var(--text); background: var(--field);
 .brand-name span { font-weight: 500; color: var(--muted); }
 .meta { font-size: 14px; color: var(--muted); white-space: nowrap; }
 .meta b { color: var(--text); }
-.state-pill { display: flex; align-items: center; gap: 8px;
+.state-pill { flex-shrink: 0; display: flex; align-items: center; gap: 8px;
   padding: 6px 14px; border-radius: 999px; font-size: 14px;
   font-weight: 600; background: var(--raised); white-space: nowrap; }
 .state-pill i { width: 10px; height: 10px; border-radius: 50%;
   background: var(--muted); }
-.state-pill.ok { background: var(--green-soft); color: var(--green); }
-.state-pill.ok i { background: var(--green); }
-.state-pill.warn { background: var(--orange-soft); color: var(--orange); }
-.state-pill.warn i { background: var(--orange); }
-.state-pill.bad { background: var(--red-soft); color: #FF6B5E; }
-.state-pill.bad i { background: #FF6B5E; }
-.state-pill.run { background: var(--accent-soft);
+.state-pill.p-ok { background: var(--green-soft); color: var(--green); }
+.state-pill.p-ok i { background: var(--green); }
+.state-pill.p-warn { background: var(--orange-soft); color: var(--orange); }
+.state-pill.p-warn i { background: var(--orange); }
+.state-pill.p-bad { background: var(--red-soft); color: #FF6B5E; }
+.state-pill.p-bad i { background: #FF6B5E; }
+.state-pill.p-run { background: var(--accent-soft);
   color: var(--accent-soft-text); }
-.state-pill.run i { background: var(--accent); }
+.state-pill.p-run i { background: var(--accent); }
 .estop { height: 48px; padding: 0 22px; background: var(--estop);
   color: #fff; font-size: 16px; font-weight: 700; letter-spacing: .04em;
   box-shadow: 0 0 0 3px #4A1410; }
@@ -299,3 +299,6 @@ button svg { flex-shrink: 0; }
 .steps { grid-template-columns: 1fr 1fr 1fr 1.5fr; }
 .steps button { font-size: 13px; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; }
+.run.full { grid-template-columns: minmax(0, 1fr); }
+.run.full .col-left, .run.full .col-right { display: none; }
+.preview canvas { cursor: grab; touch-action: none; }

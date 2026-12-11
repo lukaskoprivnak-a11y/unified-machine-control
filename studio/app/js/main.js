@@ -6,6 +6,8 @@
 import { Api } from './api.js';
 import * as settings from './settings.js';
 import { t, applyTo } from './i18n.js';
+import { parse, lineAt } from './gcode.js';
+import { Preview } from './preview.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -15,10 +17,12 @@ const MM_PER_IN = 25.4;
 const $ = (id) => document.getElementById(id);
 
 const api = new Api();
+const preview = new Preview(document.getElementById('pv-canvas'));
+const ok = () => ready();
 const ui = {
   tab: 'run', jogStep: 1, jogFast: false, jogTimer: null,
   setSection: 'general', kp: null, branding: {}, lastJobState: '',
-  idleTimer: null, file: '',
+  idleTimer: null, file: '', prog: null, progFile: null,
 };
 
 // ------------------------------------------------------------ helpers
@@ -117,9 +121,10 @@ function machineState() {
   return 'ready';
 }
 
-const PILL_CLASS = { ready: 'ok', idle: 'ok', run: 'run', jog: 'run',
-  hold: 'warn', held: 'warn', stopping: 'warn', needs_homing: 'warn',
-  startup: 'warn', estop: 'bad', alarm: 'bad', offline: 'bad' };
+const PILL_CLASS = { ready: 'p-ok', idle: 'p-ok', run: 'p-run',
+  jog: 'p-run', hold: 'p-warn', held: 'p-warn', stopping: 'p-warn',
+  needs_homing: 'p-warn', startup: 'p-warn', estop: 'p-bad', alarm: 'p-bad',
+  offline: 'p-bad' };
 
 // ------------------------------------------------------------ render
 function render() {
@@ -205,26 +210,100 @@ function renderDro(ok) {
   });
 }
 
+function jobActive() {
+  const ps = api.status.print_stats || {};
+  return (ps.state === 'printing' || ps.state === 'paused')
+    && !!ui.prog && ps.filename === ui.progFile;
+}
+
+async function loadProgram(file) {
+  ui.progFile = file;
+  ui.prog = null;
+  preview.setProgram(null);
+  if (!file) return;
+  try {
+    const r = await fetch('/server/files/gcodes/'
+      + file.split('/').map(encodeURIComponent).join('/'));
+    if (!r.ok) throw new Error(r.status);
+    const text = await r.text();
+    if (ui.progFile !== file) return;
+    const pr = (api.settings.printer || {}).max_velocity;
+    ui.prog = parse(text, { rapidMmS: pr || 150 });
+    preview.setProgram(ui.prog);
+    render();
+  } catch (e) {
+    log('!! ' + file + ': ' + e.message);
+  }
+}
+
 function renderJob(state) {
   const st = api.status;
   const ps = st.print_stats || {};
   const sd = st.virtual_sdcard || {};
   const file = ps.filename || ui.file;
+  if (file !== ui.progFile && api.connected) loadProgram(file);
+  const prog = ui.prog;
   $('pv-file').textContent = file || t('no_file');
-  $('pv-info').textContent = ps.state && ps.state !== 'standby'
-    ? '· ' + ps.state : '';
-  const prog = sd.progress || 0;
-  const pct = Math.round(prog * 100);
-  $('pg-label').textContent = t('progress');
+  const info = [];
+  if (prog) {
+    info.push(prog.parts.length + ' ' + t('parts_count'));
+    info.push(t('cut_len') + ' ' + (toUnits(prog.cutLen) / 1000)
+      .toFixed(2) + (settings.get('units') === 'in' ? ' kin' : ' m'));
+    info.push('~' + fmtTime(prog.totalTime));
+  }
+  $('pv-info').textContent = info.length ? '· ' + info.join(' · ') : '';
+  // Where are we in the program
+  const p = positions();
+  const active = jobActive();
+  preview.setState(ok() ? { x: p[0].work, y: p[1].work } : null,
+                   sd.file_position || 0, active,
+                   ps.state === 'complete' && ps.filename === ui.progFile);
+  const cur = active ? preview.cur : -1;
+  let prog01 = sd.progress || 0;
+  let remaining = NaN;
+  // print_duration only starts with the first extrusion (3D printing)
+  const el = (machineType() === 'printer' ? ps.print_duration
+              : ps.total_duration) || 0;
+  const feed = ((st.cnc_motion || {}).feed_override || 100) / 100;
+  if (prog && cur >= 0 && prog.totalTime > 0) {
+    prog01 = 1 - prog.timeLeft[cur] / prog.totalTime;
+    remaining = prog.timeLeft[cur] / Math.max(0.1, feed);
+  } else if (prog01 > 0.01) {
+    remaining = el / prog01 - el;
+  }
+  if (ps.state === 'complete') { prog01 = 1; remaining = 0; }
+  const pct = Math.round(prog01 * 100);
+  const part = active ? preview.currentPart() : -1;
+  $('pg-label').textContent = prog && prog.parts.length
+    ? t('part') + ' ' + (part >= 0 ? part + 1 : 0) + ' / '
+      + prog.parts.length : t('progress');
   $('pg-pct').textContent = pct + ' %';
   $('pg-bar').style.width = pct + '%';
-  const el = ps.print_duration || 0;
   $('pg-elapsed').textContent = fmtTime(el) + ' ' + t('elapsed');
-  $('pg-remaining').textContent = (prog > 0.01 ? fmtTime(el / prog - el)
-    : '–') + ' ' + t('remaining');
+  $('pg-remaining').textContent = fmtTime(remaining) + ' ' + t('remaining');
+  // Current G-code line (of the segment being executed)
+  let lines = ['', '', ''];
+  if (prog && active) {
+    const off = cur >= 0 ? prog.segOff[cur] - 1 : (sd.file_position || 0);
+    const li = lineAt(prog, off);
+    const L = (i) => (i >= 0 && i < prog.lines.length
+      ? (i + 1) + '  ' + prog.lines[i].trim() : '');
+    lines = [L(li - 1), L(li), L(li + 1)];
+  }
+  $('gl-prev').textContent = lines[0];
+  $('gl-cur').textContent = lines[1];
+  $('gl-next').textContent = lines[2];
+  // Arc ring: arc voltage when the machine reports it, else job progress
+  const tl = api.toolName() ? (st[api.toolName()] || {}) : {};
   $('ring').style.setProperty('--ring', pct + '%');
-  $('ring-val').textContent = pct + ' %';
-  $('ring-sub').textContent = t('ring_job');
+  if (machineType() === 'plasma' && typeof tl.arc_voltage === 'number'
+      && ok()) {
+    $('ring-val').textContent = Math.round(tl.arc_voltage) + ' V';
+    $('ring-sub').textContent = t('ring_arc') + ' · ' + pct + ' %';
+  } else {
+    $('ring-val').textContent = pct + ' %';
+    $('ring-sub').textContent = t('ring_job');
+  }
   const held = state === 'held' || state === 'hold';
   $('btn-start-text').textContent = held ? t('resume') : t('start');
   // Sounds on job end
@@ -300,56 +379,14 @@ function renderTool(ok) {
 }
 
 // ------------------------------------------------------------ preview
-// Part 1: machine area, grid origin and tool position. The G-code path
-// renderer follows in part 2.
 function drawPreview() {
-  const cv = $('pv-canvas');
-  const rect = cv.getBoundingClientRect();
-  if (!rect.width) return;
-  const dpr = window.devicePixelRatio || 1;
-  if (cv.width !== Math.round(rect.width * dpr)) {
-    cv.width = Math.round(rect.width * dpr);
-    cv.height = Math.round(rect.height * dpr);
-  }
-  const ctx = cv.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, rect.width, rect.height);
   const cfg = api.settings || {};
-  const xmax = (cfg.stepper_x || {}).position_max || 300;
-  const ymax = (cfg.stepper_y || {}).position_max || 300;
-  const pad = 70;
-  const sc = Math.min((rect.width - 2 * pad) / xmax,
-                      (rect.height - 2 * pad - 60) / ymax);
-  const ox = (rect.width - xmax * sc) / 2;
-  const oy = (rect.height - 60 + ymax * sc) / 2;
-  const css = getComputedStyle(document.documentElement);
-  ctx.strokeStyle = css.getPropertyValue('--line');
-  ctx.lineWidth = 2;
-  ctx.strokeRect(ox, oy - ymax * sc, xmax * sc, ymax * sc);
-  if (!ready()) return;
   const p = positions();
-  const off = p[0].mach - p[0].work;
-  const offy = p[1].mach - p[1].work;
-  // Work origin
-  ctx.strokeStyle = css.getPropertyValue('--green');
-  ctx.beginPath();
-  ctx.moveTo(ox + off * sc, oy - offy * sc);
-  ctx.lineTo(ox + off * sc + 30, oy - offy * sc);
-  ctx.moveTo(ox + off * sc, oy - offy * sc);
-  ctx.lineTo(ox + off * sc, oy - offy * sc - 30);
-  ctx.stroke();
-  // Tool
-  const x = ox + p[0].mach * sc;
-  const y = oy - p[1].mach * sc;
-  ctx.fillStyle = css.getPropertyValue('--orange');
-  ctx.beginPath();
-  ctx.arc(x, y, 7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = css.getPropertyValue('--orange');
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(x, y, 14, 0, Math.PI * 2);
-  ctx.stroke();
+  preview.setArea((cfg.stepper_x || {}).position_max || 300,
+                  (cfg.stepper_y || {}).position_max || 300,
+                  ok() ? p[0].mach - p[0].work : 0,
+                  ok() ? p[1].mach - p[1].work : 0);
+  preview.request();
 }
 
 // ------------------------------------------------------------ keypad
@@ -671,6 +708,18 @@ function bind() {
     document.addEventListener(n, wake, true);
   }
   window.addEventListener('resize', drawPreview);
+  $('pv-top').onclick = () => setPreviewMode('fit');
+  $('pv-follow').onclick = () => setPreviewMode('follow');
+  $('pv-full').onclick = () => {
+    $('view-run').classList.toggle('full');
+    $('pv-full').classList.toggle('sel');
+    requestAnimationFrame(drawPreview);
+  };
+  api.addEventListener('files', (ev) => {
+    // Reload the shown program when it was replaced on disk
+    const item = (ev.detail || {}).item || {};
+    if (item.path && item.path === ui.progFile) loadProgram(item.path);
+  });
   settings.onChange((name) => {
     settings.apply();
     applyTo(document);
@@ -686,6 +735,12 @@ function bind() {
   });
   api.addEventListener('gcode', (ev) => log(ev.detail));
   api.addEventListener('sent', (ev) => log('> ' + ev.detail, 'cmd'));
+}
+
+function setPreviewMode(mode) {
+  preview.setMode(mode);
+  $('pv-top').classList.toggle('sel', mode === 'fit');
+  $('pv-follow').classList.toggle('sel', mode === 'follow');
 }
 
 function feedStep(delta) {
@@ -719,4 +774,4 @@ wake();
 loadBranding();
 api.connect();
 // Expose for tests and debugging in the browser console
-window.studio = { api, ui, settings };
+window.studio = { api, ui, settings, preview };
