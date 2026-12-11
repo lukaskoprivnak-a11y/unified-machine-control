@@ -1,0 +1,12 @@
+# Tests that a CNC jog outside the machine limits is refused
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG ../../config/sample-plasma-table-sim.cfg
+SHOULD_FAIL
+
+G28
+G0 X500 Y500 Z20
+CNC_JOG Y=-600

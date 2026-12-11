@@ -247,7 +247,80 @@ def test_overrides():
             res[k] = round(res[k], 3)
     return res
 
-TESTS = {'overrides': test_overrides,
+def gcode_err(script):
+    try:
+        gcode(script)
+        return None
+    except urllib.error.HTTPError as e:
+        return e.read().decode()[:200]
+
+def wait_idle(timeout=30):
+    return wait_for(lambda: query('cnc_motion')['cnc_motion']['state']
+                    == 'idle', timeout)
+
+def test_jog():
+    res = {'test': 'jog'}
+    gcode('G90\nG0 X500 Y500 Z20\nM400')
+    wait_idle()
+    # Step jogs 10 / 1 / 0.1 mm
+    for d in (10., 1., 0.1):
+        gcode('CNC_JOG X=%s F=1200' % (d,))
+    wait_idle()
+    p = live_pos()
+    res['step_ok'] = abs(p[0] - 511.1) < 0.001
+    # Step jog outside the limits is refused, nothing moves
+    err = gcode_err('CNC_JOG Y=-600')
+    wait_idle()
+    res['limit_refused'] = err is not None and 'outside limits' in err
+    res['no_move_on_refuse'] = abs(live_pos()[1] - 500.) < 0.001
+    # Mainsail style relative jog outside limits is refused as a whole
+    err = gcode_err('G91\nG1 Y-600 F3000\nG90')
+    gcode('G90')
+    wait_idle()
+    res['g1_limit_refused'] = (err is not None
+                               and abs(live_pos()[1] - 500.) < 0.001)
+    # Continuous jog with keep-alive, then stop
+    gcode('CNC_JOG_START AXIS=X DIR=1 F=1800')
+    t_end = time.time() + 1.5
+    while time.time() < t_end:
+        gcode('CNC_JOG_KEEPALIVE')
+        time.sleep(0.2)
+    moving = live_velocity() > 25.
+    gcode('CNC_JOG_STOP')
+    t0 = time.time()
+    wait_idle(5)
+    res['cont_stop_s'] = round(time.time() - t0, 3)
+    res['cont_ok'] = moving and live_pos()[0] > 540.
+    # Continuous jog without keep-alive must stop by itself
+    p0 = live_pos()[0]
+    gcode('CNC_JOG_START AXIS=X DIR=-1 F=1800')
+    t0 = time.time()
+    wait_for(lambda: query('cnc_jog')['cnc_jog']['active'] is False, 5)
+    wait_idle(5)
+    res['timeout_stop_s'] = round(time.time() - t0, 3)
+    res['timeout_reason'] = query('cnc_jog')['cnc_jog']['last_stop_reason']
+    res['timeout_travel_mm'] = round(p0 - live_pos()[0], 2)
+    # Continuous jog to the limit stops exactly at the limit
+    gcode('G0 Z270\nM400')
+    gcode('CNC_JOG_START AXIS=Z DIR=1 F=600')
+    t_end = time.time() + 5
+    while time.time() < t_end and query('cnc_jog')['cnc_jog']['active']:
+        gcode('CNC_JOG_KEEPALIVE')
+        time.sleep(0.2)
+    wait_idle(5)
+    res['limit_z'] = round(live_pos()[2], 3)
+    res['ok'] = bool(res['step_ok'] and res['limit_refused']
+                     and res['no_move_on_refuse'] and res['g1_limit_refused']
+                     and res['cont_ok']
+                     and res['timeout_reason'] == 'keep-alive timeout'
+                     and res['timeout_stop_s'] < 1.5
+                     and abs(res['limit_z'] - 280.) < 0.001
+                     and query('webhooks')['webhooks']['state'] == 'ready')
+    gcode('G0 Z20')
+    return res
+
+TESTS = {'jog': test_jog,
+         'overrides': test_overrides,
          'feed_hold': test_feed_hold,
          'hold_on_path': test_hold_on_path,
          'cycle_stop': test_cycle_stop,

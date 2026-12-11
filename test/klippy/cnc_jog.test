@@ -1,0 +1,17 @@
+# Tests CNC step jog (continuous jog needs real time: cnc_live_test.py)
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG ../../config/sample-plasma-table-sim.cfg
+
+G28
+G0 X500 Y500 Z20
+M400
+CNC_JOG X=10
+CNC_JOG X=1 F=600
+CNC_JOG X=0.1 Y=-0.1 Z=-0.1
+CNC_JOG_STOP
+CNC_JOG_KEEPALIVE
+G0 X0 Y0 Z280

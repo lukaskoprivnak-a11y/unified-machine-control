@@ -17,7 +17,7 @@
 # plain console commands PAUSE / RESUME / CNC_HOLD / CNC_RESUME sent
 # through the API are intercepted before they wait for the mutex.
 import logging, math
-import chelper
+import chelper, toolhead as toolhead_mod
 
 STATE_POLL_TIME = 0.020
 FED_HISTORY_TIME = 5.     # keep fed segments this long after their end
@@ -42,7 +42,9 @@ class CncMotion:
         # Hold state; reported state is idle / run / hold (stopping) / held
         self.hold_requested = False
         self.stop_requested = False
+        self.stop_kind = ''
         self.stop_count = 0
+        self.jog_active = False
         self.standstill = False
         self.hold_time = self.held_time = 0.
         self.hold_count = 0
@@ -163,16 +165,37 @@ class CncMotion:
         if self.stop_requested:
             # Rest of the program line after a cycle stop is discarded
             return
-        rapid = self.rapid_pending
-        base_factor = self.gcode_move.speed_factor
+        # G-code waits while a jog owns the machine
+        eventtime = self.reactor.monotonic()
+        while self.jog_active and not self.printer.is_shutdown():
+            eventtime = self.reactor.pause(eventtime + STATE_POLL_TIME)
+        self._execute(newpos, speed, self.rapid_pending,
+                      self.gcode_move.speed_factor)
+    def run_jog(self, newpos, speed):
+        # Jog move (not scaled by overrides); returns once fully fed
+        self.jog_active = True
+        try:
+            self._execute(newpos, speed, False, None)
+        finally:
+            self.jog_active = False
+            self.gcode_move.reset_last_position()
+    def check_move(self, startpos, newpos, speed):
+        # Validate a whole move against the machine limits before any of
+        # its segments is queued (segments would otherwise run up to the
+        # limit and fail there)
+        move = toolhead_mod.Move(self.toolhead, startpos, newpos, speed)
+        if move.move_d and move.is_kinematic_move:
+            self.toolhead.get_kinematics().check_move(move)
+    def _execute(self, newpos, speed, rapid, base_factor):
         self.active_moves += 1
         try:
             # Finish any path interrupted by a feed hold first
             self._wait_and_refeed()
             startpos = self.next_transform.get_position()
+            eff_speed = self._effective_speed(speed, rapid, base_factor)
+            self.check_move(startpos, newpos, eff_speed)
             axes_d = [newpos[i] - startpos[i] for i in range(3)]
             dist = math.sqrt(sum([d*d for d in axes_d]))
-            eff_speed = self._effective_speed(speed, rapid, base_factor)
             seg_len = max(self.min_segment_length,
                           eff_speed * self.cnc_toolhead.commit_horizon
                           * self.segment_ratio)
@@ -200,10 +223,11 @@ class CncMotion:
     def _effective_speed(self, speed, rapid, base_factor):
         if rapid:
             return self.toolhead.get_max_velocity()[0] * self.rapid_override
+        if base_factor is None:
+            # Jog: fixed speed, overrides do not apply
+            return speed
         return speed * self.gcode_move.speed_factor / base_factor
     def _feed_one(self, pos, speed, rapid=False, base_factor=None):
-        if base_factor is None:
-            base_factor = self.gcode_move.speed_factor
         entry = {'end': list(pos), 'speed': speed, 'rapid': rapid,
                  'base_factor': base_factor, 'end_time': None}
         self.fed.append(entry)
@@ -336,7 +360,7 @@ class CncMotion:
         del self.fed[j:]
         self.refeed = refeed + self.refeed
     # Hold / resume
-    def request_hold(self):
+    def request_hold(self, quiet=False):
         if self.hold_requested:
             return "Feed hold already active"
         self.hold_requested = True
@@ -351,7 +375,8 @@ class CncMotion:
             return "Feed hold failed - machine shut down"
         self.printer.send_event("cnc:feed_hold")
         print_stats = self.printer.lookup_object('print_stats', None)
-        if print_stats is not None and self._sd_printing():
+        if (not quiet and print_stats is not None
+                and self._sd_printing()):
             print_stats.note_pause()
         if self.state_timer is not None:
             self.reactor.update_timer(self.state_timer, self.reactor.NOW)
@@ -368,7 +393,7 @@ class CncMotion:
             print_stats.note_start()
         return "Resume"
     # Cycle stop: decelerate on the path, discard the rest, cancel the job
-    def request_stop(self):
+    def request_stop(self, kind='cycle'):
         if self.stop_requested:
             return "Cycle stop already in progress"
         sd = self.printer.lookup_object('virtual_sdcard', None)
@@ -377,10 +402,11 @@ class CncMotion:
                 or sd_loaded):
             return "Nothing to stop"
         if not self.hold_requested:
-            msg = self.request_hold()
+            msg = self.request_hold(quiet=(kind != 'cycle'))
             if not self.hold_requested:
                 return msg
         self.stop_requested = True
+        self.stop_kind = kind
         self.stop_count += 1
         self.refeed = []
         if sd is not None and sd.is_active():
@@ -408,8 +434,9 @@ class CncMotion:
         gcode_move = self.printer.lookup_object('gcode_move')
         gcode_move.reset_last_position()
         self.printer.send_event("cnc:cycle_stop")
-        self.printer.lookup_object('gcode').respond_info(
-            "Cycle stop complete")
+        if self.stop_kind == 'cycle':
+            self.printer.lookup_object('gcode').respond_info(
+                "Cycle stop complete")
     def _sd_printing(self):
         sd = self.printer.lookup_object('virtual_sdcard', None)
         return sd is not None and sd.is_active()
@@ -432,6 +459,8 @@ class CncMotion:
     def get_state(self, eventtime):
         if self.stop_requested:
             return 'stopping'
+        if self.jog_active:
+            return 'jog'
         if self.hold_requested:
             return 'held' if self.standstill else 'hold'
         if self.active_moves or self._is_moving(eventtime):
