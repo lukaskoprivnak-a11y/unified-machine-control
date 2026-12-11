@@ -1,0 +1,24 @@
+# Tests [machine] CNC mode and the short commit horizon (CncToolHead)
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG ../../config/sample-plasma-table-sim.cfg
+
+G28
+CNC_HORIZON
+G1 Z20 F1200
+G0 X1000 Y600 F9000
+G1 X1100 Y600 F3000
+G2 X1100 Y800 I0 J100
+G1 X1000 Y800
+CNC_HORIZON HORIZON=0.2
+G0 X200 Y200 F9000
+G1 X210 Y200 F3000
+G1 X210 Y210
+G1 X200 Y210
+G1 X200 Y200
+CNC_HORIZON HORIZON=1.0
+G0 X0 Y0 Z280 F9000
+CNC_HORIZON RESET=1

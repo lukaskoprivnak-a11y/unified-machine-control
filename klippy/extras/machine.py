@@ -1,0 +1,37 @@
+# [machine] section: selects print mode or CNC mode
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# type: printer - nothing changes, Klipper print behaviour is untouched
+# type: mill | plasma | laser - CNC mode (short, interruptible horizon)
+#
+# Kinematics stay in the [printer] section for now.
+
+MACHINE_TYPES = ['printer', 'mill', 'plasma', 'laser']
+
+class Machine:
+    def __init__(self, config):
+        self.printer = config.get_printer()
+        self.machine_type = config.getchoice(
+            'type', {t: t for t in MACHINE_TYPES}, 'printer')
+        self.cnc = None
+        if self.machine_type != 'printer':
+            from . import cnc_toolhead
+            self.cnc = cnc_toolhead.CncToolHead(config, self.machine_type)
+            self.printer.add_object('cnc_toolhead', self.cnc)
+        else:
+            # Options only valid in CNC mode must not be silently ignored
+            for opt in ['commit_horizon']:
+                if config.get(opt, None) is not None:
+                    raise config.error(
+                        "Option '%s' in section [machine] requires a CNC"
+                        " machine type" % (opt,))
+    def is_cnc(self):
+        return self.cnc is not None
+    def get_status(self, eventtime=None):
+        return {'type': self.machine_type, 'cnc_mode': self.is_cnc()}
+
+def load_config(config):
+    return Machine(config)

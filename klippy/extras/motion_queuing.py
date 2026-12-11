@@ -3,6 +3,8 @@
 # Copyright (C) 2025  Kevin O'Connor <kevin@koconnor.net>
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
+# Modified 2026 by LuKo - background flush times as instance attributes
+#   (defaults unchanged) so CNC mode can use a short commit horizon
 import logging
 import chelper
 
@@ -41,6 +43,12 @@ class PrinterMotionQueuing:
         self.flush_callbacks = []
         # Kinematic step generation scan window time tracking
         self.kin_flush_delay = SDS_CHECK_TIME
+        # Background flush timing (CNC mode may shorten these)
+        self.bgflush_low_time = BGFLUSH_LOW_TIME
+        self.bgflush_high_time = BGFLUSH_HIGH_TIME
+        self.bgflush_sg_low_time = BGFLUSH_SG_LOW_TIME
+        self.bgflush_sg_high_time = BGFLUSH_SG_HIGH_TIME
+        self.bgflush_extra_time = BGFLUSH_EXTRA_TIME
         # MCU tracking
         self.all_mcus = [m for n, m in printer.lookup_objects(module='mcu')]
         self.mcu = self.all_mcus[0]
@@ -137,6 +145,13 @@ class PrinterMotionQueuing:
             kin_flush_delay = max(kin_flush_delay, pre_active, post_active)
         self.kin_flush_delay = kin_flush_delay
     # Flush tracking
+    def set_flush_times(self, scale):
+        # Scale all background flush windows (used by extras/cnc_toolhead.py)
+        self.bgflush_low_time = BGFLUSH_LOW_TIME * scale
+        self.bgflush_high_time = BGFLUSH_HIGH_TIME * scale
+        self.bgflush_sg_low_time = BGFLUSH_SG_LOW_TIME * scale
+        self.bgflush_sg_high_time = BGFLUSH_SG_HIGH_TIME * scale
+        self.bgflush_extra_time = BGFLUSH_EXTRA_TIME * scale
     def _handle_shutdown(self):
         self.can_pause = False
     def _advance_flush_time(self, want_flush_time, want_step_gen_time=0.):
@@ -179,7 +194,7 @@ class PrinterMotionQueuing:
                 return
             systime = self.reactor.monotonic()
             est_print_time = self.mcu.estimated_print_time(systime)
-            wait = want_flush_time - BGFLUSH_HIGH_TIME - est_print_time
+            wait = want_flush_time - self.bgflush_high_time - est_print_time
             if wait <= 0.:
                 return
             self.reactor.pause(systime + min(1., wait))
@@ -196,8 +211,9 @@ class PrinterMotionQueuing:
             aggr_sg_time = self.need_step_gen_time - 2.*self.kin_flush_delay
             if self.last_step_gen_time < aggr_sg_time:
                 # Actively stepping - want more aggressive flushing
-                want_sg_time = est_print_time + BGFLUSH_SG_HIGH_TIME
-                batch_time = BGFLUSH_SG_HIGH_TIME - BGFLUSH_SG_LOW_TIME
+                want_sg_time = est_print_time + self.bgflush_sg_high_time
+                batch_time = (self.bgflush_sg_high_time
+                              - self.bgflush_sg_low_time)
                 next_batch_time = self.last_step_gen_time + batch_time
                 if next_batch_time > est_print_time:
                     # Improve run-to-run reproducibility by batching from last
@@ -211,8 +227,8 @@ class PrinterMotionQueuing:
                     self._advance_flush_time(0., want_sg_time)
             else:
                 # Not stepping (or only step remnants) - use relaxed flushing
-                want_flush_time = est_print_time + BGFLUSH_HIGH_TIME
-                max_flush_time = self.need_flush_time + BGFLUSH_EXTRA_TIME
+                want_flush_time = est_print_time + self.bgflush_high_time
+                max_flush_time = self.need_flush_time + self.bgflush_extra_time
                 want_flush_time = min(want_flush_time, max_flush_time)
                 # Flush motion queues (if needed)
                 if want_flush_time > self.last_flush_time:
@@ -220,13 +236,13 @@ class PrinterMotionQueuing:
             # Reschedule timer
             aggr_sg_time = self.need_step_gen_time - 2.*self.kin_flush_delay
             if self.last_step_gen_time < aggr_sg_time:
-                waketime = self.last_step_gen_time - BGFLUSH_SG_LOW_TIME
+                waketime = self.last_step_gen_time - self.bgflush_sg_low_time
             else:
                 self.do_kick_flush_timer = True
-                max_flush_time = self.need_flush_time + BGFLUSH_EXTRA_TIME
+                max_flush_time = self.need_flush_time + self.bgflush_extra_time
                 if self.last_flush_time >= max_flush_time:
                     return self.reactor.NEVER
-                waketime = self.last_flush_time - BGFLUSH_LOW_TIME
+                waketime = self.last_flush_time - self.bgflush_low_time
             return eventtime + waketime - est_print_time
         except:
             logging.exception("Exception in flush_handler")
@@ -236,7 +252,8 @@ class PrinterMotionQueuing:
         # Use custom flushing code when in batch output mode
         try:
             faux_time = self.need_flush_time - 1.5
-            batch_time = BGFLUSH_SG_HIGH_TIME - BGFLUSH_SG_LOW_TIME
+            batch_time = (self.bgflush_sg_high_time
+                          - self.bgflush_sg_low_time)
             flush_count = 0
             while self.last_step_gen_time < faux_time:
                 target = self.last_step_gen_time + batch_time
@@ -246,7 +263,8 @@ class PrinterMotionQueuing:
                 flush_count += 1
             if flush_count:
                 return self.reactor.NOW
-            self._advance_flush_time(self.need_flush_time + BGFLUSH_EXTRA_TIME)
+            self._advance_flush_time(self.need_flush_time
+                                     + self.bgflush_extra_time)
             self.do_kick_flush_timer = True
             return self.reactor.NEVER
         except:

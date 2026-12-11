@@ -3,6 +3,8 @@
 // Copyright (C) 2016-2025  Kevin O'Connor <kevin@koconnor.net>
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
+// Modified 2026 by LuKo - larger "too far in past" tolerance with simulated
+//   GPIO (CONFIG_LINUX_GPIO_SIM), where no real motor is driven
 
 #include "autoconf.h" // CONFIG_*
 #include "basecmd.h" // oid_alloc
@@ -10,6 +12,14 @@
 #include "board/irq.h" // irq_disable
 #include "board/misc.h" // timer_is_before
 #include "command.h" // DECL_COMMAND
+
+// Simulated GPIO on a (virtual) Linux host sees timer jitter above 1ms that
+// a real micro-controller never has; nothing physical is stepped there.
+#if CONFIG_LINUX_GPIO_SIM
+ #define STEPPER_PAST_TOLERANCE_US 20000
+#else
+ #define STEPPER_PAST_TOLERANCE_US 1000
+#endif
 #include "sched.h" // struct timer
 #include "stepper.h" // stepper_event
 #include "trsync.h" // trsync_add_signal
@@ -104,7 +114,7 @@ stepper_load_next(struct stepper *s)
         if (was_active && timer_is_before(s->next_step_time, min_next_time)) {
             // Actively stepping and next step event close to the last unstep
             int32_t diff = s->next_step_time - min_next_time;
-            if (diff < (int32_t)-timer_from_us(1000))
+            if (diff < (int32_t)-timer_from_us(STEPPER_PAST_TOLERANCE_US))
                 shutdown("Stepper too far in past");
             s->time.waketime = min_next_time;
         }

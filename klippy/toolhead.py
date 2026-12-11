@@ -3,6 +3,8 @@
 # Copyright (C) 2016-2025  Kevin O'Connor <kevin@koconnor.net>
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
+# Modified 2026 by LuKo - buffer/lookahead times as instance attributes
+#   (defaults unchanged) so CNC mode can use a short commit horizon
 import math, logging, importlib
 import mcu, chelper, kinematics.extruder
 
@@ -120,10 +122,11 @@ LOOKAHEAD_FLUSH_TIME = 0.150
 class LookAheadQueue:
     def __init__(self):
         self.queue = []
+        self.lookahead_flush_time = LOOKAHEAD_FLUSH_TIME
         self.junction_flush = LOOKAHEAD_FLUSH_TIME
     def reset(self):
         del self.queue[:]
-        self.junction_flush = LOOKAHEAD_FLUSH_TIME
+        self.junction_flush = self.lookahead_flush_time
     def set_flush_time(self, flush_time):
         self.junction_flush = flush_time
     def is_empty(self):
@@ -133,7 +136,7 @@ class LookAheadQueue:
             return self.queue[-1]
         return None
     def flush(self, lazy=False):
-        self.junction_flush = LOOKAHEAD_FLUSH_TIME
+        self.junction_flush = self.lookahead_flush_time
         update_flush_count = lazy
         queue = self.queue
         flush_count = len(queue)
@@ -202,8 +205,10 @@ class ToolHead:
         self.printer = config.get_printer()
         self.reactor = self.printer.get_reactor()
         self.mcu = self.printer.lookup_object('mcu')
+        self.buffer_time_high = BUFFER_TIME_HIGH
+        self.buffer_time_start = BUFFER_TIME_START
         self.lookahead = LookAheadQueue()
-        self.lookahead.set_flush_time(BUFFER_TIME_HIGH)
+        self.lookahead.set_flush_time(self.buffer_time_high)
         self.commanded_pos = [0., 0., 0., 0.]
         # Velocity and acceleration control
         self.max_velocity = config.getfloat('max_velocity', above=0.)
@@ -254,6 +259,13 @@ class ToolHead:
         # Register handlers
         self.printer.register_event_handler("klippy:shutdown",
                                             self._handle_shutdown)
+    def set_buffer_times(self, buffer_time_high, buffer_time_start,
+                         lookahead_flush_time):
+        # Used by CNC mode (extras/cnc_toolhead.py) to shorten the horizon
+        self.buffer_time_high = buffer_time_high
+        self.buffer_time_start = buffer_time_start
+        self.lookahead.lookahead_flush_time = lookahead_flush_time
+        self.lookahead.set_flush_time(buffer_time_high)
     # Print time tracking
     def _advance_move_time(self, next_print_time):
         self.print_time = max(self.print_time, next_print_time)
@@ -261,7 +273,7 @@ class ToolHead:
         curtime = self.reactor.monotonic()
         est_print_time = self.mcu.estimated_print_time(curtime)
         kin_time = self.motion_queuing.calc_step_gen_restart(est_print_time)
-        min_print_time = max(est_print_time + BUFFER_TIME_START, kin_time)
+        min_print_time = max(est_print_time + self.buffer_time_start, kin_time)
         if min_print_time > self.print_time:
             self.print_time = min_print_time
             self.printer.send_event("toolhead:sync_print_time",
@@ -303,7 +315,7 @@ class ToolHead:
         self._process_lookahead()
         self.special_queuing_state = "NeedPrime"
         self.need_check_pause = -1.
-        self.lookahead.set_flush_time(BUFFER_TIME_HIGH)
+        self.lookahead.set_flush_time(self.buffer_time_high)
         self.check_stall_time = 0.
         if is_runout and prev_print_time != self.print_time:
             self.check_stall_time = self.print_time
@@ -350,7 +362,8 @@ class ToolHead:
         if self.priming_timer is None:
             self.priming_timer = self.reactor.register_timer(
                 self._priming_handler)
-        will_pause_time = self.print_time - est_print_time - BUFFER_TIME_HIGH
+        will_pause_time = (self.print_time - est_print_time
+                           - self.buffer_time_high)
         wtime = eventtime + max(0., will_pause_time) + PRIMING_CMD_TIME
         self.reactor.update_timer(self.priming_timer, wtime)
     def _check_pause(self):
@@ -362,7 +375,8 @@ class ToolHead:
         did_pause = False
         while 1:
             est_print_time = self.mcu.estimated_print_time(eventtime)
-            pause_time = self.print_time - est_print_time - BUFFER_TIME_HIGH
+            pause_time = (self.print_time - est_print_time
+                          - self.buffer_time_high)
             if pause_time <= 0.:
                 break
             if not self.can_pause:

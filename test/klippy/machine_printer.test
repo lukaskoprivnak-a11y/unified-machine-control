@@ -1,0 +1,12 @@
+# Tests that [machine] type: printer keeps print mode (no CNC objects)
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG machine_printer.cfg
+
+G28
+G1 X500 Y300 F6000
+G1 Z-20 F600
+G1 X0 Y0 Z0 F6000

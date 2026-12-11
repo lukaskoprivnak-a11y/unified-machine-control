@@ -1,0 +1,10 @@
+# Tests that a CNC-only option is rejected when [machine] type: printer
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG machine_invalid.cfg
+SHOULD_FAIL
+
+G28
