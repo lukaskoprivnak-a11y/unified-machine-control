@@ -1,7 +1,7 @@
 # Perform continuous integration tests on updates and pull requests
-# Modified 2026 by LuKo - full history + print-mode regression vs upstream
+# Modified 2026 by LuKo - full history, manual trigger, print-mode regression vs upstream
 name: Build test
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 
 jobs:
   build:
