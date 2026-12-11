@@ -135,6 +135,41 @@ ktoré zostáva na `/`. Nainštaluje sa skriptom `scripts/install-studio.sh`
   iba ŠTART/POZASTAVIŤ/STOP, korekcie a náhľad; záložky, ručný posun,
   nulovanie a rýchle tlačidlá sú zablokované.
 
+## Časť 5 – Aktualizácie a zálohy
+
+- **Aktualizácie** ukazujú súčasti z `update_manager` API servera
+  (verzia, dostupná verzia, lokálne zmeny). „Aktualizovať“ a „Vrátiť na
+  …“ (rollback) sú zablokované počas behu programu (API server to
+  navyše sám odmietne) a pri lokálnych zmenách; pred každou akciou sa
+  automaticky vytvorí záloha (`unimo-<čas>-pred-<súčasť>`).
+- **Firmvér dosky** sa iba zobrazí (verzia MCU vs. jadro). Rozhranie
+  firmvér nikdy nenahráva – iba ručne pri stroji po výslovnom potvrdení
+  (pravidlo projektu).
+- **Zálohy:** zip konfigu stroja (`config/unimo_backups/*.zip`, okrem
+  samotného priečinka záloh) + záloha databázy API servera (materiály,
+  prístup, história) s rovnakým názvom. Stiahnuť, obnoviť databázu (API
+  server sa reštartuje), zmazať. Obnova konfigu je zatiaľ ručná (rozbaliť
+  stiahnutý zip) – API server nevie zip rozbaliť.
+- **Vydania na GitHube:** `scripts/package-studio.sh v0.1.0` vytvorí
+  `out/unimo-studio.zip` (studio/app + branding + COPYING +
+  `release_info.json`). Ten sa ručne priloží k vydaniu repozitára.
+  Na stroji potom v `moonraker.conf`:
+
+  ```
+  [update_manager unimo-studio]
+  type: web
+  channel: stable
+  repo: lukaskoprivnak-a11y/unified-machine-control
+  path: ~/unimo-studio
+  ```
+
+  (priečinok `~/unimo-studio` mimo git repozitára, nginx `/studio/` naň
+  ukazuje). Jadro (`klippy/`) sa aktualizuje ako `type: git_repo` s
+  `channel: stable` (značky vydaní) a `managed_services: klipper`.
+  Na testovacom stroji `cnc` to zatiaľ nie je nastavené: vývojová kópia
+  repozitára sa nesmie aktualizovať sama a vydanie ešte neexistuje –
+  vytvorenie prvého vydania nechávam na LuKa.
+
 ## Testovanie
 
 `node scripts/studio_test.js [url] [priečinok-na-snímky]` (Playwright,
@@ -143,4 +178,8 @@ dotykové ciele ≥ 44 px, preklady, klávesnicu s G10 L20, nulovanie,
 krokový posun, korekciu posuvu, angličtinu, svetlý režim, obrazovku
 O programe a kompaktnú veľkosť. Nahrá ukážkový program (12 dielov),
 spustí ho, overí diel, riadok, percento a zostávajúci čas, pozastaví,
-pokračuje a zastaví.
+pokračuje a zastaví. Ďalej súbory (nahrať, skontrolovať, zmazať),
+sondovanie so simulovaným dotykom, materiály (Použiť → stav horáka),
+PIN a roly, zámok počas pálenia, aktualizácie (iba stav, nič sa
+neaktualizuje) a vytvorenie a zmazanie zálohy. Na konci vráti stroj do
+východiskového stavu (G54 bez posunutí, hodnoty horáka z konfigu).

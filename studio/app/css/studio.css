@@ -368,3 +368,16 @@ button svg { flex-shrink: 0; }
 #mat-editor[hidden] { display: none; }
 .role-chip { font-size: 13px; white-space: nowrap; }
 .set-val.mono { font-family: 'IBM Plex Mono', monospace; }
+
+/* Updates and backups */
+.st-ok { color: var(--green); } .st-warn { color: var(--orange); }
+.st-bad { color: #FF6B5E; } .st-accent { color: var(--accent); }
+.warn-text { color: var(--orange); font-weight: 600; }
+.btn-link { display: inline-flex; align-items: center; min-height: 52px;
+  padding: 0 16px; border-radius: var(--radius-s); background: var(--raised);
+  border: 1px solid var(--line); color: var(--text); font-weight: 600;
+  text-decoration: none; }
+.set-row .lbl span.mono, .lbl .mono { font-family: 'IBM Plex Mono',
+  monospace; }
+.settings-body .row { margin: 6px 0 10px; }
+.settings-body .row button { height: 52px; }

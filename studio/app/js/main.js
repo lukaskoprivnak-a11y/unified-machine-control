@@ -13,6 +13,7 @@ import { Probe } from './probe.js';
 import { Store } from './store.js';
 import { Access } from './access.js';
 import { Materials } from './materials.js';
+import { Updates } from './updates.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -27,6 +28,7 @@ const ok = () => ready();
 let files = null;
 let probe = null;
 let materials = null;
+let updates = null;
 const store = new Store(api);
 const access = new Access(store);
 const ui = {
@@ -796,6 +798,12 @@ function renderSettings() {
           ? t('yes') : t('no')) + '</span>', 'sa_');
     break;
   }
+  case 'updates':
+    html = updates.renderUpdates();
+    break;
+  case 'backups':
+    html = updates.renderBackups();
+    break;
   case 'about':
     html = renderAbout();
     break;
@@ -806,6 +814,11 @@ function renderSettings() {
 }
 
 async function settingsAction(act, el) {
+  if (act.startsWith('upd-') || act.startsWith('bak-')) {
+    if (!access.can('settings')) { showToast(t('no_right')); return; }
+    updates.action(act, el);
+    return;
+  }
   if (act === 'open-materials') { showTab('materials'); return; }
   if (act === 'unlock' || act === 'lock') { roleChipClick(); return; }
   if (act === 'pin-remove') {
@@ -1049,6 +1062,8 @@ const ctx = { api, esc, setHtml, fmtTime, toUnits, fmtLen, positions, ready,
   toast: (m) => showToast(m), unitName: () => settings.get('units') };
 files = new Files(Object.assign({}, ctx, { can: (a) => access.can(a) }));
 probe = new Probe(Object.assign({}, ctx, { can: (a) => access.can(a) }));
+updates = new Updates(Object.assign({}, ctx, {
+  rerender: () => { if (ui.tab === 'settings') renderSettings(); } }));
 materials = new Materials(Object.assign({}, ctx, { store,
   can: (a) => access.can(a) }));
 bind();
@@ -1058,4 +1073,4 @@ loadBranding();
 api.connect();
 // Expose for tests and debugging in the browser console
 window.studio = { api, ui, settings, preview, files, probe, materials,
-  store, access };
+  store, access, updates };

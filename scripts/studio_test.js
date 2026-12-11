@@ -77,7 +77,8 @@ async function layoutChecks(p, ok, tag, cycle) {
       text = text.replace(document.getElementById(id).innerText, '');
     }
     const raw = text.match(/\b[a-z]+_[a-z_]+\b/g);
-    if (raw) out.missing.push(...raw);
+    const allowed = ['unimo_backups'];
+    if (raw) out.missing.push(...raw.filter((w) => !allowed.includes(w)));
     out.cycleH = document.getElementById('btn-start')
       .getBoundingClientRect().height;
     const pv = document.getElementById('preview').getBoundingClientRect();
@@ -153,8 +154,8 @@ async function main() {
       await p.evaluate(() => window.studio.api.gcode(
         'G90\nG0 X0 Y0 Z20\nG10 L20 P0 X0 Y0 Z0'));
       await p.evaluate((f) => { window.studio.ui.file = f; }, DEMO);
-      await p.waitForFunction(() => window.studio.ui.prog, null,
-                              { timeout: 10000 });
+      await p.waitForFunction((f) => window.studio.ui.prog &&
+        window.studio.ui.progFile === f, DEMO, { timeout: 10000 });
       ok.preview_parsed = await p.evaluate(() =>
         window.studio.ui.prog.parts.length === 12);
       ok.preview_info = (await p.textContent('#pv-info')).includes('12');
@@ -290,6 +291,34 @@ async function main() {
                              + '.png' });
       }
       ok.settings_machine_values = true;
+      // Updates: status of the components (nothing is upgraded here)
+      await p.click('[data-sec="updates"]');
+      await p.waitForFunction(() => document.querySelectorAll(
+        '#settings-rows [data-act="upd-upgrade"]').length >= 2, null,
+        { timeout: 15000 });
+      ok.updates_list = (await p.textContent('#settings-rows'))
+        .includes('moonraker');
+      ok.updates_fw_note = (await p.textContent('#settings-rows'))
+        .includes('Firmvér dosky');
+      await layoutChecks(p, ok, 'settings_updates');
+      await p.screenshot({ path: SHOTS + '/studio-settings-updates.png' });
+      // Backups: create (config zip + database), then delete it again
+      await p.click('[data-sec="backups"]');
+      await p.waitForTimeout(500);
+      const before = await p.locator('[data-act="bak-delete"]').count();
+      await p.click('[data-act="bak-create"]');
+      await p.waitForFunction((n) => document.querySelectorAll(
+        '[data-act="bak-delete"]').length === n + 1, before,
+        { timeout: 20000 });
+      ok.backup_created = (await p.textContent('#settings-rows'))
+        .includes('s databázou');
+      await layoutChecks(p, ok, 'settings_backups');
+      await p.screenshot({ path: SHOTS + '/studio-settings-backups.png' });
+      await p.locator('[data-act="bak-delete"]').first().click();
+      await p.click('.modal [data-a="1"]');
+      await p.waitForFunction((n) => document.querySelectorAll(
+        '[data-act="bak-delete"]').length === n, before, { timeout: 10000 });
+      ok.backup_deleted = true;
       await p.click('[data-tab="run"]');
       // Feed override
       await p.click('#feed-down');
@@ -310,6 +339,10 @@ async function main() {
       await p.screenshot({ path: SHOTS + '/studio-about-light.png' });
       await p.click('[data-tab="run"]');
       await p.screenshot({ path: SHOTS + '/studio-run-light-en.png' });
+      // Leave the sim machine as other tests expect it
+      await p.evaluate(() => window.studio.api.gcode(
+        'G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nSET_CNC_TOOL TOOL=torch '
+        + 'PIERCE_DELAY=0.5 PIERCE_HEIGHT=3.8 CUT_HEIGHT=1.5 MATERIAL=""'));
       // Compact size still keeps 44 px targets
       await p.evaluate(() => window.studio.settings.set('size', 'compact'));
       await layoutChecks(p, ok, 'compact', 64);

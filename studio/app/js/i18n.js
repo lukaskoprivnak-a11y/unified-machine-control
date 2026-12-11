@@ -299,6 +299,52 @@ const T = {
   set_materials_h: ['Knižnica materiálov je v záložke Materiály.',
                     'The material library is in the Materials tab.'],
   open_materials: ['Otvoriť materiály', 'Open materials'],
+  // Updates and backups
+  upd_note: ['Aktualizácie softvéru z GitHubu (vydania). Počas behu '
+    + 'programu sa nedajú spustiť; pred každou sa urobí záloha a dá sa '
+    + 'vrátiť na predchádzajúcu verziu.', 'Software updates from GitHub '
+    + '(releases). They cannot run while a job runs; a backup is made '
+    + 'before each and the previous version can be restored.'],
+  upd_check: ['Skontrolovať aktualizácie', 'Check for updates'],
+  upd_checking: ['Kontrolujem…', 'Checking…'],
+  upd_do: ['Aktualizovať', 'Update'],
+  upd_running: ['Aktualizujem…', 'Updating…'],
+  upd_back: ['Vrátiť na', 'Roll back to'],
+  upd_current: ['aktuálne', 'up to date'],
+  upd_available: ['dostupná', 'available'],
+  upd_dirty: ['lokálne zmeny – aktualizácia vypnutá',
+              'local changes – update disabled'],
+  upd_invalid: ['neplatná inštalácia', 'invalid installation'],
+  upd_none: ['Žiadne súčasti na aktualizáciu.', 'No components to update.'],
+  upd_confirm: ['Najprv sa urobí záloha. Aktualizovať',
+                'A backup is made first. Update'],
+  upd_confirm_back: ['Najprv sa urobí záloha. Vrátiť späť',
+                     'A backup is made first. Roll back'],
+  upd_done: ['Aktualizované', 'Updated'],
+  upd_back_done: ['Vrátené späť', 'Rolled back'],
+  upd_fw: ['Firmvér dosky', 'Board firmware'],
+  upd_fw_same: ['zhoduje sa s jadrom', 'matches the core'],
+  upd_fw_diff: ['iná verzia ako jadro', 'differs from the core'],
+  upd_fw_note: ['Firmvér sa do dosky z rozhrania nikdy nenahráva – iba ručne '
+    + 'pri stroji, po výslovnom potvrdení.', 'The firmware is never '
+    + 'flashed from the interface – only by hand at the machine, after '
+    + 'explicit confirmation.'],
+  bak_note: ['Záloha = konfig stroja (zip) + databáza rozhrania (materiály, '
+    + 'prístup, história). Ukladá sa do priečinka unimo_backups v konfigu.',
+    'Backup = machine config (zip) + interface database (materials, '
+    + 'access, history). Stored in the unimo_backups config folder.'],
+  bak_create: ['Vytvoriť zálohu', 'Create backup'],
+  bak_creating: ['Zálohujem…', 'Backing up…'],
+  bak_done: ['Záloha vytvorená', 'Backup created'],
+  bak_none: ['Zatiaľ žiadne zálohy.', 'No backups yet.'],
+  bak_download: ['Stiahnuť', 'Download'],
+  bak_with_db: ['s databázou', 'with database'],
+  bak_restore_db: ['Obnoviť databázu', 'Restore database'],
+  bak_confirm_restore: ['Obnoviť databázu zo zálohy? Server rozhrania sa '
+    + 'reštartuje.', 'Restore the database from the backup? The interface '
+    + 'server restarts.'],
+  bak_restored: ['Databáza obnovená', 'Database restored'],
+  bak_confirm_delete: ['Zmazať zálohu', 'Delete backup'],
   // Messages
   confirm_estop: ['Núdzové zastavenie vypne MCU. Pokračovať?',
                   'Emergency stop shuts down the MCU. Continue?'],
