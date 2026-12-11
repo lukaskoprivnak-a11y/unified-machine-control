@@ -1,0 +1,11 @@
+# A program that leaves the machine limits must not be started
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_program.cfg
+SHOULD_FAIL
+
+G28
+SDCARD_PRINT_FILE FILENAME=cam_out_of_limits.nc

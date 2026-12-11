@@ -1,0 +1,17 @@
+# Tests the CNC G-code interpreter (CAM dialect) and pre-start check
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_program.cfg
+
+; Check without homing (warns, assumes start at 0,0,0)
+CNC_CHECK FILENAME=cam_sheetcam.nc
+CNC_CHECK FILENAME=cam_out_of_limits.nc
+G28
+G53 G0 Z20 F3000
+G10 L20 P1 X0 Y0 Z0
+CNC_CHECK FILENAME=fusion_style.nc
+SDCARD_PRINT_FILE FILENAME=cam_sheetcam.nc
+M400

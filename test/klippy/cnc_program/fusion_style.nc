@@ -1,0 +1,26 @@
+%
+(1001)
+(Fusion 360 style test program)
+G90 G94 G91.1 G40 G49 G17
+G21
+(2D Profile1)
+T1 M6
+G54
+G0 X20. Y20.
+Z15.
+G1 Z5. F1000.
+M3
+G4 P0.5
+G1 Z1.5 F500.
+X120. F2400.
+G2 X140. Y40. I0. J20.
+G1 Y80.
+G3 X120. Y100. I-20. J0.
+G1 X20.
+Y20.
+M5
+G0 Z15.
+G91 G0 Z5.
+G90
+M30
+%

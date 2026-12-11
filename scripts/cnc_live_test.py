@@ -359,7 +359,56 @@ def test_coords():
                      and res['after_restart'])
     return res
 
+CAM_PROGRAM = """%
+(CAM dialect test: comments, modal moves, arcs, M0)
+N10 G90 G21 G40 G17
+N20 G54
+N30 G00 X50 Y50 Z10
+N40 G01 Z2 F1200
+N50 X150 F6000
+N60 Y150
+N70 G02 X150 Y250 I0 J50
+N80 M00 (operator stop)
+N90 G02 X50 Y150 I-100 J0
+N100 G01 X050.0 Y050.0
+N110 G00 Z10
+N120 M30
+%"""
+
+def test_program():
+    res = {'test': 'program'}
+    gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90\nG0 Z20\nM400')
+    gcode('G10 L20 P1 Z0')
+    upload('live_cam.nc', CAM_PROGRAM + '\n')
+    api('POST', '/printer/print/start', {'filename': 'live_cam.nc'})
+    # M0 holds the program at the end of the first arc
+    res['held_at_m0'] = bool(wait_for(lambda: query('cnc_motion')[
+        'cnc_motion']['state'] == 'held', 30))
+    res['m0_pos'] = [round(v, 3) for v in live_pos()]
+    gcode('CNC_RESUME')
+    res['complete'] = bool(wait_for(lambda: job_state() == 'complete', 60))
+    res['end_pos'] = [round(v, 3) for v in live_pos()]
+    st = query('cnc_program')['cnc_program']['last_check']
+    res['check_ok'] = st['ok']
+    # A program outside the limits is refused at start
+    upload('live_bad.nc', 'G90\nG0 X10 Y10\nG1 X9000 F2000\nM30\n')
+    try:
+        api('POST', '/printer/print/start', {'filename': 'live_bad.nc'})
+        res['refused'] = False
+    except urllib.error.HTTPError:
+        res['refused'] = True
+    res['not_started'] = job_state() != 'printing'
+    gcode('G10 L2 P1 X0 Y0 Z0')
+    res['ok'] = bool(res['held_at_m0'] and near(res['m0_pos'], 150., 250.,
+                                                0.01)
+                     and res['complete'] and near(res['end_pos'], 50., 50.,
+                                                  0.01)
+                     and res['check_ok'] and res['refused']
+                     and res['not_started'])
+    return res
+
 TESTS = {'coords': test_coords,
+         'program': test_program,
          'jog': test_jog,
          'overrides': test_overrides,
          'feed_hold': test_feed_hold,

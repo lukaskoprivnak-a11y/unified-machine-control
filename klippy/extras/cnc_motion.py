@@ -196,6 +196,9 @@ class CncMotion:
             self.check_move(startpos, newpos, eff_speed)
             axes_d = [newpos[i] - startpos[i] for i in range(3)]
             dist = math.sqrt(sum([d*d for d in axes_d]))
+            if not dist and list(newpos[3:]) == list(startpos[3:]):
+                # Nothing moves (e.g. "G1 F1000")
+                return
             seg_len = max(self.min_segment_length,
                           eff_speed * self.cnc_toolhead.commit_horizon
                           * self.segment_ratio)
