@@ -170,6 +170,57 @@ This file may be distributed under the terms of the GNU GPLv3 license.
   </section>
 </main>
 
+<!-- Files -->
+<main id="view-files" class="view page" hidden>
+  <div class="panel page-panel">
+    <div class="row">
+      <input id="files-search" class="grow" data-i18n-ph="files_search"
+             autocomplete="off" type="search">
+      <button id="files-refresh" data-i18n="refresh"></button>
+      <button id="files-upload" class="b-accent" data-i18n="upload"></button>
+      <input id="files-input" type="file" accept=".nc,.ngc,.tap,.gcode,.g"
+             multiple hidden>
+    </div>
+    <div class="file-head row muted">
+      <span class="grow" data-i18n="file_name"></span>
+      <span class="fcol" data-i18n="file_modified"></span>
+      <span class="fcol-s" data-i18n="file_size"></span>
+    </div>
+    <div id="files-list" class="file-list"></div>
+  </div>
+  <aside class="panel side-panel" id="file-detail">
+    <div class="panel-title" data-i18n="file_detail"></div>
+    <div id="file-info" class="muted" data-i18n="file_none"></div>
+    <div id="file-check"></div>
+    <div class="side-actions">
+      <button id="file-load" class="b-accent" data-i18n="file_load"></button>
+      <button id="file-check-btn" data-i18n="file_check"></button>
+      <button id="file-delete" class="b-dim" data-i18n="file_delete"></button>
+    </div>
+  </aside>
+</main>
+
+<!-- Probing -->
+<main id="view-probe" class="view page" hidden>
+  <div class="panel page-panel">
+    <div class="panel-title" data-i18n="probe_cycles"></div>
+    <div id="probe-cycles" class="probe-cycles"></div>
+    <div class="panel-title" data-i18n="probe_params"></div>
+    <div id="probe-params" class="probe-params"></div>
+  </div>
+  <aside class="panel side-panel">
+    <div class="panel-title" data-i18n="probe_last"></div>
+    <div id="probe-result" class="tiles"></div>
+    <div id="probe-sim" hidden>
+      <div class="panel-title sim-title" data-i18n="sim"></div>
+      <p class="muted" data-i18n="sim_probe_h"></p>
+      <button id="probe-sim-auto" class="toggle-row" role="switch"
+              aria-checked="false"><span data-i18n="sim_probe"></span>
+        <span class="toggle"><i></i></span></button>
+    </div>
+  </aside>
+</main>
+
 <!-- Console -->
 <main id="view-console" class="view page" hidden>
   <div class="panel page-panel">
@@ -208,8 +259,8 @@ This file may be distributed under the terms of the GNU GPLv3 license.
 </nav>
 
 <div id="keypad" class="keypad" hidden>
-  <div class="row-between muted"><span data-i18n="keypad_title"></span>
-    <span>G10 L20</span></div>
+  <div class="row-between muted"><span id="kp-title"></span>
+    <span id="kp-hint"></span></div>
   <div id="kp-display" class="kp-display"></div>
   <div class="kp-keys" id="kp-keys"></div>
   <div class="kp-actions">

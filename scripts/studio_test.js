@@ -56,6 +56,8 @@ async function layoutChecks(p, ok, tag, cycle) {
     if (document.documentElement.scrollWidth > W) out.overflow.push('doc-w');
     document.querySelectorAll('button, input').forEach((el) => {
       if (el.closest('[hidden]') || !el.offsetParent) return;
+      // Rows of scrolled lists may lie below the visible part
+      if (el.closest('.file-list')) return;
       const b = el.getBoundingClientRect();
       if (b.width < 43.5 || b.height < 43.5) {
         out.small.push((el.id || el.textContent.trim()) + ' ' +
@@ -69,8 +71,12 @@ async function layoutChecks(p, ok, tag, cycle) {
       if (!el.textContent.trim()) out.missing.push(el.dataset.i18n);
     });
     // Untranslated keys show up as the raw key (e.g. "set_machine")
-    const pvText = document.getElementById('preview').innerText;
-    const raw = document.body.innerText.replace(pvText, '').match(/\b[a-z]+_[a-z_]+\b/g);
+    // User content (file names, G-code) is not interface text
+    let text = document.body.innerText;
+    for (const id of ['preview', 'files-list', 'file-info', 'console']) {
+      text = text.replace(document.getElementById(id).innerText, '');
+    }
+    const raw = text.match(/\b[a-z]+_[a-z_]+\b/g);
     if (raw) out.missing.push(...raw);
     out.cycleH = document.getElementById('btn-start')
       .getBoundingClientRect().height;
@@ -106,6 +112,13 @@ async function main() {
     await p.click('[data-tab="settings"]');
     await layoutChecks(p, ok, tag + '_settings');
     await p.screenshot({ path: SHOTS + '/studio-settings-' + tag + '.png' });
+    for (const tab of ['files', 'probe']) {
+      await p.click('[data-tab="' + tab + '"]');
+      await p.waitForTimeout(400);
+      await layoutChecks(p, ok, tag + '_' + tab);
+      await p.screenshot({ path: SHOTS + '/studio-' + tab + '-' + tag
+                           + '.png' });
+    }
     await p.click('[data-tab="run"]');
     if (w === 1280) {
       // Keypad next to the X field sets X via G10 L20
@@ -172,6 +185,49 @@ async function main() {
         (window.studio.api.status.print_stats || {}).state), null,
         { timeout: 20000 });
       ok.stopped = true;
+      // Files: upload, check, load, delete
+      await p.click('[data-tab="files"]');
+      await p.setInputFiles('#files-input', { name: 'studio_upload.nc',
+        mimeType: 'text/plain', buffer: Buffer.from(demoProgram()) });
+      await p.waitForSelector('[data-file="studio_upload.nc"].sel',
+                              { timeout: 10000 });
+      ok.files_upload = true;
+      await p.click('#file-check-btn');
+      await p.waitForSelector('.check-state.ok', { timeout: 15000 });
+      ok.files_check = (await p.textContent('#file-check'))
+        .includes('Prepálení');
+      await p.screenshot({ path: SHOTS + '/studio-files-check.png' });
+      await p.click('#file-delete');
+      await p.click('.modal [data-a="1"]');
+      await p.waitForSelector('[data-file="studio_upload.nc"]',
+                              { state: 'detached', timeout: 10000 });
+      ok.files_delete = true;
+      await p.click('[data-file="' + DEMO + '"]');
+      await p.click('#file-load');
+      ok.files_load = await p.isVisible('#view-run') &&
+        (await p.textContent('#pv-file')) === DEMO;
+      // Probing with the simulated contact (1 s after the start)
+      await p.evaluate(() => window.studio.api.gcode('G90\nG0 X100 Y100 Z50'));
+      await p.click('[data-tab="probe"]');
+      await p.click('[data-cycle="plate"]');
+      await p.waitForFunction(() => !window.studio.probe.busy &&
+        document.querySelector('#probe-result .v.ok'), null,
+        { timeout: 20000 });
+      await p.waitForTimeout(800);
+      const wz = await p.evaluate(() =>
+        window.studio.api.status.cnc_probe.last_result.code);
+      ok.probe_plate = wz === 'G38.2' && Math.abs(await p.evaluate(() => {
+        const gm = window.studio.api.status.gcode_move;
+        return gm.gcode_position[2];
+      }) - 8) < 0.01;
+      await p.click('[data-cycle="xp"]');
+      await p.waitForFunction(() => !window.studio.probe.busy, null,
+                              { timeout: 20000 });
+      await p.waitForTimeout(800);
+      ok.probe_edge_xp = Math.abs(await p.evaluate(() =>
+        window.studio.api.status.gcode_move.gcode_position[0]) + 6) < 0.01;
+      await p.screenshot({ path: SHOTS + '/studio-probe-done.png' });
+      await p.click('[data-tab="run"]');
       // Feed override
       await p.click('#feed-down');
       await p.waitForTimeout(600);

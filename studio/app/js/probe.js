@@ -1,0 +1,188 @@
+// Unimo Studio: Probing tab (G38.2 cycles)
+//
+// Copyright (C) 2026  LuKo
+//
+// This file may be distributed under the terms of the GNU GPLv3 license.
+//
+// Cycles are built from existing commands: G38.2 to an absolute work
+// target (no G91, so a failed probe leaves the modal state unchanged),
+// then G10 L20 to set the work zero and a G0 retract. A probe is not a
+// safety function: limits and E-stop stay in hardware.
+import { t } from './i18n.js';
+import * as settings from './settings.js';
+
+const $ = (id) => document.getElementById(id);
+const PARAMS = [
+  ['thickness', 'pp_thickness', 'mm'], ['diameter', 'pp_diameter', 'mm'],
+  ['distance', 'pp_distance', 'mm'], ['feed', 'pp_feed', 'mm/min'],
+  ['retract', 'pp_retract', 'mm']];
+// id, title key, help key, axis, direction (towards the edge)
+const CYCLES = [
+  ['touch', 'pc_touch', 'pc_touch_h'],
+  ['plate', 'pc_plate', 'pc_plate_h', 'Z', -1],
+  ['xm', 'pc_edge', 'pc_edge_h', 'X', -1],
+  ['xp', 'pc_edge', 'pc_edge_h', 'X', 1],
+  ['ym', 'pc_edge', 'pc_edge_h', 'Y', -1],
+  ['yp', 'pc_edge', 'pc_edge_h', 'Y', 1]];
+
+export class Probe {
+  // ctx: api, esc, setHtml, positions(), fmtLen, ready(), jobRunning(),
+  //      openKeypad(opts), toast, unitName
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.busy = false;
+    $('probe-cycles').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-cycle]');
+      if (b) this.run(b.dataset.cycle);
+    });
+    $('probe-params').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-param]');
+      if (!b) return;
+      ev.stopPropagation();
+      this.editParam(b.dataset.param, b);
+    });
+    $('probe-sim-auto').onclick = () =>
+      settings.set('sim_probe', !settings.get('sim_probe'));
+  }
+
+  p(name) {
+    return Number(settings.get('probe_' + name));
+  }
+
+  editParam(name, anchor) {
+    const def = PARAMS.find((x) => x[0] === name);
+    const isFeed = name === 'feed';
+    this.ctx.openKeypad({
+      label: t(def[1]), anchor, title: t('set_value'), hint: def[2],
+      start: isFeed ? String(this.p(name)) : this.ctx.fmtLen(this.p(name)),
+      units: !isFeed,
+      onOk: (v) => {
+        if (v < 0 || (isFeed && v <= 0)) return;
+        settings.set('probe_' + name, Number(v.toFixed(4)));
+      },
+    });
+  }
+
+  cycleScript(id) {
+    const c = CYCLES.find((x) => x[0] === id);
+    if (id === 'touch') return 'TOUCH_OFF';
+    const pos = this.ctx.positions();
+    const ax = c[3];
+    const dir = c[4];
+    const i = 'XYZ'.indexOf(ax);
+    const f = (v) => Number(v.toFixed(4));
+    const target = pos[i].work + dir * this.p('distance');
+    const feed = 'F' + f(this.p('feed'));
+    if (ax === 'Z') {
+      const thk = this.p('thickness');
+      return ['G90', 'G38.2 Z' + f(target) + ' ' + feed,
+              'G10 L20 P0 Z' + f(thk),
+              'G0 Z' + f(thk + this.p('retract'))].join('\n');
+    }
+    // Edge: the tip centre stops one radius before the edge
+    const r = this.p('diameter') / 2;
+    return ['G90', 'G38.2 ' + ax + f(target) + ' ' + feed,
+            'G10 L20 P0 ' + ax + f(-dir * r),
+            'G0 ' + ax + f(-dir * (r + this.p('retract')))].join('\n');
+  }
+
+  async run(id) {
+    const c = this.ctx;
+    if (this.busy || !c.ready()) return;
+    if (c.jobRunning()) { c.toast(t('busy_job')); return; }
+    this.busy = true;
+    this.render();
+    const sim = this.simPin();
+    let timer = null;
+    if (sim && settings.get('sim_probe')) {
+      timer = setTimeout(() => c.api.gcode('SIM_INPUT PIN=' + sim
+                                           + ' VALUE=1', true), 1000);
+    }
+    try {
+      await c.api.gcode(this.cycleScript(id));
+    } catch (e) { /* shown in the console and the result */ }
+    clearTimeout(timer);
+    if (sim && settings.get('sim_probe')) {
+      await c.api.gcode('SIM_INPUT PIN=' + sim + ' VALUE=0', true)
+        .catch(() => {});
+    }
+    this.busy = false;
+    this.render();
+  }
+
+  simPin() {
+    const st = this.ctx.api.status;
+    if (!st.sim_io) return null;
+    const pin = ((this.ctx.api.settings || {}).cnc_probe || {}).pin;
+    return pin ? pin.replace(/^[\^~!]+/, '') : null;
+  }
+
+  render() {
+    const c = this.ctx;
+    const api = c.api;
+    const hasTouch = !!(api.settings || {})['gcode_macro touch_off'];
+    const hasProbe = api.objects.includes('cnc_probe');
+    const ok = c.ready() && hasProbe && !this.busy;
+    c.setHtml($('probe-cycles'), CYCLES.filter((x) => x[0] !== 'touch'
+      || hasTouch).map((x) => '<button class="cycle-card" data-cycle="'
+      + x[0] + '"' + (ok ? '' : ' disabled') + '>' + icon(x[0])
+      + '<span><b>' + c.esc(t(x[1])) + (x[3] && x[3] !== 'Z'
+        ? ' ' + x[3] + (x[4] > 0 ? '+' : '−') : '') + '</b><small>'
+      + c.esc(t(x[2])) + '</small></span></button>').join(''));
+    c.setHtml($('probe-params'), PARAMS.map((x) => '<button class="param" '
+      + 'data-param="' + x[0] + '"><small>' + c.esc(t(x[1]))
+      + '</small><b>' + (x[0] === 'feed' ? this.p(x[0])
+        : c.fmtLen(this.p(x[0]))) + '</b><small>'
+      + (x[2] === 'mm' && c.unitName() === 'in' ? 'in' : x[2])
+      + '</small></button>').join(''));
+    const r = ((api.status.cnc_probe || {}).last_result) || {};
+    const pr = (api.status.cnc_probe || {}).probe_count || 0;
+    const w = r.work_position;
+    c.setHtml($('probe-result'), tile(c, 'pr_code', r.code || '–')
+      + tile(c, 'pr_result', r.code ? t(r.success ? 'pr_contact'
+        : 'pr_none') : '–', r.code ? (r.success ? 'ok' : 'bad') : '')
+      + tile(c, 'pr_work', w ? 'X' + c.fmtLen(w[0]) + ' Y' + c.fmtLen(w[1])
+        + ' Z' + c.fmtLen(w[2]) : '–', '', true)
+      + tile(c, 'pr_count', String(pr)));
+    const sim = !!this.simPin();
+    $('probe-sim').hidden = !sim;
+    const on = !!settings.get('sim_probe');
+    $('probe-sim-auto').setAttribute('aria-checked', String(on));
+    $('probe-sim-auto').querySelector('.toggle').classList.toggle('on', on);
+  }
+}
+
+function tile(c, key, value, cls, wide) {
+  return '<div class="tile"' + (wide ? ' style="grid-column: span 2"' : '')
+    + '><div class="k">' + c.esc(t(key)) + '</div><div class="v '
+    + (cls || '') + '">' + c.esc(value) + '</div></div>';
+}
+
+// Small pictograms of the cycles (probe tip and the surface it finds)
+function icon(id) {
+  const tip = (x, y) => '<circle cx="' + x + '" cy="' + y + '" r="5" '
+    + 'fill="currentColor"/>';
+  const arrow = (x1, y1, x2, y2) => '<path d="M' + x1 + ' ' + y1 + 'L' + x2
+    + ' ' + y2 + '" stroke="currentColor" stroke-width="2" '
+    + 'stroke-dasharray="3 3"/>';
+  let body;
+  if (id === 'touch' || id === 'plate') {
+    body = '<rect x="6" y="34" width="36" height="6" fill="var(--accent)"/>'
+      + (id === 'plate' ? '<rect x="16" y="28" width="16" height="6" '
+         + 'fill="var(--orange)"/>' : '')
+      + tip(24, 10) + arrow(24, 16, 24, id === 'plate' ? 27 : 33);
+  } else {
+    const v = id[0] === 'x';
+    const plus = id[1] === 'p';
+    const wall = plus ? 38 : 4;
+    body = (v ? '<rect x="' + wall + '" y="6" width="6" height="36" '
+      : '<rect x="6" y="' + wall + '" width="36" height="6" ')
+      + 'fill="var(--accent)"/>'
+      + tip(24, 24) + (v ? arrow(plus ? 30 : 18, 24, plus ? 37 : 11, 24)
+        : arrow(24, plus ? 30 : 18, 24, plus ? 37 : 11));
+    if (!v) body = '<g transform="scale(1,-1) translate(0,-48)">' + body
+      + '</g>';
+  }
+  return '<svg class="cycle-icon" viewBox="0 0 48 48" aria-hidden="true">'
+    + body + '</svg>';
+}

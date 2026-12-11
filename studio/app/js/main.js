@@ -8,6 +8,8 @@ import * as settings from './settings.js';
 import { t, applyTo } from './i18n.js';
 import { parse, lineAt } from './gcode.js';
 import { Preview } from './preview.js';
+import { Files } from './files.js';
+import { Probe } from './probe.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -19,6 +21,8 @@ const $ = (id) => document.getElementById(id);
 const api = new Api();
 const preview = new Preview(document.getElementById('pv-canvas'));
 const ok = () => ready();
+let files = null;
+let probe = null;
 const ui = {
   tab: 'run', jogStep: 1, jogFast: false, jogTimer: null,
   setSection: 'general', kp: null, branding: {}, lastJobState: '',
@@ -154,6 +158,8 @@ function render() {
     b.disabled = !ok;
   });
   $('btn-estop').disabled = !api.connected;
+  if (ui.tab === 'probe') probe.render();
+  if (ui.tab === 'files') files.renderDetail();
   drawPreview();
 }
 
@@ -236,11 +242,30 @@ async function loadProgram(file) {
   }
 }
 
+// The running job's file, else the one picked in Files, else the last job
+function shownFile() {
+  const ps = api.status.print_stats || {};
+  if (ps.state === 'printing' || ps.state === 'paused') return ps.filename;
+  return ui.file || ps.filename || '';
+}
+
+function jobRunning() {
+  const ps = (api.status.print_stats || {}).state;
+  return ps === 'printing' || ps === 'paused';
+}
+
+function selectFile(path) {
+  if (jobRunning()) { showToast(t('busy_job')); return; }
+  ui.file = path;
+  showTab('run');
+  render();
+}
+
 function renderJob(state) {
   const st = api.status;
   const ps = st.print_stats || {};
   const sd = st.virtual_sdcard || {};
-  const file = ps.filename || ui.file;
+  const file = shownFile();
   if (file !== ui.progFile && api.connected) loadProgram(file);
   const prog = ui.prog;
   $('pv-file').textContent = file || t('no_file');
@@ -398,18 +423,20 @@ function keypadKeys() {
     || matchMedia('(pointer: coarse)').matches;
 }
 
-function openKeypad(axis, anchor) {
-  const p = positions().find((q) => q.axis === axis);
-  ui.kp = { axis, text: '', start: p ? fmtLen(p.work) : '0' };
+// opts: label, start (text), title, hint, anchor, onOk(value in mm)
+function openKeypad(opts) {
+  ui.kp = Object.assign({ text: '' }, opts);
   const kp = $('keypad');
   const keys = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '±', '0', ','];
   setHtml($('kp-keys'), keys.map((k) => '<button data-key="' + k + '">'
     + k + '</button>').join(''));
   $('kp-keys').hidden = !keypadKeys();
+  $('kp-title').textContent = opts.title || t('set_value');
+  $('kp-hint').textContent = opts.hint || '';
   kp.hidden = false;
   updateKeypad();
   // Place next to the field, inside the window
-  const r = anchor.getBoundingClientRect();
+  const r = opts.anchor.getBoundingClientRect();
   const w = kp.offsetWidth;
   const h = kp.offsetHeight;
   let left = r.right + 12;
@@ -419,9 +446,17 @@ function openKeypad(axis, anchor) {
   kp.style.top = top + 'px';
 }
 
+function openAxisKeypad(axis, anchor) {
+  const p = positions().find((q) => q.axis === axis);
+  openKeypad({ label: axis, start: p ? fmtLen(p.work) : '0', anchor,
+               title: t('keypad_title'), hint: 'G10 L20',
+               onOk: (v) => send('G10 L20 P0 ' + axis
+                                 + Number(v.toFixed(4))) });
+}
+
 function updateKeypad() {
   const k = ui.kp;
-  $('kp-display').textContent = k.axis + ' = ' + (k.text
+  $('kp-display').textContent = k.label + ' = ' + (k.text
     || k.start).replace('.', ',');
 }
 
@@ -449,8 +484,8 @@ function keypadOk() {
   let v = parseFloat(k.text);
   closeKeypad();
   if (isNaN(v)) return;
-  if (settings.get('units') === 'in') v *= MM_PER_IN;
-  send('G10 L20 P0 ' + k.axis + Number(v.toFixed(4)));
+  if (k.units !== false && settings.get('units') === 'in') v *= MM_PER_IN;
+  k.onOk(v);
 }
 
 function closeKeypad() {
@@ -488,7 +523,8 @@ function stopJog() {
 
 // ------------------------------------------------------------ tabs
 const VIEWS = { run: 'view-run', console: 'view-console',
-                settings: 'view-settings' };
+                settings: 'view-settings', files: 'view-files',
+                probe: 'view-probe' };
 
 function showTab(tab) {
   ui.tab = tab;
@@ -500,6 +536,8 @@ function showTab(tab) {
     v.hidden = v.id !== view;
   });
   if (tab === 'settings') renderSettings();
+  if (tab === 'files') files.load();
+  if (tab === 'probe') probe.render();
   if (tab === 'run') drawPreview();
 }
 
@@ -633,7 +671,7 @@ function bind() {
   $('btn-start').onclick = () => {
     const s = machineState();
     if (s === 'held' || s === 'hold') { send('CNC_RESUME'); return; }
-    const file = (api.status.print_stats || {}).filename || ui.file;
+    const file = shownFile();
     if (!file) { log(t('pick_file'), 'err'); showToast(t('pick_file'));
                  return; }
     api.call('printer.print.start', { filename: file })
@@ -681,7 +719,7 @@ function bind() {
     }
     const d = el.dataset;
     if (d.zero) send('G10 L20 P0 ' + d.zero + '0');
-    else if (d.axis) { ev.stopPropagation(); openKeypad(d.axis, el); }
+    else if (d.axis) { ev.stopPropagation(); openAxisKeypad(d.axis, el); }
     else if (d.key) keypadInput(d.key);
     else if (d.kp) keypadInput(d.kp);
     else if (d.sec) { ui.setSection = d.sec; renderSettings(); }
@@ -768,10 +806,15 @@ async function loadBranding() {
 
 settings.apply();
 applyTo(document);
+const ctx = { api, esc, setHtml, fmtTime, toUnits, fmtLen, positions, ready,
+  jobRunning, selectFile, confirmBox, openKeypad, log,
+  toast: (m) => showToast(m), unitName: () => settings.get('units') };
+files = new Files(ctx);
+probe = new Probe(ctx);
 bind();
 render();
 wake();
 loadBranding();
 api.connect();
 // Expose for tests and debugging in the browser console
-window.studio = { api, ui, settings, preview };
+window.studio = { api, ui, settings, preview, files, probe };

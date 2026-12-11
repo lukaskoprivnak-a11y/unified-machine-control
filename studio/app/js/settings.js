@@ -14,6 +14,13 @@ export const DEFAULTS = {
   units: 'mm',         // mm | in (display only)
   sleep: '10',         // minutes, '0' = never
   sound: true,
+  // Probing cycle parameters (mm, mm/min)
+  probe_thickness: 5,
+  probe_diameter: 6,
+  probe_distance: 20,
+  probe_feed: 300,
+  probe_retract: 3,
+  sim_probe: true,
 };
 
 let current = load();

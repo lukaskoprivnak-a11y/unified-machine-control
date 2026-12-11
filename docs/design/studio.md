@@ -81,6 +81,26 @@ ktoré zostáva na `/`. Nainštaluje sa skriptom `scripts/install-studio.sh`
   horáka), celá obrazovka (skryje bočné stĺpce), koliesko myši = zoom,
   ťahanie = posun, dvojklik = späť.
 
+## Časť 3 – Súbory, Sondovanie, Konzola
+
+- **Súbory:** zoznam programov (najnovšie hore, hľadanie), nahratie
+  (.nc, .ngc, .tap, .gcode), kontrola `CNC_CHECK` s výsledkom (dĺžka
+  rezu, prepálenia, odhad času, chyby), Načítať do prevádzky (aj
+  dvojklikom) a zmazanie s potvrdením. Počas behu programu sa nedá
+  zmazať ani prepnúť program.
+- **Sondovanie:** cykly Dotyk materiálu (makro `TOUCH_OFF`, ak je v
+  konfigu), Z doštičkou a hrany X−, X+, Y−, Y+. Cyklus je
+  `G38.2` na absolútny cieľ v pracovných súradniciach (nie G91, aby
+  neúspešné meranie nenechalo stroj v relatívnom režime), potom
+  `G10 L20` (nula na povrchu pod doštičkou alebo na hrane s polomerom
+  hrotu) a odskok `G0`. Parametre (hrúbka doštičky, priemer hrotu,
+  max. dráha, posuv, odskok) sa zadávajú klávesnicou a ukladajú v
+  prehliadači.
+- V simulácii (`[sim_io]`) je prepínač „Simulovať dotyk po 1 s“ – zopne
+  virtuálnu sondu 1 s po štarte cyklu a po ňom ju uvoľní.
+- **Konzola** (z časti 1): odoslané príkazy, odpovede a chyby.
+- Klávesnica je spoločná pre polohy osí aj parametre.
+
 ## Testovanie
 
 `node scripts/studio_test.js [url] [priečinok-na-snímky]` (Playwright,
