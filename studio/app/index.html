@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<!--
+Unimo Studio: machine control web interface
+Copyright (C) 2026  LuKo
+This file may be distributed under the terms of the GNU GPLv3 license.
+-->
+<html lang="sk" data-theme="dark" data-size="touch">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="css/studio.css">
+</head>
+<body>
+<div id="app">
+
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 56 56" aria-hidden="true">
+      <path d="M28 6a22 22 0 1 1-15.6 6.4" fill="none"
+            stroke="var(--accent)" stroke-width="5"
+            stroke-linecap="round"/>
+      <path d="M19 20v10a9 9 0 0 0 18 0V20" fill="none"
+            stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+    </svg>
+    <span class="brand-name"><b id="brand-name">UNIMO</b>
+      <span id="brand-sub">Studio</span></span>
+  </div>
+  <span id="state-pill" class="state-pill"><i></i><span></span></span>
+  <span class="meta"><span data-i18n="coords"></span>:
+    <b id="hdr-wcs">–</b></span>
+  <span class="meta"><span data-i18n="material"></span>:
+    <b id="hdr-material">–</b></span>
+  <span class="grow"></span>
+  <span class="meta" id="hdr-conn"></span>
+  <button id="btn-estop" class="estop" data-i18n="estop"></button>
+</header>
+
+<div id="alarm" class="alarm" hidden>
+  <span id="alarm-text"></span>
+  <button id="btn-alarm-restart" data-i18n="alarm_restart"></button>
+  <button id="btn-alarm-home" data-i18n="alarm_home"></button>
+</div>
+
+<div id="views">
+
+<!-- Operation -->
+<main id="view-run" class="view run">
+  <section class="col-left">
+    <div class="panel dro">
+      <div class="panel-title row-between">
+        <span><span data-i18n="pos_work"></span>
+          (<span id="dro-wcs">G54</span>)</span>
+        <span data-i18n="pos_machine"></span>
+      </div>
+      <div id="dro-axes"></div>
+    </div>
+    <div class="quick">
+      <button id="btn-home" class="b-accent" data-i18n="home"></button>
+      <button id="btn-zero-all" data-i18n="zero_all"></button>
+      <button id="btn-goto-zero" data-i18n="goto_zero"></button>
+      <button id="btn-touch"></button>
+    </div>
+  </section>
+
+  <section class="col-center">
+    <div class="preview" id="preview">
+      <div class="preview-top">
+        <span class="file"><b id="pv-file"></b>
+          <span id="pv-info" class="muted"></span></span>
+        <span class="preview-tools">
+          <button id="pv-top" class="b-dim sel" data-i18n="view_top"></button>
+          <button id="pv-follow" class="b-dim"
+                  data-i18n="follow_tool"></button>
+          <button id="pv-full" class="b-dim icon"
+                  data-i18n-aria="fullscreen">
+            <svg viewBox="0 0 18 18" aria-hidden="true"><path
+              d="M2 7V2h5M11 2h5v5M16 11v5h-5M7 16H2v-5" fill="none"
+              stroke="currentColor" stroke-width="2"/></svg>
+          </button>
+        </span>
+      </div>
+      <canvas id="pv-canvas"></canvas>
+      <div class="ring" id="ring">
+        <div class="ring-in"><b id="ring-val">–</b>
+          <span id="ring-sub" class="muted"></span></div>
+      </div>
+      <div class="preview-bottom">
+        <div class="gcode-lines">
+          <div id="gl-prev" class="gl-prev"></div>
+          <div id="gl-cur" class="gl-cur"></div>
+          <div id="gl-next" class="gl-next"></div>
+        </div>
+        <div class="progress-box">
+          <div class="row-between muted"><span id="pg-label"></span>
+            <span id="pg-pct">0 %</span></div>
+          <div class="bar"><i id="pg-bar"></i></div>
+          <div class="row-between"><span id="pg-elapsed"></span>
+            <span id="pg-remaining" class="muted"></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="cycle">
+      <button id="btn-start" class="b-green">
+        <svg viewBox="0 0 22 22" aria-hidden="true"><path
+          d="M5 3l14 8-14 8z" fill="currentColor"/></svg>
+        <span id="btn-start-text" data-i18n="start"></span></button>
+      <button id="btn-pause" class="b-orange">
+        <svg viewBox="0 0 22 22" aria-hidden="true"><rect x="4" y="3"
+          width="5" height="16" rx="1" fill="currentColor"/><rect x="13"
+          y="3" width="5" height="16" rx="1" fill="currentColor"/></svg>
+        <span data-i18n="pause"></span></button>
+      <button id="btn-stop" class="b-red">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2"
+          width="16" height="16" rx="2" fill="currentColor"/></svg>
+        <span data-i18n="stop"></span></button>
+    </div>
+  </section>
+
+  <section class="col-right">
+    <div class="panel">
+      <div class="panel-title" data-i18n="jog"></div>
+      <div class="jog">
+        <div class="jog-xy">
+          <span></span>
+          <button data-jog="Y" data-dir="1" aria-label="Y+">Y+</button>
+          <span></span>
+          <button data-jog="X" data-dir="-1" aria-label="X−">X−</button>
+          <button id="jog-fast" class="b-accent" data-i18n="jog_fast"
+                  aria-pressed="false"></button>
+          <button data-jog="X" data-dir="1" aria-label="X+">X+</button>
+          <span></span>
+          <button data-jog="Y" data-dir="-1" aria-label="Y−">Y−</button>
+          <span></span>
+        </div>
+        <div class="jog-z">
+          <button data-jog="Z" data-dir="1" aria-label="Z+">Z+</button>
+          <button data-jog="Z" data-dir="-1" aria-label="Z−">Z−</button>
+        </div>
+      </div>
+      <div class="steps" id="jog-steps">
+        <button data-step="0.1">0,1</button>
+        <button data-step="1" class="sel">1</button>
+        <button data-step="10">10</button>
+        <button data-step="0" data-i18n="jog_cont"></button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title" data-i18n="feed_ovr"></div>
+      <div class="ovr">
+        <button id="feed-down" data-i18n-aria="feed_down">−</button>
+        <div class="ovr-val"><b id="feed-val">100 %</b>
+          <span id="feed-sub" class="muted"></span></div>
+        <button id="feed-up" data-i18n-aria="feed_up">+</button>
+      </div>
+      <div class="ovr small">
+        <span class="muted" data-i18n="rapid_ovr"></span>
+        <span class="steps-inline" id="rapid-steps">
+          <button data-rapid="25">25</button>
+          <button data-rapid="50">50</button>
+          <button data-rapid="100" class="sel">100</button>
+        </span>
+      </div>
+    </div>
+    <div class="panel grow-panel">
+      <div class="panel-title" id="tool-title"></div>
+      <div class="tiles" id="tool-tiles"></div>
+    </div>
+  </section>
+</main>
+
+<!-- Console -->
+<main id="view-console" class="view page" hidden>
+  <div class="panel page-panel">
+    <pre id="console"></pre>
+    <form id="console-form" class="row">
+      <input id="console-input" data-i18n-ph="console_ph"
+             autocomplete="off">
+      <button class="b-accent" data-i18n="send"></button>
+    </form>
+  </div>
+</main>
+
+<!-- Settings -->
+<main id="view-settings" class="view page settings" hidden>
+  <nav class="panel settings-menu" id="settings-menu"></nav>
+  <section class="panel settings-body">
+    <h2 id="settings-title"></h2>
+    <div id="settings-rows"></div>
+  </section>
+</main>
+
+<!-- Placeholder for tabs of later parts -->
+<main id="view-coming" class="view page" hidden>
+  <div class="panel page-panel center muted" data-i18n="coming"></div>
+</main>
+
+</div>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="run" class="sel" data-i18n="tab_run"></button>
+  <button data-tab="files" data-i18n="tab_files"></button>
+  <button data-tab="probe" data-i18n="tab_probe"></button>
+  <button data-tab="materials" data-i18n="tab_materials"></button>
+  <button data-tab="console" data-i18n="tab_console"></button>
+  <button data-tab="settings" data-i18n="tab_settings"></button>
+</nav>
+
+<div id="keypad" class="keypad" hidden>
+  <div class="row-between muted"><span data-i18n="keypad_title"></span>
+    <span>G10 L20</span></div>
+  <div id="kp-display" class="kp-display"></div>
+  <div class="kp-keys" id="kp-keys"></div>
+  <div class="kp-actions">
+    <button data-kp="back" data-i18n-aria="backspace">⌫</button>
+    <button data-kp="cancel" data-i18n="cancel"></button>
+    <button data-kp="ok" class="b-accent" data-i18n="confirm"></button>
+  </div>
+</div>
+
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

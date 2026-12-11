@@ -1,0 +1,50 @@
+// Unimo Studio: local display settings (kept in the browser)
+//
+// Copyright (C) 2026  LuKo
+//
+// This file may be distributed under the terms of the GNU GPLv3 license.
+
+const KEY = 'unimo-studio-settings';
+
+export const DEFAULTS = {
+  lang: 'sk',          // sk | en
+  theme: 'dark',       // dark | light
+  size: 'touch',       // touch | compact
+  kbd: 'auto',         // auto | always | never (on-screen keypad)
+  units: 'mm',         // mm | in (display only)
+  sleep: '10',         // minutes, '0' = never
+  sound: true,
+};
+
+let current = load();
+const listeners = [];
+
+function load() {
+  try {
+    return Object.assign({}, DEFAULTS,
+                         JSON.parse(localStorage.getItem(KEY) || '{}'));
+  } catch (e) {
+    return Object.assign({}, DEFAULTS);
+  }
+}
+
+export function get(name) {
+  return current[name];
+}
+
+export function set(name, value) {
+  current[name] = value;
+  localStorage.setItem(KEY, JSON.stringify(current));
+  for (const fn of listeners) fn(name, value);
+}
+
+export function onChange(fn) {
+  listeners.push(fn);
+}
+
+export function apply() {
+  const root = document.documentElement;
+  root.dataset.theme = current.theme;
+  root.dataset.size = current.size;
+  root.lang = current.lang;
+}

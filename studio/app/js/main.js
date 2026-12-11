@@ -1,0 +1,722 @@
+// Unimo Studio: main screen logic
+//
+// Copyright (C) 2026  LuKo
+//
+// This file may be distributed under the terms of the GNU GPLv3 license.
+import { Api } from './api.js';
+import * as settings from './settings.js';
+import { t, applyTo } from './i18n.js';
+
+const AXES = ['X', 'Y', 'Z'];
+const KEEPALIVE_MS = 100;
+const JOG_F = 1200;
+const JOG_F_FAST = 4000;
+const MM_PER_IN = 25.4;
+const $ = (id) => document.getElementById(id);
+
+const api = new Api();
+const ui = {
+  tab: 'run', jogStep: 1, jogFast: false, jogTimer: null,
+  setSection: 'general', kp: null, branding: {}, lastJobState: '',
+  idleTimer: null, file: '',
+};
+
+// ------------------------------------------------------------ helpers
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;',
+    '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function toUnits(mm) {
+  return settings.get('units') === 'in' ? mm / MM_PER_IN : mm;
+}
+
+function fmtLen(mm) {
+  if (mm === undefined || mm === null || isNaN(mm)) return '–';
+  const inch = settings.get('units') === 'in';
+  return toUnits(mm).toFixed(inch ? 4 : 3);
+}
+
+function fmtTime(s) {
+  if (!isFinite(s) || s < 0) return '–';
+  s = Math.round(s);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, '0');
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + sec;
+}
+
+function setHtml(el, html) {
+  if (el.dataset.html === html) return false;
+  el.innerHTML = html;
+  el.dataset.html = html;
+  return true;
+}
+
+function machineType() {
+  return (api.status.machine || {}).type || 'printer';
+}
+
+function ready() {
+  return api.connected && (api.status.webhooks || {}).state === 'ready';
+}
+
+function send(script) {
+  return api.gcode(script).catch(() => {});
+}
+
+function beep(freq) {
+  if (!settings.get('sound')) return;
+  try {
+    const ctx = new AudioContext();
+    const osc = ctx.createOscillator();
+    osc.frequency.value = freq;
+    osc.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.15);
+  } catch (e) { /* no audio */ }
+}
+
+// ------------------------------------------------------------ confirm dialog
+function confirmBox(text) {
+  return new Promise((resolve) => {
+    const box = document.createElement('div');
+    box.className = 'modal-back';
+    box.innerHTML = '<div class="modal" role="dialog" aria-modal="true">'
+      + '<p></p><div class="row"><button class="grow" data-a="0">'
+      + esc(t('cancel')) + '</button><button class="grow b-accent" '
+      + 'data-a="1">' + esc(t('confirm')) + '</button></div></div>';
+    box.querySelector('p').textContent = text;
+    box.addEventListener('click', (ev) => {
+      const a = ev.target.dataset.a;
+      if (a === undefined && ev.target !== box) return;
+      box.remove();
+      resolve(a === '1');
+    });
+    document.body.appendChild(box);
+    box.querySelector('[data-a="1"]').focus();
+  });
+}
+
+// ------------------------------------------------------------ state
+function machineState() {
+  const st = api.status;
+  const wh = st.webhooks || {};
+  const cs = st.cnc_safety || {};
+  const cm = st.cnc_motion || {};
+  if (!api.connected) return 'offline';
+  if (wh.state === 'shutdown' || wh.state === 'error') {
+    return cs.state === 'estop' ? 'estop' : 'alarm';
+  }
+  if (wh.state !== 'ready') return 'startup';
+  if (cs.state === 'needs_homing') return 'needs_homing';
+  if (cm.state && cm.state !== 'idle') return cm.state;
+  const ps = (st.print_stats || {}).state;
+  if (ps === 'printing') return 'run';
+  if (ps === 'paused') return 'held';
+  return 'ready';
+}
+
+const PILL_CLASS = { ready: 'ok', idle: 'ok', run: 'run', jog: 'run',
+  hold: 'warn', held: 'warn', stopping: 'warn', needs_homing: 'warn',
+  startup: 'warn', estop: 'bad', alarm: 'bad', offline: 'bad' };
+
+// ------------------------------------------------------------ render
+function render() {
+  const st = api.status;
+  const state = machineState();
+  const ok = ready();
+  const pill = $('state-pill');
+  pill.className = 'state-pill ' + (PILL_CLASS[state] || '');
+  pill.querySelector('span').textContent = t('st_' + state);
+  const cc = st.cnc_coords || {};
+  $('hdr-wcs').textContent = cc.active || 'G54';
+  $('dro-wcs').textContent = cc.active || 'G54';
+  $('hdr-material').textContent = t('material_none');
+  $('hdr-conn').textContent = api.connected ? t('connected')
+                                            : t('disconnected');
+  renderAlarm(state);
+  renderDro(ok);
+  renderJob(state);
+  renderOverrides();
+  renderTool(ok);
+  for (const id of ['btn-home', 'btn-zero-all', 'btn-goto-zero',
+                    'btn-touch', 'btn-start', 'btn-pause', 'btn-stop',
+                    'feed-down', 'feed-up']) {
+    $(id).disabled = !ok;
+  }
+  document.querySelectorAll('[data-jog], [data-rapid]').forEach((b) => {
+    b.disabled = !ok;
+  });
+  $('btn-estop').disabled = !api.connected;
+  drawPreview();
+}
+
+function renderAlarm(state) {
+  const cs = api.status.cnc_safety || {};
+  const wh = api.status.webhooks || {};
+  const alarm = $('alarm');
+  if (state === 'estop' || state === 'alarm') {
+    alarm.hidden = false;
+    alarm.className = 'alarm';
+    $('alarm-text').textContent = t('st_' + state) + ': ' + (cs.reason
+      || (wh.state_message || '').split('\n')[0]);
+    $('btn-alarm-restart').hidden = false;
+    $('btn-alarm-home').hidden = true;
+  } else if (state === 'needs_homing') {
+    alarm.hidden = false;
+    alarm.className = 'alarm needs';
+    $('alarm-text').textContent = t('alarm_not_homed');
+    $('btn-alarm-restart').hidden = true;
+    $('btn-alarm-home').hidden = false;
+  } else {
+    alarm.hidden = true;
+  }
+}
+
+function positions() {
+  const st = api.status;
+  const mr = st.motion_report || {};
+  const th = st.toolhead || {};
+  const gm = st.gcode_move || {};
+  const live = mr.live_position || th.position || [0, 0, 0, 0];
+  const pos = gm.position || [0, 0, 0, 0];
+  const gpos = gm.gcode_position || [0, 0, 0, 0];
+  return AXES.map((a, i) => ({ axis: a, mach: live[i],
+                               work: live[i] - (pos[i] - gpos[i]) }));
+}
+
+function renderDro(ok) {
+  const html = AXES.map((a) => '<div class="axis"><span class="k">' + a
+    + '</span><button class="val" data-axis="' + a + '" aria-label="'
+    + esc(t('set_axis')) + ' ' + a + '"><b data-w="' + a + '"></b>'
+    + '<span data-m="' + a + '"></span></button><button class="zero" '
+    + 'data-zero="' + a + '">' + esc(t('zero')) + '</button></div>')
+    .join('');
+  setHtml($('dro-axes'), html);
+  for (const p of positions()) {
+    document.querySelector('[data-w="' + p.axis + '"]').textContent =
+      ok ? fmtLen(p.work) : '–';
+    document.querySelector('[data-m="' + p.axis + '"]').textContent =
+      ok ? fmtLen(p.mach) : '–';
+  }
+  document.querySelectorAll('[data-axis], [data-zero]').forEach((b) => {
+    b.disabled = !ok;
+  });
+}
+
+function renderJob(state) {
+  const st = api.status;
+  const ps = st.print_stats || {};
+  const sd = st.virtual_sdcard || {};
+  const file = ps.filename || ui.file;
+  $('pv-file').textContent = file || t('no_file');
+  $('pv-info').textContent = ps.state && ps.state !== 'standby'
+    ? '· ' + ps.state : '';
+  const prog = sd.progress || 0;
+  const pct = Math.round(prog * 100);
+  $('pg-label').textContent = t('progress');
+  $('pg-pct').textContent = pct + ' %';
+  $('pg-bar').style.width = pct + '%';
+  const el = ps.print_duration || 0;
+  $('pg-elapsed').textContent = fmtTime(el) + ' ' + t('elapsed');
+  $('pg-remaining').textContent = (prog > 0.01 ? fmtTime(el / prog - el)
+    : '–') + ' ' + t('remaining');
+  $('ring').style.setProperty('--ring', pct + '%');
+  $('ring-val').textContent = pct + ' %';
+  $('ring-sub').textContent = t('ring_job');
+  const held = state === 'held' || state === 'hold';
+  $('btn-start-text').textContent = held ? t('resume') : t('start');
+  // Sounds on job end
+  if (ps.state !== ui.lastJobState) {
+    if (ps.state === 'complete') beep(880);
+    if (ps.state === 'error') beep(220);
+    ui.lastJobState = ps.state;
+  }
+}
+
+function renderOverrides() {
+  const cm = api.status.cnc_motion || {};
+  const gm = api.status.gcode_move || {};
+  const feed = cm.feed_override !== undefined ? cm.feed_override
+    : Math.round((gm.speed_factor || 1) * 100);
+  $('feed-val').textContent = Math.round(feed) + ' %';
+  const v = (api.status.motion_report || {}).live_velocity || 0;
+  $('feed-sub').textContent = Math.round(toUnits(v * 60))
+    + (settings.get('units') === 'in' ? ' in/min' : ' mm/min');
+  const rapid = cm.rapid_override !== undefined ? cm.rapid_override : 100;
+  document.querySelectorAll('[data-rapid]').forEach((b) => {
+    b.classList.toggle('sel', Number(b.dataset.rapid) === Math.round(rapid));
+  });
+}
+
+function tile(key, value, cls) {
+  return '<div class="tile"><div class="k">' + esc(t(key)) + '</div>'
+    + '<div class="v ' + (cls || '') + '">' + esc(value) + '</div></div>';
+}
+
+function temp(obj) {
+  if (!obj || obj.temperature === undefined) return '–';
+  return obj.temperature.toFixed(0) + ' / ' + (obj.target || 0).toFixed(0)
+    + ' °C';
+}
+
+function renderTool(ok) {
+  const type = machineType();
+  const st = api.status;
+  let title, html;
+  if (type === 'printer') {
+    title = t('tool_printer');
+    html = tile('nozzle', temp(st.extruder))
+      + tile('bed', temp(st.heater_bed))
+      + tile('fan', st.fan ? Math.round((st.fan.speed || 0) * 100) + ' %'
+                           : '–');
+  } else if (type === 'arm') {
+    title = t('tool_arm');
+    html = [1, 2, 3, 4, 5, 6].map((j) => '<div class="tile"><div class="k">'
+      + 'J' + j + '</div><div class="v">–</div></div>').join('');
+  } else {
+    const name = api.toolName();
+    const tl = name ? (st[name] || {}) : {};
+    title = t('tool_plasma');
+    const live = (v, f) => (ok ? f(v) : ['–', '']);
+    const [out, outc] = live(tl.output, (v) => v
+      ? [t('torch_on'), 'on'] : [t('torch_off'), '']);
+    const [arc, arcc] = live(tl.arc_ok, (v) => v
+      ? [t('yes'), 'ok'] : [t('no'), '']);
+    const phase = ok && tl.phase ? t('ph_' + tl.phase) : '–';
+    html = tile('torch', out, outc) + tile('arc_ok', arc, arcc)
+      + tile('arc_voltage', '–') + tile('thc', t('thc_none'))
+      + tile('phase', phase) + tile('pierces', String(tl.pierce_count || 0));
+    if (tl.last_error) {
+      html += '<div class="tile" style="grid-column: span 2"><div '
+        + 'class="v bad">' + esc(tl.last_error) + '</div></div>';
+    }
+  }
+  $('tool-title').textContent = title;
+  setHtml($('tool-tiles'), html);
+  $('btn-touch').textContent = t(type === 'printer' ? 'touch_printer'
+    : type === 'mill' ? 'touch_mill' : 'touch_plasma');
+}
+
+// ------------------------------------------------------------ preview
+// Part 1: machine area, grid origin and tool position. The G-code path
+// renderer follows in part 2.
+function drawPreview() {
+  const cv = $('pv-canvas');
+  const rect = cv.getBoundingClientRect();
+  if (!rect.width) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(rect.width * dpr)) {
+    cv.width = Math.round(rect.width * dpr);
+    cv.height = Math.round(rect.height * dpr);
+  }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, rect.width, rect.height);
+  const cfg = api.settings || {};
+  const xmax = (cfg.stepper_x || {}).position_max || 300;
+  const ymax = (cfg.stepper_y || {}).position_max || 300;
+  const pad = 70;
+  const sc = Math.min((rect.width - 2 * pad) / xmax,
+                      (rect.height - 2 * pad - 60) / ymax);
+  const ox = (rect.width - xmax * sc) / 2;
+  const oy = (rect.height - 60 + ymax * sc) / 2;
+  const css = getComputedStyle(document.documentElement);
+  ctx.strokeStyle = css.getPropertyValue('--line');
+  ctx.lineWidth = 2;
+  ctx.strokeRect(ox, oy - ymax * sc, xmax * sc, ymax * sc);
+  if (!ready()) return;
+  const p = positions();
+  const off = p[0].mach - p[0].work;
+  const offy = p[1].mach - p[1].work;
+  // Work origin
+  ctx.strokeStyle = css.getPropertyValue('--green');
+  ctx.beginPath();
+  ctx.moveTo(ox + off * sc, oy - offy * sc);
+  ctx.lineTo(ox + off * sc + 30, oy - offy * sc);
+  ctx.moveTo(ox + off * sc, oy - offy * sc);
+  ctx.lineTo(ox + off * sc, oy - offy * sc - 30);
+  ctx.stroke();
+  // Tool
+  const x = ox + p[0].mach * sc;
+  const y = oy - p[1].mach * sc;
+  ctx.fillStyle = css.getPropertyValue('--orange');
+  ctx.beginPath();
+  ctx.arc(x, y, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = css.getPropertyValue('--orange');
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(x, y, 14, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+// ------------------------------------------------------------ keypad
+function keypadKeys() {
+  const kbd = settings.get('kbd');
+  if (kbd === 'always') return true;
+  if (kbd === 'never') return false;
+  return settings.get('size') === 'touch'
+    || matchMedia('(pointer: coarse)').matches;
+}
+
+function openKeypad(axis, anchor) {
+  const p = positions().find((q) => q.axis === axis);
+  ui.kp = { axis, text: '', start: p ? fmtLen(p.work) : '0' };
+  const kp = $('keypad');
+  const keys = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '±', '0', ','];
+  setHtml($('kp-keys'), keys.map((k) => '<button data-key="' + k + '">'
+    + k + '</button>').join(''));
+  $('kp-keys').hidden = !keypadKeys();
+  kp.hidden = false;
+  updateKeypad();
+  // Place next to the field, inside the window
+  const r = anchor.getBoundingClientRect();
+  const w = kp.offsetWidth;
+  const h = kp.offsetHeight;
+  let left = r.right + 12;
+  if (left + w > innerWidth - 8) left = Math.max(8, r.left - w - 12);
+  const top = Math.min(Math.max(8, r.top - 20), innerHeight - h - 8);
+  kp.style.left = left + 'px';
+  kp.style.top = top + 'px';
+}
+
+function updateKeypad() {
+  const k = ui.kp;
+  $('kp-display').textContent = k.axis + ' = ' + (k.text
+    || k.start).replace('.', ',');
+}
+
+function keypadInput(key) {
+  const k = ui.kp;
+  if (!k) return;
+  if (key === 'ok') return keypadOk();
+  if (key === 'cancel' || key === 'Escape') return closeKeypad();
+  if (key === 'back' || key === 'Backspace') {
+    k.text = k.text.slice(0, -1);
+  } else if (key === '±' || key === '-') {
+    k.text = k.text.startsWith('-') ? k.text.slice(1) : '-' + k.text;
+  } else if (key === ',' || key === '.') {
+    if (!k.text.includes('.')) k.text = (k.text.replace('-', '') ? k.text
+      : k.text + '0') + '.';
+  } else if (/^[0-9]$/.test(key) && k.text.replace(/[-.]/g, '').length
+             < 9) {
+    k.text += key;
+  }
+  updateKeypad();
+}
+
+function keypadOk() {
+  const k = ui.kp;
+  let v = parseFloat(k.text);
+  closeKeypad();
+  if (isNaN(v)) return;
+  if (settings.get('units') === 'in') v *= MM_PER_IN;
+  send('G10 L20 P0 ' + k.axis + Number(v.toFixed(4)));
+}
+
+function closeKeypad() {
+  ui.kp = null;
+  $('keypad').hidden = true;
+}
+
+// ------------------------------------------------------------ jog
+function jogF() {
+  return ui.jogFast ? JOG_F_FAST : JOG_F;
+}
+
+function startJog(axis, dir) {
+  if (!ready()) return;
+  if (ui.jogStep > 0) {
+    let step = ui.jogStep;
+    if (settings.get('units') === 'in') step *= MM_PER_IN;
+    send('CNC_JOG ' + axis + '=' + (dir * step) + ' F=' + jogF());
+    return;
+  }
+  stopJog();
+  send('CNC_JOG_START AXIS=' + axis + ' DIR=' + dir + ' F=' + jogF());
+  // Keep-alive: the jog stops by itself when these stop arriving
+  ui.jogTimer = setInterval(() => {
+    api.gcode('CNC_JOG_KEEPALIVE', true).catch(() => stopJog());
+  }, KEEPALIVE_MS);
+}
+
+function stopJog() {
+  if (ui.jogTimer === null) return;
+  clearInterval(ui.jogTimer);
+  ui.jogTimer = null;
+  api.gcode('CNC_JOG_STOP', true).catch(() => {});
+}
+
+// ------------------------------------------------------------ tabs
+const VIEWS = { run: 'view-run', console: 'view-console',
+                settings: 'view-settings' };
+
+function showTab(tab) {
+  ui.tab = tab;
+  document.querySelectorAll('#tabs [data-tab]').forEach((b) => {
+    b.classList.toggle('sel', b.dataset.tab === tab);
+  });
+  const view = VIEWS[tab] || 'view-coming';
+  document.querySelectorAll('#views > .view').forEach((v) => {
+    v.hidden = v.id !== view;
+  });
+  if (tab === 'settings') renderSettings();
+  if (tab === 'run') drawPreview();
+}
+
+// ------------------------------------------------------------ console
+function log(text, cls) {
+  const el = $('console');
+  const line = document.createElement('div');
+  line.textContent = text;
+  if (cls) line.className = cls;
+  else if (String(text).startsWith('!!')) line.className = 'err';
+  el.appendChild(line);
+  while (el.childNodes.length > 500) el.removeChild(el.firstChild);
+  el.scrollTop = el.scrollHeight;
+}
+
+// ------------------------------------------------------------ settings
+const SECTIONS = ['general', 'machine', 'plasma', 'materials', 'network',
+                  'updates', 'backups', 'access', 'about'];
+
+function seg(name, options) {
+  const cur = String(settings.get(name));
+  return '<div class="seg">' + options.map(([v, label]) => '<button '
+    + 'data-set="' + name + '" data-v="' + v + '" class="'
+    + (cur === v ? 'sel' : '') + '">' + esc(label) + '</button>')
+    .join('') + '</div>';
+}
+
+function setRow(key, control) {
+  return '<div class="set-row"><div class="lbl"><b>' + esc(t('set_' + key))
+    + '</b><span>' + esc(t('set_' + key + '_h')) + '</span></div>'
+    + control + '</div>';
+}
+
+function renderSettings() {
+  setHtml($('settings-menu'), SECTIONS.map((s) => '<button data-sec="' + s
+    + '" class="' + (s === ui.setSection ? 'sel' : '') + '">'
+    + esc(t('set_' + s)) + '</button>').join(''));
+  $('settings-title').textContent = t('set_' + ui.setSection);
+  let html;
+  if (ui.setSection === 'general') {
+    html = setRow('lang', seg('lang', [['sk', 'Slovenčina'],
+                                       ['en', 'English']]))
+      + setRow('theme', seg('theme', [['dark', t('theme_dark')],
+                                      ['light', t('theme_light')]]))
+      + setRow('size', seg('size', [['touch', t('size_touch')],
+                                    ['compact', t('size_compact')]]))
+      + setRow('kbd', seg('kbd', [['auto', t('kbd_auto')],
+                                  ['always', t('kbd_always')],
+                                  ['never', t('kbd_never')]]))
+      + setRow('units', seg('units', [['mm', 'mm'], ['in', 'inch']]))
+      + setRow('sleep', seg('sleep', [['5', '5 min'], ['10', '10 min'],
+                                      ['0', t('never')]]))
+      + setRow('sound', '<button class="toggle' + (settings.get('sound')
+        ? ' on' : '') + '" data-toggle="sound" role="switch" aria-checked="'
+        + settings.get('sound') + '" aria-label="' + esc(t('set_sound'))
+        + '"><i></i></button>');
+  } else if (ui.setSection === 'about') {
+    html = renderAbout();
+  } else {
+    html = '<p class="muted">' + esc(t('coming')) + '</p>';
+  }
+  setHtml($('settings-rows'), html);
+}
+
+function renderAbout() {
+  const b = ui.branding;
+  const name = b.studio_name || 'Studio';
+  const src = b.source_url || '';
+  return '<div class="about"><p><b>' + esc(name) + '</b> – '
+    + esc(t('about_text')) + '</p>'
+    + '<p><b>' + esc(t('about_license')) + ':</b> GNU General Public '
+    + 'License v3 (<a href="https://www.gnu.org/licenses/gpl-3.0.html" '
+    + 'target="_blank" rel="noopener">gnu.org/licenses/gpl-3.0</a>)</p>'
+    + (src ? '<p><b>' + esc(t('about_source')) + ':</b> <a href="'
+      + esc(src) + '" target="_blank" rel="noopener">' + esc(src)
+      + '</a></p>' : '')
+    + '<p><b>' + esc(t('about_based')) + ':</b></p><ul>'
+    + '<li>Klipper – ' + esc(t('about_authors_k')) + ', GPL v3 – '
+    + '<a href="https://github.com/Klipper3d/klipper" target="_blank" '
+    + 'rel="noopener">github.com/Klipper3d/klipper</a></li>'
+    + '<li>Moonraker – ' + esc(t('about_authors_m')) + ', GPL v3 – '
+    + '<a href="https://github.com/Arksine/moonraker" target="_blank" '
+    + 'rel="noopener">github.com/Arksine/moonraker</a></li>'
+    + '<li>Mainsail – ' + esc(t('about_authors_ms')) + ', GPL v3 – '
+    + '<a href="https://github.com/mainsail-crew/mainsail" target="_blank" '
+    + 'rel="noopener">github.com/mainsail-crew/mainsail</a></li></ul>'
+    + '<p>' + esc(t('about_fonts')) + '</p>'
+    + '<p class="muted">' + esc(t('about_warranty')) + '</p></div>';
+}
+
+// ------------------------------------------------------------ screen sleep
+function wake() {
+  const ov = document.querySelector('.sleep');
+  if (ov) ov.remove();
+  clearTimeout(ui.idleTimer);
+  const min = Number(settings.get('sleep'));
+  if (min > 0) ui.idleTimer = setTimeout(trySleep, min * 60000);
+}
+
+function trySleep() {
+  const s = machineState();
+  if (s === 'run' || s === 'hold' || s === 'held' || s === 'jog') {
+    wake();
+    return;
+  }
+  const ov = document.createElement('div');
+  ov.className = 'sleep';
+  document.body.appendChild(ov);
+}
+
+// ------------------------------------------------------------ binding
+function bind() {
+  $('btn-estop').onclick = async () => {
+    // The real E-stop is the hardware circuit; this is a software stop
+    if (await confirmBox(t('confirm_estop'))) {
+      api.call('printer.emergency_stop').catch(() => {});
+    }
+  };
+  $('btn-alarm-restart').onclick = () =>
+    api.call('printer.firmware_restart').catch(() => {});
+  $('btn-alarm-home').onclick = () => send('G28');
+  $('btn-home').onclick = () => send('G28');
+  $('btn-zero-all').onclick = () => send('G10 L20 P0 X0 Y0 Z0');
+  $('btn-goto-zero').onclick = async () => {
+    if (await confirmBox(t('confirm_goto'))) send('G90\nG0 X0 Y0');
+  };
+  $('btn-touch').onclick = () => {
+    const type = machineType();
+    send(type === 'printer' ? 'G28' : 'TOUCH_OFF');
+  };
+  $('btn-start').onclick = () => {
+    const s = machineState();
+    if (s === 'held' || s === 'hold') { send('CNC_RESUME'); return; }
+    const file = (api.status.print_stats || {}).filename || ui.file;
+    if (!file) { log(t('pick_file'), 'err'); showToast(t('pick_file'));
+                 return; }
+    api.call('printer.print.start', { filename: file })
+      .catch((e) => log('!! ' + e.message));
+  };
+  $('btn-pause').onclick = () => send('CNC_HOLD');
+  $('btn-stop').onclick = () => send('CNC_STOP');
+  $('feed-down').onclick = () => feedStep(-10);
+  $('feed-up').onclick = () => feedStep(10);
+  $('jog-fast').onclick = () => {
+    ui.jogFast = !ui.jogFast;
+    $('jog-fast').setAttribute('aria-pressed', String(ui.jogFast));
+  };
+  document.querySelectorAll('[data-step]').forEach((b) => {
+    b.onclick = () => {
+      document.querySelectorAll('[data-step]').forEach((x) =>
+        x.classList.toggle('sel', x === b));
+      ui.jogStep = Number(b.dataset.step);
+    };
+  });
+  document.querySelectorAll('[data-rapid]').forEach((b) => {
+    b.onclick = () => send('CNC_RAPID_OVERRIDE S=' + b.dataset.rapid);
+  });
+  document.querySelectorAll('[data-jog]').forEach((b) => {
+    b.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      b.setPointerCapture(ev.pointerId);
+      startJog(b.dataset.jog, Number(b.dataset.dir));
+    });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      b.addEventListener(n, stopJog);
+    }
+  });
+  window.addEventListener('blur', stopJog);
+  document.addEventListener('visibilitychange', stopJog);
+  document.querySelectorAll('#tabs [data-tab]').forEach((b) => {
+    b.onclick = () => showTab(b.dataset.tab);
+  });
+  // Delegated clicks for generated controls
+  document.body.addEventListener('click', (ev) => {
+    const el = ev.target.closest('button');
+    if (!el) {
+      if (ui.kp && !ev.target.closest('#keypad')) closeKeypad();
+      return;
+    }
+    const d = el.dataset;
+    if (d.zero) send('G10 L20 P0 ' + d.zero + '0');
+    else if (d.axis) { ev.stopPropagation(); openKeypad(d.axis, el); }
+    else if (d.key) keypadInput(d.key);
+    else if (d.kp) keypadInput(d.kp);
+    else if (d.sec) { ui.setSection = d.sec; renderSettings(); }
+    else if (d.set) settings.set(d.set, d.v);
+    else if (d.toggle) settings.set(d.toggle, !settings.get(d.toggle));
+    else if (ui.kp && !el.closest('#keypad')) closeKeypad();
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (!ui.kp) return;
+    const k = ev.key === 'Enter' ? 'ok' : ev.key;
+    if (/^[0-9.,-]$/.test(k) || ['ok', 'Escape', 'Backspace'].includes(k)) {
+      ev.preventDefault();
+      keypadInput(k);
+    }
+  });
+  $('console-form').onsubmit = (ev) => {
+    ev.preventDefault();
+    const v = $('console-input').value.trim();
+    if (!v) return;
+    $('console-input').value = '';
+    send(v);
+  };
+  for (const n of ['pointerdown', 'keydown']) {
+    document.addEventListener(n, wake, true);
+  }
+  window.addEventListener('resize', drawPreview);
+  settings.onChange((name) => {
+    settings.apply();
+    applyTo(document);
+    if (name === 'sleep') wake();
+    render();
+    if (ui.tab === 'settings') renderSettings();
+    requestAnimationFrame(drawPreview);
+  });
+  api.addEventListener('status', render);
+  api.addEventListener('connection', (ev) => {
+    if (!ev.detail) stopJog();
+    render();
+  });
+  api.addEventListener('gcode', (ev) => log(ev.detail));
+  api.addEventListener('sent', (ev) => log('> ' + ev.detail, 'cmd'));
+}
+
+function feedStep(delta) {
+  const cur = (api.status.cnc_motion || {}).feed_override || 100;
+  const v = Math.min(200, Math.max(10, Math.round(cur / 10) * 10 + delta));
+  send('M220 S' + v);
+}
+
+function showToast(text) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = text;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+async function loadBranding() {
+  try {
+    const r = await fetch('branding/branding.json');
+    ui.branding = await r.json();
+    $('brand-name').textContent = (ui.branding.name || '').toUpperCase();
+    document.title = ui.branding.studio_name || document.title;
+  } catch (e) { /* keep defaults */ }
+}
+
+settings.apply();
+applyTo(document);
+bind();
+render();
+wake();
+loadBranding();
+api.connect();
+// Expose for tests and debugging in the browser console
+window.studio = { api, ui, settings };
