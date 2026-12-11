@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+# Live tests of CNC mode on the running simulated machine (via Moonraker)
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# ONLY for the simulated machine (Linux process MCU with simulated GPIO).
+# It moves the machine: never point it at a real machine.
+#
+# Each test prints one JSON line and the script exits non-zero on failure.
+import argparse, json, math, sys, time, urllib.request, urllib.parse, uuid
+
+BASE = 'http://localhost:7125'
+
+def api(method, path, params=None, body=None, headers=None):
+    url = BASE + path
+    if params:
+        url += '?' + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, data=body, method=method,
+                                 headers=headers or {})
+    with urllib.request.urlopen(req, timeout=600) as resp:
+        data = json.loads(resp.read().decode())
+        return data.get('result', data)
+
+def gcode(script):
+    return api('POST', '/printer/gcode/script', {'script': script})
+
+def query(*objs):
+    return api('GET', '/printer/objects/query', {o: '' for o in objs})['status']
+
+def upload(name, text):
+    boundary = uuid.uuid4().hex
+    body = ('--%s\r\nContent-Disposition: form-data; name="file";'
+            ' filename="%s"\r\nContent-Type: text/plain\r\n\r\n%s\r\n--%s--'
+            '\r\n' % (boundary, name, text, boundary)).encode()
+    api('POST', '/server/files/upload', body=body, headers={
+        'Content-Type': 'multipart/form-data; boundary=%s' % boundary})
+
+def live_pos():
+    return query('motion_report')['motion_report']['live_position'][:3]
+
+def wait_for(cond, timeout, poll=0.02):
+    end = time.time() + timeout
+    while time.time() < end:
+        res = cond()
+        if res:
+            return res
+        time.sleep(poll)
+    return None
+
+def check_ready():
+    st = query('webhooks', 'machine')
+    if st['webhooks']['state'] != 'ready':
+        raise Exception('printer not ready: ' + st['webhooks']['state'])
+    if not st.get('machine', {}).get('cnc_mode'):
+        raise Exception('machine is not in CNC mode')
+
+def start_job(name, lines):
+    upload(name, '\n'.join(lines) + '\n')
+    api('POST', '/printer/print/start', {'filename': name})
+
+def job_state():
+    return query('print_stats')['print_stats']['state']
+
+def test_feed_hold(feed=3000., accel=500.):
+    # Long straight cut, hold in the middle, resume, check end position
+    gcode('G90\nG0 X100 Y100 Z20 F9000\nM400')
+    start_job('cnc_test_hold.gcode', ['G1 X1000 Y100 F%d' % (feed,)])
+    wait_for(lambda: query('cnc_motion')['cnc_motion']['state'] == 'run', 10)
+    time.sleep(3.)
+    p_hold = live_pos()
+    t0 = time.time()
+    gcode('PAUSE')
+    t_api = time.time() - t0
+    held = wait_for(
+        lambda: query('cnc_motion')['cnc_motion']['state'] == 'held', 10)
+    t_held = time.time() - t0
+    p_stop = live_pos()
+    time.sleep(2.)
+    p_after = live_pos()
+    drift = abs(p_after[0] - p_stop[0])
+    ps_paused = job_state()
+    gcode('RESUME')
+    done = wait_for(lambda: job_state() == 'complete', 60, poll=0.2)
+    wait_for(lambda: query('cnc_motion')['cnc_motion']['state'] == 'idle',
+             30, poll=0.2)
+    p_end = live_pos()
+    v = feed / 60.
+    stop_dist = p_stop[0] - p_hold[0]
+    res = {
+        'test': 'feed_hold', 'api_s': round(t_api, 3),
+        'hold_to_standstill_s': round(t_held, 3),
+        'reported_latency_s':
+            query('cnc_motion')['cnc_motion']['last_hold_latency'],
+        'stop_distance_mm': round(stop_dist, 2),
+        'pure_decel_mm': round(v * v / (2. * accel), 2),
+        'drift_while_held_mm': round(drift, 4),
+        'print_state_while_held': ps_paused,
+        'end_x': round(p_end[0], 3),
+    }
+    res['ok'] = bool(held and done and drift < 0.001
+                     and abs(p_end[0] - 1000.) < 0.01
+                     and ps_paused == 'paused')
+    return res
+
+def dist_to_rect(p, x0, y0, x1, y1):
+    # Distance of point p from the outline of rectangle x0,y0 - x1,y1
+    x, y = p[0], p[1]
+    dx = min(abs(x - x0), abs(x - x1)) if y0 <= y <= y1 else None
+    dy = min(abs(y - y0), abs(y - y1)) if x0 <= x <= x1 else None
+    cands = [d for d in (dx, dy) if d is not None]
+    if not cands:
+        return min(math.hypot(x - cx, y - cy)
+                   for cx in (x0, x1) for cy in (y0, y1))
+    return min(cands)
+
+def test_hold_on_path(holds=8, feed=3000.):
+    # Repeated holds on a rectangle (including near corners); every
+    # sampled position must stay on the programmed outline.
+    import random
+    rnd = random.Random(42)
+    x0, y0, x1, y1 = 200., 200., 300., 260.
+    gcode('G90\nG0 X%.1f Y%.1f Z20 F9000\nM400' % (x0, y0))
+    lines = []
+    for _ in range(4):
+        lines += ['G1 X%.1f Y%.1f F%d' % (x1, y0, feed),
+                  'G1 X%.1f Y%.1f' % (x1, y1), 'G1 X%.1f Y%.1f' % (x0, y1),
+                  'G1 X%.1f Y%.1f' % (x0, y0)]
+    start_job('cnc_test_hold_path.gcode', lines)
+    wait_for(lambda: query('cnc_motion')['cnc_motion']['state'] == 'run', 10)
+    max_dev = 0.
+    held_ok = 0
+    t_next = time.time() + rnd.uniform(0.5, 2.)
+    while True:
+        st = query('cnc_motion', 'print_stats', 'motion_report', 'webhooks')
+        if st['webhooks']['state'] != 'ready':
+            return {'test': 'hold_on_path', 'ok': False,
+                    'error': st['webhooks']['state_message'][:120]}
+        p = st['motion_report']['live_position']
+        max_dev = max(max_dev, dist_to_rect(p, x0, y0, x1, y1))
+        if (st['print_stats']['state'] == 'complete'
+                and st['cnc_motion']['state'] == 'idle'):
+            break
+        if held_ok < holds and time.time() >= t_next:
+            gcode('PAUSE')
+            if wait_for(lambda: query('cnc_motion')['cnc_motion']['state']
+                        == 'held', 5):
+                held_ok += 1
+            p = live_pos()
+            max_dev = max(max_dev, dist_to_rect(p, x0, y0, x1, y1))
+            time.sleep(rnd.uniform(0.2, 1.))
+            gcode('RESUME')
+            t_next = time.time() + rnd.uniform(0.3, 2.)
+        time.sleep(0.03)
+    p_end = live_pos()
+    res = {'test': 'hold_on_path', 'holds': held_ok,
+           'max_deviation_mm': round(max_dev, 4),
+           'end': [round(v, 3) for v in p_end[:2]]}
+    res['ok'] = (held_ok == holds and max_dev < 0.05
+                 and abs(p_end[0] - x0) < 0.01 and abs(p_end[1] - y0) < 0.01)
+    return res
+
+TESTS = {'feed_hold': test_feed_hold, 'hold_on_path': test_hold_on_path}
+
+def main():
+    global BASE
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--url', default=BASE)
+    ap.add_argument('--horizon', type=float, default=None,
+                    help='commit horizon to set before the tests')
+    ap.add_argument('tests', nargs='*', default=sorted(TESTS))
+    args = ap.parse_args()
+    BASE = args.url
+    check_ready()
+    gcode('G28')
+    if args.horizon is not None:
+        gcode('CNC_HORIZON HORIZON=%.3f' % (args.horizon,))
+    ok = True
+    for name in args.tests:
+        res = TESTS[name]()
+        print(json.dumps(res))
+        sys.stdout.flush()
+        ok = ok and res['ok']
+    sys.exit(0 if ok else 1)
+
+if __name__ == '__main__':
+    main()

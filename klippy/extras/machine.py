@@ -16,14 +16,18 @@ class Machine:
         self.printer = config.get_printer()
         self.machine_type = config.getchoice(
             'type', {t: t for t in MACHINE_TYPES}, 'printer')
-        self.cnc = None
+        self.cnc = self.motion = None
         if self.machine_type != 'printer':
             from . import cnc_toolhead
             self.cnc = cnc_toolhead.CncToolHead(config, self.machine_type)
             self.printer.add_object('cnc_toolhead', self.cnc)
+            from . import cnc_motion
+            self.motion = cnc_motion.CncMotion(config, self.cnc)
+            self.printer.add_object('cnc_motion', self.motion)
         else:
             # Options only valid in CNC mode must not be silently ignored
-            for opt in ['commit_horizon']:
+            for opt in ['commit_horizon', 'segment_ratio',
+                        'min_segment_length']:
                 if config.get(opt, None) is not None:
                     raise config.error(
                         "Option '%s' in section [machine] requires a CNC"

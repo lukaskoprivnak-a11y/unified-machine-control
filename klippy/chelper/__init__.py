@@ -3,6 +3,7 @@
 # Copyright (C) 2016-2021  Kevin O'Connor <kevin@koconnor.net>
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
+# Modified 2026 by LuKo - add trapq_cnc.c (CNC feed hold replanning)
 import os, logging
 import cffi
 
@@ -21,7 +22,7 @@ SOURCE_FILES = [
     'itersolve.c', 'trapq.c', 'pollreactor.c', 'msgblock.c', 'trdispatch.c',
     'kin_cartesian.c', 'kin_delta.c', 'kin_deltesian.c', 'kin_polar.c',
     'kin_rotary_delta.c', 'kin_winch.c',
-    'kin_extruder.c', 'kin_shaper.c', 'kin_idex.c',
+    'kin_extruder.c', 'kin_shaper.c', 'kin_idex.c', 'trapq_cnc.c',
 ]
 DEST_LIB = "c_helper.so"
 OTHER_FILES = [
@@ -111,6 +112,9 @@ defs_trapq = """
         , double pos_x, double pos_y, double pos_z);
     int trapq_extract_old(struct trapq *tq, struct pull_move *p, int max
         , double start_time, double end_time);
+    int trapq_cnc_extract_future(struct trapq *tq, struct pull_move *p
+        , int max, double start_time);
+    int trapq_cnc_truncate(struct trapq *tq, double cut_time);
 """
 
 defs_kin_cartesian = """

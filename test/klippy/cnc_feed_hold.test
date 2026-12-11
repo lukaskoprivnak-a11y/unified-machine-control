@@ -1,0 +1,26 @@
+# Tests the CNC motion executor (segmenting, feed hold/resume commands)
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+# Real-time hold during motion is tested on the live simulation with
+# scripts/cnc_live_test.py (batch mode has no real time).
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG ../../config/sample-plasma-table-sim.cfg
+
+G28
+G1 Z20 F1200
+# Long moves are cut into short segments
+G0 X2000 Y1000 F9000
+G1 X100 Y1000 F3000
+G2 X100 Y800 I0 J-100
+# Hold and resume while nothing is moving
+M400
+CNC_HOLD
+CNC_HOLD
+CNC_RESUME
+CNC_RESUME
+G91
+G1 X10 Y-10 F3000
+G90
+G0 X0 Y0 Z280 F9000
