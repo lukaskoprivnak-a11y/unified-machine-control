@@ -4,7 +4,8 @@
 // lines live in memory, so steppers, endstops and output pins can be
 // configured on a PC or VM without any /dev/gpiochip device. Outputs only
 // store their value. Inputs return the level implied by the configured
-// bias: pull-up reads 1, pull-down or no bias reads 0.
+// bias: pull-up reads 1, pull-down or no bias reads 0. The host can
+// change an input level with the gpio_sim_set command (sim_io module).
 //
 // Copyright (C) 2026  LuKo
 //
@@ -85,3 +86,14 @@ gpio_in_read(struct gpio_in g)
 {
     return g.line->state;
 }
+
+// Test hook: set the level of a simulated line from the host (arc OK,
+// probe, buttons, E-stop input). Only exists in the simulated build, so
+// a real MCU never accepts it.
+void
+command_gpio_sim_set(uint32_t *args)
+{
+    struct gpio_line *line = lookup_line(args[0]);
+    line->state = !!args[1];
+}
+DECL_COMMAND(command_gpio_sim_set, "gpio_sim_set pin=%u value=%c");

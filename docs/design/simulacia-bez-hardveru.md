@@ -47,8 +47,8 @@ posielať G-kód bez akejkoľvek dosky.
 - Linux MCU na pomalej VM potrebuje real-time prioritu (`klipper.elf -r`,
   v systemd `LimitRTPRIO=99`) a nízky počet krokov za sekundu. Ukážkový konfig
   preto používa `microsteps: 2`, inak hrozí „Stepper too far in past".
-- Neskôr sa dá rozšíriť o ovládanie vstupov zvonka (napr. sonda, arc OK, THC),
-  aby sa dali testovať aj procesné moduly.
+- Vstupy sa dajú meniť zvonka príkazom MCU `gpio_sim_set` (modul `[sim_io]`,
+  príkazy `SIM_INPUT` a `SIM_ARC`, pozri `k8-horak.md`).
 
 ## Zásah do pôvodného kódu Klippera
 

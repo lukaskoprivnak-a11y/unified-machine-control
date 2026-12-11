@@ -1,0 +1,30 @@
+# Tests the CNC torch tool (relay, M3/M5, hold, stop) and sim_io commands
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG ../../config/sample-plasma-table-sim.cfg
+
+G28
+G53 G0 Z20 F3000
+G10 L20 P1 X0 Y0 Z0
+; M3: pierce height, relay on, arc OK (assumed in batch mode), cut height
+M3
+G1 X100 Y100 F3000
+M5
+G0 X200
+M3
+G1 X300 F3000
+CNC_HOLD
+CNC_RESUME
+G1 X400
+M5
+; Simulated inputs (commands go to the sim MCU)
+SIM_INPUT PIN=gpiochip0/gpio25 VALUE=1
+SIM_INPUT PIN=gpiochip0/gpio25 VALUE=0
+SIM_ARC FAIL=1
+SIM_ARC FAIL=0
+M3
+CNC_STOP
+G0 X0 Y0

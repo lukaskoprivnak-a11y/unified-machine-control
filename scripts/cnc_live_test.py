@@ -407,8 +407,81 @@ def test_program():
                      and res['not_started'])
     return res
 
+def torch():
+    return query('cnc_tool torch')['cnc_tool torch']
+
+def wait_torch(cond, timeout):
+    return bool(wait_for(lambda: cond(torch()), timeout))
+
+TORCH_JOB = ['G90', 'G0 X100 Y100', 'M3', 'G1 X600 F3000', 'M5',
+             'G0 X100 Y100']
+
+def test_torch():
+    res = {'test': 'torch'}
+    gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90\nG0 Z20\nM400')
+    gcode('G10 L20 P1 Z0\nSIM_ARC FAIL=0')
+    # Console: M3 waits for arc OK, M5 switches off
+    gcode('M3\nM400')
+    t = torch()
+    res['m3_on'] = t['output'] == 1 and t['arc_ok']
+    res['cut_z'] = round(live_pos()[2], 3)
+    gcode('M5')
+    res['m5_off'] = torch()['output'] == 0
+    # Arc lost while cutting: feed hold, torch off, relight on resume
+    start_job('torch_job.gcode', TORCH_JOB)
+    res['cutting'] = wait_torch(lambda t: t['phase'] == 'cutting', 15)
+    time.sleep(1.5)
+    gcode('SIM_ARC LOSS=1')
+    t0 = time.time()
+    res['loss_held'] = bool(wait_for(lambda: query('cnc_motion')[
+        'cnc_motion']['state'] == 'held', 5))
+    res['loss_torch_off'] = torch()['output'] == 0
+    res['loss_stop_s'] = round(time.time() - t0, 2)
+    gcode('CNC_RESUME')
+    res['relit'] = wait_torch(lambda t: t['phase'] == 'cutting'
+                              and t['output'] == 1, 10)
+    # Operator hold: torch off, relight on resume
+    time.sleep(0.3)
+    gcode('CNC_HOLD')
+    res['hold_off'] = wait_torch(lambda t: t['output'] == 0, 1)
+    gcode('CNC_RESUME')
+    res['hold_relit'] = wait_torch(lambda t: t['output'] == 1
+                                   and t['phase'] == 'cutting', 10)
+    res['complete'] = bool(wait_for(lambda: job_state() == 'complete', 30))
+    res['end_off'] = torch()['output'] == 0
+    res['pierces'] = torch()['pierce_count']
+    # Cycle stop while cutting: torch off, job cancelled
+    wait_idle()
+    start_job('torch_job2.gcode', TORCH_JOB)
+    wait_torch(lambda t: t['phase'] == 'cutting', 15)
+    time.sleep(0.3)
+    gcode('CNC_STOP')
+    res['stop_off'] = torch()['output'] == 0
+    res['stop_state'] = job_state()
+    # No arc OK in a program: torch off, job stops with an error
+    wait_idle()
+    gcode('SIM_ARC FAIL=1')
+    start_job('torch_job3.gcode', TORCH_JOB)
+    res['fail_stopped'] = bool(wait_for(lambda: job_state() in (
+        'error', 'cancelled'), 15))
+    res['fail_off'] = torch()['output'] == 0
+    res['fail_error'] = torch()['last_error']
+    gcode('SIM_ARC FAIL=0')
+    wait_idle()
+    gcode('G10 L2 P1 X0 Y0 Z0')
+    res['ok'] = bool(res['m3_on']
+                     and abs(res['cut_z'] - 21.5) < 0.01 and res['m5_off']
+                     and res['cutting'] and res['loss_held']
+                     and res['loss_torch_off'] and res['relit']
+                     and res['hold_off'] and res['hold_relit']
+                     and res['complete'] and res['end_off']
+                     and res['stop_off'] and res['fail_stopped']
+                     and res['fail_off'])
+    return res
+
 TESTS = {'coords': test_coords,
          'program': test_program,
+         'torch': test_torch,
          'jog': test_jog,
          'overrides': test_overrides,
          'feed_hold': test_feed_hold,

@@ -1,0 +1,10 @@
+# [sim_io] on a real MCU (atmega2560) must stop with a config error
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY atmega2560.dict
+CONFIG sim_io_real_mcu.cfg
+SHOULD_FAIL
+
+G28

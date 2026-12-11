@@ -85,6 +85,7 @@ class CncMotion:
         gcode.register_command('CNC_RAPID_OVERRIDE',
                                self.cmd_CNC_RAPID_OVERRIDE,
                                desc=self.cmd_CNC_RAPID_OVERRIDE_help)
+        self.pre_move_hooks = []
         webhooks = self.printer.lookup_object('webhooks')
         webhooks.register_endpoint('cnc/hold', self._handle_web_hold)
         webhooks.register_endpoint('cnc/resume', self._handle_web_resume)
@@ -216,9 +217,20 @@ class CncMotion:
             pass
         finally:
             self.active_moves -= 1
+    def register_pre_move_hook(self, hook):
+        # hook() runs in the G-code context before every segment (after a
+        # feed hold was released); a tool uses it to relight before the
+        # motion continues. It may block, raise an error or CycleStop.
+        self.pre_move_hooks.append(hook)
+    def wait_while_held(self):
+        self._wait_while_held()
     def _wait_and_refeed(self):
         while True:
             self._wait_while_held()
+            for hook in self.pre_move_hooks:
+                hook()
+            if self.hold_requested:
+                continue
             if not self.refeed:
                 return
             pos, speed, rapid, base_factor = self.refeed.pop(0)
