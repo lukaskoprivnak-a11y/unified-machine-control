@@ -1,0 +1,10 @@
+# [cnc_safety] with [machine] type: printer must stop with a config error
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_safety_printer.cfg
+SHOULD_FAIL
+
+G28

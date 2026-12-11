@@ -96,4 +96,5 @@ command_gpio_sim_set(uint32_t *args)
     struct gpio_line *line = lookup_line(args[0]);
     line->state = !!args[1];
 }
-DECL_COMMAND(command_gpio_sim_set, "gpio_sim_set pin=%u value=%c");
+DECL_COMMAND_FLAGS(command_gpio_sim_set, HF_IN_SHUTDOWN,
+                   "gpio_sim_set pin=%u value=%c");

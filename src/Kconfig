@@ -1,4 +1,5 @@
 # Main Kconfig settings
+# Modified 2026 by LuKo – optional CNC safety inputs (WANT_CNC_SAFETY)
 
 mainmenu "Klipper Firmware Configuration"
 
@@ -116,6 +117,10 @@ config WANT_BUTTONS
     bool
     depends on HAVE_GPIO
     default y
+config WANT_CNC_SAFETY
+    bool
+    depends on HAVE_GPIO
+    default y if !MACH_AVR
 config WANT_TMCUART
     bool
     depends on HAVE_GPIO
@@ -221,6 +226,9 @@ config WANT_HARD_PWM
     depends on HAVE_GPIO_HARD_PWM
 config WANT_BUTTONS
     bool "Support GPIO based button reading"
+    depends on HAVE_GPIO
+config WANT_CNC_SAFETY
+    bool "Support MCU side E-stop / hard limit inputs (CNC mode)"
     depends on HAVE_GPIO
 config WANT_TMCUART
     bool "Support Trinamic stepper motor driver UART communication"

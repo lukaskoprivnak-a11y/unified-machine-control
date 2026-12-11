@@ -1,4 +1,5 @@
 # Main code build rules
+# Modified 2026 by LuKo – cnc_safety.c (MCU side E-stop / limit inputs)
 
 src-y += sched.c command.c basecmd.c debugcmds.c
 src-$(CONFIG_HAVE_GPIO) += initial_pins.c gpiocmds.c stepper.c endstop.c \
@@ -10,6 +11,7 @@ src-$(CONFIG_WANT_HARD_PWM) += pwmcmds.c
 src-$(CONFIG_HAVE_GPIO_SDIO) += sdiocmds.c
 
 src-$(CONFIG_WANT_BUTTONS) += buttons.c
+src-$(CONFIG_WANT_CNC_SAFETY) += cnc_safety.c
 src-$(CONFIG_WANT_TMCUART) += tmcuart.c
 src-$(CONFIG_WANT_NEOPIXEL) += neopixel.c
 src-$(CONFIG_WANT_PULSE_COUNTER) += pulse_counter.c

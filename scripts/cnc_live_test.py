@@ -544,10 +544,97 @@ def test_probe():
                      and abs(res['touch_off_z'] - 3.8) < 0.01)
     return res
 
+ESTOP_PIN = 'gpiochip0/gpio26'
+LIMIT_PIN = 'gpiochip0/gpio27'
+BUTTON_PINS = {'hold': 'gpiochip0/gpio28', 'start': 'gpiochip0/gpio29',
+               'stop': 'gpiochip0/gpio30'}
+
+def sim_input(pin, value):
+    gcode('SIM_INPUT PIN=%s VALUE=%d' % (pin, value))
+
+def press(name):
+    sim_input(BUTTON_PINS[name], 1)
+    time.sleep(0.1)
+    sim_input(BUTTON_PINS[name], 0)
+
+def safety():
+    return query('cnc_safety')['cnc_safety']
+
+def restart_and_wait():
+    api('POST', '/printer/firmware_restart')
+    time.sleep(3.)
+    return wait_for(lambda: query('webhooks')['webhooks']['state']
+                    in ('ready', 'shutdown'), 60, poll=0.5)
+
+def test_safety():
+    res = {'test': 'safety'}
+    gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90\nG0 Z20\nM400')
+    gcode('G10 L20 P1 Z0\nSIM_ARC FAIL=0')
+    # Machine buttons during a cut
+    start_job('safety_job.gcode', TORCH_JOB)
+    wait_torch(lambda t: t['phase'] == 'cutting', 15)
+    press('hold')
+    res['button_hold'] = bool(wait_for(lambda: query('cnc_motion')[
+        'cnc_motion']['state'] == 'held', 5))
+    res['button_hold_torch_off'] = torch()['output'] == 0
+    press('start')
+    res['button_start'] = wait_torch(lambda t: t['output'] == 1
+                                     and t['phase'] == 'cutting', 10)
+    press('stop')
+    res['button_stop'] = bool(wait_for(lambda: job_state() == 'cancelled',
+                                       10))
+    wait_idle()
+    # E-stop input while cutting: MCU shuts down, torch off
+    start_job('safety_job2.gcode', TORCH_JOB)
+    wait_torch(lambda t: t['phase'] == 'cutting', 15)
+    t0 = time.time()
+    sim_input(ESTOP_PIN, 1)
+    res['estop_shutdown'] = bool(wait_for(lambda: query('webhooks')[
+        'webhooks']['state'] == 'shutdown', 5))
+    res['estop_s'] = round(time.time() - t0, 2)
+    st = safety()
+    res['estop_state'] = st['state']
+    res['estop_reason'] = st['reason']
+    res['estop_torch_off'] = torch()['output'] == 0
+    # Restart refused (MCU shuts down again) while the input is active
+    restart_and_wait()
+    time.sleep(1.)
+    res['restart_latched'] = query('webhooks')['webhooks'][
+        'state'] == 'shutdown'
+    sim_input(ESTOP_PIN, 0)
+    restart_and_wait()
+    res['released_ready'] = query('webhooks')['webhooks']['state'] == 'ready'
+    res['needs_homing'] = safety()['state'] == 'needs_homing'
+    res['move_refused'] = gcode_err('G0 X10') is not None
+    # Hard limit chain
+    gcode('G28')
+    sim_input(LIMIT_PIN, 1)
+    wait_for(lambda: query('webhooks')['webhooks']['state'] == 'shutdown',
+             5)
+    st = safety()
+    res['limit_state'] = st['state']
+    res['limit_reason'] = st['reason']
+    sim_input(LIMIT_PIN, 0)
+    restart_and_wait()
+    gcode('G28')
+    res['ready_again'] = safety()['state'] == 'ready'
+    gcode('G10 L2 P1 X0 Y0 Z0')
+    res['ok'] = bool(res['button_hold'] and res['button_hold_torch_off']
+                     and res['button_start'] and res['button_stop']
+                     and res['estop_shutdown'] and res['estop_state'] ==
+                     'estop' and res['estop_torch_off']
+                     and res['restart_latched'] and res['released_ready']
+                     and res['needs_homing'] and res['move_refused']
+                     and res['limit_state'] == 'alarm'
+                     and 'limit' in (res['limit_reason'] or '')
+                     and res['ready_again'])
+    return res
+
 TESTS = {'coords': test_coords,
          'program': test_program,
          'torch': test_torch,
          'probe': test_probe,
+         'safety': test_safety,
          'jog': test_jog,
          'overrides': test_overrides,
          'feed_hold': test_feed_hold,
