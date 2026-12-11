@@ -541,3 +541,36 @@ button svg { flex-shrink: 0; }
   .cfg-problems { width: auto; max-height: 30vh; }
   .cfg-bar button { flex: 1; }
 }
+
+/* Sheet map (Probing tab) and its header chip */
+#view-probe .page-panel { overflow: auto; }
+.sheet-map { margin-top: 18px; display: flex; flex-direction: column;
+  gap: 12px; }
+.sm-area { flex-wrap: wrap; }
+.sm-actions { flex-wrap: wrap; }
+.sm-actions button { height: 52px; }
+.sm-progress .bar { margin-top: 6px; }
+.sm-warn { padding: 10px 12px; border-radius: var(--radius-s);
+  background: var(--orange-soft); color: var(--orange); font-weight: 600;
+  border: 1px solid var(--orange); }
+.sm-map { display: flex; gap: 16px; align-items: flex-end;
+  flex-wrap: wrap; }
+.sm-map svg { max-width: 100%; height: auto; }
+.sm-map svg text { font: 600 12px 'IBM Plex Mono', monospace;
+  fill: #fff; }
+.sm-legend { display: flex; flex-direction: column; gap: 6px;
+  font-size: 13px; }
+.sm-legend i { display: inline-block; width: 14px; height: 14px;
+  border-radius: 3px; margin-right: 6px; vertical-align: -2px; }
+.sm-tiles { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.sm-saved-row { padding: 4px 0; }
+.map-chip { flex-shrink: 0; height: 48px; padding: 0 14px;
+  background: var(--accent-soft); color: var(--accent-soft-text);
+  border: 2px solid var(--accent); border-radius: 999px; font-size: 14px;
+  font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
+.map-chip .short { display: none; }
+@media (max-width: 700px) {
+  .map-chip { padding: 0 10px; font-size: 13px; }
+  .map-chip .long { display: none; }
+  .map-chip .short { display: inline; }
+}

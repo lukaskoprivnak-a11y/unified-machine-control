@@ -116,6 +116,7 @@ export class Api extends EventTarget {
       const want = ['webhooks', 'toolhead', 'motion_report', 'gcode_move',
         'print_stats', 'virtual_sdcard', 'machine', 'cnc_motion',
         'cnc_coords', 'cnc_safety', 'cnc_program', 'cnc_probe', 'sim_io',
+        'cnc_sheet_map',
         'cnc_toolhead', 'extruder', 'heater_bed', 'fan', 'idle_timeout'];
       for (const o of this.objects) {
         if (o.startsWith('cnc_tool ')) want.push(o);

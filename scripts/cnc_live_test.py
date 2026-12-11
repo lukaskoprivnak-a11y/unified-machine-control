@@ -630,10 +630,87 @@ def test_safety():
                      and res['ready_again'])
     return res
 
+def sheet_z(x, y, z=20., warp=3., lo=(0., 0.), hi=(2700., 1300.)):
+    # Same bowl as SIM_SHEET SHAPE=bowl in klippy/extras/sim_io.py
+    u = (x - lo[0]) / (hi[0] - lo[0])
+    v = (y - lo[1]) / (hi[1] - lo[1])
+    return z + warp * ((2. * u - 1.) ** 2 + (2. * v - 1.) ** 2) / 2.
+
+def sheet_map():
+    return query('cnc_sheet_map')['cnc_sheet_map']
+
+def test_sheet_map():
+    res = {'test': 'sheet_map'}
+    gcode('SIM_INPUT PIN=%s VALUE=0' % (PROBE_PIN,))
+    gcode('SHEET_MAP_CLEAR\nG54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90'
+          '\nG0 X200 Y200 Z60\nM400')
+    gcode('SIM_SHEET Z=20 WARP=3 SHAPE=bowl')
+    try:
+        t0 = time.time()
+        gcode('SHEET_MAP_MEASURE X0=200 Y0=200 X1=1100 Y1=800 NX=4 NY=3')
+        res['measure_s'] = round(time.time() - t0, 1)
+        m = sheet_map()
+        inf = m['map']
+        res['active'] = m['active']
+        errs = []
+        for j in range(3):
+            for i in range(4):
+                x = 200. + 300. * i
+                y = 200. + 300. * j
+                errs.append(abs(inf['points'][j][i] - sheet_z(x, y)))
+        res['max_point_err'] = round(max(errs), 4)
+        res['points_ok'] = max(errs) < 0.03
+        res['range'] = inf['range']
+        res['no_warn'] = m['warn'] is False
+        # Work Z0 on the sheet at X200 Y200 (floating head, TOUCH_OFF)
+        gcode('G0 X200 Y200\nTOUCH_OFF\nG0 Z1.5\nM400')
+        za = live_pos()[2]
+        gcode('G0 X1100 Y800 Z1.5\nM400')
+        zb = live_pos()[2]
+        want = sheet_z(1100., 800.) - sheet_z(200., 200.)
+        res['comp_mm'] = round(zb - za, 4)
+        res['comp_ok'] = abs((zb - za) - want) < 0.03
+        # In between the Z follows the interpolated surface
+        gcode('G0 X650 Y500 Z1.5\nM400')
+        zc = live_pos()[2]
+        want_c = sheet_z(650., 500.) - sheet_z(200., 200.)
+        res['between_err'] = round(abs((zc - za) - want_c), 4)
+        res['between_ok'] = res['between_err'] < 0.15
+        # Off: the programmed Z again
+        gcode('SHEET_MAP_OFF\nG0 X1100 Y800 Z1.5\nM400')
+        res['off_ok'] = (abs(live_pos()[2] - za) < 0.01
+                         and not sheet_map()['active'])
+        gcode('SHEET_MAP_ON')
+        res['on_again'] = sheet_map()['active']
+        # Warning limit
+        gcode('SHEET_MAP_LIMIT VALUE=0.5')
+        res['warn_on_limit'] = sheet_map()['warn'] is True
+        gcode('SHEET_MAP_LIMIT VALUE=3')
+        # Keep under a name, new sheet, load it again
+        gcode('SHEET_MAP_SAVE NAME="live test"')
+        res['saved'] = 'live test' in sheet_map()['saved']
+        gcode('SHEET_MAP_CLEAR')
+        res['cleared'] = sheet_map()['map'] is None
+        gcode('SHEET_MAP_LOAD NAME="live test"')
+        m = sheet_map()
+        res['loaded'] = m['active'] and m['map']['points'] == inf['points']
+        gcode('SHEET_MAP_DELETE NAME="live test"')
+        res['deleted'] = 'live test' not in sheet_map()['saved']
+        # Not while measuring with a bad area
+        res['area_refused'] = gcode_err(
+            'SHEET_MAP_MEASURE X0=0 Y0=0 X1=5000 Y1=100 NX=2 NY=2') \
+            is not None
+    finally:
+        gcode('SHEET_MAP_CLEAR\nSIM_SHEET OFF=1\nG92.1\nG90\nG0 Z60\nM400')
+    res['ok'] = all(v for k, v in res.items()
+                    if isinstance(v, bool))
+    return res
+
 TESTS = {'coords': test_coords,
          'program': test_program,
          'torch': test_torch,
          'probe': test_probe,
+         'sheet_map': test_sheet_map,
          'safety': test_safety,
          'jog': test_jog,
          'overrides': test_overrides,

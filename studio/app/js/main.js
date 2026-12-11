@@ -15,6 +15,7 @@ import { Access } from './access.js';
 import { Materials } from './materials.js';
 import { Updates } from './updates.js';
 import { ConfigEditor } from './config.js';
+import { SheetMap } from './sheetmap.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -31,6 +32,7 @@ let probe = null;
 let materials = null;
 let updates = null;
 let cfgEditor = null;
+let sheetMap = null;
 const store = new Store(api);
 const access = new Access(store);
 const ui = {
@@ -158,6 +160,8 @@ function render() {
   $('dro-wcs').textContent = cc.active || 'G54';
   const toolSt = api.toolName() ? (st[api.toolName()] || {}) : {};
   $('hdr-material').textContent = toolSt.material || t('material_none');
+  // Sheet map compensation is on: visible in the header, click = off
+  $('hdr-map').hidden = !(st.cnc_sheet_map || {}).active;
   $('hdr-conn').textContent = api.connected ? t('connected')
                                             : t('disconnected');
   renderAlarm(state);
@@ -177,7 +181,7 @@ function render() {
   if (machineType() === 'arm') $('btn-touch').disabled = true;
   renderLock(ok);
   if (ui.tab === 'settings' && ui.setSection === 'plasma') renderSettings();
-  if (ui.tab === 'probe') probe.render();
+  if (ui.tab === 'probe') { probe.render(); sheetMap.render(); }
   if (ui.tab === 'materials') materials.render();
   if (ui.tab === 'files') files.renderDetail();
   drawPreview();
@@ -776,7 +780,7 @@ function showTab(tab) {
   $('views').scrollTop = 0;
   if (tab === 'settings') renderSettings();
   if (tab === 'files') files.load();
-  if (tab === 'probe') probe.render();
+  if (tab === 'probe') { probe.render(); sheetMap.render(); }
   if (tab === 'materials') { materials.render(); store.load(); }
   if (tab === 'settings') store.load();
   if (tab === 'run') drawPreview();
@@ -1260,6 +1264,9 @@ function bind() {
     if (ui.tab === 'materials') materials.render();
   });
   $('hdr-role').onclick = roleChipClick;
+  $('hdr-map').onclick = async () => {
+    if (await confirmBox(t('sm_off_q'))) send('SHEET_MAP_OFF');
+  };
   api.addEventListener('connection', (ev) => {
     if (!ev.detail) stopJog();
     render();
@@ -1324,6 +1331,8 @@ files = new Files(Object.assign({}, ctx, { can: (a) => access.can(a) }));
 probe = new Probe(Object.assign({}, ctx, { can: (a) => access.can(a) }));
 updates = new Updates(Object.assign({}, ctx, {
   rerender: () => { if (ui.tab === 'settings') renderSettings(); } }));
+sheetMap = new SheetMap(Object.assign({}, ctx, {
+  can: (a) => access.can(a), program: () => ui.prog }));
 cfgEditor = new ConfigEditor(Object.assign({}, ctx, {
   can: (a) => access.can(a),
   rerender: () => { if (ui.tab === 'settings') renderSettings(); } }));
@@ -1336,4 +1345,4 @@ loadBranding();
 api.connect();
 // Expose for tests and debugging in the browser console
 window.studio = { api, ui, settings, preview, files, probe, materials,
-  store, access, updates, cfgEditor };
+  store, access, updates, cfgEditor, sheetMap };

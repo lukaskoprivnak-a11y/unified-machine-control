@@ -32,6 +32,9 @@ This file may be distributed under the terms of the GNU GPLv3 license.
     <b id="hdr-wcs">–</b></span>
   <span class="meta"><span data-i18n="material"></span>:
     <b id="hdr-material">–</b></span>
+  <button id="hdr-map" class="map-chip" hidden data-i18n-aria="sm_off_q">
+    <span class="long" data-i18n="hdr_map"></span>
+    <span class="short" data-i18n="hdr_map_s"></span> ✕</button>
   <span class="grow"></span>
   <span class="meta" id="hdr-conn"></span>
   <button id="hdr-role" class="role-chip b-dim"></button>
@@ -227,6 +230,21 @@ This file may be distributed under the terms of the GNU GPLv3 license.
     <div id="probe-cycles" class="probe-cycles"></div>
     <div class="panel-title" data-i18n="probe_params"></div>
     <div id="probe-params" class="probe-params"></div>
+    <section id="sheet-map" class="sheet-map" hidden>
+      <div class="panel-title" data-i18n="sm_title"></div>
+      <p class="muted" data-i18n="sm_note"></p>
+      <div id="sm-area" class="row sm-area"></div>
+      <div id="sm-params" class="probe-params"></div>
+      <div id="sm-actions" class="row sm-actions"></div>
+      <div id="sm-progress" class="sm-progress" hidden></div>
+      <div id="sm-result"></div>
+      <div id="sm-save-row" class="row" hidden>
+        <input id="sm-name" class="grow" maxlength="40" autocomplete="off"
+               data-i18n-ph="sm_name">
+        <button id="sm-save" class="b-accent" data-i18n="sm_save"></button>
+      </div>
+      <div id="sm-saved"></div>
+    </section>
   </div>
   <aside class="panel side-panel">
     <div class="panel-title" data-i18n="probe_last"></div>
@@ -236,6 +254,9 @@ This file may be distributed under the terms of the GNU GPLv3 license.
       <p class="muted" data-i18n="sim_probe_h"></p>
       <button id="probe-sim-auto" class="toggle-row" role="switch"
               aria-checked="false"><span data-i18n="sim_probe"></span>
+        <span class="toggle"><i></i></span></button>
+      <button id="probe-sim-sheet" class="toggle-row" role="switch"
+              aria-checked="false" hidden><span data-i18n="sim_sheet"></span>
         <span class="toggle"><i></i></span></button>
     </div>
   </aside>

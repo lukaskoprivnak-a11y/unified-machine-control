@@ -98,6 +98,79 @@ async function layoutChecks(p, ok, tag, cycle) {
   if (cycle) ok[tag + '_cycle_' + cycle] = Math.round(r.cycleH) === cycle;
 }
 
+// Sheet map: measure the simulated warped sheet in a 3 x 2 grid from the
+// program area, colour map, header chip, limit warning, off from the
+// header, keep under a name, new sheet, load again
+async function sheetMapTest(p, ok) {
+  const g = (script) => p.evaluate((x) => window.studio.api.gcode(x), script);
+  const sm = () => p.evaluate(() => window.studio.api.status.cnc_sheet_map);
+  await g('SHEET_MAP_CLEAR\nSIM_SHEET OFF=1\nG54\nG10 L2 P1 X0 Y0 Z0'
+          + '\nG92.1\nG90\nG0 X100 Y100 Z40\nM400');
+  await p.evaluate(() => {
+    window.studio.settings.set('sm_nx', 3);
+    window.studio.settings.set('sm_ny', 2);
+  });
+  await p.click('[data-tab="probe"]');
+  ok.sm_card = await p.isVisible('[data-cycle="map"]');
+  await p.click('#probe-sim-sheet');
+  await p.waitForFunction(() => !!(window.studio.api.status.sim_io || {})
+    .sheet, null, { timeout: 5000 });
+  ok.sm_area_from_prog = (await p.textContent('#sm-area')).includes('X ');
+  await p.click('[data-sma="measure"]');
+  await p.click('.modal [data-a="1"]');
+  await p.waitForSelector('#sm-progress:not([hidden])', { timeout: 10000 });
+  ok.sm_progress = true;
+  await p.waitForFunction(() => (window.studio.api.status.cnc_sheet_map
+    || {}).active && !window.studio.sheetMap.busy, null,
+  { timeout: 120000 });
+  await p.waitForTimeout(500);
+  ok.sm_map_cells = await p.locator('.sm-map svg rect').count() === 6;
+  const st = await sm();
+  ok.sm_range = st.map.range > 0.1 && st.map.range < 3;
+  ok.sm_header_chip = await p.isVisible('#hdr-map');
+  await layoutChecks(p, ok, 'sheet_map');
+  await p.screenshot({ path: SHOTS + '/studio-sheet-map.png' });
+  // Warning above the limit (keypad: 0,5)
+  await p.click('[data-smf="limit"]');
+  for (const k of ['0', ',', '5']) {
+    await p.click('#kp-keys [data-key="' + k + '"]');
+  }
+  await p.click('[data-kp="ok"]');
+  await p.waitForSelector('.sm-warn', { timeout: 5000 });
+  ok.sm_warning = (await p.textContent('.sm-warn')).includes('limit');
+  await p.screenshot({ path: SHOTS + '/studio-sheet-map-warn.png' });
+  await p.click('[data-smf="limit"]');
+  await p.click('#kp-keys [data-key="3"]');
+  await p.click('[data-kp="ok"]');
+  // Off from the header chip, on again
+  await p.click('#hdr-map');
+  await p.click('.modal [data-a="1"]');
+  await p.waitForSelector('#hdr-map', { state: 'hidden', timeout: 5000 });
+  ok.sm_off_header = (await sm()).active === false;
+  await p.click('[data-sma="on"]');
+  await p.waitForSelector('#hdr-map', { timeout: 5000 });
+  // Keep it, new sheet, load it again, delete it
+  await p.fill('#sm-name', 'studio test');
+  await p.click('#sm-save');
+  await p.waitForSelector('[data-sma="load"][data-name="studio test"]',
+                          { timeout: 5000 });
+  await p.click('[data-sma="clear"]');
+  await p.click('.modal [data-a="1"]');
+  await p.waitForFunction(() => !(window.studio.api.status.cnc_sheet_map
+    || {}).map, null, { timeout: 5000 });
+  ok.sm_cleared = !(await p.isVisible('#hdr-map'));
+  await p.click('[data-sma="load"][data-name="studio test"]');
+  await p.waitForFunction(() => (window.studio.api.status.cnc_sheet_map
+    || {}).active, null, { timeout: 5000 });
+  ok.sm_loaded = (await sm()).map.points.length === 2;
+  await p.click('[data-sma="delete"][data-name="studio test"]');
+  await p.click('.modal [data-a="1"]');
+  await p.waitForSelector('[data-name="studio test"]',
+                          { state: 'detached', timeout: 5000 });
+  ok.sm_deleted = true;
+  await g('SHEET_MAP_CLEAR\nSIM_SHEET OFF=1\nG90\nG0 Z40\nM400');
+}
+
 // Configuration editor: highlight, check, backup, save and restart, a
 // configuration the core rejects and the one-click restore
 async function configEditorTest(p, ok) {
@@ -262,6 +335,9 @@ async function main() {
     await p.waitForFunction(() => window.studio.api.connected &&
       window.studio.api.status.machine, null, { timeout: 15000 });
     await p.waitForTimeout(1500);
+    // No virtual sheet or sheet map left over from an earlier run
+    await p.evaluate(() => window.studio.api.gcode(
+      'SHEET_MAP_CLEAR\nSIM_SHEET OFF=1'));
     const tag = w + 'x' + h;
     await layoutChecks(p, ok, tag, 80);
     await p.screenshot({ path: SHOTS + '/studio-run-' + tag + '.png' });
@@ -517,6 +593,7 @@ async function main() {
       await p.screenshot({ path: SHOTS + '/studio-probe-done.png' });
       await p.evaluate(() => window.studio.api.merge(
         { machine: { type: 'plasma', cnc_mode: true } }));
+      await sheetMapTest(p, ok);
       // Materials: edit a value, save, use for cutting (SET_CNC_TOOL)
       await p.evaluate(() => window.studio.store.set('materials', null));
       await p.click('[data-tab="materials"]');

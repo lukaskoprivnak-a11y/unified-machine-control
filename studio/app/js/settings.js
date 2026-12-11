@@ -21,6 +21,15 @@ export const DEFAULTS = {
   probe_feed: 300,
   probe_retract: 3,
   sim_probe: true,
+  sm_nx: 5,
+  sm_ny: 5,
+  sm_area: 'prog',
+  sm_margin: 10,
+  sm_x0: 0,
+  sm_y0: 0,
+  sm_x1: 500,
+  sm_y1: 500,
+  sm_limit: 3,
 };
 
 let current = load();

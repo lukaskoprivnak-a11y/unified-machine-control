@@ -1,0 +1,10 @@
+# Sheet map: measuring needs homed axes
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_sheet_map.cfg
+SHOULD_FAIL
+
+SHEET_MAP_MEASURE X0=100 Y0=100 X1=500 Y1=400 NX=3 NY=3

@@ -100,7 +100,9 @@ class CncMotion:
     def _handle_connect(self):
         self.toolhead = self.printer.lookup_object('toolhead')
         gcode_move = self.printer.lookup_object('gcode_move')
-        self.next_transform = gcode_move.set_move_transform(self)
+        # force: a transform below (sheet map, bed mesh) stays chained
+        self.next_transform = gcode_move.set_move_transform(self,
+                                                            force=True)
         self.gcode_move = gcode_move
         # G0 is a rapid move (max velocity) in CNC mode, M220 is clamped
         gcode = self.printer.lookup_object('gcode')

@@ -15,8 +15,15 @@
 # SIM_INPUT PIN=<pin> VALUE=<0|1>  set the electrical level of an input
 # SIM_ARC FAIL=<0|1>               the arc does not ignite
 # SIM_ARC LOSS=1                   the arc goes out now (while burning)
+# SIM_SHEET Z=<z> WARP=<mm> [SHAPE=bowl|saddle|wave] [OFF=1]
+#   a virtual sheet: the probe input of [cnc_probe] closes whenever the
+#   tool is at or below the sheet surface (floating head). Z is the machine
+#   Z of the surface at the sheet centre, WARP the height of the bend.
+
+import math
 
 SET_CMD = "gpio_sim_set pin=%u value=%c"
+SHEET_POLL = 0.004
 
 # Levels set with SIM_INPUT. A restart of the simulated MCU forgets its
 # line states (a real switch would stay where it is), so they are sent
@@ -46,6 +53,10 @@ class SimIO:
         self.arc_on = False
         self.torch_on = False
         self.arc_timer = self.reactor.register_timer(self._arc_ignite)
+        self.sheet = None
+        self.sheet_contact = None
+        self.probe_pin = None
+        self.sheet_timer = self.reactor.register_timer(self._sheet_poll)
         self.cmds = {}
         self.printer.register_event_handler("klippy:connect",
                                             self._handle_connect)
@@ -58,6 +69,8 @@ class SimIO:
                                desc=self.cmd_SIM_INPUT_help)
         gcode.register_command('SIM_ARC', self.cmd_SIM_ARC,
                                desc=self.cmd_SIM_ARC_help)
+        gcode.register_command('SIM_SHEET', self.cmd_SIM_SHEET,
+                               desc=self.cmd_SIM_SHEET_help)
     def _handle_connect(self):
         names = set(['mcu'])
         if self.arc_pin is not None:
@@ -68,6 +81,9 @@ class SimIO:
             self._set_arc(False)
         for pin_desc, value in sorted(SIM_LEVELS.items()):
             self.set_input(pin_desc, value, remember=False)
+        probe = self.printer.lookup_object('cnc_probe', None)
+        if probe is not None:
+            self.probe_pin = probe.pin_desc
         # A simulated signal comes from outside: it must not wait for a
         # running G-code line (CNC mode realtime commands)
         motion = self.printer.lookup_object('cnc_motion', None)
@@ -133,9 +149,68 @@ class SimIO:
             self._set_arc(False)
         gcmd.respond_info("Simulated arc: fail=%d torch=%d arc=%d" % (
             self.arc_fail, self.torch_on, self.arc_on))
+    # Virtual sheet for the floating head probe
+    def sheet_z(self, x, y):
+        sh = self.sheet
+        kin = self.printer.lookup_object('toolhead').get_kinematics()
+        st = kin.get_status(None)
+        lo, hi = st['axis_minimum'], st['axis_maximum']
+        u = (x - lo[0]) / max(1., hi[0] - lo[0])
+        v = (y - lo[1]) / max(1., hi[1] - lo[1])
+        if sh['shape'] == 'saddle':
+            f = (2. * u - 1.) ** 2 - (2. * v - 1.) ** 2
+        elif sh['shape'] == 'wave':
+            f = math.sin(2. * math.pi * u) * math.sin(math.pi * v)
+        else:
+            # bowl: the edges are higher than the centre
+            f = ((2. * u - 1.) ** 2 + (2. * v - 1.) ** 2) / 2.
+        return sh['z'] + sh['warp'] * f
+    def _live_position(self):
+        toolhead = self.printer.lookup_object('toolhead')
+        kin = toolhead.get_kinematics()
+        mcu = self.printer.lookup_object('mcu')
+        pt = mcu.estimated_print_time(self.reactor.monotonic())
+        pos = {}
+        for s in kin.get_steppers():
+            pos[s.get_name()] = s.mcu_to_commanded_position(
+                s.get_past_mcu_position(pt))
+        return kin.calc_position(pos)
+    def _sheet_poll(self, eventtime):
+        if self.sheet is None or self.probe_pin is None:
+            return self.reactor.NEVER
+        try:
+            x, y, z = self._live_position()[:3]
+        except Exception:
+            return eventtime + 0.1
+        contact = z <= self.sheet_z(x, y) + 1e-6
+        if contact != self.sheet_contact:
+            self.sheet_contact = contact
+            self.set_active(self.probe_pin, contact)
+        return eventtime + SHEET_POLL
+    cmd_SIM_SHEET_help = "Virtual sheet for the probe: SIM_SHEET Z=<z>" \
+                         " WARP=<mm> [SHAPE=bowl|saddle|wave] [OFF=1]"
+    def cmd_SIM_SHEET(self, gcmd):
+        if self.probe_pin is None:
+            raise gcmd.error("SIM_SHEET needs a [cnc_probe]")
+        if gcmd.get_int('OFF', 0, minval=0, maxval=1):
+            self.sheet = None
+            self.reactor.update_timer(self.sheet_timer, self.reactor.NEVER)
+            self.sheet_contact = None
+            self.set_active(self.probe_pin, False)
+            gcmd.respond_info("Simulated sheet off")
+            return
+        shape = gcmd.get('SHAPE', 'bowl').lower()
+        if shape not in ('bowl', 'saddle', 'wave'):
+            raise gcmd.error("SHAPE must be bowl, saddle or wave")
+        self.sheet = {'z': gcmd.get_float('Z'),
+                      'warp': gcmd.get_float('WARP', 0.), 'shape': shape}
+        self.sheet_contact = None
+        self.reactor.update_timer(self.sheet_timer, self.reactor.NOW)
+        gcmd.respond_info("Simulated sheet: Z%.3f warp %.3f (%s)" % (
+            self.sheet['z'], self.sheet['warp'], shape))
     def get_status(self, eventtime=None):
         return {'arc_fail': self.arc_fail, 'arc_on': self.arc_on,
-                'torch_on': self.torch_on}
+                'torch_on': self.torch_on, 'sheet': self.sheet}
 
 def load_config(config):
     return SimIO(config)

@@ -1,0 +1,15 @@
+# Sheet map: a move needing more compensation than max_offset is refused
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_sheet_map.cfg
+SHOULD_FAIL
+
+G28
+SHEET_MAP_LOAD NAME=steep
+G53 G0 X100 Y100 Z20 F3000
+G10 L20 P1 X0 Y0 Z0
+G0 Z5
+G1 X800 F3000

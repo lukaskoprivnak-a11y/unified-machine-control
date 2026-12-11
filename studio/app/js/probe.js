@@ -4,9 +4,9 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //
-// Cycles are built from existing commands: G38.2 to an absolute work
-// target (no G91, so a failed probe leaves the modal state unchanged),
-// then G10 L20 to set the work zero and a G0 retract. A probe is not a
+// Cycles are built from existing commands: G38.2 relative to the current
+// position (G91, back to G90 after it), then G10 L20 to set the work zero
+// and a G0 retract. A probe is not a
 // safety function: limits and E-stop stay in hardware.
 import { t } from './i18n.js';
 import * as settings from './settings.js';
@@ -33,7 +33,11 @@ export class Probe {
     this.busy = false;
     $('probe-cycles').addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-cycle]');
-      if (b) this.run(b.dataset.cycle);
+      if (b && b.dataset.cycle === 'map') {
+        $('sheet-map').scrollIntoView({ behavior: 'smooth' });
+      } else if (b) {
+        this.run(b.dataset.cycle);
+      }
     });
     $('probe-params').addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-param]');
@@ -91,7 +95,8 @@ export class Probe {
     if (c.jobRunning()) { c.toast(t('busy_job')); return; }
     this.busy = true;
     this.render();
-    const sim = this.simPin();
+    // A virtual sheet (SIM_SHEET) closes the contact by itself
+    const sim = (c.api.status.sim_io || {}).sheet ? null : this.simPin();
     let timer = null;
     if (sim && settings.get('sim_probe')) {
       // A contact left closed (interrupted cycle) would refuse G38.2
@@ -128,10 +133,18 @@ export class Probe {
     // Only cycles that make sense for the machine type
     const type = (api.status.machine || {}).type || 'printer';
     let ids = [];
-    if (type === 'plasma' || type === 'laser') ids = ['touch', 'level'];
+    const hasMap = api.objects.includes('cnc_sheet_map');
+    if (type === 'plasma' || type === 'laser') {
+      ids = ['touch', hasMap ? 'map' : 'level'];
+    }
     else if (type === 'mill') ids = ['plate', 'xm', 'xp', 'ym', 'yp'];
     ids = ids.filter((id) => id !== 'touch' || hasTouch);
     const cards = ids.map((id) => {
+      if (id === 'map') {
+        return '<button class="cycle-card" data-cycle="map">' + icon('map')
+          + '<span><b>' + c.esc(t('sm_title')) + '</b><small>'
+          + c.esc(t('pc_map_h')) + '</small></span></button>';
+      }
       if (id === 'level') {
         return '<button class="cycle-card" disabled>' + icon('touch')
           + '<span><b>' + c.esc(t('pc_level')) + '</b><small>'
@@ -187,7 +200,14 @@ function icon(id) {
     + ' ' + y2 + '" stroke="currentColor" stroke-width="2" '
     + 'stroke-dasharray="3 3"/>';
   let body;
-  if (id === 'touch' || id === 'plate') {
+  if (id === 'map') {
+    body = '<path d="M4 34 Q16 26 24 32 T44 30" fill="none" '
+      + 'stroke="var(--accent)" stroke-width="4"/>';
+    for (let i = 0; i < 4; i++) {
+      body += '<circle cx="' + (8 + 11 * i) + '" cy="14" r="3" '
+        + 'fill="currentColor"/>' + arrow(8 + 11 * i, 18, 8 + 11 * i, 26);
+    }
+  } else if (id === 'touch' || id === 'plate') {
     body = '<rect x="6" y="34" width="36" height="6" fill="var(--accent)"/>'
       + (id === 'plate' ? '<rect x="16" y="28" width="16" height="6" '
          + 'fill="var(--orange)"/>' : '')

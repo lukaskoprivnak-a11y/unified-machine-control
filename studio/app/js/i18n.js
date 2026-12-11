@@ -393,6 +393,72 @@ const T = {
   msg_piercing_t: ['Oblúk horí, čaká sa oneskorenie prepálenia.',
                    'The arc is on, waiting for the pierce delay.'],
   menu: ['Menu', 'Menu'],
+  sm_title: ['Mapa plechu', 'Sheet map'],
+  pc_map_h: ['Zmeria prehnutie plechu v mriežke bodov plávajúcou hlavou. '
+    + 'Počas pálenia Z sleduje povrch podľa mapy.',
+  'Measures the warp of the sheet in a grid of points with the floating '
+    + 'head. While cutting, Z follows the surface from the map.'],
+  sm_note: ['Pred meraním daj horák nad plech. Horák ide v každom bode '
+    + 'rýchlo k plechu, odskočí a jemne pomaly dotkne (G38.2), potom sa '
+    + 'presunie v bezpečnej výške. Mapa platí iba pre tento plech – pri '
+    + 'novom plechu ju zmaž (Nový plech), zmaže sa aj pri reštarte.',
+  'Put the torch above the sheet first. At every point the torch goes '
+    + 'down fast, retracts and touches gently and slowly (G38.2), then moves '
+    + 'at a safe height. The map is only valid for this sheet – delete it '
+    + 'for a new one (New sheet); a restart deletes it too.'],
+  sm_nx: ['Body v X', 'Points in X'],
+  sm_ny: ['Body v Y', 'Points in Y'],
+  sm_margin: ['Rezerva okolo programu', 'Margin around the program'],
+  sm_x0: ['X od', 'X from'],
+  sm_y0: ['Y od', 'Y from'],
+  sm_x1: ['X do', 'X to'],
+  sm_y1: ['Y do', 'Y to'],
+  sm_limit: ['Limit varovania', 'Warning limit'],
+  sm_count_range: ['Počet bodov musí byť 2 až 30.',
+    'The number of points must be 2 to 30.'],
+  sm_area_prog: ['Podľa programu', 'From the program'],
+  sm_area_manual: ['Ručne', 'Manual'],
+  sm_area_is: ['Plocha: {a}', 'Area: {a}'],
+  sm_no_prog: ['Načítaj program alebo zadaj plochu ručne.',
+    'Load a program or enter the area manually.'],
+  sm_measure: ['Zmerať mapu', 'Measure map'],
+  sm_confirm: ['Zmerať mapu plechu: {nx} × {ny} = {n} bodov, plocha {a}? '
+    + 'Horák je nad plechom?',
+  'Measure the sheet map: {nx} × {ny} = {n} points, area {a}? Is the '
+    + 'torch above the sheet?'],
+  sm_measuring: ['Meriam bod {i} / {n}…', 'Measuring point {i} / {n}…'],
+  sm_on: ['Zapnúť kompenzáciu', 'Compensation on'],
+  sm_off: ['Vypnúť kompenzáciu', 'Compensation off'],
+  sm_clear: ['Nový plech (zmazať mapu)', 'New sheet (delete map)'],
+  sm_clear_q: ['Zmazať mapu plechu? (Nový plech)', 'Delete the sheet map? '
+    + '(New sheet)'],
+  sm_none: ['Mapa nie je zmeraná.', 'No map measured.'],
+  sm_warn: ['Prehnutie {r} je nad limitom {l} – skontroluj plech '
+    + '(podloženie, napätie, či leží na roštoch).',
+  'Warp {r} is above the limit {l} – check the sheet (support, tension, '
+    + 'whether it lies on the slats).'],
+  sm_low: ['nižšie', 'lower'],
+  sm_high: ['vyššie', 'higher'],
+  sm_range: ['Prehnutie (max − min)', 'Warp (max − min)'],
+  sm_state: ['Kompenzácia Z', 'Z compensation'],
+  sm_active: ['zapnutá', 'on'],
+  sm_inactive: ['vypnutá', 'off'],
+  sm_points: ['Body', 'Points'],
+  sm_ref: ['Nula Z nastavená v (stroj)', 'Z zero set at (machine)'],
+  sm_ref_auto: ['stred mapy', 'map centre'],
+  sm_ref_none: ['zatiaľ nie', 'not yet'],
+  sm_name: ['Názov mapy', 'Map name'],
+  sm_save: ['Uložiť mapu', 'Save map'],
+  sm_bad_name: ['Názov: 1–40 znakov, písmená, čísla, medzera, - _ .',
+    'Name: 1–40 characters, letters, digits, space, - _ .'],
+  sm_saved: ['Uložené mapy', 'Saved maps'],
+  sm_load: ['Načítať', 'Load'],
+  sm_delete_q: ['Zmazať uloženú mapu {n}?', 'Delete the saved map {n}?'],
+  sm_off_q: ['Vypnúť mapu plechu? Z prestane sledovať prehnutie plechu.',
+    'Turn the sheet map off? Z stops following the warp of the sheet.'],
+  hdr_map: ['MAPA PLECHU', 'SHEET MAP'],
+  hdr_map_s: ['MAPA', 'MAP'],
+  sim_sheet: ['Simulovaný prehnutý plech', 'Simulated warped sheet'],
   set_config: ['Konfigurácia', 'Configuration'],
   cfg_note: ['Textová konfigurácia stroja: printer.cfg a súbory, ktoré '
     + 'vkladá. Pred každým uložením sa urobí záloha (unimo_cfg_backups). '

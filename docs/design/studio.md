@@ -244,6 +244,15 @@ overuje vložením stavu do prehliadača (iba rozloženie a texty).
   Alternatíva (editor v Mainsaile / cez SSH) zostáva možná; vlastný
   editor je tu kvôli jednému rozhraniu a kontrole pred uložením.
 
+## Časť 8 – Mapa plechu (bod 12)
+
+Panel v záložke Sondovanie (plazma / laser, keď je v konfigu
+`[cnc_sheet_map]`): počet bodov, plocha podľa programu + rezerva alebo
+ručne, limit varovania, Zmerať mapu (s potvrdením a priebehom), farebná
+mapa a prehnutie, Zapnúť / Vypnúť kompenzáciu, Nový plech, uložené mapy.
+V hlavičke „MAPA PLECHU ✕“, kým je kompenzácia zapnutá (klik = vypnúť).
+Podrobnosti a rozhodnutia: [mapa-plechu.md](mapa-plechu.md).
+
 ## Testovanie
 
 `node scripts/studio_test.js [url] [priečinok-na-snímky]` (Playwright,

@@ -31,7 +31,8 @@ class CncProbe:
         self.motion = machine.motion
         self.max_speed = config.getfloat('max_speed', 1200., above=0.)
         ppins = self.printer.lookup_object('pins')
-        self.mcu_endstop = ppins.setup_pin('endstop', config.get('pin'))
+        self.pin_desc = config.get('pin')
+        self.mcu_endstop = ppins.setup_pin('endstop', self.pin_desc)
         self.printer.load_object(config, 'homing')
         self.last_result = {}
         self.probe_count = 0
