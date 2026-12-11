@@ -25,7 +25,12 @@ Pravidlá pre všetky míľniky v tomto dokumente:
 
 Stroj: plasma_table (2 motory X, 1 Y, 1 Z, plávajúca hlava ako `[probe]`,
 horák cez relé). Zdroj plazmy Sherman Proficut 110 nemá CNC konektor.
-Riadiaca doska: BTT Manta M8P v2 (8 slotov pre drivery).
+Riadiaca doska: BTT Manta M8P v2 (8 slotov pre drivery). Pohony: krokové
+motory 57HD4016-01 (1,8°, 2 A) s externými drivermi TB6600 (mikrokrok 8,
+36 V) – nie servá.
+
+Postprocesor Fusion 360 a delenie dlhých profilov (podávač, 8 motorov,
+druhá doska): pozri `postprocesor-a-dlhe-profily.md`.
 
 ## Prehľad a odporúčané poradie
 
@@ -300,8 +305,9 @@ zváranie.
 - Singularity a limity kĺbov kontroluje kinematika pri plánovaní (spoločné
   s míľnikom 5, robotické rameno).
 
-**Motory:** X1, X2, Y, Z, A + 2 náklonové = **7 z 8 slotov** na Mante M8P,
-jeden slot ostáva rezervou.
+**Motory:** X1, X2, Y, Z, A + 2 náklonové = 7, s podávačom dlhých profilov
+**8 z 8 slotov** na Mante M8P – bez rezervy; rozšírenie druhou doskou cez
+USB/CAN (pozri `postprocesor-a-dlhe-profily.md`).
 
 **CAM:** bude treba CAM s podporou úkosov (výstup orientácie horáka,
 napr. SheetCAM s úkosovým rozšírením alebo iný 5-osý postprocesor).
