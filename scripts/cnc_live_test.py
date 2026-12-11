@@ -9,7 +9,8 @@
 # It moves the machine: never point it at a real machine.
 #
 # Each test prints one JSON line and the script exits non-zero on failure.
-import argparse, json, math, sys, time, urllib.request, urllib.parse, uuid
+import argparse, json, math, sys, threading, time, uuid
+import urllib.error, urllib.parse, urllib.request
 
 BASE = 'http://localhost:7125'
 
@@ -479,9 +480,74 @@ def test_torch():
                      and res['fail_off'])
     return res
 
+PROBE_PIN = 'gpiochip0/gpio24'
+
+def set_probe_later(value, delay):
+    t = threading.Timer(delay, lambda: gcode('SIM_INPUT PIN=%s VALUE=%d'
+                                             % (PROBE_PIN, value)))
+    t.start()
+    return t
+
+def probe_result():
+    return query('cnc_probe')['cnc_probe']['last_result']
+
+def test_probe():
+    res = {'test': 'probe'}
+    gcode('SIM_INPUT PIN=%s VALUE=0' % (PROBE_PIN,))
+    gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90\nG0 X100 Y100 Z50\nM400')
+    # G38.2 down at 5 mm/s, contact after 1 s: stops on the MCU
+    t = set_probe_later(1, 1.0)
+    gcode('G38.2 Z5 F300')
+    t.join()
+    r = probe_result()
+    res['g38_2'] = r.get('success')
+    res['g38_2_z'] = r.get('position', [0, 0, 0])[2]
+    res['g38_2_xy_exact'] = near(r.get('position', [0, 0]), 100., 100.)
+    stop = live_pos()[2]
+    res['stopped_at_contact'] = abs(stop - res['g38_2_z']) < 0.05
+    res['already_refused'] = gcode_err('G38.2 Z0 F300') is not None
+    # G38.4 away until the contact opens
+    t = set_probe_later(0, 1.0)
+    gcode('G91\nG38.4 Z5 F120\nG90')
+    t.join()
+    r = probe_result()
+    res['g38_4'] = r.get('success') and r['position'][2] > res['g38_2_z']
+    # No contact: G38.3 just ends, G38.2 is an error
+    gcode('G38.3 Z30 F600')
+    res['g38_3_no_contact'] = probe_result().get('success') is False
+    res['g38_2_no_contact_err'] = gcode_err('G38.2 Z20 F600') is not None
+    # X probe
+    t = set_probe_later(1, 1.0)
+    gcode('G38.2 X300 F600')
+    t.join()
+    r = probe_result()
+    res['x_probe'] = r.get('success') and 100. < r['position'][0] < 300.
+    gcode('SIM_INPUT PIN=%s VALUE=0' % (PROBE_PIN,))
+    # Limits and speed
+    res['limit_refused'] = gcode_err('G38.2 Z-10 F300') is not None
+    res['speed_refused'] = gcode_err('G38.2 Z10 F5000') is not None
+    # TOUCH_OFF: probe the sheet, Z0 there, go to pierce height
+    gcode('G0 Z60\nM400')
+    t = set_probe_later(1, 1.0)
+    gcode('TOUCH_OFF')
+    t.join()
+    gcode('M400')
+    gp = query('gcode_move')['gcode_move']['gcode_position']
+    res['touch_off_z'] = round(gp[2], 3)
+    gcode('SIM_INPUT PIN=%s VALUE=0' % (PROBE_PIN,))
+    gcode('G92.1\nG0 Z50\nM400')
+    res['ok'] = bool(res['g38_2'] and res['g38_2_xy_exact']
+                     and res['stopped_at_contact'] and res['already_refused']
+                     and res['g38_4'] and res['g38_3_no_contact']
+                     and res['g38_2_no_contact_err'] and res['x_probe']
+                     and res['limit_refused'] and res['speed_refused']
+                     and abs(res['touch_off_z'] - 3.8) < 0.01)
+    return res
+
 TESTS = {'coords': test_coords,
          'program': test_program,
          'torch': test_torch,
+         'probe': test_probe,
          'jog': test_jog,
          'overrides': test_overrides,
          'feed_hold': test_feed_hold,

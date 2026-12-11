@@ -1,0 +1,18 @@
+# Tests CNC probing G38.2-G38.5 (batch mode: contact is simulated)
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG ../../config/sample-plasma-table-sim.cfg
+
+G28
+G90
+G0 X100 Y100 Z50
+G38.3 Z20 F300
+G91
+G38.3 X10 F600
+G90
+QUERY_CNC_PROBE
+TOUCH_OFF
+G0 X200

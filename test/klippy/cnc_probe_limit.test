@@ -1,0 +1,12 @@
+# A probe move outside the machine limits must be refused
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG ../../config/sample-plasma-table-sim.cfg
+SHOULD_FAIL
+
+G28
+G0 X100 Y100 Z50
+G38.2 Z-10 F300
