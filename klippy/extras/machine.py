@@ -27,11 +27,15 @@ class Machine:
             from . import cnc_jog
             self.jog = cnc_jog.CncJog(config, self.motion)
             self.printer.add_object('cnc_jog', self.jog)
+            from . import cnc_coords
+            self.coords = cnc_coords.CncCoords(config, self.motion)
+            self.printer.add_object('cnc_coords', self.coords)
         else:
             # Options only valid in CNC mode must not be silently ignored
             for opt in ['commit_horizon', 'segment_ratio',
                         'min_segment_length', 'min_feed_override',
-                        'max_feed_override', 'jog_speed', 'jog_timeout']:
+                        'max_feed_override', 'jog_speed', 'jog_timeout',
+                        'offsets_file']:
                 if config.get(opt, None) is not None:
                     raise config.error(
                         "Option '%s' in section [machine] requires a CNC"

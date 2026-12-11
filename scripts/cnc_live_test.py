@@ -319,7 +319,48 @@ def test_jog():
     gcode('G0 Z20')
     return res
 
-TESTS = {'jog': test_jog,
+def near(p, x, y, tol=0.001):
+    return abs(p[0] - x) < tol and abs(p[1] - y) < tol
+
+def test_coords():
+    res = {'test': 'coords'}
+    gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG10 L2 P2 X0 Y0 Z0\nG92.1')
+    gcode('G90\nG0 X100 Y200 Z20\nG10 L20 P1 X0 Y0\nG54\n'
+          'G0 X10 Y10\nM400')
+    res['g54'] = near(live_pos(), 110., 210.)
+    gp = query('gcode_move')['gcode_move']['gcode_position']
+    res['g54_gcode_pos'] = near(gp, 10., 10.)
+    gcode('G10 L2 P2 X1000 Y500\nG55\nG0 X0 Y0\nM400')
+    res['g55'] = near(live_pos(), 1000., 500.)
+    gcode('G53 G0 X50 Y50\nM400')
+    res['g53'] = near(live_pos(), 50., 50.)
+    gcode('G0 X0 Y0\nM400')
+    res['g53_non_modal'] = near(live_pos(), 1000., 500.)
+    gcode('G92 X0 Y0\nG0 X5 Y0\nM400')
+    res['g92'] = near(live_pos(), 1005., 500.)
+    gcode('G92.1\nG0 X0 Y0\nM400')
+    res['g92_1'] = near(live_pos(), 1000., 500.)
+    # Offsets survive a restart
+    api('POST', '/printer/firmware_restart')
+    time.sleep(3.)
+    wait_for(lambda: query('webhooks')['webhooks']['state'] == 'ready', 60,
+             poll=0.5)
+    st = query('cnc_coords')['cnc_coords']
+    res['persist_active'] = st['active']
+    res['persist_g54'] = st['wcs']['G54'][:2]
+    gcode('G28\nG0 Z20\nG0 X0 Y0\nM400')
+    res['after_restart'] = near(live_pos(), 1000., 500.)
+    # Leave the machine in G54 with zero offsets
+    gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG10 L2 P2 X0 Y0 Z0')
+    res['ok'] = bool(res['g54'] and res['g54_gcode_pos'] and res['g55']
+                     and res['g53'] and res['g53_non_modal'] and res['g92']
+                     and res['g92_1'] and res['persist_active'] == 'G55'
+                     and near(res['persist_g54'], 100., 200.)
+                     and res['after_restart'])
+    return res
+
+TESTS = {'coords': test_coords,
+         'jog': test_jog,
          'overrides': test_overrides,
          'feed_hold': test_feed_hold,
          'hold_on_path': test_hold_on_path,

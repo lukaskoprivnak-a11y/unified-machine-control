@@ -1,0 +1,35 @@
+# Tests CNC work coordinates: G54-G59, G10 L2/L20/L1, G92, G53, G43
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG ../../config/sample-plasma-table-sim.cfg
+
+G28
+G0 Z20
+G0 X100 Y200
+G10 L20 P1 X0 Y0
+G54
+G0 X10 Y10
+G10 L2 P2 X1000 Y500 Z0
+G55
+G0 X0 Y0
+G53 G0 X50 Y50
+G53 G1 X60 F3000
+G92 X0 Y0
+G0 X5 Y5
+G92.1
+G10 L1 P1 Z-5
+G43 H1
+G0 Z20
+G49
+G43.1 Z2
+G49
+G56
+G57
+G58
+G59
+G54
+CNC_OFFSETS
+G0 X0 Y0 Z280
