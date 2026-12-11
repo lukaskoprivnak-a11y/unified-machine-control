@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<!--
+CNC panel (prototype of the CNC screen for the web interface)
+Copyright (C) 2026  LuKo
+This file may be distributed under the terms of the GNU GPLv3 license.
+-->
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CNC</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img id="logo" alt="" src="">
+  <span id="product">…</span>
+  <span id="conn" class="pill">odpojené</span>
+  <span id="machine-state" class="pill">…</span>
+  <span class="spacer"></span>
+  <button id="btn-about" class="ghost">O aplikácii / Licencie</button>
+</header>
+
+<div id="alarm" class="alarm hidden">
+  <span id="alarm-text"></span>
+  <button id="btn-restart">FIRMWARE_RESTART</button>
+  <button id="btn-home">Referovať (G28)</button>
+</div>
+
+<main>
+  <section class="card" id="dro-card">
+    <h2>Poloha <span id="wcs-active" class="pill"></span></h2>
+    <table class="dro">
+      <thead><tr><th></th><th>Pracovná</th><th>Stroj</th><th></th></tr></thead>
+      <tbody id="dro"></tbody>
+    </table>
+    <div class="row wcs" id="wcs-buttons"></div>
+    <div class="row small">
+      <span>Rýchlosť: <b id="velocity">0</b> mm/min</span>
+      <span>Stav: <b id="motion-state">–</b></span>
+    </div>
+  </section>
+
+  <section class="card" id="control-card">
+    <h2>Riadenie</h2>
+    <div class="row big">
+      <button id="btn-hold" class="warn">HOLD</button>
+      <button id="btn-resume" class="ok">RESUME</button>
+      <button id="btn-stop" class="danger">STOP</button>
+    </div>
+    <label>Posuv <b id="feed-val">100 %</b>
+      <input id="feed" type="range" min="10" max="200" step="5" value="100">
+    </label>
+    <label>Rýchloposuv <b id="rapid-val">100 %</b>
+      <input id="rapid" type="range" min="10" max="100" step="5" value="100">
+    </label>
+    <div class="row">
+      <button data-ovr="100" class="ghost">Posuv 100 %</button>
+      <button data-rovr="100" class="ghost">Rýchloposuv 100 %</button>
+    </div>
+  </section>
+
+  <section class="card" id="jog-card">
+    <h2>Jog</h2>
+    <div class="row">
+      <span>Krok:</span>
+      <button data-step="0.1" class="ghost step">0,1</button>
+      <button data-step="1" class="ghost step sel">1</button>
+      <button data-step="10" class="ghost step">10</button>
+      <button data-step="0" class="ghost step">plynulo</button>
+      <label class="inline">F <input id="jog-feed" type="number"
+             value="1200" min="10" step="10"> mm/min</label>
+    </div>
+    <div class="jog">
+      <button data-jog="Y" data-dir="1" style="grid-area:yp">Y+</button>
+      <button data-jog="X" data-dir="-1" style="grid-area:xm">X−</button>
+      <button data-jog="X" data-dir="1" style="grid-area:xp">X+</button>
+      <button data-jog="Y" data-dir="-1" style="grid-area:ym">Y−</button>
+      <button data-jog="Z" data-dir="1" style="grid-area:zp">Z+</button>
+      <button data-jog="Z" data-dir="-1" style="grid-area:zm">Z−</button>
+    </div>
+  </section>
+
+  <section class="card" id="tool-card">
+    <h2>Horák</h2>
+    <div class="grid2">
+      <span>Relé</span><b id="torch-out">–</b>
+      <span>Arc OK</span><b id="torch-arc">–</b>
+      <span>Fáza</span><b id="torch-phase">–</b>
+      <span>Prepálenia</span><b id="torch-pierces">0</b>
+      <span>Straty oblúka</span><b id="torch-lost">0</b>
+      <span>Posledná chyba</span><b id="torch-error"></b>
+    </div>
+  </section>
+
+  <section class="card" id="program-card">
+    <h2>Program</h2>
+    <div class="row">
+      <select id="files"></select>
+      <button id="btn-refresh" class="ghost">↻</button>
+      <button id="btn-check">Skontrolovať</button>
+      <button id="btn-start" class="ok">Štart</button>
+    </div>
+    <div id="check" class="small"></div>
+    <div class="row small">
+      <span>Úloha: <b id="job-file">–</b></span>
+      <span>Stav: <b id="job-state">–</b></span>
+      <span>Priebeh: <b id="job-progress">0 %</b></span>
+    </div>
+  </section>
+
+  <section class="card" id="sim-card" hidden>
+    <h2>Simulácia (len simulovaný MCU)</h2>
+    <div class="row">
+      <button id="sim-estop" class="danger">E-stop stlačiť / uvoľniť</button>
+      <button id="sim-limit" class="ghost">Koncový spínač</button>
+      <button id="sim-probe" class="ghost">Sonda: dotyk</button>
+    </div>
+    <div class="row">
+      <button id="sim-arc-loss" class="ghost">Strata oblúka</button>
+      <button id="sim-arc-fail" class="ghost">Oblúk nezapáli</button>
+    </div>
+    <div class="small" id="sim-state"></div>
+  </section>
+
+  <section class="card wide" id="console-card">
+    <h2>Konzola</h2>
+    <pre id="console"></pre>
+    <form id="console-form"><input id="console-input"
+      placeholder="G-kód, napr. G0 X10" autocomplete="off"></form>
+  </section>
+</main>
+
+<dialog id="about">
+  <h2 id="about-title">O aplikácii</h2>
+  <p><b id="about-name"></b> – nezávislý open-source riadiaci systém pre
+    stroje. Nie je to oficiálny produkt ani projekt autorov Klippera,
+    Moonrakeru ani Mainsailu.</p>
+  <p>Licencia: <b>GNU GPL v3</b> (alebo novšia).
+    <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank"
+       rel="noopener">Text licencie</a>.
+    Zdrojový kód: <a id="about-source" target="_blank" rel="noopener"></a></p>
+  <p><b>Bez záruky.</b> Tento program je šírený v nádeji, že bude užitočný,
+    ale BEZ AKEJKOĽVEK ZÁRUKY, aj bez implicitnej záruky
+    PREDAJNOSTI alebo VHODNOSTI NA KONKRÉTNY ÚČEL. Viac v GNU GPL v3.
+    Bezpečnosť stroja (E-stop) musí byť zabezpečená hardvérovo.</p>
+  <h3>Založené na</h3>
+  <ul>
+    <li><a href="https://github.com/Klipper3d/klipper" target="_blank"
+      rel="noopener">Klipper</a> – Kevin O'Connor a prispievatelia,
+      GNU GPL v3</li>
+    <li><a href="https://github.com/Arksine/moonraker" target="_blank"
+      rel="noopener">Moonraker</a> – Eric Callahan a prispievatelia,
+      GNU GPL v3</li>
+    <li><a href="https://github.com/mainsail-crew/mainsail" target="_blank"
+      rel="noopener">Mainsail</a> – Mainsail Crew a prispievatelia,
+      GNU GPL v3</li>
+  </ul>
+  <form method="dialog"><button>Zavrieť</button></form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

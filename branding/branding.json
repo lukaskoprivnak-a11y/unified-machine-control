@@ -1,0 +1,10 @@
+{
+  "_comment": "Product name and branding in one place. The name is a working title and will probably change before a public release. Copyright (C) 2026 LuKo, GNU GPLv3.",
+  "name": "Unimo",
+  "full_name": "Unimo (UNIfied MOtion)",
+  "core_name": "Unimo Core",
+  "link_name": "Unimo Link",
+  "studio_name": "Unimo Studio",
+  "logo": "logo.svg",
+  "source_url": "https://github.com/lukaskoprivnak-a11y/unified-machine-control"
+}
