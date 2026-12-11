@@ -88,7 +88,7 @@ export class Probe {
 
   async run(id) {
     const c = this.ctx;
-    if (this.busy || !c.ready()) return;
+    if (this.busy || !c.ready() || !c.can('probe')) return;
     if (c.jobRunning()) { c.toast(t('busy_job')); return; }
     this.busy = true;
     this.render();
@@ -122,7 +122,7 @@ export class Probe {
     const api = c.api;
     const hasTouch = !!(api.settings || {})['gcode_macro touch_off'];
     const hasProbe = api.objects.includes('cnc_probe');
-    const ok = c.ready() && hasProbe && !this.busy;
+    const ok = c.ready() && hasProbe && !this.busy && c.can('probe');
     c.setHtml($('probe-cycles'), CYCLES.filter((x) => x[0] !== 'touch'
       || hasTouch).map((x) => '<button class="cycle-card" data-cycle="'
       + x[0] + '"' + (ok ? '' : ' disabled') + '>' + icon(x[0])

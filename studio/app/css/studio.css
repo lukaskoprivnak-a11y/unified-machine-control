@@ -350,3 +350,21 @@ button svg { flex-shrink: 0; }
 .toggle-row { display: flex; align-items: center; justify-content:
   space-between; gap: 12px; width: 100%; min-height: 56px;
   background: var(--raised); text-align: left; }
+
+/* Materials, role chip */
+.mat-side { width: 380px; }
+.mat-row { display: flex; align-items: center; gap: 10px; text-align: left;
+  min-height: 60px; background: var(--raised); flex-shrink: 0; }
+.mat-row span { display: flex; flex-direction: column; }
+.mat-row small { font-weight: 400; color: var(--muted); }
+.mat-row.sel { background: var(--accent-soft);
+  color: var(--accent-soft-text); }
+.badge { font-size: 12px; padding: 4px 10px; border-radius: 999px;
+  background: var(--green-soft); color: var(--green); flex-shrink: 0; }
+.mat-name { width: 100%; font-size: 20px; font-weight: 600;
+  min-height: 56px; margin-bottom: 14px; }
+.mat-actions button { height: var(--btn-h-s); min-width: 140px; }
+#mat-editor { display: flex; flex-direction: column; gap: 12px; }
+#mat-editor[hidden] { display: none; }
+.role-chip { font-size: 13px; white-space: nowrap; }
+.set-val.mono { font-family: 'IBM Plex Mono', monospace; }

@@ -10,6 +10,9 @@ import { parse, lineAt } from './gcode.js';
 import { Preview } from './preview.js';
 import { Files } from './files.js';
 import { Probe } from './probe.js';
+import { Store } from './store.js';
+import { Access } from './access.js';
+import { Materials } from './materials.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -23,6 +26,9 @@ const preview = new Preview(document.getElementById('pv-canvas'));
 const ok = () => ready();
 let files = null;
 let probe = null;
+let materials = null;
+const store = new Store(api);
+const access = new Access(store);
 const ui = {
   tab: 'run', jogStep: 1, jogFast: false, jogTimer: null,
   setSection: 'general', kp: null, branding: {}, lastJobState: '',
@@ -141,7 +147,8 @@ function render() {
   const cc = st.cnc_coords || {};
   $('hdr-wcs').textContent = cc.active || 'G54';
   $('dro-wcs').textContent = cc.active || 'G54';
-  $('hdr-material').textContent = t('material_none');
+  const toolSt = api.toolName() ? (st[api.toolName()] || {}) : {};
+  $('hdr-material').textContent = toolSt.material || t('material_none');
   $('hdr-conn').textContent = api.connected ? t('connected')
                                             : t('disconnected');
   renderAlarm(state);
@@ -158,9 +165,70 @@ function render() {
     b.disabled = !ok;
   });
   $('btn-estop').disabled = !api.connected;
+  renderLock(ok);
   if (ui.tab === 'probe') probe.render();
+  if (ui.tab === 'materials') materials.render();
   if (ui.tab === 'files') files.renderDetail();
   drawPreview();
+}
+
+function lockedCutting() {
+  return jobRunning() && access.lockWhileCutting();
+}
+
+// Lock while cutting and role of this panel
+function renderLock(ok) {
+  const locked = lockedCutting();
+  if (locked && ui.tab !== 'run') showTabForced('run');
+  document.querySelectorAll('#tabs [data-tab]').forEach((b) => {
+    b.disabled = locked && b.dataset.tab !== 'run';
+  });
+  if (locked) {
+    for (const id of ['btn-home', 'btn-zero-all', 'btn-goto-zero',
+                      'btn-touch']) {
+      $(id).disabled = true;
+    }
+    document.querySelectorAll('[data-jog], [data-axis], [data-zero]')
+      .forEach((b) => { b.disabled = true; });
+  }
+  const chip = $('hdr-role');
+  chip.textContent = locked ? t('locked_cutting')
+    : t('role_' + access.role()) + (access.hasPin() ? (access.unlocked
+      ? ' · ' + t('lock') : ' · ' + t('unlock')) : '');
+  chip.disabled = locked || !access.hasPin();
+  chip.classList.toggle('b-orange', locked);
+  if (!ok) return;
+}
+
+function showTabForced(tab) {
+  ui.tab = tab;
+  document.querySelectorAll('#tabs [data-tab]').forEach((b) => {
+    b.classList.toggle('sel', b.dataset.tab === tab);
+  });
+  document.querySelectorAll('#views > .view').forEach((v) => {
+    v.hidden = v.id !== VIEWS[tab];
+  });
+  closeKeypad();
+}
+
+function askPin(anchor, title, then) {
+  openKeypad({ label: 'PIN', title, anchor, mask: true, raw: true,
+               start: '', onOk: then });
+}
+
+function roleChipClick() {
+  if (!access.hasPin()) return;
+  if (access.unlocked) {
+    access.lock();
+    render();
+    if (ui.tab === 'settings') renderSettings();
+    return;
+  }
+  askPin($('hdr-role'), t('pin_enter'), (pin) => {
+    if (!access.unlock(pin)) showToast(t('pin_wrong'));
+    render();
+    if (ui.tab === 'settings') renderSettings();
+  });
 }
 
 function renderAlarm(state) {
@@ -456,8 +524,9 @@ function openAxisKeypad(axis, anchor) {
 
 function updateKeypad() {
   const k = ui.kp;
-  $('kp-display').textContent = k.label + ' = ' + (k.text
-    || k.start).replace('.', ',');
+  const v = k.mask ? '•'.repeat(k.text.length) : (k.text || k.start)
+    .replace('.', ',');
+  $('kp-display').textContent = k.label + (k.mask ? ': ' : ' = ') + v;
 }
 
 function keypadInput(key) {
@@ -481,8 +550,9 @@ function keypadInput(key) {
 
 function keypadOk() {
   const k = ui.kp;
-  let v = parseFloat(k.text);
   closeKeypad();
+  if (k.raw) { k.onOk(k.text); return; }
+  let v = parseFloat(k.text);
   if (isNaN(v)) return;
   if (k.units !== false && settings.get('units') === 'in') v *= MM_PER_IN;
   k.onOk(v);
@@ -524,9 +594,10 @@ function stopJog() {
 // ------------------------------------------------------------ tabs
 const VIEWS = { run: 'view-run', console: 'view-console',
                 settings: 'view-settings', files: 'view-files',
-                probe: 'view-probe' };
+                probe: 'view-probe', materials: 'view-materials' };
 
 function showTab(tab) {
+  if (tab !== 'run' && lockedCutting()) return;
   ui.tab = tab;
   document.querySelectorAll('#tabs [data-tab]').forEach((b) => {
     b.classList.toggle('sel', b.dataset.tab === tab);
@@ -538,6 +609,8 @@ function showTab(tab) {
   if (tab === 'settings') renderSettings();
   if (tab === 'files') files.load();
   if (tab === 'probe') probe.render();
+  if (tab === 'materials') { materials.render(); store.load(); }
+  if (tab === 'settings') store.load();
   if (tab === 'run') drawPreview();
 }
 
@@ -565,19 +638,51 @@ function seg(name, options) {
     .join('') + '</div>';
 }
 
-function setRow(key, control) {
-  return '<div class="set-row"><div class="lbl"><b>' + esc(t('set_' + key))
-    + '</b><span>' + esc(t('set_' + key + '_h')) + '</span></div>'
+// Row with texts <prefix><key> and <prefix><key>_h
+function setRow(key, control, prefix) {
+  const k = (prefix || 'set_') + key;
+  return '<div class="set-row"><div class="lbl"><b>' + esc(t(k))
+    + '</b><span>' + esc(t(k + '_h')) + '</span></div>'
     + control + '</div>';
 }
 
+function visibleSections() {
+  return SECTIONS.filter((x) => access.can('settings')
+    || ['general', 'access', 'about'].includes(x));
+}
+
+function infoRow(label, value) {
+  return '<div class="set-row"><div class="lbl"><b>' + esc(label)
+    + '</b></div><span class="set-val mono">' + esc(value) + '</span></div>';
+}
+
+function toggleBtn(attr, name, on, label) {
+  return '<button class="toggle' + (on ? ' on' : '') + '" ' + attr + '="'
+    + name + '" role="switch" aria-checked="' + on + '" aria-label="'
+    + esc(label) + '"><i></i></button>';
+}
+
+function storeSeg(name, options, cur) {
+  return '<div class="seg">' + options.map(([v, label]) => '<button '
+    + 'data-store="' + name + '" data-v="' + v + '" class="'
+    + (cur === v ? 'sel' : '') + '"' + (access.can('settings') ? ''
+      : ' disabled') + '>' + esc(label) + '</button>').join('') + '</div>';
+}
+
 function renderSettings() {
-  setHtml($('settings-menu'), SECTIONS.map((s) => '<button data-sec="' + s
-    + '" class="' + (s === ui.setSection ? 'sel' : '') + '">'
-    + esc(t('set_' + s)) + '</button>').join(''));
+  const secs = visibleSections();
+  if (!secs.includes(ui.setSection)) ui.setSection = 'general';
+  setHtml($('settings-menu'), secs.map((x) => '<button data-sec="' + x
+    + '" class="' + (x === ui.setSection ? 'sel' : '') + '">'
+    + esc(t('set_' + x)) + '</button>').join(''));
   $('settings-title').textContent = t('set_' + ui.setSection);
+  const cfg = api.settings || {};
+  const st = api.status;
+  const mm = (v) => (v === undefined || v === null ? '–' : fmtLen(v) + ' '
+    + (settings.get('units') === 'in' ? 'in' : 'mm'));
   let html;
-  if (ui.setSection === 'general') {
+  switch (ui.setSection) {
+  case 'general':
     html = setRow('lang', seg('lang', [['sk', 'Slovenčina'],
                                        ['en', 'English']]))
       + setRow('theme', seg('theme', [['dark', t('theme_dark')],
@@ -590,16 +695,134 @@ function renderSettings() {
       + setRow('units', seg('units', [['mm', 'mm'], ['in', 'inch']]))
       + setRow('sleep', seg('sleep', [['5', '5 min'], ['10', '10 min'],
                                       ['0', t('never')]]))
-      + setRow('sound', '<button class="toggle' + (settings.get('sound')
-        ? ' on' : '') + '" data-toggle="sound" role="switch" aria-checked="'
-        + settings.get('sound') + '" aria-label="' + esc(t('set_sound'))
-        + '"><i></i></button>');
-  } else if (ui.setSection === 'about') {
+      + setRow('sound', toggleBtn('data-toggle', 'sound',
+                                  !!settings.get('sound'), t('set_sound')));
+    break;
+  case 'machine': {
+    const type = machineType();
+    const pr = cfg.printer || {};
+    const ax = ['x', 'y', 'z'].map((a) => (cfg['stepper_' + a] || {})
+      .position_max);
+    html = '<p class="muted">' + esc(t('set_machine_note')) + '</p>'
+      + infoRow(t('sm_type'), t('type_' + type))
+      + infoRow(t('sm_kin'), pr.kinematics || '–')
+      + infoRow(t('sm_travel'), ax.map((v) => fmtLen(v || 0)).join(' × ')
+        + (settings.get('units') === 'in' ? ' in' : ' mm'))
+      + infoRow(t('sm_vel'), pr.max_velocity ? Math.round(toUnits(
+        pr.max_velocity)) + (settings.get('units') === 'in' ? ' in/s'
+        : ' mm/s') : '–')
+      + infoRow(t('sm_accel'), pr.max_accel ? Math.round(toUnits(
+        pr.max_accel)) + (settings.get('units') === 'in' ? ' in/s²'
+        : ' mm/s²') : '–')
+      + infoRow(t('sm_axes'), ((st.toolhead || {}).homed_axes || '–')
+        .toUpperCase())
+      + infoRow(t('sm_state'), (st.webhooks || {}).state || '–');
+    break;
+  }
+  case 'plasma': {
+    const name = api.toolName();
+    const tl = name ? (st[name] || {}) : {};
+    const tc = name ? (cfg[name] || {}) : {};
+    html = '<p class="muted">' + esc(t('set_plasma_note')) + '</p>'
+      + infoRow(t('material'), tl.material || t('material_none'))
+      + infoRow(t('mf_pierce_height'), mm(tl.pierce_height))
+      + infoRow(t('mf_pierce_delay'), tl.pierce_delay !== undefined
+        ? tl.pierce_delay.toFixed(2) + ' s' : '–')
+      + infoRow(t('mf_cut_height'), mm(tl.cut_height))
+      + infoRow(t('sp_cut_feed'), tl.cut_height_feed !== undefined
+        ? Math.round(toUnits(tl.cut_height_feed)) + (settings.get('units')
+          === 'in' ? ' in/min' : ' mm/min') : '–')
+      + infoRow(t('sp_arc_timeout'), tc.arc_ok_timeout !== undefined
+        ? tc.arc_ok_timeout + ' s' : '–')
+      + infoRow(t('thc'), t('sp_thc_later'))
+      + infoRow(t('pierces'), String(tl.pierce_count || 0))
+      + infoRow(t('sp_lost'), String(tl.arc_lost_count || 0));
+    break;
+  }
+  case 'materials':
+    html = '<p class="muted">' + esc(t('set_materials_h')) + '</p>'
+      + '<button class="b-accent" data-act="open-materials">'
+      + esc(t('open_materials')) + '</button>';
+    break;
+  case 'network': {
+    const si = ui.sysinfo || {};
+    const net = si.network || {};
+    const ips = [];
+    for (const [iface, v] of Object.entries(net)) {
+      for (const a of v.ip_addresses || []) {
+        if (a.family === 'ipv4' && !a.is_link_local) {
+          ips.push(iface + ': ' + a.address);
+        }
+      }
+    }
+    html = '<p class="muted">' + esc(t('sn_note')) + '</p>'
+      + infoRow(t('sn_host'), (si.hostname) || '–')
+      + infoRow(t('sn_ip'), ips.join(', ') || '–')
+      + infoRow(t('sn_api'), location.host)
+      + infoRow(t('connected'), api.connected ? t('yes') : t('no'));
+    if (!ui.sysinfoAsked) {
+      ui.sysinfoAsked = true;
+      api.call('machine.system_info').then((r) => {
+        const i = r.system_info || {};
+        ui.sysinfo = { network: i.network,
+                       hostname: (i.cpu_info || {}).hostname
+                         || (i.distribution || {}).name };
+        api.call('server.info').catch(() => {});
+        renderSettings();
+      }).catch(() => {});
+    }
+    break;
+  }
+  case 'access': {
+    const has = access.hasPin();
+    const admin = access.can('settings');
+    html = '<p class="muted">' + esc(t('sa_note')) + '</p>'
+      + '<div class="set-row"><div class="lbl"><b>' + esc(t('sa_current'))
+      + '</b><span>' + esc(t('role_' + access.role())) + '</span></div>'
+      + (has ? '<button class="b-accent" data-act="'
+        + (access.unlocked ? 'lock' : 'unlock') + '">'
+        + esc(t(access.unlocked ? 'lock' : 'unlock')) + '</button>' : '')
+      + '</div>'
+      + setRow('pin', '<div class="seg">' + (admin ? '<button data-act='
+        + '"pin-set">' + esc(t(has ? 'sa_pin_change' : 'sa_pin_set'))
+        + '</button>' + (has ? '<button data-act="pin-remove">'
+        + esc(t('sa_pin_remove')) + '</button>' : '') : '') + '</div>', 'sa_')
+      + setRow('role', storeSeg('default_role', [
+        ['operator', t('role_operator')], ['setter', t('role_setter')]],
+        store.get('default_role', 'operator')), 'sa_')
+      + setRow('lock', admin ? toggleBtn('data-store-toggle',
+        'lock_cutting', access.lockWhileCutting(), t('sa_lock'))
+        : '<span class="set-val">' + esc(access.lockWhileCutting()
+          ? t('yes') : t('no')) + '</span>', 'sa_');
+    break;
+  }
+  case 'about':
     html = renderAbout();
-  } else {
+    break;
+  default:
     html = '<p class="muted">' + esc(t('coming')) + '</p>';
   }
   setHtml($('settings-rows'), html);
+}
+
+async function settingsAction(act, el) {
+  if (act === 'open-materials') { showTab('materials'); return; }
+  if (act === 'unlock' || act === 'lock') { roleChipClick(); return; }
+  if (act === 'pin-remove') {
+    await access.setPin('');
+    renderSettings();
+    render();
+    return;
+  }
+  if (act === 'pin-set') {
+    askPin(el, t('pin_new'), async (pin) => {
+      if (!/^\d{4,8}$/.test(pin)) { showToast(t('pin_short')); return; }
+      await access.setPin(pin);
+      showToast(t('saved'));
+      renderSettings();
+      render();
+    });
+  }
 }
 
 function renderAbout() {
@@ -723,6 +946,13 @@ function bind() {
     else if (d.key) keypadInput(d.key);
     else if (d.kp) keypadInput(d.kp);
     else if (d.sec) { ui.setSection = d.sec; renderSettings(); }
+    else if (d.act) { ev.stopPropagation(); settingsAction(d.act, el); }
+    else if (d.store) {
+      store.set(d.store, d.v).catch(() => {});
+    } else if (d.storeToggle) {
+      store.set(d.storeToggle, !store.get(d.storeToggle, true))
+        .catch(() => {});
+    }
     else if (d.set) settings.set(d.set, d.v);
     else if (d.toggle) settings.set(d.toggle, !settings.get(d.toggle));
     else if (ui.kp && !el.closest('#keypad')) closeKeypad();
@@ -767,6 +997,13 @@ function bind() {
     requestAnimationFrame(drawPreview);
   });
   api.addEventListener('status', render);
+  api.addEventListener('ready', () => store.load());
+  store.addEventListener('change', () => {
+    render();
+    if (ui.tab === 'settings') renderSettings();
+    if (ui.tab === 'materials') materials.render();
+  });
+  $('hdr-role').onclick = roleChipClick;
   api.addEventListener('connection', (ev) => {
     if (!ev.detail) stopJog();
     render();
@@ -788,6 +1025,7 @@ function feedStep(delta) {
 }
 
 function showToast(text) {
+  document.querySelectorAll('.toast').forEach((x) => x.remove());
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = text;
@@ -809,12 +1047,15 @@ applyTo(document);
 const ctx = { api, esc, setHtml, fmtTime, toUnits, fmtLen, positions, ready,
   jobRunning, selectFile, confirmBox, openKeypad, log,
   toast: (m) => showToast(m), unitName: () => settings.get('units') };
-files = new Files(ctx);
-probe = new Probe(ctx);
+files = new Files(Object.assign({}, ctx, { can: (a) => access.can(a) }));
+probe = new Probe(Object.assign({}, ctx, { can: (a) => access.can(a) }));
+materials = new Materials(Object.assign({}, ctx, { store,
+  can: (a) => access.can(a) }));
 bind();
 render();
 wake();
 loadBranding();
 api.connect();
 // Expose for tests and debugging in the browser console
-window.studio = { api, ui, settings, preview, files, probe };
+window.studio = { api, ui, settings, preview, files, probe, materials,
+  store, access };

@@ -115,6 +115,7 @@ export class Files {
     for (const id of ['file-load', 'file-check-btn', 'file-delete']) {
       $(id).disabled = !f;
     }
+    if (c.can && !c.can('files_delete')) $('file-delete').disabled = true;
     if (!f) {
       $('file-info').textContent = t('file_none');
       c.setHtml($('file-check'), '');

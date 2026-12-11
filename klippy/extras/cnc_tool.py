@@ -19,6 +19,11 @@
 # released during a cut the torch relights (with arc OK and pierce delay)
 # before the motion continues.
 #
+# SET_CNC_TOOL TOOL=<name> [PIERCE_DELAY=] [PIERCE_HEIGHT=] [CUT_HEIGHT=]
+# [CUT_HEIGHT_FEED=] [MATERIAL="<text>"] changes the cut parameters at
+# run time (material selection from the interface); refused while the
+# torch is on. A height of -1 disables that Z move.
+#
 # M3/M5 wait for all queued motion first, so a relay event is never
 # scheduled in the future where a feed hold could cut the motion short;
 # switching off at a hold is then always the latest event on the pin.
@@ -58,6 +63,7 @@ class CncTool:
         self.cut_height = config.getfloat('cut_height', None, minval=0.)
         self.cut_height_feed = config.getfloat('cut_height_feed', 600.,
                                                above=0.)
+        self.material = ''
         # State
         self.output = 0
         self.last_out_time = 0.
@@ -81,6 +87,9 @@ class CncTool:
         gcode = self.printer.lookup_object('gcode')
         gcode.register_command('M3', self.cmd_M3, desc=self.cmd_M3_help)
         gcode.register_command('M5', self.cmd_M5, desc=self.cmd_M5_help)
+        gcode.register_mux_command('SET_CNC_TOOL', 'TOOL', self.name,
+                                   self.cmd_SET_CNC_TOOL,
+                                   desc=self.cmd_SET_CNC_TOOL_help)
     # Relay output
     def _set_output(self, value):
         if value == self.output:
@@ -204,8 +213,46 @@ class CncTool:
         self.program_on = self.needs_relight = False
         self._set_output(0)
         self.phase = 'off'
+    cmd_SET_CNC_TOOL_help = "Set cut parameters (material) of a CNC tool"
+    def cmd_SET_CNC_TOOL(self, gcmd):
+        if self.output or self.program_on:
+            raise gcmd.error("SET_CNC_TOOL: not while the torch is on")
+        def height(name, cur):
+            v = gcmd.get_float(name, -2. if cur is None else cur,
+                               minval=-1.)
+            if v == -2.:
+                return None
+            return None if v < 0. else v
+        delay = gcmd.get_float('PIERCE_DELAY', self.pierce_delay, minval=0.,
+                               maxval=10.)
+        pierce = height('PIERCE_HEIGHT', self.pierce_height)
+        cut = height('CUT_HEIGHT', self.cut_height)
+        feed = gcmd.get_float('CUT_HEIGHT_FEED', self.cut_height_feed,
+                              above=0.)
+        if pierce is not None or cut is not None:
+            # The Z targets must lie inside the travel of the work Z0
+            for v in (pierce, cut):
+                if v is not None and v > 100.:
+                    raise gcmd.error("SET_CNC_TOOL: height %.1f above 100 mm"
+                                     % (v,))
+        self.pierce_delay = delay
+        self.pierce_height = pierce
+        self.cut_height = cut
+        self.cut_height_feed = feed
+        self.material = gcmd.get('MATERIAL', self.material)[:64]
+        gcmd.respond_info(
+            "Tool %s: pierce delay %.2f s, pierce height %s, cut height %s"
+            "%s" % (self.name, delay,
+                    '-' if pierce is None else '%.2f' % pierce,
+                    '-' if cut is None else '%.2f' % cut,
+                    ', material ' + self.material if self.material else ''))
     def get_status(self, eventtime=None):
         return {'driver': self.driver, 'output': self.output,
+                'pierce_delay': self.pierce_delay,
+                'pierce_height': self.pierce_height,
+                'cut_height': self.cut_height,
+                'cut_height_feed': self.cut_height_feed,
+                'material': self.material,
                 'arc_ok': self.arc_ok, 'phase': self.phase,
                 'program_on': self.program_on,
                 'pierce_count': self.pierce_count,

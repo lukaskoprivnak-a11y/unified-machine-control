@@ -112,7 +112,7 @@ async function main() {
     await p.click('[data-tab="settings"]');
     await layoutChecks(p, ok, tag + '_settings');
     await p.screenshot({ path: SHOTS + '/studio-settings-' + tag + '.png' });
-    for (const tab of ['files', 'probe']) {
+    for (const tab of ['files', 'probe', 'materials']) {
       await p.click('[data-tab="' + tab + '"]');
       await p.waitForTimeout(400);
       await layoutChecks(p, ok, tag + '_' + tab);
@@ -121,6 +121,10 @@ async function main() {
     }
     await p.click('[data-tab="run"]');
     if (w === 1280) {
+      // Known start: homed, G54 without offsets
+      await p.evaluate(() => window.studio.api.gcode(
+        'G28\nG54\nG10 L2 P1 X0 Y0 Z0\nG92.1'));
+      await p.waitForTimeout(800);
       // Keypad next to the X field sets X via G10 L20
       await p.click('[data-axis="X"]');
       ok.keypad_open = await p.isVisible('#keypad');
@@ -169,6 +173,8 @@ async function main() {
                   await p.textContent('#gl-cur'));
       await p.screenshot({ path: SHOTS + '/studio-preview-running.png' });
       await layoutChecks(p, ok, 'running', 80);
+      ok.lock_tabs = await p.isDisabled('[data-tab="files"]') &&
+        await p.isDisabled('[data-jog="X"][data-dir="1"]');
       await p.click('#pv-follow');
       await p.waitForTimeout(500);
       await p.screenshot({ path: SHOTS + '/studio-preview-follow.png' });
@@ -227,6 +233,63 @@ async function main() {
       ok.probe_edge_xp = Math.abs(await p.evaluate(() =>
         window.studio.api.status.gcode_move.gcode_position[0]) + 6) < 0.01;
       await p.screenshot({ path: SHOTS + '/studio-probe-done.png' });
+      // Materials: edit a value, save, use for cutting (SET_CNC_TOOL)
+      await p.evaluate(() => window.studio.store.set('materials', null));
+      await p.click('[data-tab="materials"]');
+      await p.click('[data-mat="1"]');
+      await p.click('[data-mf="pierce_delay"]');
+      for (const k of ['0', ',', '9']) {
+        await p.click('#kp-keys [data-key="' + k + '"]');
+      }
+      await p.click('[data-kp="ok"]');
+      await p.click('#mat-save');
+      await p.click('#mat-use');
+      await p.waitForFunction(() => {
+        const s = window.studio.api.status['cnc_tool torch'] || {};
+        return s.material === 'Oceľ 6 mm' && Math.abs(s.pierce_delay - 0.9)
+          < 1e-6 && s.pierce_height === 4;
+      }, null, { timeout: 10000 });
+      ok.material_use = true;
+      ok.material_header = (await p.textContent('#hdr-material'))
+        === 'Oceľ 6 mm';
+      ok.material_saved = await p.evaluate(() =>
+        window.studio.store.get('materials')[1].pierce_delay === 0.9);
+      await p.screenshot({ path: SHOTS + '/studio-materials.png' });
+      // Access: set PIN, panel becomes operator, unlock again, remove PIN
+      await p.click('[data-tab="settings"]');
+      await p.click('[data-sec="access"]');
+      await p.click('[data-act="pin-set"]');
+      for (const k of ['1', '2', '3', '4']) {
+        await p.click('#kp-keys [data-key="' + k + '"]');
+      }
+      await p.click('[data-kp="ok"]');
+      await p.waitForTimeout(500);
+      await p.click('[data-act="lock"]');
+      await p.waitForTimeout(300);
+      ok.access_operator = await p.evaluate(() =>
+        window.studio.access.role() === 'operator') &&
+        !(await p.isVisible('[data-sec="machine"]'));
+      await p.screenshot({ path: SHOTS + '/studio-access-locked.png' });
+      await p.click('[data-act="unlock"]');
+      for (const k of ['1', '2', '3', '4']) {
+        await p.click('#kp-keys [data-key="' + k + '"]');
+      }
+      await p.click('[data-kp="ok"]');
+      await p.waitForTimeout(300);
+      ok.access_unlock = await p.evaluate(() =>
+        window.studio.access.role() === 'admin');
+      await p.click('[data-act="pin-remove"]');
+      await p.waitForTimeout(300);
+      ok.access_no_pin = await p.evaluate(() =>
+        !window.studio.access.hasPin());
+      for (const sec of ['machine', 'plasma', 'network']) {
+        await p.click('[data-sec="' + sec + '"]');
+        await p.waitForTimeout(sec === 'network' ? 1200 : 300);
+        await layoutChecks(p, ok, 'settings_' + sec);
+        await p.screenshot({ path: SHOTS + '/studio-settings-' + sec
+                             + '.png' });
+      }
+      ok.settings_machine_values = true;
       await p.click('[data-tab="run"]');
       // Feed override
       await p.click('#feed-down');
@@ -235,6 +298,7 @@ async function main() {
       await p.click('#feed-up');
       // English and light theme
       await p.click('[data-tab="settings"]');
+      await p.click('[data-sec="general"]');
       await p.click('[data-set="lang"][data-v="en"]');
       await p.click('[data-set="theme"][data-v="light"]');
       ok.english = (await p.textContent('[data-tab="run"]')) === 'Operation';

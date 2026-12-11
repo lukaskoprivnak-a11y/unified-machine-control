@@ -34,6 +34,7 @@ This file may be distributed under the terms of the GNU GPLv3 license.
     <b id="hdr-material">–</b></span>
   <span class="grow"></span>
   <span class="meta" id="hdr-conn"></span>
+  <button id="hdr-role" class="role-chip b-dim"></button>
   <button id="btn-estop" class="estop" data-i18n="estop"></button>
 </header>
 
@@ -219,6 +220,31 @@ This file may be distributed under the terms of the GNU GPLv3 license.
         <span class="toggle"><i></i></span></button>
     </div>
   </aside>
+</main>
+
+<!-- Materials -->
+<main id="view-materials" class="view page" hidden>
+  <div class="panel side-panel mat-side">
+    <div class="row-between"><span class="panel-title"
+      data-i18n="mat_library"></span>
+      <button id="mat-add" class="b-accent" data-i18n="mat_add"></button></div>
+    <div id="mat-list" class="file-list"></div>
+  </div>
+  <div class="panel page-panel">
+    <p id="mat-empty" class="muted" data-i18n="mat_pick"></p>
+    <div id="mat-editor" hidden>
+      <input id="mat-name" class="mat-name" data-i18n-ph="mat_name"
+             maxlength="40" autocomplete="off">
+      <div id="mat-fields" class="probe-params"></div>
+      <p class="muted" data-i18n="mat_note"></p>
+      <div class="row mat-actions">
+        <button id="mat-use" class="b-green" data-i18n="mat_use"></button>
+        <button id="mat-save" class="b-accent" data-i18n="save"></button>
+        <span class="grow"></span>
+        <button id="mat-delete" class="b-dim" data-i18n="file_delete"></button>
+      </div>
+    </div>
+  </div>
 </main>
 
 <!-- Console -->

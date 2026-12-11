@@ -415,6 +415,8 @@ class CncMotion:
         sd_loaded = sd is not None and sd.current_file is not None
         if not (self.hold_requested or self.active_moves or self.refeed
                 or sd_loaded):
+            # No motion, but a tool may still be on (manual M3): off
+            self.printer.send_event("cnc:cycle_stop")
             return "Nothing to stop"
         if not self.hold_requested:
             msg = self.request_hold(quiet=(kind != 'cycle'))

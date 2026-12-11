@@ -213,6 +213,92 @@ const T = {
                 'Without a real probe: contact closes 1 s after the cycle '
                 + 'starts.'],
   set_value: ['Zadať hodnotu', 'Enter value'],
+  // Materials
+  mat_library: ['Knižnica materiálov', 'Material library'],
+  mat_add: ['Pridať', 'Add'],
+  mat_pick: ['Vyber materiál zo zoznamu alebo pridaj nový.',
+             'Pick a material from the list or add a new one.'],
+  mat_name: ['Názov materiálu', 'Material name'],
+  mat_new: ['Nový materiál', 'New material'],
+  mat_use: ['Použiť pre pálenie', 'Use for cutting'],
+  mat_active: ['použitý', 'in use'],
+  mat_applied: ['Materiál nastavený', 'Material set'],
+  mat_confirm_delete: ['Zmazať materiál', 'Delete material'],
+  mat_note: ['Výšky a oneskorenie prepálenia sa pošlú do horáka. Posuv a '
+    + 'prúd sú pre CAM a obsluhu (posuv určuje program, prúd zdroj). '
+    + 'Prednastavené hodnoty sú len príklad – over ich v tabuľke rezania '
+    + 'zdroja.', 'Heights and pierce delay are sent to the torch. Feed and '
+    + 'current are for the CAM and the operator (the program sets the '
+    + 'feed, the source the current). Preset values are examples only – '
+    + 'check the cut chart of the plasma source.'],
+  mf_thickness: ['Hrúbka', 'Thickness'],
+  mf_feed: ['Posuv', 'Feed'],
+  mf_amps: ['Prúd', 'Current'],
+  mf_pierce_height: ['Výška prepálenia', 'Pierce height'],
+  mf_pierce_delay: ['Oneskorenie prepálenia', 'Pierce delay'],
+  mf_cut_height: ['Výška rezu', 'Cut height'],
+  mf_arc_voltage: ['Napätie oblúka', 'Arc voltage'],
+  mf_kerf: ['Šírka rezu', 'Kerf'],
+  save: ['Uložiť', 'Save'],
+  saved: ['Uložené', 'Saved'],
+  // Settings: machine, plasma, network, access
+  set_machine_note: ['Mení sa v konfigu stroja (printer.cfg).',
+                     'Changed in the machine config (printer.cfg).'],
+  sm_type: ['Typ stroja', 'Machine type'],
+  sm_kin: ['Kinematika', 'Kinematics'],
+  sm_travel: ['Pracovný priestor', 'Work area'],
+  sm_vel: ['Max. rýchlosť', 'Max. velocity'],
+  sm_accel: ['Max. zrýchlenie', 'Max. acceleration'],
+  sm_axes: ['Zreferované osi', 'Homed axes'],
+  sm_state: ['Stav jadra', 'Core state'],
+  type_plasma: ['plazma', 'plasma'],
+  type_mill: ['fréza', 'mill'],
+  type_laser: ['laser', 'laser'],
+  type_printer: ['3D tlačiareň', '3D printer'],
+  type_arm: ['robotické rameno', 'robot arm'],
+  set_plasma_note: ['Hodnoty horáka nastaví výber materiálu.',
+                    'The torch values are set by the material selection.'],
+  sp_arc_timeout: ['Čakanie na Arc OK', 'Arc OK timeout'],
+  sp_cut_feed: ['Posuv na výšku rezu', 'Feed to cut height'],
+  sp_thc_later: ['nie je (ďalší míľnik)', 'n/a (later milestone)'],
+  sp_lost: ['Strata oblúka', 'Arc losses'],
+  sn_host: ['Názov stroja v sieti', 'Host name'],
+  sn_ip: ['IP adresy', 'IP addresses'],
+  sn_api: ['Adresa rozhrania', 'Interface address'],
+  sn_note: ['Sieť (Wi-Fi, pevná IP) sa nastavuje v systéme počítača '
+    + 'stroja.', 'The network (Wi-Fi, static IP) is set in the operating '
+    + 'system of the machine computer.'],
+  sa_note: ['PIN je len zámok rozhrania proti nechceným zmenám, nie '
+    + 'zabezpečenie siete.', 'The PIN only locks the interface against '
+    + 'accidental changes; it does not secure the network.'],
+  sa_pin: ['PIN', 'PIN'],
+  sa_pin_h: ['Bez PIN-u má každý plný prístup', 'Without a PIN everybody '
+    + 'has full access'],
+  sa_pin_set: ['Nastaviť PIN', 'Set PIN'],
+  sa_pin_change: ['Zmeniť PIN', 'Change PIN'],
+  sa_pin_remove: ['Zrušiť PIN', 'Remove PIN'],
+  sa_role: ['Rola bez odomknutia', 'Role when locked'],
+  sa_role_h: ['Čo smie obsluha bez PIN-u', 'What the operator may do '
+    + 'without the PIN'],
+  sa_lock: ['Zámok počas pálenia', 'Lock while cutting'],
+  sa_lock_h: ['Počas behu programu iba ŠTART/POZASTAVIŤ/STOP a korekcie',
+              'While a job runs only START/PAUSE/STOP and overrides'],
+  sa_current: ['Tento panel', 'This panel'],
+  role_operator: ['Operátor', 'Operator'],
+  role_setter: ['Nastavovač', 'Setter'],
+  role_admin: ['Správca', 'Admin'],
+  unlock: ['Odomknúť', 'Unlock'],
+  lock: ['Zamknúť', 'Lock'],
+  pin_enter: ['Zadaj PIN', 'Enter PIN'],
+  pin_new: ['Nový PIN (4–8 číslic)', 'New PIN (4–8 digits)'],
+  pin_wrong: ['Nesprávny PIN', 'Wrong PIN'],
+  pin_short: ['PIN musí mať 4 až 8 číslic', 'The PIN needs 4 to 8 digits'],
+  locked_cutting: ['Zamknuté počas pálenia', 'Locked while cutting'],
+  no_right: ['Na toto treba odomknúť (PIN).', 'Unlock (PIN) needed for '
+    + 'this.'],
+  set_materials_h: ['Knižnica materiálov je v záložke Materiály.',
+                    'The material library is in the Materials tab.'],
+  open_materials: ['Otvoriť materiály', 'Open materials'],
   // Messages
   confirm_estop: ['Núdzové zastavenie vypne MCU. Pokračovať?',
                   'Emergency stop shuts down the MCU. Continue?'],

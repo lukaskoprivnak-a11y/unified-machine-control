@@ -101,6 +101,40 @@ ktoré zostáva na `/`. Nainštaluje sa skriptom `scripts/install-studio.sh`
 - **Konzola** (z časti 1): odoslané príkazy, odpovede a chyby.
 - Klávesnica je spoločná pre polohy osí aj parametre.
 
+## Časť 4 – Materiály a nastavenia stroja
+
+- **Spoločné dáta stroja** (`js/store.js`) sú v databáze API servera
+  (namespace `unimo_studio`), takže materiály a prístup vidia všetky
+  panely pripojené k stroju. Zobrazenie (jazyk, vzhľad…) ostáva v
+  prehliadači.
+- **Materiály:** knižnica (názov, hrúbka, posuv, prúd, výška a
+  oneskorenie prepálenia, výška rezu, napätie oblúka, šírka rezu).
+  Predvolené 3 položky sú iba príklad. „Použiť pre pálenie“ pošle nový
+  príkaz `SET_CNC_TOOL TOOL=torch PIERCE_DELAY= PIERCE_HEIGHT= CUT_HEIGHT=
+  MATERIAL="…"` (v `cnc_tool.py`, odmietne sa pri zapnutom horáku).
+  Názov materiálu je v stave nástroja, takže ho hlavička ukazuje na
+  každom paneli. Posuv a prúd sú pre CAM a obsluhu (posuv určuje
+  program, prúd zdroj bez CNC rozhrania). Napätie oblúka využije THC.
+- **CNC_STOP bez pohybu** teraz tiež vypne nástroj (predtým po ručnom M3
+  bez pohybu ostal horák zapnutý, STOP hlásil iba „Nothing to stop“).
+- **Nastavenie → Stroj:** typ, kinematika, pracovný priestor, max.
+  rýchlosť a zrýchlenie, zreferované osi (iba na čítanie, mení sa v
+  `printer.cfg`). **Plazma:** aktuálne hodnoty horáka a počítadlá.
+  **Sieť:** názov a IP adresy počítača stroja. **Materiály:** odkaz na
+  záložku.
+- **Prístup:** PIN (4–8 číslic, uložený ako hash), rola bez odomknutia
+  (Operátor / Nastavovač), zámok počas pálenia. Bez PIN-u je každý panel
+  Správca. S PIN-om je panel po zamknutí v nastavenej role; Odomknúť
+  (v hlavičke alebo v Prístupe) dá Správcu, kým ho niekto nezamkne.
+  Operátor: prevádzka, súbory bez mazania, materiály iba prezerať.
+  Nastavovač: + sondovanie, úprava materiálov, mazanie súborov.
+  Správca: + všetky sekcie Nastavenia.
+  **Je to len zámok rozhrania proti omylom, nie zabezpečenie** – API je
+  v sieti dostupné aj bez neho.
+- **Zámok počas pálenia** (predvolene zapnutý): počas behu programu sú
+  iba ŠTART/POZASTAVIŤ/STOP, korekcie a náhľad; záložky, ručný posun,
+  nulovanie a rýchle tlačidlá sú zablokované.
+
 ## Testovanie
 
 `node scripts/studio_test.js [url] [priečinok-na-snímky]` (Playwright,
