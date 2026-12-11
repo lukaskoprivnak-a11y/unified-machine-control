@@ -14,6 +14,7 @@ import { Store } from './store.js';
 import { Access } from './access.js';
 import { Materials } from './materials.js';
 import { Updates } from './updates.js';
+import { ConfigEditor } from './config.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -29,6 +30,7 @@ let files = null;
 let probe = null;
 let materials = null;
 let updates = null;
+let cfgEditor = null;
 const store = new Store(api);
 const access = new Access(store);
 const ui = {
@@ -174,6 +176,7 @@ function render() {
   $('btn-estop').disabled = !api.connected;
   if (machineType() === 'arm') $('btn-touch').disabled = true;
   renderLock(ok);
+  if (ui.tab === 'settings' && ui.setSection === 'plasma') renderSettings();
   if (ui.tab === 'probe') probe.render();
   if (ui.tab === 'materials') materials.render();
   if (ui.tab === 'files') files.renderDetail();
@@ -341,7 +344,56 @@ function selectFile(path) {
   render();
 }
 
+// Advice for an error text of the core
+function hintFor(msg) {
+  const m = String(msg || '');
+  if (/Arc OK|arc/i.test(m)) return t('hint_arc');
+  if (/out of range|outside machine limits|limit/i.test(m)) {
+    return t('hint_limits');
+  }
+  if (/Home all axes|not homed|Must home/i.test(m)) return t('hint_home');
+  return t('hint_check');
+}
+
+function showJobMsg(cls, title, text, hint) {
+  const box = $('pv-msg');
+  box.hidden = false;
+  box.className = 'pv-msg ' + cls;
+  $('pv-msg-title').textContent = title;
+  $('pv-msg-text').textContent = text || '';
+  $('pv-msg-hint').textContent = hint || '';
+  $('pv-msg-close').hidden = cls !== 'bad';
+}
+
+// Never a silent stop: what the machine is waiting for, or why it stopped
+function renderJobMsg(state) {
+  const st = api.status;
+  const ps = st.print_stats || {};
+  const name = api.toolName();
+  const tl = name ? (st[name] || {}) : {};
+  const err = ui.jobError;
+  if (err) {
+    showJobMsg('bad', err.title, err.text, hintFor(err.text));
+  } else if (ps.state === 'error' && ps.filename === ui.dismissedErr) {
+    $('pv-msg').hidden = true;
+  } else if (ps.state === 'error') {
+    showJobMsg('bad', t('msg_job_err'), ps.message || tl.last_error,
+               hintFor(ps.message || tl.last_error));
+  } else if (ok() && tl.phase === 'igniting') {
+    const to = ((api.settings || {})[name] || {}).arc_ok_timeout || 3;
+    showJobMsg('warn', t('msg_igniting'),
+               t('msg_igniting_t').replace('{s}', to), '');
+  } else if (ok() && tl.phase === 'piercing') {
+    showJobMsg('warn', t('msg_piercing'), t('msg_piercing_t'), '');
+  } else if (state === 'held' || state === 'hold') {
+    showJobMsg('warn', t('msg_held'), t('msg_held_t'), '');
+  } else {
+    $('pv-msg').hidden = true;
+  }
+}
+
 function renderJob(state) {
+  renderJobMsg(state);
   const st = api.status;
   const ps = st.print_stats || {};
   const sd = st.virtual_sdcard || {};
@@ -360,7 +412,8 @@ function renderJob(state) {
   // Where are we in the program
   const p = positions();
   const active = jobActive();
-  preview.setState(ok() ? { x: p[0].work, y: p[1].work } : null,
+  preview.setState(ok() ? { x: p[0].work, y: p[1].work, z: p[2].work }
+    : null,
                    sd.file_position || 0, active,
                    ps.state === 'complete' && ps.filename === ui.progFile);
   const cur = active ? preview.cur : -1;
@@ -564,6 +617,9 @@ function openKeypad(opts) {
   $('kp-keys').hidden = !keypadKeys();
   $('kp-title').textContent = opts.title || t('set_value');
   $('kp-hint').textContent = opts.hint || '';
+  $('kp-modes').hidden = !opts.mode;
+  $('kp-mode-help').hidden = !opts.mode;
+  if (opts.mode) setKeypadMode(opts.mode);
   kp.hidden = false;
   updateKeypad();
   // Place next to the field, inside the window
@@ -580,9 +636,44 @@ function openKeypad(opts) {
 function openAxisKeypad(axis, anchor) {
   const p = positions().find((q) => q.axis === axis);
   openKeypad({ label: axis, start: p ? fmtLen(p.work) : '0', anchor,
-               title: t('keypad_title'), hint: 'G10 L20',
-               onOk: (v) => send('G10 L20 P0 ' + axis
-                                 + Number(v.toFixed(4))) });
+               title: t('keypad_title'), axis, mode: 'move',
+               onOk: (v, mode) => axisKeypadOk(axis, v, mode) });
+}
+
+async function axisKeypadOk(axis, v, mode) {
+  if (mode === 'set') {
+    send('G10 L20 P0 ' + axis + Number(v.toFixed(4)));
+    return;
+  }
+  // Move to a work coordinate, inside the travel of the axis
+  const i = AXES.indexOf(axis);
+  const p = positions()[i];
+  const off = p.mach - p.work;
+  const sc = (api.settings || {})['stepper_' + axis.toLowerCase()] || {};
+  const lo = (sc.position_min || 0) - off;
+  const hi = (sc.position_max === undefined ? Infinity : sc.position_max)
+    - off;
+  const u = settings.get('units') === 'in' ? 'in' : 'mm';
+  if (v < lo - 1e-6 || v > hi + 1e-6) {
+    showToast(t('move_limits').replace('{a}', axis).replace('{min}',
+      fmtLen(lo)).replace('{max}', fmtLen(hi)).replace('{u}', u));
+    return;
+  }
+  if (!await confirmBox(t('confirm_move').replace('{a}', axis)
+      .replace('{v}', fmtLen(v)).replace('{u}', u))) return;
+  send('SAVE_GCODE_STATE NAME=studio_move\nG90\nG0 ' + axis
+       + Number(v.toFixed(4)) + '\nRESTORE_GCODE_STATE NAME=studio_move');
+}
+
+function setKeypadMode(mode) {
+  if (!ui.kp) return;
+  ui.kp.mode = mode;
+  document.querySelectorAll('[data-kpmode]').forEach((b) => {
+    b.classList.toggle('sel', b.dataset.kpmode === mode);
+  });
+  $('kp-mode-help').textContent = t(mode === 'move' ? 'kp_move_h'
+                                    : 'kp_set_h');
+  $('kp-hint').textContent = mode === 'move' ? 'G0' : 'G10 L20';
 }
 
 function updateKeypad() {
@@ -618,7 +709,7 @@ function keypadOk() {
   let v = parseFloat(k.text);
   if (isNaN(v)) return;
   if (k.units !== false && settings.get('units') === 'in') v *= MM_PER_IN;
-  k.onOk(v);
+  k.onOk(v, k.mode);
 }
 
 function closeKeypad() {
@@ -666,7 +757,13 @@ const VIEWS = { run: 'view-run', console: 'view-console',
                 settings: 'view-settings', files: 'view-files',
                 probe: 'view-probe', materials: 'view-materials' };
 
+function setMenu(open) {
+  document.body.classList.toggle('menu-open', open);
+  $('btn-menu').setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
 function showTab(tab) {
+  setMenu(false);
   if (tab !== 'run' && lockedCutting()) return;
   ui.tab = tab;
   document.querySelectorAll('#tabs [data-tab]').forEach((b) => {
@@ -676,6 +773,7 @@ function showTab(tab) {
   document.querySelectorAll('#views > .view').forEach((v) => {
     v.hidden = v.id !== view;
   });
+  $('views').scrollTop = 0;
   if (tab === 'settings') renderSettings();
   if (tab === 'files') files.load();
   if (tab === 'probe') probe.render();
@@ -697,7 +795,7 @@ function log(text, cls) {
 }
 
 // ------------------------------------------------------------ settings
-const SECTIONS = ['general', 'machine', 'plasma', 'materials', 'network',
+const SECTIONS = ['general', 'machine', 'config', 'plasma', 'materials', 'network',
                   'updates', 'backups', 'access', 'about'];
 
 function seg(name, options) {
@@ -774,6 +872,9 @@ function renderSettings() {
     const ax = ['x', 'y', 'z'].map((a) => (cfg['stepper_' + a] || {})
       .position_max);
     html = '<p class="muted">' + esc(t('set_machine_note')) + '</p>'
+      + '<div class="row"><button class="b-accent" data-act="cfg-open"'
+      + ' data-path="printer.cfg">' + esc(t('cfg_open_main'))
+      + '</button></div>'
       + infoRow(t('sm_type'), t('type_' + type))
       + infoRow(t('sm_kin'), pr.kinematics || '–')
       + infoRow(t('sm_travel'), ax.map((v) => fmtLen(v || 0)).join(' × ')
@@ -807,6 +908,16 @@ function renderSettings() {
       + infoRow(t('thc'), t('sp_thc_later'))
       + infoRow(t('pierces'), String(tl.pierce_count || 0))
       + infoRow(t('sp_lost'), String(tl.arc_lost_count || 0));
+    if (st.sim_io) {
+      // Simulated plasma source: Arc OK comes by itself after ignition
+      html += '<h3 class="sim-title">' + esc(t('sim')) + '</h3>'
+        + '<p class="muted">' + esc(t('sim_arc_h')) + '</p>'
+        + setRow('arc_fail', toggleBtn('data-act', 'sim-arc-fail',
+          !!st.sim_io.arc_fail, t('sim_arc_fail')), 'sim_')
+        + '<div class="row"><button data-act="sim-arc-loss"'
+        + (st.sim_io.arc_on ? '' : ' disabled') + '>'
+        + esc(t('sim_arc_loss')) + '</button></div>';
+    }
     break;
   }
   case 'materials':
@@ -866,6 +977,9 @@ function renderSettings() {
           ? t('yes') : t('no')) + '</span>', 'sa_');
     break;
   }
+  case 'config':
+    html = cfgEditor.renderSection();
+    break;
   case 'updates':
     html = updates.renderUpdates();
     break;
@@ -882,11 +996,17 @@ function renderSettings() {
 }
 
 async function settingsAction(act, el) {
+  if (act === 'sim-arc-fail') {
+    send('SIM_ARC FAIL=' + ((api.status.sim_io || {}).arc_fail ? 0 : 1));
+    return;
+  }
+  if (act === 'sim-arc-loss') { send('SIM_ARC LOSS=1'); return; }
   if (act.startsWith('upd-') || act.startsWith('bak-')) {
     if (!access.can('settings')) { showToast(t('no_right')); return; }
     updates.action(act, el);
     return;
   }
+  if (act === 'cfg-open') { cfgEditor.open(el.dataset.path); return; }
   if (act === 'open-materials') { showTab('materials'); return; }
   if (act === 'unlock' || act === 'lock') { roleChipClick(); return; }
   if (act === 'pin-remove') {
@@ -987,8 +1107,28 @@ function bind() {
     const file = shownFile();
     if (!file) { log(t('pick_file'), 'err'); showToast(t('pick_file'));
                  return; }
+    ui.jobError = null;
+    ui.dismissedErr = null;
+    ui.starting = true;
+    setTimeout(() => { ui.starting = false; }, 8000);
     api.call('printer.print.start', { filename: file })
-      .catch((e) => log('!! ' + e.message));
+      .catch(async (e) => {
+        ui.starting = false;
+        let text = e.message;
+        // A failed program check: show its first errors, not the summary
+        try {
+          const r = await api.call('printer.objects.query',
+                                   { objects: { cnc_program: null } });
+          const lc = r.status.cnc_program.last_check || {};
+          const lf = String(lc.filename || '').replace(/^"|"$/g, '');
+          if (lf === file && (lc.errors || []).length) {
+            const more = lc.errors.length - 1;
+            text = lc.errors[0] + (more > 0 ? '\n(+' + more + ')' : '');
+          }
+        } catch (_) { /* keep the plain message */ }
+        ui.jobError = { title: t('msg_start_err'), text };
+        render();
+      });
   };
   $('btn-pause').onclick = () => send(isCnc() ? 'CNC_HOLD' : 'PAUSE');
   $('btn-stop').onclick = () => send(isCnc() ? 'CNC_STOP'
@@ -1021,6 +1161,9 @@ function bind() {
   });
   window.addEventListener('blur', stopJog);
   document.addEventListener('visibilitychange', stopJog);
+  // Phone: the tab bar becomes a menu behind the header button
+  $('btn-menu').onclick = () =>
+    setMenu(!document.body.classList.contains('menu-open'));
   document.querySelectorAll('#tabs [data-tab]').forEach((b) => {
     b.onclick = () => showTab(b.dataset.tab);
   });
@@ -1035,8 +1178,16 @@ function bind() {
     if (d.zero) send('G10 L20 P0 ' + d.zero + '0');
     else if (d.axis) { ev.stopPropagation(); openAxisKeypad(d.axis, el); }
     else if (d.key) keypadInput(d.key);
+    else if (d.kpmode) setKeypadMode(d.kpmode);
     else if (d.kp) keypadInput(d.kp);
-    else if (d.sec) { ui.setSection = d.sec; renderSettings(); }
+    else if (d.sec) {
+      ui.setSection = d.sec;
+      renderSettings();
+      // Phone: the section opens below the menu, bring it into view
+      if (matchMedia('(max-width: 700px)').matches) {
+        document.querySelector('.settings-body').scrollIntoView();
+      }
+    }
     else if (d.act) { ev.stopPropagation(); settingsAction(d.act, el); }
     else if (d.heat) { ev.stopPropagation(); heatKeypad(d.heat, el); }
     else if (d.heatOff) {
@@ -1074,8 +1225,15 @@ function bind() {
     document.addEventListener(n, wake, true);
   }
   window.addEventListener('resize', drawPreview);
-  $('pv-top').onclick = () => setPreviewMode('fit');
-  $('pv-follow').onclick = () => setPreviewMode('follow');
+  $('pv-top').onclick = () => setPreviewView('top');
+  $('pv-3d').onclick = () => setPreviewView('3d');
+  $('pv-follow').onclick = () => {
+    preview.setFollow(!preview.follow);
+    $('pv-follow').classList.toggle('sel', preview.follow);
+  };
+  $('pv-zin').onclick = () => preview.zoomBy(1.4);
+  $('pv-zout').onclick = () => preview.zoomBy(1 / 1.4);
+  $('pv-fit').onclick = () => preview.resetView();
   $('pv-full').onclick = () => {
     $('view-run').classList.toggle('full');
     $('pv-full').classList.toggle('sel');
@@ -1106,14 +1264,31 @@ function bind() {
     if (!ev.detail) stopJog();
     render();
   });
-  api.addEventListener('gcode', (ev) => log(ev.detail));
+  api.addEventListener('gcode', (ev) => {
+    log(ev.detail);
+    // Errors reported by the core while a job runs or starts
+    const line = String(ev.detail);
+    // A refused start is reported by the start request itself
+    if (line.startsWith('!! ') && ui.starting && !jobRunning()) return;
+    if (line.startsWith('!! ') && (jobRunning() || ui.starting)) {
+      ui.jobError = { title: t('msg_job_err'), text: line.slice(3) };
+      render();
+    } else if (line.startsWith('!! ')) {
+      showToast(t('msg_cmd_err') + ': ' + line.slice(3));
+    }
+  });
+  $('pv-msg-close').onclick = () => {
+    ui.jobError = null;
+    ui.dismissedErr = (api.status.print_stats || {}).filename;
+    render();
+  };
   api.addEventListener('sent', (ev) => log('> ' + ev.detail, 'cmd'));
 }
 
-function setPreviewMode(mode) {
-  preview.setMode(mode);
-  $('pv-top').classList.toggle('sel', mode === 'fit');
-  $('pv-follow').classList.toggle('sel', mode === 'follow');
+function setPreviewView(view) {
+  preview.setView(view);
+  $('pv-top').classList.toggle('sel', view === 'top');
+  $('pv-3d').classList.toggle('sel', view === '3d');
 }
 
 function feedStep(delta) {
@@ -1149,6 +1324,9 @@ files = new Files(Object.assign({}, ctx, { can: (a) => access.can(a) }));
 probe = new Probe(Object.assign({}, ctx, { can: (a) => access.can(a) }));
 updates = new Updates(Object.assign({}, ctx, {
   rerender: () => { if (ui.tab === 'settings') renderSettings(); } }));
+cfgEditor = new ConfigEditor(Object.assign({}, ctx, {
+  can: (a) => access.can(a),
+  rerender: () => { if (ui.tab === 'settings') renderSettings(); } }));
 materials = new Materials(Object.assign({}, ctx, { store,
   can: (a) => access.can(a) }));
 bind();
@@ -1158,4 +1336,4 @@ loadBranding();
 api.connect();
 // Expose for tests and debugging in the browser console
 window.studio = { api, ui, settings, preview, files, probe, materials,
-  store, access, updates };
+  store, access, updates, cfgEditor };

@@ -1,0 +1,14 @@
+# A program whose M3 pierce height lies above the Z travel (work Z0 set
+# at the top instead of on the material) must not be started
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_program.cfg
+SHOULD_FAIL
+
+G28
+G53 G0 Z278 F3000
+G10 L20 P1 Z0
+SDCARD_PRINT_FILE FILENAME=pierce_only.nc

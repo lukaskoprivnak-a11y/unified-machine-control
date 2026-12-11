@@ -40,10 +40,14 @@ export function parse(text, opts) {
   let segCut = new Uint8Array(cap);
   let segTime = new Float32Array(cap);
   let segPart = new Int32Array(cap);
+  let segZ = new Float32Array(cap * 2);   // z0, z1 per segment
   const lineStarts = [];
   const parts = [];
   let x = 0;
   let y = 0;
+  let z = 0;
+  let za = 0;              // Z at the start and end of the current move
+  let zb = 0;
   let abs = true;
   let scale = 1;
   let motion = 0;
@@ -52,20 +56,30 @@ export function parse(text, opts) {
   let part = -1;
   let cutLen = 0;
   const bounds = [Infinity, Infinity, -Infinity, -Infinity];
+  const zRange = [Infinity, -Infinity];
 
   function grow() {
     const c = seg.length / 4 * 2;
     const g = (A, k) => { const b = new A.constructor(c * k); b.set(A);
                           return b; };
     seg = g(seg, 4); segOff = g(segOff, 1); segCut = g(segCut, 1);
-    segTime = g(segTime, 1); segPart = g(segPart, 1);
+    segTime = g(segTime, 1); segPart = g(segPart, 1); segZ = g(segZ, 2);
   }
 
-  function add(x0, y0, x1, y1, off, cut) {
+  // f0, f1: fraction of the move at the segment ends (Z of helices)
+  function add(x0, y0, x1, y1, off, cut, f0, f1) {
     if (n * 4 >= seg.length) grow();
     seg[n * 4] = x0; seg[n * 4 + 1] = y0;
     seg[n * 4 + 2] = x1; seg[n * 4 + 3] = y1;
-    const len = Math.hypot(x1 - x0, y1 - y0);
+    const z0 = za + (zb - za) * (f0 === undefined ? 0 : f0);
+    const z1 = za + (zb - za) * (f1 === undefined ? 1 : f1);
+    segZ[n * 2] = z0;
+    segZ[n * 2 + 1] = z1;
+    for (const v of [z0, z1]) {
+      if (v < zRange[0]) zRange[0] = v;
+      if (v > zRange[1]) zRange[1] = v;
+    }
+    const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
     segOff[n] = off;
     segCut[n] = cut ? 1 : 0;
     segTime[n] = len / (cut ? feed : rapidF);
@@ -116,7 +130,8 @@ export function parse(text, opts) {
       }
     }
     if (w.F !== undefined) feed = Math.max(0.1, w.F * scale / 60);
-    const moves = w.X !== undefined || w.Y !== undefined;
+    const moves = w.X !== undefined || w.Y !== undefined
+      || w.Z !== undefined;
     const isMoveG = w.G.some((g) => g <= 3 && g >= 0) || moves;
     if (moves && isMoveG && !w.G.some((g) => g === 92 || g === 10
                                        || g === 28 || g === 53)) {
@@ -124,15 +139,20 @@ export function parse(text, opts) {
       let ny = y;
       if (w.X !== undefined) nx = abs ? w.X * scale : x + w.X * scale;
       if (w.Y !== undefined) ny = abs ? w.Y * scale : y + w.Y * scale;
+      let nz = z;
+      if (w.Z !== undefined) nz = abs ? w.Z * scale : z + w.Z * scale;
+      za = z;
+      zb = nz;
       const cut = motion !== 0 && toolOn;
       if (cut && part < 0) startPart();
       if (motion === 2 || motion === 3) {
         arc(x, y, nx, ny, w, motion === 2, lineEnd, cut);
-      } else if (nx !== x || ny !== y) {
+      } else if (nx !== x || ny !== y || nz !== z) {
         add(x, y, nx, ny, lineEnd, cut);
       }
       x = nx;
       y = ny;
+      z = nz;
     }
     off = lineEnd;
   }
@@ -166,7 +186,7 @@ export function parse(text, opts) {
       const a = a0 + sweep * i / steps;
       const qx = i === steps ? x1 : cx + r * Math.cos(a);
       const qy = i === steps ? y1 : cy + r * Math.sin(a);
-      add(px, py, qx, qy, o, cut);
+      add(px, py, qx, qy, o, cut, (i - 1) / steps, i / steps);
       px = qx;
       py = qy;
     }
@@ -195,6 +215,7 @@ export function parse(text, opts) {
     parts: parts.filter((p) => p.last >= p.first),
     lines, lineStarts, cutLen, totalTime: timeLeft[0],
     bounds: n ? bounds : null,
+    segZ, zRange: n ? zRange : [0, 0],
   };
 }
 

@@ -11,7 +11,7 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 'use strict';
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost/studio/';
 const SHOTS = process.argv[3] || '.';
 const SIZES = [[1280, 1024], [1920, 1080]];
@@ -39,8 +39,9 @@ function demoProgram() {
   return L.join('\n') + '\n';
 }
 
-async function upload(base, name, text) {
+async function upload(base, name, text, root) {
   const fd = new FormData();
+  if (root) fd.append('root', root);
   fd.append('file', new Blob([text]), name);
   const r = await fetch(new URL('/server/files/upload', base), {
     method: 'POST', body: fd });
@@ -63,7 +64,9 @@ async function layoutChecks(p, ok, tag, cycle) {
         out.small.push((el.id || el.textContent.trim()) + ' ' +
           Math.round(b.width) + 'x' + Math.round(b.height));
       }
-      if (b.right > W + 1 || b.bottom > H + 1) {
+      // Scrolled settings content may continue below the window
+      const below = b.bottom > H + 1 && !el.closest('.settings-body');
+      if (b.right > W + 1 || below) {
         out.overflow.push(el.id || el.textContent.trim());
       }
     });
@@ -73,11 +76,12 @@ async function layoutChecks(p, ok, tag, cycle) {
     // Untranslated keys show up as the raw key (e.g. "set_machine")
     // User content (file names, G-code) is not interface text
     let text = document.body.innerText;
-    for (const id of ['preview', 'files-list', 'file-info', 'console']) {
+    for (const id of ['preview', 'files-list', 'file-info', 'console',
+                      'cfg-hl', 'cfg-problems', 'cfg-status']) {
       text = text.replace(document.getElementById(id).innerText, '');
     }
     const raw = text.match(/\b[a-z]+_[a-z_]+\b/g);
-    const allowed = ['unimo_backups'];
+    const allowed = ['unimo_backups', 'unimo_cfg_backups'];
     if (raw) out.missing.push(...raw.filter((w) => !allowed.includes(w)));
     out.cycleH = document.getElementById('btn-start')
       .getBoundingClientRect().height;
@@ -92,6 +96,157 @@ async function layoutChecks(p, ok, tag, cycle) {
   ok[tag + '_targets_44'] = r.small.length === 0;
   ok[tag + '_texts'] = r.missing.length === 0;
   if (cycle) ok[tag + '_cycle_' + cycle] = Math.round(r.cycleH) === cycle;
+}
+
+// Configuration editor: highlight, check, backup, save and restart, a
+// configuration the core rejects and the one-click restore
+async function configEditorTest(p, ok) {
+  const orig = await (await fetch(new URL('/server/files/config/printer.cfg',
+                                          BASE), { cache: 'no-store' }))
+    .text();
+  const typeAtEnd = async (text) => {
+    await p.evaluate((x) => {
+      const ta = document.getElementById('cfg-text');
+      ta.value += x;
+      ta.dispatchEvent(new Event('input'));
+    }, text);
+  };
+  const cfgList = async () => (await (await fetch(new URL(
+    '/server/files/list?root=config', BASE))).json()).result
+    .map((f) => f.path);
+  const before = await cfgList();
+  const waitReady = () => p.waitForFunction(() => window.studio.api
+    .connected && (window.studio.api.status.webhooks || {}).state ===
+    'ready', null, { timeout: 40000 });
+  try {
+    await p.click('[data-sec="config"]');
+    await p.waitForSelector('[data-act="cfg-open"][data-path="printer.cfg"]');
+    await p.click('[data-act="cfg-open"][data-path="printer.cfg"]');
+    await p.waitForSelector('#cfg-editor:not([hidden]) .c-sec');
+    ok.cfg_open = (await p.inputValue('#cfg-text')) === orig;
+    ok.cfg_estop_visible = await p.isVisible('#btn-estop');
+    await typeAtEnd('\nthis is not valid\n');
+    ok.cfg_error_found = await p.isVisible('.cfg-prob.error') &&
+      await p.isVisible('#cfg-hl .c-error');
+    await p.screenshot({ path: SHOTS + '/studio-config-error.png' });
+    await layoutChecks(p, ok, 'config');
+    await p.click('#cfg-save');
+    await p.waitForTimeout(300);
+    ok.cfg_save_blocked = !(await p.isVisible('.modal'));
+    // Valid change: save and restart, the core comes back ready
+    await p.fill('#cfg-text', orig + '\n# studio test\n');
+    await p.click('#cfg-save-restart');
+    await p.click('.modal [data-a="1"]');
+    await p.waitForFunction(() => document.getElementById('cfg-status')
+      .classList.contains('ok') && !window.studio.cfgEditor.busy, null,
+      { timeout: 60000 });
+    ok.cfg_saved_ready = (await p.textContent('#cfg-status'))
+      .includes('novou');
+    const bak = await p.evaluate(() => window.studio.cfgEditor.lastBackup);
+    const bakText = await (await fetch(new URL('/server/files/config/' + bak,
+                                               BASE))).text();
+    ok.cfg_backup = bakText === orig;
+    await waitReady();
+    // Rejected by the core: error shown, restore brings the backup back
+    await typeAtEnd('[unimo_bogus_section]\n');
+    await p.click('#cfg-save-restart');
+    await p.click('.modal [data-a="1"]');
+    await p.waitForSelector('.cfg-srv [data-cfg="restore"]',
+                            { timeout: 60000 });
+    ok.cfg_core_error = (await p.textContent('.cfg-srv'))
+      .includes('unimo_bogus_section');
+    await p.screenshot({ path: SHOTS + '/studio-config-rejected.png' });
+    await p.click('[data-cfg="restore"]');
+    await p.waitForFunction(() => document.getElementById('cfg-status')
+      .classList.contains('ok') && !window.studio.cfgEditor.busy, null,
+      { timeout: 60000 });
+    ok.cfg_restored = (await p.inputValue('#cfg-text'))
+      .endsWith('# studio test\n');
+    await waitReady();
+    await p.click('#cfg-close');
+    ok.cfg_closed = await p.isHidden('#cfg-editor');
+  } finally {
+    // Put the original configuration back and drop the test backups
+    await upload(BASE, 'printer.cfg', orig, 'config');
+    for (const f of await cfgList()) {
+      if (f.startsWith('unimo_cfg_backups/') && !before.includes(f)) {
+        await fetch(new URL('/server/files/config/' + f, BASE),
+                    { method: 'DELETE' });
+      }
+    }
+    await p.evaluate(() => window.studio.api.call('printer.restart'));
+    await p.waitForTimeout(2000);
+    await waitReady();
+  }
+}
+
+// Phone: one scrolled page with status, position, preview, cycle
+// buttons, E-STOP and jog; the other views behind the menu button
+async function phoneTest(b, ok, errs) {
+  const ctx = await b.newContext({ ...devices['iPhone 13'] });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(BASE);
+  await p.waitForFunction(() => window.studio.api.connected &&
+    window.studio.api.status.machine, null, { timeout: 15000 });
+  await p.waitForTimeout(1500);
+  const check = () => p.evaluate(() => {
+    const W = innerWidth;
+    const out = { wide: [], small: [] };
+    if (document.documentElement.scrollWidth > W) out.wide.push('doc');
+    document.querySelectorAll('button, input').forEach((el) => {
+      if (el.closest('[hidden]') || !el.offsetParent) return;
+      const r = el.getBoundingClientRect();
+      if (r.right > W + 1 || r.left < -1) {
+        out.wide.push(el.id || el.textContent.trim());
+      }
+      if (r.width < 43.5 || r.height < 43.5) {
+        out.small.push((el.id || el.textContent.trim()) + ' '
+          + Math.round(r.width) + 'x' + Math.round(r.height));
+      }
+    });
+    return out;
+  });
+  const r = await check();
+  console.log('phone', JSON.stringify(r));
+  ok.phone_fits = r.wide.length === 0;
+  ok.phone_targets_44 = r.small.length === 0;
+  ok.phone_parts = await p.evaluate(() => {
+    const vis = (id) => {
+      const el = document.getElementById(id);
+      return !!el && !!el.offsetParent;
+    };
+    return vis('btn-estop') && vis('state-pill') && vis('dro-axes') &&
+      vis('preview') && vis('btn-start') && vis('btn-pause') &&
+      vis('btn-stop') && !!document.querySelector('[data-jog="X"]')
+      .offsetParent && !vis('tabs') && vis('btn-menu');
+  });
+  // E-STOP is the most prominent control in the header
+  ok.phone_estop_big = await p.evaluate(() => {
+    const e = document.getElementById('btn-estop').getBoundingClientRect();
+    return [...document.querySelectorAll('.topbar button')].every((x) =>
+      x.id === 'btn-estop' || x.getBoundingClientRect().width *
+      x.getBoundingClientRect().height < e.width * e.height);
+  });
+  await p.screenshot({ path: SHOTS + '/studio-phone-run.png' });
+  // The cycle buttons stay reachable while scrolling to the jog panel
+  await p.evaluate(() => { document.getElementById('views').scrollTop = 1e5; });
+  await p.waitForTimeout(300);
+  ok.phone_cycle_sticky = await p.evaluate(() => {
+    const r = document.getElementById('btn-start').getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= innerHeight;
+  });
+  await p.screenshot({ path: SHOTS + '/studio-phone-jog.png' });
+  await p.click('#btn-menu');
+  ok.phone_menu = await p.isVisible('[data-tab="files"]');
+  await p.screenshot({ path: SHOTS + '/studio-phone-menu.png' });
+  await p.click('[data-tab="settings"]');
+  ok.phone_menu_closes = !(await p.isVisible('[data-tab="files"]')) &&
+    await p.isVisible('#view-settings');
+  const r2 = await check();
+  ok.phone_settings_fits = r2.wide.length === 0;
+  await p.screenshot({ path: SHOTS + '/studio-phone-settings.png' });
+  await ctx.close();
 }
 
 async function main() {
@@ -166,6 +321,9 @@ async function main() {
         await p.click('#kp-keys [data-key="' + k + '"]');
       }
       ok.keypad_display = (await p.textContent('#kp-display')) === 'X = 12,5';
+      ok.keypad_default_move = await p.evaluate(() =>
+        window.studio.ui.kp.mode === 'move');
+      await p.click('[data-kpmode="set"]');
       await p.screenshot({ path: SHOTS + '/studio-keypad.png' });
       await p.click('[data-kp="ok"]');
       await p.waitForTimeout(800);
@@ -173,6 +331,24 @@ async function main() {
       await p.click('[data-zero="X"]');
       await p.waitForTimeout(800);
       ok.zero_x = (await p.textContent('[data-w="X"]')) === '0.000';
+      // "Move to": confirmed G0 to the typed work coordinate
+      await p.click('[data-axis="X"]');
+      for (const k of ['5', '0']) {
+        await p.click('#kp-keys [data-key="' + k + '"]');
+      }
+      await p.click('[data-kp="ok"]');
+      await p.click('.modal [data-a="1"]');
+      await p.waitForFunction(() => document.querySelector('[data-w="X"]')
+        .textContent === '50.000', null, { timeout: 15000 });
+      ok.keypad_move = true;
+      // Outside the travel: refused with a message, no move
+      await p.click('[data-axis="X"]');
+      for (const k of ['±', '5', '0', '0']) {
+        await p.click('#kp-keys [data-key="' + k + '"]');
+      }
+      await p.click('[data-kp="ok"]');
+      await p.waitForSelector('.toast', { timeout: 3000 });
+      ok.keypad_move_limits = !(await p.isVisible('.modal'));
       // Home (sim), then step jog Y+ by 10
       await p.evaluate(() => window.studio.api.gcode('G28'));
       await p.waitForTimeout(800);
@@ -218,13 +394,65 @@ async function main() {
         'btn-start-text').textContent === 'POKRAČOVAŤ', null,
         { timeout: 10000 });
       ok.pause_resume_label = true;
-      await p.click('#btn-start');
+      // Paused: banner says so and the machine really stands still
+      await p.waitForFunction(() => !document.getElementById('pv-msg')
+        .hidden && document.getElementById('pv-msg-title').textContent
+        === 'Pozastavené', null, { timeout: 10000 });
+      ok.pause_banner = true;
+      const posXY = async () => (await p.textContent('[data-m="X"]')) +
+        '/' + (await p.textContent('[data-m="Y"]'));
+      await p.waitForTimeout(1000);
+      const held0 = await posXY();
       await p.waitForTimeout(1500);
+      ok.pause_stands = held0 === await posXY();
+      await p.click('#btn-start');
+      await p.waitForFunction(() => (window.studio.api.status
+        .print_stats || {}).state === 'printing' && document.getElementById(
+        'btn-start-text').textContent !== 'POKRAČOVAŤ', null,
+        { timeout: 10000 });
+      await p.waitForTimeout(2500);
+      ok.resume_moves = held0 !== await posXY();
       await p.click('#btn-stop');
       await p.waitForFunction(() => !['printing', 'paused'].includes(
         (window.studio.api.status.print_stats || {}).state), null,
         { timeout: 20000 });
       ok.stopped = true;
+      ok.stopped_no_banner = await p.evaluate(() =>
+        document.getElementById('pv-msg').hidden ||
+        !document.getElementById('pv-msg').classList.contains('bad'));
+      // No Arc OK: waiting is shown, then an error with a hint
+      await p.evaluate(() => window.studio.api.gcode('SIM_ARC FAIL=1'));
+      await p.click('#btn-start');
+      await p.waitForFunction(() => document.getElementById('pv-msg-title')
+        .textContent.includes('Arc OK') && !document.getElementById(
+        'pv-msg').hidden, null, { timeout: 30000 });
+      ok.arc_wait_banner = true;
+      await p.waitForFunction(() => document.getElementById('pv-msg')
+        .classList.contains('bad') && document.getElementById(
+        'pv-msg-hint').textContent.length > 5, null, { timeout: 20000 });
+      ok.arc_fail_banner = true;
+      console.log('arc fail:', await p.textContent('#pv-msg'));
+      await p.screenshot({ path: SHOTS + '/studio-arc-fail.png' });
+      await p.evaluate(() => window.studio.api.gcode('SIM_ARC FAIL=0'));
+      if (await p.isEnabled('#btn-stop')) await p.click('#btn-stop');
+      await p.waitForFunction(() => !['printing', 'paused'].includes(
+        (window.studio.api.status.print_stats || {}).state), null,
+        { timeout: 20000 });
+      await p.click('#pv-msg-close');
+      // Work Z0 at the top: the start is refused with an explanation
+      await p.evaluate(() => window.studio.api.gcode(
+        'G90\nG53 G0 Z278\nG10 L20 P0 Z0'));
+      await p.click('#btn-start');
+      await p.waitForFunction(() => document.getElementById('pv-msg')
+        .classList.contains('bad') && !document.getElementById('pv-msg')
+        .hidden, null, { timeout: 20000 });
+      console.log('z0 err:', await p.textContent('#pv-msg'));
+      ok.z0_error_banner = (await p.textContent('#pv-msg-text'))
+        .includes('Z0');
+      await p.screenshot({ path: SHOTS + '/studio-z0-error.png' });
+      await p.click('#pv-msg-close');
+      await p.evaluate(() => window.studio.api.gcode(
+        'G90\nG53 G0 Z20\nG10 L20 P0 Z0'));
       // Files: upload, check, load, delete
       await p.click('[data-tab="files"]');
       await p.setInputFiles('#files-input', { name: 'studio_upload.nc',
@@ -247,19 +475,39 @@ async function main() {
       ok.files_load = await p.isVisible('#view-run') &&
         (await p.textContent('#pv-file')) === DEMO;
       // Probing with the simulated contact (1 s after the start)
-      await p.evaluate(() => window.studio.api.gcode('G90\nG0 X100 Y100 Z50'));
+      await p.evaluate(() => window.studio.api.gcode(
+        'G90\nG0 X100 Y100 Z50\nM400'));
       await p.click('[data-tab="probe"]');
+      ok.probe_plasma_only_touch = await p.evaluate(() =>
+        !!document.querySelector('[data-cycle="touch"]') &&
+        !document.querySelector('[data-cycle="plate"]'));
+      // The edge and plate cycles belong to a mill
+      await p.evaluate(() => window.studio.api.merge(
+        { machine: { type: 'mill', cnc_mode: true } }));
+      await p.waitForSelector('[data-cycle="plate"]');
       await p.click('[data-cycle="plate"]');
       await p.waitForFunction(() => !window.studio.probe.busy &&
         document.querySelector('#probe-result .v.ok'), null,
-        { timeout: 20000 });
+        { timeout: 20000 }).catch(async (e) => {
+        console.log('probe:', await p.evaluate(() => JSON.stringify([
+          window.studio.access.role(), window.studio.probe.busy,
+          window.studio.api.status.print_stats.state,
+          window.studio.api.status.cnc_motion,
+          document.getElementById('toast') &&
+          document.getElementById('toast').textContent])));
+        throw e;
+      });
       await p.waitForTimeout(800);
       const wz = await p.evaluate(() =>
         window.studio.api.status.cnc_probe.last_result.code);
-      ok.probe_plate = wz === 'G38.2' && Math.abs(await p.evaluate(() => {
-        const gm = window.studio.api.status.gcode_move;
-        return gm.gcode_position[2];
-      }) - 8) < 0.01;
+      const pz = await p.evaluate(() =>
+        window.studio.api.status.gcode_move.gcode_position[2]);
+      ok.probe_plate = wz === 'G38.2' && Math.abs(pz - 8) < 0.01;
+      if (!ok.probe_plate) {
+        console.log('probe plate:', wz, pz, await p.evaluate(() =>
+          JSON.stringify([window.studio.api.status.cnc_probe,
+            document.body.innerText.slice(-600)])));
+      }
       await p.click('[data-cycle="xp"]');
       await p.waitForFunction(() => !window.studio.probe.busy, null,
                               { timeout: 20000 });
@@ -267,6 +515,8 @@ async function main() {
       ok.probe_edge_xp = Math.abs(await p.evaluate(() =>
         window.studio.api.status.gcode_move.gcode_position[0]) + 6) < 0.01;
       await p.screenshot({ path: SHOTS + '/studio-probe-done.png' });
+      await p.evaluate(() => window.studio.api.merge(
+        { machine: { type: 'plasma', cnc_mode: true } }));
       // Materials: edit a value, save, use for cutting (SET_CNC_TOOL)
       await p.evaluate(() => window.studio.store.set('materials', null));
       await p.click('[data-tab="materials"]');
@@ -290,6 +540,8 @@ async function main() {
         window.studio.store.get('materials')[1].pierce_delay === 0.9);
       await p.screenshot({ path: SHOTS + '/studio-materials.png' });
       // Access: set PIN, panel becomes operator, unlock again, remove PIN
+      await p.evaluate(() =>
+        window.studio.store.set('default_role', 'operator'));
       await p.click('[data-tab="settings"]');
       await p.click('[data-sec="access"]');
       await p.click('[data-act="pin-set"]');
@@ -352,6 +604,7 @@ async function main() {
       await p.waitForFunction((n) => document.querySelectorAll(
         '[data-act="bak-delete"]').length === n, before, { timeout: 10000 });
       ok.backup_deleted = true;
+      await configEditorTest(p, ok);
       await p.click('[data-tab="run"]');
       // Feed override
       await p.click('#feed-down');
@@ -384,6 +637,7 @@ async function main() {
     }
     await p.close();
   }
+  await phoneTest(b, ok, errs);
   ok.no_page_errors = errs.length === 0;
   if (errs.length) console.log('page errors:', errs);
   console.log(JSON.stringify(ok, null, 1));

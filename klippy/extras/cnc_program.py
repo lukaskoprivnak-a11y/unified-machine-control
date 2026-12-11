@@ -163,7 +163,9 @@ class ProgramChecker:
     def __init__(self, printer, coords):
         self.printer = printer
         self.coords = coords
-    def check_file(self, path, limits, max_velocity, start_pos=None):
+    def check_file(self, path, limits, max_velocity, start_pos=None,
+                   tool_heights=()):
+        # tool_heights: (name, Z above work Z0) moves done by M3 itself
         tr = CncTranslator()
         amin, amax = limits
         st = self.coords.get_status()
@@ -293,6 +295,16 @@ class ProgramChecker:
                         stats['time_s'] += p.get('P', 0.) / 1000.
                     elif name == 'M3' or name == 'M4':
                         stats['pierces'] += 1
+                        if not z_known:
+                            continue
+                        for hname, h in tool_heights:
+                            z = h + base(2)
+                            if z < amin[2] - 1e-6 or z > amax[2] + 1e-6:
+                                add_err(n, "M3 %s %.2f above work Z0 = Z=%.3f"
+                                        " outside machine limits %.3f..%.3f"
+                                        " (is Z0 set on the material?)"
+                                        % (hname, h, z, amin[2], amax[2]))
+                                break
                     elif name in ('M5', 'CNC_HOLD'):
                         pass
                     else:
@@ -403,8 +415,14 @@ class CncProgram:
         start = None
         if all(a in homed for a in 'xyz'):
             start = th.get_position()[:3]
+        heights = []
+        for _, tool in self.printer.lookup_objects('cnc_tool'):
+            for hname, h in (('pierce height', tool.pierce_height),
+                             ('cut height', tool.cut_height)):
+                if h is not None:
+                    heights.append((hname, h))
         res = checker.check_file(self._path(filename), limits,
-                                 th.get_max_velocity()[0], start)
+                                 th.get_max_velocity()[0], start, heights)
         res['filename'] = filename
         self.last_check = res
         return res

@@ -50,6 +50,9 @@ const T = {
   follow_tool: ['Sledovať horák', 'Follow torch'],
   follow_tool_gen: ['Sledovať nástroj', 'Follow tool'],
   fullscreen: ['Celá obrazovka', 'Full screen'],
+  zoom_in: ['Priblížiť', 'Zoom in'],
+  zoom_out: ['Oddialiť', 'Zoom out'],
+  zoom_fit: ['Prispôsobiť', 'Fit'],
   elapsed: ['uplynulo', 'elapsed'],
   remaining: ['zostáva', 'remaining'],
   part: ['Diel', 'Part'],
@@ -207,11 +210,28 @@ const T = {
   probe_params: ['Parametre', 'Parameters'],
   probe_last: ['Posledné meranie', 'Last measurement'],
   pc_touch: ['Dotyk materiálu', 'Touch off'],
-  pc_touch_h: ['Nájde plech, Z0 na povrchu', 'Finds the sheet, Z0 on top'],
+  pc_touch_h: ['Horák ide pomaly dole, kým plávajúca hlava nenarazí na '
+    + 'plech. Tam nastaví Z0 a zdvihne sa na výšku prepálenia.', 'The torch '
+    + 'moves down slowly until the floating head touches the sheet, sets Z0 '
+    + 'there and rises to the pierce height.'],
+  pc_level: ['Dorovnanie plechu', 'Sheet alignment'],
+  pc_level_h: ['Zmeria natočenie plechu a otočí program podľa neho. '
+    + 'Pripravuje sa.', 'Measures the sheet rotation and rotates the program '
+    + 'to match. Coming later.'],
   pc_plate: ['Z doštičkou', 'Z with plate'],
-  pc_plate_h: ['Z0 = povrch pod doštičkou', 'Z0 = surface below the plate'],
+  pc_plate_h: ['Polož doštičku na obrobok pod nástroj. Nástroj ide dole po '
+    + 'dotyk, Z0 = povrch pod doštičkou (odráta hrúbku), potom odskočí.',
+    'Put the plate on the work under the tool. The tool goes down to the '
+    + 'contact, Z0 = surface below the plate (minus its thickness), then '
+    + 'retracts.'],
   pc_edge: ['Hrana', 'Edge'],
-  pc_edge_h: ['Nula osi na hrane', 'Axis zero at the edge'],
+  pc_edge_h: ['Hrot ide v smere {d} k hrane obrobku. Po dotyku nastaví '
+    + 'nulu {a} presne na hranu (pripočíta polomer hrotu) a odskočí.',
+    'The tip moves {d} towards the edge of the work. On contact it sets '
+    + 'the {a} zero exactly on the edge (adds the tip radius) and '
+    + 'retracts.'],
+  probe_none: ['Pre tento typ stroja nie sú cykly sondovania.',
+               'No probing cycles for this machine type.'],
   pp_thickness: ['Hrúbka doštičky', 'Plate thickness'],
   pp_diameter: ['Priemer hrotu', 'Tip diameter'],
   pp_distance: ['Max. dráha', 'Max. travel'],
@@ -258,8 +278,10 @@ const T = {
   save: ['Uložiť', 'Save'],
   saved: ['Uložené', 'Saved'],
   // Settings: machine, plasma, network, access
-  set_machine_note: ['Mení sa v konfigu stroja (printer.cfg).',
-                     'Changed in the machine config (printer.cfg).'],
+  set_machine_note: ['Hodnoty sú z konfigurácie stroja (printer.cfg). '
+    + 'Upraviť ju môže Správca tu alebo v Nastavenie → Konfigurácia.',
+  'Values come from the machine configuration (printer.cfg). The Admin '
+    + 'can edit it here or in Settings → Configuration.'],
   sm_type: ['Typ stroja', 'Machine type'],
   sm_kin: ['Kinematika', 'Kinematics'],
   sm_travel: ['Pracovný priestor', 'Work area'],
@@ -361,6 +383,114 @@ const T = {
     + 'server restarts.'],
   bak_restored: ['Databáza obnovená', 'Database restored'],
   bak_confirm_delete: ['Zmazať zálohu', 'Delete backup'],
+  // Job state messages
+  close: ['Zavrieť', 'Close'],
+  msg_igniting: ['Čakám na Arc OK…', 'Waiting for Arc OK…'],
+  msg_igniting_t: ['Horák je zapnutý, čaká sa na signál zapálenia oblúka '
+    + 'zo zdroja (max. {s} s).', 'The torch is on, waiting for the arc '
+    + 'ignition signal from the source (max. {s} s).'],
+  msg_piercing: ['Prepaľujem…', 'Piercing…'],
+  msg_piercing_t: ['Oblúk horí, čaká sa oneskorenie prepálenia.',
+                   'The arc is on, waiting for the pierce delay.'],
+  menu: ['Menu', 'Menu'],
+  set_config: ['Konfigurácia', 'Configuration'],
+  cfg_note: ['Textová konfigurácia stroja: printer.cfg a súbory, ktoré '
+    + 'vkladá. Pred každým uložením sa urobí záloha (unimo_cfg_backups). '
+    + 'Zmena platí po reštarte jadra.',
+  'Text configuration of the machine: printer.cfg and the files it '
+    + 'includes. Every save makes a backup first (unimo_cfg_backups). '
+    + 'Changes apply after a restart of the core.'],
+  cfg_open: ['Upraviť', 'Edit'],
+  cfg_open_main: ['Upraviť konfiguráciu (printer.cfg)',
+    'Edit configuration (printer.cfg)'],
+  cfg_check: ['Skontrolovať', 'Check'],
+  cfg_save: ['Uložiť', 'Save'],
+  cfg_save_restart: ['Uložiť a reštartovať', 'Save and restart'],
+  cfg_changed: ['neuložené zmeny', 'unsaved changes'],
+  cfg_ok: ['Bez chýb', 'No errors'],
+  cfg_errors: ['Chyby: {e} · upozornenia: {w}', 'Errors: {e} · warnings: {w}'],
+  cfg_line: ['Riadok', 'Line'],
+  cfg_e_bracket: ['Hlavička sekcie nie je správne uzavretá – chýba „]“.',
+    'Section header is not closed properly – "]" missing.'],
+  cfg_e_nosec: ['Nastavenie mimo sekcie – nad ním chýba [sekcia].',
+    'Option outside a section – a [section] is missing above it.'],
+  cfg_e_syntax: ['Neplatný riadok – očakáva sa „názov: hodnota“.',
+    'Invalid line – expected "name: value".'],
+  cfg_e_cont: ['Odsadený riadok bez nastavenia nad ním.',
+    'Indented line without an option above it.'],
+  cfg_w_dupkey: ['Nastavenie „{k}“ je v sekcii viackrát – platí posledné.',
+    'Option "{k}" appears more than once – the last one applies.'],
+  cfg_w_dupsec: ['Sekcia [{s}] je v súbore viackrát – spojí sa.',
+    'Section [{s}] appears more than once – it is merged.'],
+  cfg_w_include: ['Vkladaný súbor {f} neexistuje.',
+    'Included file {f} does not exist.'],
+  cfg_fix_first: ['Najprv oprav chyby (červené riadky).',
+    'Fix the errors first (red lines).'],
+  cfg_confirm_save: ['Uložiť {f}? Predtým sa urobí záloha. Zmena začne '
+    + 'platiť až po reštarte jadra.', 'Save {f}? A backup is made first. '
+    + 'The change applies after a restart of the core.'],
+  cfg_confirm_restart: ['Uložiť {f} a reštartovať jadro? Predtým sa urobí '
+    + 'záloha. Stroj sa na pár sekúnd odpojí a potom bude treba Domov.',
+  'Save {f} and restart the core? A backup is made first. The machine '
+    + 'disconnects for a few seconds and needs homing afterwards.'],
+  cfg_saved: ['Uložené. Záloha: {b}', 'Saved. Backup: {b}'],
+  cfg_save_err: ['Uloženie zlyhalo', 'Saving failed'],
+  cfg_load_err: ['Súbor sa nedá načítať', 'Cannot load the file'],
+  cfg_restarting: ['Reštartujem jadro…', 'Restarting the core…'],
+  cfg_ready: ['Jadro beží s novou konfiguráciou.',
+    'The core runs with the new configuration.'],
+  cfg_srv_err: ['Jadro konfiguráciu odmietlo', 'The core rejected the '
+    + 'configuration'],
+  cfg_no_answer: ['Jadro neodpovedá.', 'The core does not answer.'],
+  cfg_restore: ['Obnoviť zálohu a reštartovať', 'Restore backup and '
+    + 'restart'],
+  cfg_restored: ['Záloha obnovená:', 'Backup restored:'],
+  cfg_unsaved: ['Zmeny nie sú uložené. Zavrieť bez uloženia?',
+    'Changes are not saved. Close without saving?'],
+  cfg_admin_only: ['Editor konfigurácie je iba pre rolu Správca.',
+    'The configuration editor is for the Admin role only.'],
+  msg_held: ['Pozastavené', 'Paused'],
+  msg_held_t: ['ŠTART pokračuje, STOP ukončí program.',
+               'START continues, STOP ends the program.'],
+  msg_start_err: ['Program sa nespustil', 'Program not started'],
+  msg_job_err: ['Program sa zastavil s chybou', 'Program stopped with an '
+                + 'error'],
+  msg_cmd_err: ['Príkaz zlyhal', 'Command failed'],
+  hint_arc: ['Čo s tým: skontroluj zdroj plazmy (zapnutý, vzduch, kostra, '
+    + 'spotrebné diely) a kábel Arc OK. V simulácii: SIM_ARC FAIL=0. Potom '
+    + 'ŠTART.', 'What to do: check the plasma source (on, air, ground, '
+    + 'consumables) and the Arc OK cable. In simulation: SIM_ARC FAIL=0. '
+    + 'Then START.'],
+  hint_limits: ['Čo s tým: program alebo výška horáka je mimo pojazdu. '
+    + 'Skontroluj nulu – Z nastav na materiál (Dotyk materiálu), nie hore '
+    + 'na stroji – a nulu XY. Potom ŠTART.', 'What to do: the program or '
+    + 'the torch height is outside the travel. Check the zero – set Z on '
+    + 'the material (Touch off), not at the top of the machine – and the XY '
+    + 'zero. Then START.'],
+  hint_home: ['Čo s tým: daj Domov (G28) a potom ŠTART.',
+              'What to do: press Home (G28), then START.'],
+  hint_check: ['Podrobnosti sú v záložke Súbory (Skontrolovať) a v '
+    + 'Konzole.', 'Details are in the Files tab (Check) and the Console.'],
+  sim_arc_h: ['Simulovaný zdroj pošle Arc OK sám 0,2 s po zapnutí horáka.',
+    'The simulated source sends Arc OK by itself 0.2 s after the torch is '
+    + 'switched on.'],
+  sim_arc_fail: ['Zdroj nezapáli', 'Source does not ignite'],
+  sim_arc_fail_h: ['Test chyby „Arc OK neprišiel“', 'Test of the "no Arc '
+                   + 'OK" error'],
+  sim_arc_loss: ['Simulovať stratu oblúka', 'Simulate arc loss'],
+  kp_move: ['Presunúť na', 'Move to'],
+  kp_set: ['Nastaviť polohu', 'Set position'],
+  kp_move_h: ['Stroj sa presunie na zadanú hodnotu (pracovné súradnice), '
+    + 'nula sa nemení.', 'The machine moves to the value (work '
+    + 'coordinates); the zero stays.'],
+  kp_set_h: ['Stroj sa nepohne. Zadaná hodnota sa stane aktuálnou polohou '
+    + '– posunie sa nula (G10 L20), a tým aj program.', 'The machine does '
+    + 'not move. The value becomes the current position – the zero (G10 '
+    + 'L20) and with it the program shift.'],
+  confirm_move: ['Presunúť os {a} na {v} {u}? Stroj sa pohne.',
+                 'Move axis {a} to {v} {u}? The machine moves.'],
+  move_limits: ['Mimo pojazdu osi {a}: povolené {min} až {max} {u}.',
+                'Outside the travel of axis {a}: allowed {min} to {max} {u}.'],
   // Messages
   confirm_estop: ['Núdzové zastavenie vypne MCU. Pokračovať?',
                   'Emergency stop shuts down the MCU. Continue?'],

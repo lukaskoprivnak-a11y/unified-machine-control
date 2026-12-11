@@ -1,33 +1,43 @@
-// Unimo Studio: G-code preview (top view)
+// Unimo Studio: G-code preview (top view and rotatable 3D view)
 //
 // Copyright (C) 2026  LuKo
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //
-// Layers: a cached base image of the whole path (rapids + cuts to do), a
-// cached overlay with the finished cuts (extended incrementally) and, per
-// frame, the current part, the tool marker and the work origin.
+// The path is projected with a yaw/pitch orthographic view: yaw 0 and
+// pitch 0 is the plain top view, the 3D view tilts it so Z (torch height,
+// plunges, rapids) becomes visible. Layers: a cached base image of the
+// whole path, a cached overlay with the finished cuts (extended
+// incrementally) and, per frame, the current part, the tool and the
+// work origin.
 import { segAt, segNear } from './gcode.js';
 
 const PAD = 60;            // px around the fitted drawing
 const FOLLOW_ZOOM = 4;     // zoom factor relative to "fit" when following
 const NEAR_BACK = 400;     // segments searched back from the read position
+const DEG = Math.PI / 180;
+const VIEW_3D = { yaw: -30 * DEG, pitch: 55 * DEG };
 
 export class Preview {
   constructor(canvas) {
     this.cv = canvas;
     this.prog = null;
     this.area = { xmax: 300, ymax: 300, offX: 0, offY: 0 };
-    this.tool = null;          // work coordinates {x, y}
+    this.tool = null;          // work coordinates {x, y, z}
     this.filePos = 0;
     this.active = false;       // a job is running from this program
     this.finished = false;     // the job of this program has completed
-    this.mode = 'fit';         // fit | follow
-    this.zoom = 1;             // user zoom on top of the mode
+    this.view = 'top';         // top | 3d
+    this.yaw = 0;
+    this.pitch = 0;
+    this.follow = false;
+    this.zoom = 1;             // user zoom on top of the fit
     this.pan = [0, 0];         // user pan in px
     this.cur = -1;             // current segment index
     this.base = document.createElement('canvas');
     this.done = document.createElement('canvas');
+    this.proj = null;          // projected segment ends (cached per view)
+    this.projKey = '';
     this.baseKey = '';
     this.doneTo = 0;
     this.raf = 0;
@@ -39,6 +49,7 @@ export class Preview {
   setProgram(prog) {
     this.prog = prog;
     this.cur = -1;
+    this.projKey = '';
     this.resetView();
   }
 
@@ -59,14 +70,35 @@ export class Preview {
     this.request();
   }
 
-  setMode(mode) {
-    this.mode = mode;
+  setView(view) {
+    this.view = view;
+    const v = view === '3d' ? VIEW_3D : { yaw: 0, pitch: 0 };
+    this.yaw = v.yaw;
+    this.pitch = v.pitch;
+    this.resetView();
+  }
+
+  setFollow(on) {
+    this.follow = on;
     this.resetView();
   }
 
   resetView() {
     this.zoom = 1;
     this.pan = [0, 0];
+    this.request();
+  }
+
+  // Zoom by factor f keeping the screen point (mx, my) in place
+  zoomBy(f, mx, my) {
+    const r = this.cv.getBoundingClientRect();
+    if (mx === undefined) { mx = r.width / 2; my = r.height / 2; }
+    const t = this.transform(r.width, r.height);
+    const nz = Math.min(200, Math.max(0.2, this.zoom * f));
+    f = nz / this.zoom;
+    this.pan[0] += (mx - t.ox) * (1 - f);
+    this.pan[1] += (my - t.oy) * (1 - f);
+    this.zoom = nz;
     this.request();
   }
 
@@ -102,19 +134,43 @@ export class Preview {
     });
   }
 
-  // World (work mm) -> screen px transform
-  transform(w, h) {
+  // World (work mm) -> view plane (mm)
+  project(x, y, z) {
+    const c = Math.cos(this.yaw);
+    const s = Math.sin(this.yaw);
+    const xr = x * c - y * s;
+    const yr = x * s + y * c;
+    return [xr, yr * Math.cos(this.pitch) + z * Math.sin(this.pitch)];
+  }
+
+  // Projected bounds of the program (or the machine area)
+  viewBounds() {
     const a = this.area;
     const b = this.prog && this.prog.bounds;
-    let x0;
-    let y0;
-    let x1;
-    let y1;
+    let box;
+    let zr = [0, 0];
     if (b) {
-      [x0, y0, x1, y1] = b;
+      box = b;
+      zr = this.prog.zRange;
     } else {
-      x0 = -a.offX; y0 = -a.offY; x1 = a.xmax - a.offX; y1 = a.ymax - a.offY;
+      box = [-a.offX, -a.offY, a.xmax - a.offX, a.ymax - a.offY];
     }
+    const out = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const x of [box[0], box[2]]) {
+      for (const y of [box[1], box[3]]) {
+        for (const z of zr) {
+          const [px, py] = this.project(x, y, z);
+          out[0] = Math.min(out[0], px); out[1] = Math.min(out[1], py);
+          out[2] = Math.max(out[2], px); out[3] = Math.max(out[3], py);
+        }
+      }
+    }
+    return out;
+  }
+
+  // View plane -> screen px transform
+  transform(w, h) {
+    const [x0, y0, x1, y1] = this.viewBounds();
     // Fit either beside the ring or below it, whichever is larger
     const m = this.margin;
     const dw = Math.max(1, x1 - x0);
@@ -131,10 +187,9 @@ export class Preview {
     }
     let cx = (x0 + x1) / 2;
     let cy = (y0 + y1) / 2;
-    if (this.mode === 'follow' && this.tool) {
+    if (this.follow && this.tool) {
       sc *= FOLLOW_ZOOM;
-      cx = this.tool.x;
-      cy = this.tool.y;
+      [cx, cy] = this.project(this.tool.x, this.tool.y, this.tool.z || 0);
     }
     sc *= this.zoom;
     const ox = box[0] + box[2] / 2 - cx * sc + this.pan[0];
@@ -145,9 +200,35 @@ export class Preview {
   colors() {
     const s = getComputedStyle(document.documentElement);
     const c = (n) => s.getPropertyValue(n).trim();
-    return { line: c('--line'), todo: c('--path-todo'), rapid: c('--path-rapid'),
-             done: c('--path-done'), cur: c('--orange'), origin: c('--green'),
+    return { line: c('--line'), todo: c('--path-todo'),
+             rapid: c('--path-rapid'), done: c('--path-done'),
+             cur: c('--orange'), origin: c('--green'), z: c('--accent'),
              text: c('--muted') };
+  }
+
+  // Projected segment ends, recomputed when the view angles change
+  projected() {
+    const p = this.prog;
+    const key = this.yaw + ',' + this.pitch + ',' + (p ? p.n : 0);
+    if (key === this.projKey) return this.proj;
+    this.projKey = key;
+    if (!p) { this.proj = null; return null; }
+    const out = new Float32Array(p.n * 4);
+    const c = Math.cos(this.yaw);
+    const s = Math.sin(this.yaw);
+    const cp = Math.cos(this.pitch);
+    const sp = Math.sin(this.pitch);
+    for (let i = 0; i < p.n; i++) {
+      for (let k = 0; k < 2; k++) {
+        const x = p.seg[i * 4 + k * 2];
+        const y = p.seg[i * 4 + k * 2 + 1];
+        const z = p.segZ[i * 2 + k];
+        out[i * 4 + k * 2] = x * c - y * s;
+        out[i * 4 + k * 2 + 1] = (x * s + y * c) * cp + z * sp;
+      }
+    }
+    this.proj = out;
+    return out;
   }
 
   draw() {
@@ -163,8 +244,9 @@ export class Preview {
     }
     const t = this.transform(r.width, r.height);
     const col = this.colors();
-    const key = [W, H, t.sc, t.ox, t.oy, col.todo, col.done,
-                 this.prog ? this.prog.n : 0].join(',');
+    this.projected();
+    const key = [W, H, t.sc, t.ox, t.oy, col.todo, col.done, this.projKey]
+      .join(',');
     if (key !== this.baseKey) {
       this.baseKey = key;
       this.renderBase(W, H, dpr, t, col);
@@ -186,7 +268,8 @@ export class Preview {
 
   pathSegs(ctx, t, from, to, cutOnly, rapidOnly) {
     const p = this.prog;
-    const s = p.seg;
+    const s = this.proj;
+    if (!s) return;
     ctx.beginPath();
     let lx = NaN;
     let ly = NaN;
@@ -245,13 +328,27 @@ export class Preview {
     this.doneTo = to;
   }
 
+  pt(t, x, y, z) {
+    const [px, py] = this.project(x, y, z || 0);
+    return [t.ox + px * t.sc, t.oy - py * t.sc];
+  }
+
   drawArea(ctx, t, col) {
     const a = this.area;
+    const x0 = -a.offX;
+    const y0 = -a.offY;
+    const x1 = a.xmax - a.offX;
+    const y1 = a.ymax - a.offY;
     ctx.strokeStyle = col.line;
     ctx.lineWidth = 2;
     ctx.setLineDash([]);
-    ctx.strokeRect(t.ox - a.offX * t.sc, t.oy - (a.ymax - a.offY) * t.sc,
-                   a.xmax * t.sc, a.ymax * t.sc);
+    ctx.beginPath();
+    const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(
+      ([x, y]) => this.pt(t, x, y, 0));
+    ctx.moveTo(c[0][0], c[0][1]);
+    for (let i = 1; i < 4; i++) ctx.lineTo(c[i][0], c[i][1]);
+    ctx.closePath();
+    ctx.stroke();
   }
 
   drawCurrentPart(ctx, t, col) {
@@ -267,7 +364,8 @@ export class Preview {
     // Cut part so far in full colour
     const upto = Math.min(this.cur, pt.last + 1);
     if (upto > pt.first) this.pathSegs(ctx, t, pt.first, upto, true, false);
-    // Frame around the part
+    // Frame around the part (top view only)
+    if (this.pitch !== 0 || this.yaw !== 0) return;
     const m = 8;
     ctx.setLineDash([6, 4]);
     ctx.lineWidth = 1;
@@ -278,20 +376,49 @@ export class Preview {
   }
 
   drawOrigin(ctx, t, col) {
-    ctx.strokeStyle = col.origin;
+    const len = 30 / t.sc;
+    const o = this.pt(t, 0, 0, 0);
     ctx.lineWidth = 2;
+    ctx.strokeStyle = col.origin;
     ctx.beginPath();
-    ctx.moveTo(t.ox, t.oy);
-    ctx.lineTo(t.ox + 30, t.oy);
-    ctx.moveTo(t.ox, t.oy);
-    ctx.lineTo(t.ox, t.oy - 30);
+    for (const [x, y] of [[len, 0], [0, len]]) {
+      const e = this.pt(t, x, y, 0);
+      ctx.moveTo(o[0], o[1]);
+      ctx.lineTo(e[0], e[1]);
+    }
     ctx.stroke();
+    if (this.pitch > 0) {
+      const e = this.pt(t, 0, 0, len);
+      ctx.strokeStyle = col.z;
+      ctx.beginPath();
+      ctx.moveTo(o[0], o[1]);
+      ctx.lineTo(e[0], e[1]);
+      ctx.stroke();
+    }
   }
 
   drawTool(ctx, t, col) {
     if (!this.tool) return;
-    const x = t.ox + this.tool.x * t.sc;
-    const y = t.oy - this.tool.y * t.sc;
+    const z = this.tool.z || 0;
+    const [x, y] = this.pt(t, this.tool.x, this.tool.y, z);
+    // 3D: height of the torch above the work zero
+    if (this.pitch > 0) {
+      const [bx, by] = this.pt(t, this.tool.x, this.tool.y, 0);
+      ctx.strokeStyle = col.cur;
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.ellipse(bx, by, 8, 8 * Math.cos(this.pitch), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = col.text;
+      ctx.font = '12px "IBM Plex Mono", monospace';
+      ctx.fillText('Z ' + z.toFixed(1), x + 16, y - 10);
+    }
     ctx.fillStyle = col.cur;
     ctx.strokeStyle = col.cur;
     ctx.beginPath();
@@ -309,37 +436,65 @@ export class Preview {
     ctx.stroke();
   }
 
-  // Mouse wheel zoom, drag to pan, double click to reset; two-finger
-  // pinch is left to a later part.
+  // Mouse: wheel zoom, drag = pan (top view) or rotate (3D view; right
+  // button or Shift pans), double click = fit. Touch: one finger like the
+  // mouse drag, two fingers pinch zoom and pan.
   bindPointer() {
     const cv = this.cv;
-    let drag = null;
+    const pts = new Map();
+    let last = null;
     cv.addEventListener('wheel', (ev) => {
       ev.preventDefault();
-      const f = ev.deltaY < 0 ? 1.2 : 1 / 1.2;
       const r = cv.getBoundingClientRect();
-      const t = this.transform(r.width, r.height);
-      const mx = ev.clientX - r.left;
-      const my = ev.clientY - r.top;
-      // Keep the point under the cursor in place
-      this.pan[0] += (mx - t.ox) * (1 - f);
-      this.pan[1] += (my - t.oy) * (1 - f);
-      this.zoom *= f;
-      this.request();
+      this.zoomBy(ev.deltaY < 0 ? 1.2 : 1 / 1.2, ev.clientX - r.left,
+                  ev.clientY - r.top);
     }, { passive: false });
+    cv.addEventListener('contextmenu', (ev) => ev.preventDefault());
+    const gesture = () => {
+      const a = [...pts.values()];
+      if (a.length >= 2) {
+        return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2,
+                 d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) };
+      }
+      return a.length ? { x: a[0].x, y: a[0].y, d: 0 } : null;
+    };
     cv.addEventListener('pointerdown', (ev) => {
-      drag = { x: ev.clientX, y: ev.clientY, pan: this.pan.slice() };
       cv.setPointerCapture(ev.pointerId);
+      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      last = gesture();
+      last.pan = ev.button === 2 || ev.shiftKey;
     });
     cv.addEventListener('pointermove', (ev) => {
-      if (!drag) return;
-      this.pan = [drag.pan[0] + ev.clientX - drag.x,
-                  drag.pan[1] + ev.clientY - drag.y];
+      if (!pts.has(ev.pointerId)) return;
+      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      const g = gesture();
+      if (!g || !last) return;
+      const dx = g.x - last.x;
+      const dy = g.y - last.y;
+      if (pts.size >= 2) {
+        const r = cv.getBoundingClientRect();
+        if (last.d > 0 && g.d > 0) {
+          this.zoomBy(g.d / last.d, g.x - r.left, g.y - r.top);
+        }
+        this.pan[0] += dx;
+        this.pan[1] += dy;
+      } else if (this.view === '3d' && !last.pan) {
+        this.yaw += dx * 0.008;
+        this.pitch = Math.min(89 * DEG, Math.max(0, this.pitch + dy * 0.008));
+      } else {
+        this.pan[0] += dx;
+        this.pan[1] += dy;
+      }
+      last = Object.assign(g, { pan: last.pan });
       this.request();
     });
-    for (const n of ['pointerup', 'pointercancel']) {
-      cv.addEventListener(n, () => { drag = null; });
-    }
+    const up = (ev) => {
+      pts.delete(ev.pointerId);
+      last = gesture();
+      if (last) last.pan = false;
+    };
+    cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointercancel', up);
     cv.addEventListener('dblclick', () => this.resetView());
   }
 }

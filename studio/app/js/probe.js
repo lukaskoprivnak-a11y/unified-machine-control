@@ -66,22 +66,21 @@ export class Probe {
   cycleScript(id) {
     const c = CYCLES.find((x) => x[0] === id);
     if (id === 'touch') return 'TOUCH_OFF';
-    const pos = this.ctx.positions();
     const ax = c[3];
     const dir = c[4];
-    const i = 'XYZ'.indexOf(ax);
     const f = (v) => Number(v.toFixed(4));
-    const target = pos[i].work + dir * this.p('distance');
+    // Relative probe move: right even if a previous move is still queued
+    const dist = f(dir * this.p('distance'));
     const feed = 'F' + f(this.p('feed'));
     if (ax === 'Z') {
       const thk = this.p('thickness');
-      return ['G90', 'G38.2 Z' + f(target) + ' ' + feed,
+      return ['G91', 'G38.2 Z' + dist + ' ' + feed, 'G90',
               'G10 L20 P0 Z' + f(thk),
               'G0 Z' + f(thk + this.p('retract'))].join('\n');
     }
     // Edge: the tip centre stops one radius before the edge
     const r = this.p('diameter') / 2;
-    return ['G90', 'G38.2 ' + ax + f(target) + ' ' + feed,
+    return ['G91', 'G38.2 ' + ax + dist + ' ' + feed, 'G90',
             'G10 L20 P0 ' + ax + f(-dir * r),
             'G0 ' + ax + f(-dir * (r + this.p('retract')))].join('\n');
   }
@@ -95,6 +94,9 @@ export class Probe {
     const sim = this.simPin();
     let timer = null;
     if (sim && settings.get('sim_probe')) {
+      // A contact left closed (interrupted cycle) would refuse G38.2
+      await c.api.gcode('SIM_INPUT PIN=' + sim + ' VALUE=0', true)
+        .catch(() => {});
       timer = setTimeout(() => c.api.gcode('SIM_INPUT PIN=' + sim
                                            + ' VALUE=1', true), 1000);
     }
@@ -123,12 +125,31 @@ export class Probe {
     const hasTouch = !!(api.settings || {})['gcode_macro touch_off'];
     const hasProbe = api.objects.includes('cnc_probe');
     const ok = c.ready() && hasProbe && !this.busy && c.can('probe');
-    c.setHtml($('probe-cycles'), CYCLES.filter((x) => x[0] !== 'touch'
-      || hasTouch).map((x) => '<button class="cycle-card" data-cycle="'
-      + x[0] + '"' + (ok ? '' : ' disabled') + '>' + icon(x[0])
-      + '<span><b>' + c.esc(t(x[1])) + (x[3] && x[3] !== 'Z'
-        ? ' ' + x[3] + (x[4] > 0 ? '+' : '−') : '') + '</b><small>'
-      + c.esc(t(x[2])) + '</small></span></button>').join(''));
+    // Only cycles that make sense for the machine type
+    const type = (api.status.machine || {}).type || 'printer';
+    let ids = [];
+    if (type === 'plasma' || type === 'laser') ids = ['touch', 'level'];
+    else if (type === 'mill') ids = ['plate', 'xm', 'xp', 'ym', 'yp'];
+    ids = ids.filter((id) => id !== 'touch' || hasTouch);
+    const cards = ids.map((id) => {
+      if (id === 'level') {
+        return '<button class="cycle-card" disabled>' + icon('touch')
+          + '<span><b>' + c.esc(t('pc_level')) + '</b><small>'
+          + c.esc(t('pc_level_h')) + '</small></span></button>';
+      }
+      const x = CYCLES.find((y) => y[0] === id);
+      const dir = x[3] && x[3] !== 'Z' ? x[3] + (x[4] > 0 ? '+' : '−') : '';
+      return '<button class="cycle-card" data-cycle="' + id + '"'
+        + (ok ? '' : ' disabled') + '>' + icon(id) + '<span><b>'
+        + c.esc(t(x[1])) + (dir ? ' ' + dir : '') + '</b><small>'
+        + c.esc(t(x[2]).replace(/\{d\}/g, dir)
+          .replace(/\{a\}/g, x[3] || ''))
+        + '</small></span></button>';
+    });
+    c.setHtml($('probe-cycles'), cards.length ? cards.join('')
+      : '<p class="muted">' + c.esc(t('probe_none')) + '</p>');
+    $('probe-params').hidden = type !== 'mill';
+    $('probe-params').previousElementSibling.hidden = type !== 'mill';
     c.setHtml($('probe-params'), PARAMS.map((x) => '<button class="param" '
       + 'data-param="' + x[0] + '"><small>' + c.esc(t(x[1]))
       + '</small><b>' + (x[0] === 'feed' ? this.p(x[0])

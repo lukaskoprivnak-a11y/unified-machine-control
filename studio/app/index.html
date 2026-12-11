@@ -35,6 +35,11 @@ This file may be distributed under the terms of the GNU GPLv3 license.
   <span class="grow"></span>
   <span class="meta" id="hdr-conn"></span>
   <button id="hdr-role" class="role-chip b-dim"></button>
+  <button id="btn-menu" class="b-dim icon menu-btn" aria-expanded="false"
+          data-i18n-aria="menu">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"
+      stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+  </button>
   <button id="btn-estop" class="estop" data-i18n="estop"></button>
 </header>
 
@@ -72,6 +77,7 @@ This file may be distributed under the terms of the GNU GPLv3 license.
           <span id="pv-info" class="muted"></span></span>
         <span class="preview-tools">
           <button id="pv-top" class="b-dim sel" data-i18n="view_top"></button>
+          <button id="pv-3d" class="b-dim">3D</button>
           <button id="pv-follow" class="b-dim"></button>
           <button id="pv-full" class="b-dim icon"
                   data-i18n-aria="fullscreen">
@@ -82,6 +88,20 @@ This file may be distributed under the terms of the GNU GPLv3 license.
         </span>
       </div>
       <canvas id="pv-canvas"></canvas>
+      <div class="pv-zoom">
+        <button id="pv-zin" class="b-dim" data-i18n-aria="zoom_in">+</button>
+        <button id="pv-zout" class="b-dim" data-i18n-aria="zoom_out">−</button>
+        <button id="pv-fit" class="b-dim" data-i18n-aria="zoom_fit">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><rect x="3" y="3"
+            width="12" height="12" rx="1" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-dasharray="3 2"/></svg></button>
+      </div>
+      <div id="pv-msg" class="pv-msg" hidden role="status" aria-live="polite">
+        <div class="grow"><b id="pv-msg-title"></b>
+          <div id="pv-msg-text"></div>
+          <div id="pv-msg-hint" class="pv-hint"></div></div>
+        <button id="pv-msg-close" class="b-dim" data-i18n-aria="close">×</button>
+      </div>
       <div class="ring" id="ring">
         <div class="ring-in"><b id="ring-val">–</b>
           <span id="ring-sub" class="muted"></span></div>
@@ -283,9 +303,42 @@ This file may be distributed under the terms of the GNU GPLv3 license.
   <button data-tab="settings" data-i18n="tab_settings"></button>
 </nav>
 
+<!-- Configuration editor (admin): below the header, E-STOP stays visible -->
+<div id="cfg-editor" class="cfg-editor" hidden>
+  <div class="cfg-bar">
+    <b id="cfg-file" class="mono"></b>
+    <span id="cfg-dirty" class="muted"></span>
+    <span class="grow"></span>
+    <button id="cfg-check" data-i18n="cfg_check"></button>
+    <button id="cfg-save" data-i18n="cfg_save"></button>
+    <button id="cfg-save-restart" class="b-accent"
+            data-i18n="cfg_save_restart"></button>
+    <button id="cfg-close" class="b-dim" data-i18n="close"></button>
+  </div>
+  <div id="cfg-status" class="cfg-status"></div>
+  <div class="cfg-body">
+    <div class="cfg-main">
+      <div class="cfg-gutter-wrap"><pre id="cfg-gutter"
+        class="cfg-gutter"></pre></div>
+      <div class="cfg-wrap">
+        <pre id="cfg-hl" class="cfg-hl" aria-hidden="true"></pre>
+        <textarea id="cfg-text" class="cfg-text" spellcheck="false"
+                  wrap="off" autocapitalize="off" autocomplete="off"
+                  data-i18n-aria="set_config"></textarea>
+      </div>
+    </div>
+    <div id="cfg-problems" class="cfg-problems"></div>
+  </div>
+</div>
+
 <div id="keypad" class="keypad" hidden>
   <div class="row-between muted"><span id="kp-title"></span>
     <span id="kp-hint"></span></div>
+  <div id="kp-modes" class="kp-modes" hidden>
+    <button data-kpmode="move" class="sel" data-i18n="kp_move"></button>
+    <button data-kpmode="set" data-i18n="kp_set"></button>
+  </div>
+  <div id="kp-mode-help" class="kp-help muted" hidden></div>
   <div id="kp-display" class="kp-display"></div>
   <div class="kp-keys" id="kp-keys"></div>
   <div class="kp-actions">

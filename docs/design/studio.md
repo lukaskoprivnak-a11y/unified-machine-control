@@ -192,6 +192,58 @@ toho, či beží CNC režim (`cnc_motion`):
 Pozn.: simulovaný stroj je plazma, panely tlačiarne a ramena test
 overuje vložením stavu do prehliadača (iba rozloženie a texty).
 
+## Časť 7 – spätná väzba z testu (body 1–11)
+
+- **Žiadne tiché zastavenie.** Príčina hlásenia „zastaví sa a nič
+  nehlási“: pracovná nula Z bola nastavená hore na stroji, takže výška
+  prepálenia pri M3 (Z0 + pierce_height) ležala mimo pojazdu a jadro
+  pohyb odmietlo – chyba išla iba do konzoly. Opravy:
+  - `CNC_CHECK` (a teda aj štart programu) kontroluje pri každom M3
+    výšku prepálenia aj rezu voči limitom Z a program so zlou nulou
+    nespustí (test `cnc_program_pierce.test`).
+  - V náhľade je banner so stavom: „Čakám na Arc OK…“ (s timeoutom z
+    konfigu), „Prepaľujem“, „Pozastavené“, a pri chybe titulok, text
+    chyby z jadra (pri kontrole prvá chyba programu) a riadok „Čo s
+    tým“ s radou (Arc OK, limity / nula, referencia).
+  - Simulovaný zdroj už Arc OK posielal automaticky; v Nastavenie →
+    Plazma pribudlo v simulácii prepínanie „Simulovať zlyhanie Arc OK“ a
+    tlačidlo „Simulovať stratu oblúka“ (SIM_ARC FAIL / LOSS).
+- **Cyklus overený testom:** štart → pauza (banner, stroj stojí) →
+  pokračovať (stroj sa hýbe) → stop; bez Arc OK najprv „Čakám…“, potom
+  chyba s radou; štart so Z0 hore je odmietnutý s vysvetlením.
+- **Klávesnica pri osi:** dva režimy – „Presunúť na“ (predvolený;
+  G0 v pracovných súradniciach, kontrola limitov stroja, potvrdenie) a
+  „Nastaviť polohu“ (G10 L20, s vysvetlením, že posúva nulu).
+- **Náhľad:** zoom kolieskom aj prstami, tlačidlá + / − / prispôsobiť,
+  dvojklik = prispôsobiť; pohľad Zhora a 3D (ortografický, otáčanie
+  ťahaním, posun pravým tlačidlom alebo Shift), v 3D výška horáka Z a
+  prejazdy vo výške.
+- **E-STOP** je najväčší prvok hlavičky (žltý okraj). Softvérové
+  tlačidlo je iba doplnok – bezpečnosť zostáva hardvérová.
+- **Mobil (šírka ≤ 700 px):** jedna stránka – stav, poloha, náhľad,
+  ŠTART / POZASTAVIŤ / STOP (zostávajú prilepené dole), ručný posun;
+  E-STOP v hlavičke; ostatné záložky v menu (tlačidlo ☰). Korekcia
+  posuvu a dlaždice horáka sú na mobile skryté.
+- **Sondovanie podľa typu stroja:** plazma / laser – Dotyk materiálu
+  (a pripravené „Dorovnanie plechu“), fréza – doštička a hrany X± Y±;
+  každý cyklus má krátky popis. Pohyb sondy je relatívny (G91), takže
+  je správny aj keď predchádzajúci pohyb ešte nedobehol.
+- **Editor konfigurácie** (Nastavenie → Konfigurácia, aj tlačidlo v
+  sekcii Stroj), iba rola Správca:
+  - zvýraznenie syntaxe (sekcie, nastavenia, hodnoty, komentáre,
+    odsadený G-kód), čísla riadkov;
+  - kontrola chýb pri písaní (neuzavretá sekcia, riadok bez „názov:
+    hodnota“, nastavenie mimo sekcie, odsadenie bez nastavenia) a
+    upozornenia (duplicitná sekcia / nastavenie, chýbajúci [include]);
+    s chybami sa uložiť nedá;
+  - pred každým uložením záloha do `config/unimo_cfg_backups/`;
+  - „Uložiť a reštartovať“ (RESTART jadra, nie počas behu programu);
+    ak jadro konfiguráciu odmietne, zobrazí sa jeho hlásenie a tlačidlo
+    „Obnoviť zálohu a reštartovať“;
+  - editor je pod hlavičkou, E-STOP zostáva viditeľný.
+  Alternatíva (editor v Mainsaile / cez SSH) zostáva možná; vlastný
+  editor je tu kvôli jednému rozhraniu a kontrole pred uložením.
+
 ## Testovanie
 
 `node scripts/studio_test.js [url] [priečinok-na-snímky]` (Playwright,
@@ -205,3 +257,9 @@ sondovanie so simulovaným dotykom, materiály (Použiť → stav horáka),
 PIN a roly, zámok počas pálenia, aktualizácie (iba stav, nič sa
 neaktualizuje) a vytvorenie a zmazanie zálohy. Na konci vráti stroj do
 východiskového stavu (G54 bez posunutí, hodnoty horáka z konfigu).
+Od časti 7 navyše: banner pauzy a státie stroja, pokračovanie, Arc OK
+timeout s radou, odmietnutý štart so zlou nulou, režimy klávesnice,
+sondovanie podľa typu stroja, mobil (iPhone 13: všetko sa zmestí, ciele
+≥ 44 px, menu, E-STOP najväčší) a editor konfigurácie (chyba blokuje
+uloženie, záloha, uložiť a reštartovať, odmietnutá konfigurácia a
+obnova; na konci vráti pôvodný printer.cfg a zmaže svoje zálohy).
