@@ -92,6 +92,8 @@ class CncProbe:
                 target[i] = v + gcode_move.base_position[i]
             else:
                 target[i] = start[i] + v
+        # Avoid "-0.000 out of range" from float noise at the limits
+        target[:3] = [round(v, 6) for v in target[:3]]
         if not moved:
             raise gcmd.error("%s needs a target (X, Y or Z)" % (code,))
         speed = feed / 60.
@@ -116,17 +118,19 @@ class CncProbe:
             if self.printer.is_shutdown():
                 raise gcmd.error("Probing failed due to printer shutdown")
             raise gcmd.error("%s: %s" % (code, str(e)))
-        # Axes that did not move keep their exact coordinate (the stepper
-        # based stop position is rounded to whole steps)
+        # Did the contact change? (probe now in contact for G38.2/3, open
+        # for G38.4/5)
+        success = self._query() == toward
+        # Axes that did not move keep their exact coordinate, and without
+        # a contact change the move ended exactly at the target (the
+        # stepper based stop position is rounded to whole steps)
         end = toolhead.get_position()
         trigpos = list(trigpos)
         for i in range(3):
-            if target[i] == start[i]:
-                end[i] = trigpos[i] = start[i]
+            if target[i] == start[i] or not success:
+                end[i] = trigpos[i] = target[i]
         toolhead.set_position(end)
         gcode_move.reset_last_position()
-        # Contact changed before the end of the move?
-        success = any(abs(end[i] - target[i]) > 1e-6 for i in range(3))
         self.probe_count += 1
         work = gcode_move.get_status()['gcode_position']
         self.last_result = {
