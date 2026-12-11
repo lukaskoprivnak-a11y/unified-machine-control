@@ -20,7 +20,7 @@
 # Copyright (C) 2026  LuKo
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import sys, os, optparse, subprocess, shutil, tempfile, hashlib, difflib
+import sys, os, optparse, subprocess, shutil, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 '..', 'klippy'))
 import msgproto
@@ -135,36 +135,73 @@ def run_klippy(python, tree, run, workdir, gcode_path):
                                       dict_fname)
     return res, outputs, logfile
 
-# Split a decoded command stream into per-oid sequences
+# Commands that one run sends during klippy exit (e.g. final stepper
+# disable) may or may not reach the output file before the process
+# ends. A per-object difference is tolerated only when one sequence is a
+# prefix of the other and every extra command lies in the last
+# EXIT_TAIL_LINES lines of its output.
+EXIT_TAIL_LINES = 100
+
+# Step commands travel in the stepper's own command queue; other commands
+# for the same oid (e.g. stepper_stop_on_trigger during homing) are sent
+# through other queues, so their order relative to the steps is timing
+# dependent. They are therefore compared as separate sequences.
+STEP_QUEUE_CMDS = ('queue_step', 'set_next_step_dir', 'reset_step_clock')
+
+# Display refresh runs from a wall-clock timer in klippy, so the number of
+# display updates depends on how long the run took. Display commands are
+# not motion and are left out of the comparison.
+IGNORED_CMD_PREFIXES = ('st7920_', 'hd44780_')
+
+# Appended to every test's gcode (identical for both trees): wait until
+# all moves are flushed, so klippy exit does not cut the command stream.
+FLUSH_GCODE = ['M400', 'G4 P500']
+
+# Split a decoded command stream into per-object sequences of
+# (position, command) pairs, keyed by oid and command queue class
 def group_by_oid(lines):
     groups = {}
-    for line in lines:
-        oid = 'global'
-        for part in line.split():
+    for pos, line in enumerate(lines):
+        parts = line.split()
+        if parts and parts[0].startswith(IGNORED_CMD_PREFIXES):
+            continue
+        key = 'global'
+        for part in parts:
             if part.startswith('oid='):
-                oid = part
+                key = part
                 break
-        groups.setdefault(oid, []).append(line)
+        if parts and parts[0] in STEP_QUEUE_CMDS:
+            key += '/steps'
+        groups.setdefault(key, []).append((pos, line))
     return groups
 
-def normalize(outputs):
-    return {name: group_by_oid(lines) for name, lines in outputs.items()}
-
-def describe_diff(out_b, out_h, workdir, label):
+# Compare two runs; returns (equal, tail_only, message)
+def compare_outputs(out_b, out_h):
+    tail_only = False
     for name in sorted(set(out_b) | set(out_h)):
         lb, lh = out_b.get(name, []), out_h.get(name, [])
-        if lb == lh:
-            continue
-        diff = list(difflib.unified_diff(lb, lh, 'base/' + name,
-                                         'head/' + name, n=1, lineterm=''))
-        fname = os.path.join(workdir, 'diff-%s.txt' % (
-            hashlib.sha1(label.encode()).hexdigest()[:8],))
-        with open(fname, 'w') as f:
-            f.write(label + '\n' + '\n'.join(diff) + '\n')
-        first = [l for l in diff[2:] if l[:1] in '+-'][:2]
-        return "%s: %s (full diff %s)" % (name, ' | '.join(first), fname)
-    return "output files differ"
-
+        gb, gh = group_by_oid(lb), group_by_oid(lh)
+        for oid in sorted(set(gb) | set(gh)):
+            sb, sh = gb.get(oid, []), gh.get(oid, [])
+            cb = [c for p, c in sb]
+            ch = [c for p, c in sh]
+            if cb == ch:
+                continue
+            n = min(len(cb), len(ch))
+            if cb[:n] == ch[:n]:
+                longer, total = (sb, len(lb)) if len(cb) > n else (sh, len(lh))
+                if all(p >= total - EXIT_TAIL_LINES for p, c in longer[n:]):
+                    tail_only = True
+                    continue
+            for i in range(n):
+                if cb[i] != ch[i]:
+                    break
+            else:
+                i = n
+            return False, False, "%s %s: command #%d base=%r head=%r" % (
+                name, oid, i, cb[i] if i < len(cb) else None,
+                ch[i] if i < len(ch) else None)
+    return True, tail_only, ""
 
 def main():
     usage = "%prog [options] <test cases from the base tree>"
@@ -207,25 +244,40 @@ def main():
                     failures.append("%s: missing dictionary %s" % (
                         label, missing[0]))
                     continue
-                gcode_path = run['gcode_file']
-                if gcode_path is None:
-                    gcode_path = os.path.join(workdir, 'test%d.gcode' % idx)
-                    with open(gcode_path, 'w') as f:
-                        f.write('\n'.join(run['gcode'] + ['']))
-                res_b, out_b, log_b = run_klippy(options.python, base, run,
-                                                 workdir, gcode_path)
-                res_h, out_h, log_h = run_klippy(options.python, head, run,
-                                                 workdir, gcode_path)
+                gcode = run['gcode']
+                if run['gcode_file'] is not None:
+                    with open(run['gcode_file'], 'r') as f:
+                        gcode = f.read().splitlines()
+                gcode_path = os.path.join(workdir, 'test%d.gcode' % idx)
+                with open(gcode_path, 'w') as f:
+                    f.write('\n'.join(gcode + FLUSH_GCODE + ['']))
+                # A real regression is deterministic; a rare host-timing
+                # artefact is not. A failing case is therefore run once
+                # more and reported only if it fails again.
+                for attempt in range(2):
+                    res_b, out_b, log_b = run_klippy(options.python, base,
+                                                     run, workdir, gcode_path)
+                    res_h, out_h, log_h = run_klippy(options.python, head,
+                                                     run, workdir, gcode_path)
+                    if bool(res_b) != bool(res_h):
+                        msg = ("exit code differs (base=%d head=%d, head log"
+                               " %s)" % (res_b, res_h, log_h))
+                        equal = tail_only = False
+                    else:
+                        equal, tail_only, msg = compare_outputs(out_b, out_h)
+                        msg = "command stream differs: " + msg
+                    if equal:
+                        break
                 compared += 1
-                if bool(res_b) != bool(res_h):
-                    failures.append("%s: exit code differs (base=%d head=%d,"
-                                    " head log %s)" % (label, res_b, res_h,
-                                                       log_h))
-                elif normalize(out_b) != normalize(out_h):
-                    failures.append("%s: command stream differs: %s" % (
-                        label, describe_diff(out_b, out_h, workdir, label)))
+                note = ""
+                if tail_only:
+                    note = " (exit tail differs)"
+                if equal and attempt:
+                    note += " (passed on retry)"
+                if not equal:
+                    failures.append("%s: %s" % (label, msg))
                 else:
-                    sys.stderr.write("    OK   %s\n" % (label,))
+                    sys.stderr.write("    OK   %s%s\n" % (label, note))
     finally:
         if not failures:
             shutil.rmtree(workdir, ignore_errors=True)

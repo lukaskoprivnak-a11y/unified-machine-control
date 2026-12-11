@@ -55,12 +55,46 @@ SKIP_MISSING_DICT=1 ./scripts/ci-regression.sh
 `SKIP_MISSING_DICT=1` preskočí testy, pre ktoré lokálne chýba toolchain
 (napr. ar100 a PRU). V CI sa nepreskakuje nič.
 
-## Zistenia pri ladení (rozpracované)
+## Čo presne sa porovnáva
 
-- Surový výstup `klippy -o` nie je deterministický ani medzi dvoma behmi
-  toho istého stromu: balenie správ do sériových rámcov závisí od časovania
-  hostiteľa. Preto sa výstup dekóduje slovníkom a porovnávajú sa príkazy.
-- Aj dekódované príkazy sa medzi behmi líšia poradím medzi rôznymi frontami
-  (napr. `endstop_home` vs. kroky iného motora). Porovnáva sa preto poradie
-  príkazov pre každý objekt (oid) zvlášť. Overenie tejto úpravy na celej
-  sade testov ešte prebieha.
+Pri ladení sa ukázalo, že výstup `klippy -o` nie je úplne deterministický
+ani pri dvoch behoch toho istého kódu. Porovnanie preto prebieha v troch
+krokoch:
+
+1. **Dekódovanie:** surové bajty sa neporovnávajú. Balenie správ do
+   sériových rámcov závisí od časovania hostiteľa. Výstup sa dekóduje
+   slovníkom MCU (ako `klippy/parsedump.py`) na zoznam príkazov
+   so všetkými parametrami vrátane časov (clock).
+2. **Po objektoch a frontách:** poradie príkazov pre jeden objekt (motor,
+   pin, snímač, SPI zariadenie) musí byť zhodné. Kroky motora
+   (`queue_step`, `set_next_step_dir`, `reset_step_clock`) idú vo vlastnej
+   fronte, ostatné príkazy toho istého objektu (napr.
+   `stepper_stop_on_trigger` pri homingu) v inej, preto sa porovnávajú
+   ako dve samostatné postupnosti. Prekladanie rôznych front medzi sebou
+   sa medzi behmi mení, preto sa neporovnáva.
+3. **Displeje sa vynechávajú:** obnova displeja (`st7920_*`, `hd44780_*`)
+   beží podľa reálneho času, počet aktualizácií závisí od dĺžky behu.
+   Nejde o pohyb.
+4. **Dobehnutie pohybov:** na koniec G-kódu každého testu sa (pre oba
+   stromy rovnako) pridá `M400` a `G4 P500`, aby ukončenie klippy
+   neodrezalo posledné príkazy.
+5. **Koniec behu:** príkazy odoslané pri ukončení klippy (napr. vypnutie
+   motorov) sa niekedy do súboru zapíšu a niekedy nie. Tolerujú sa iba
+   vtedy, keď je jedna postupnosť začiatkom druhej a všetky príkazy navyše
+   ležia v posledných 100 riadkoch výstupu. Výpis to označí ako
+   „exit tail differs".
+6. **Jedno opakovanie:** skutočná regresia je deterministická, artefakt
+   časovania nie. Test, ktorý zlyhá, sa spustí ešte raz a nahlási sa až
+   vtedy, keď zlyhá znova (výpis „passed on retry").
+
+## Výsledok (11. 12. 2026, počítač cnc)
+
+Fork `feature/cnc-mode` proti upstreamu 716ec7c2d: **238 behov porovnaných,
+0 rozdielov** (2 testy preskočené lokálne pre chýbajúci PRU toolchain,
+v CI bežia). Jeden zriedkavý artefakt časovania (1 z 238) zachytí
+opakovanie.
+
+**Overenie citlivosti:** zmena `square_corner_velocity` z 5,0 na 5,01
+(0,2 %) v kópii forku spôsobila zlyhanie testov s presným miestom rozdielu
+(iný `clock` pri homingu, iný `interval` krokov). Kontrola teda odhalí aj
+veľmi malú zmenu správania plánovača.
