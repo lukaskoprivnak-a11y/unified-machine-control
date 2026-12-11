@@ -170,6 +170,28 @@ ktoré zostáva na `/`. Nainštaluje sa skriptom `scripts/install-studio.sh`
   repozitára sa nesmie aktualizovať sama a vydanie ešte neexistuje –
   vytvorenie prvého vydania nechávam na LuKa.
 
+## Časť 6 – panely podľa typu stroja
+
+Rozloženie je spoločné, mení sa obsah podľa `[machine] type` a podľa
+toho, či beží CNC režim (`cnc_motion`):
+
+- **Plazma:** horák, Arc OK, napätie oblúka (keď ho stroj hlási), THC,
+  fáza, prepálenia; materiál a súradnice v hlavičke; Dotyk materiálu.
+- **Fréza:** rovnaké CNC ovládanie; tlačidlo Sonda Z (makro TOUCH_OFF,
+  inak otvorí záložku Sondovanie).
+- **3D tlač:** teploty trysky a podložky (ťuknutím sa zadá cieľová
+  teplota, kontrola `max_temp`), ventilátor, stav filamentu, Vysunúť /
+  Zasunúť 10 mm (iba pri zahriatej tryske), Vypnúť ohrev; Kalibrácia
+  podložky (`BED_MESH_CALIBRATE`, ak je bed_mesh, inak G28). Bez CNC
+  režimu sa skryjú pracovné nuly, plynulý posun a rýchloposuv; posun
+  krokom ide cez G91 so zachovaním stavu, cyklus cez PAUSE / RESUME /
+  CANCEL_PRINT.
+- **Rameno:** kĺby J1–J6 (zo stavu `arm`, keď vznikne), tlačidlá Body a
+  Programy zatiaľ neaktívne – rameno je míľnik 5.
+
+Pozn.: simulovaný stroj je plazma, panely tlačiarne a ramena test
+overuje vložením stavu do prehliadača (iba rozloženie a texty).
+
 ## Testovanie
 
 `node scripts/studio_test.js [url] [priečinok-na-snímky]` (Playwright,

@@ -48,6 +48,7 @@ const T = {
   no_file: ['Žiadny program', 'No program'],
   view_top: ['Zhora', 'Top'],
   follow_tool: ['Sledovať horák', 'Follow torch'],
+  follow_tool_gen: ['Sledovať nástroj', 'Follow tool'],
   fullscreen: ['Celá obrazovka', 'Full screen'],
   elapsed: ['uplynulo', 'elapsed'],
   remaining: ['zostáva', 'remaining'],
@@ -94,6 +95,21 @@ const T = {
   nozzle: ['Tryska', 'Nozzle'],
   bed: ['Podložka', 'Bed'],
   fan: ['Ventilátor', 'Fan'],
+  filament: ['Filament', 'Filament'],
+  fil_ready: ['pripravený', 'ready'],
+  fil_cold: ['tryska studená', 'nozzle cold'],
+  fil_extrude: ['Vysunúť 10 mm', 'Extrude 10 mm'],
+  fil_retract: ['Zasunúť 10 mm', 'Retract 10 mm'],
+  heat_off: ['Vypnúť ohrev', 'Heaters off'],
+  heat_target: ['Cieľová teplota', 'Target temperature'],
+  heat_range: ['Teplota mimo rozsahu, max.', 'Temperature out of range, '
+               + 'max.'],
+  touch_arm: ['Kalibrácia nástroja', 'Tool calibration'],
+  arm_points: ['Body', 'Points'],
+  arm_programs: ['Programy', 'Programs'],
+  arm_later: ['Rameno (inverzná kinematika, TCP, body a programy) príde v '
+    + 'míľniku 5.', 'The arm (inverse kinematics, TCP, points and programs) '
+    + 'comes in milestone 5.'],
   // Tabs
   tab_run: ['Prevádzka', 'Operation'],
   tab_files: ['Súbory', 'Files'],

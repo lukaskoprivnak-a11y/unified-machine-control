@@ -381,3 +381,8 @@ button svg { flex-shrink: 0; }
   monospace; }
 .settings-body .row { margin: 6px 0 10px; }
 .settings-body .row button { height: 52px; }
+.tile-btn { display: block; text-align: left; height: auto; padding: 8px 10px;
+  border-radius: 10px; background: var(--raised); font-weight: 500;
+  border: 1px solid var(--line); }
+.tile-wide { grid-column: span 2; }
+.tiles > button { min-height: 48px; }

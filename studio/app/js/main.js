@@ -147,6 +147,11 @@ function render() {
   pill.className = 'state-pill ' + (PILL_CLASS[state] || '');
   pill.querySelector('span').textContent = t('st_' + state);
   const cc = st.cnc_coords || {};
+  // Work coordinates and material are CNC (plasma) concepts
+  $('hdr-wcs').parentElement.hidden = !isCnc();
+  $('hdr-material').parentElement.hidden = machineType() !== 'plasma';
+  $('pv-follow').textContent = t(machineType() === 'plasma' ? 'follow_tool'
+                                 : 'follow_tool_gen');
   $('hdr-wcs').textContent = cc.active || 'G54';
   $('dro-wcs').textContent = cc.active || 'G54';
   const toolSt = api.toolName() ? (st[api.toolName()] || {}) : {};
@@ -167,6 +172,7 @@ function render() {
     b.disabled = !ok;
   });
   $('btn-estop').disabled = !api.connected;
+  if (machineType() === 'arm') $('btn-touch').disabled = true;
   renderLock(ok);
   if (ui.tab === 'probe') probe.render();
   if (ui.tab === 'materials') materials.render();
@@ -281,9 +287,13 @@ function renderDro(ok) {
     document.querySelector('[data-m="' + p.axis + '"]').textContent =
       ok ? fmtLen(p.mach) : '–';
   }
+  // Work offsets (G10 L20) exist in CNC mode only
+  const cnc = isCnc();
   document.querySelectorAll('[data-axis], [data-zero]').forEach((b) => {
-    b.disabled = !ok;
+    b.disabled = !ok || !cnc;
+    if (b.dataset.zero) b.hidden = !cnc;
   });
+  $('btn-zero-all').hidden = !cnc;
 }
 
 function jobActive() {
@@ -435,20 +445,49 @@ function temp(obj) {
     + ' °C';
 }
 
+function isCnc() {
+  return api.objects.includes('cnc_motion');
+}
+
+function heaterTile(key, heater, obj, ok) {
+  return '<button class="tile tile-btn" data-heat="' + heater + '"'
+    + (ok && obj ? '' : ' disabled') + '><div class="k">' + esc(t(key))
+    + '</div><div class="v">' + esc(temp(obj)) + '</div></button>';
+}
+
 function renderTool(ok) {
   const type = machineType();
   const st = api.status;
   let title, html;
   if (type === 'printer') {
     title = t('tool_printer');
-    html = tile('nozzle', temp(st.extruder))
-      + tile('bed', temp(st.heater_bed))
+    const ex = st.extruder;
+    const cold = !ex || !ok || ex.temperature < ((api.settings.extruder
+      || {}).min_extrude_temp || 170);
+    html = heaterTile('nozzle', 'extruder', ex, ok)
+      + heaterTile('bed', 'heater_bed', st.heater_bed, ok)
       + tile('fan', st.fan ? Math.round((st.fan.speed || 0) * 100) + ' %'
-                           : '–');
+                           : '–')
+      + tile('filament', ex && ex.can_extrude !== undefined
+        ? t(ex.can_extrude ? 'fil_ready' : 'fil_cold') : '–',
+             ex && ex.can_extrude ? 'ok' : '')
+      + '<button class="b-dim" data-extrude="-10"' + (cold ? ' disabled'
+        : '') + '>' + esc(t('fil_retract')) + '</button>'
+      + '<button class="b-dim" data-extrude="10"' + (cold ? ' disabled'
+        : '') + '>' + esc(t('fil_extrude')) + '</button>'
+      + '<button class="b-dim tile-wide" data-heat-off="1"'
+      + (ok ? '' : ' disabled') + '>' + esc(t('heat_off')) + '</button>';
   } else if (type === 'arm') {
     title = t('tool_arm');
-    html = [1, 2, 3, 4, 5, 6].map((j) => '<div class="tile"><div class="k">'
-      + 'J' + j + '</div><div class="v">–</div></div>').join('');
+    const arm = st.arm || {};
+    const j = arm.joints || [];
+    html = [0, 1, 2, 3, 4, 5].map((i) => '<div class="tile"><div class="k">'
+      + 'J' + (i + 1) + '</div><div class="v">' + (ok && j[i] !== undefined
+        ? Number(j[i]).toFixed(2) + '°' : '–') + '</div></div>').join('')
+      + '<button class="b-dim" disabled>' + esc(t('arm_points'))
+      + '</button><button class="b-dim" disabled>' + esc(t('arm_programs'))
+      + '</button><p class="muted tile-wide">' + esc(t('arm_later'))
+      + '</p>';
   } else {
     const name = api.toolName();
     const tl = name ? (st[name] || {}) : {};
@@ -460,17 +499,39 @@ function renderTool(ok) {
       ? [t('yes'), 'ok'] : [t('no'), '']);
     const phase = ok && tl.phase ? t('ph_' + tl.phase) : '–';
     html = tile('torch', out, outc) + tile('arc_ok', arc, arcc)
-      + tile('arc_voltage', '–') + tile('thc', t('thc_none'))
+      + tile('arc_voltage', typeof tl.arc_voltage === 'number' && ok
+        ? Math.round(tl.arc_voltage) + ' V' : '–')
+      + tile('thc', t('thc_none'))
       + tile('phase', phase) + tile('pierces', String(tl.pierce_count || 0));
     if (tl.last_error) {
-      html += '<div class="tile" style="grid-column: span 2"><div '
+      html += '<div class="tile tile-wide"><div '
         + 'class="v bad">' + esc(tl.last_error) + '</div></div>';
     }
   }
   $('tool-title').textContent = title;
   setHtml($('tool-tiles'), html);
   $('btn-touch').textContent = t(type === 'printer' ? 'touch_printer'
-    : type === 'mill' ? 'touch_mill' : 'touch_plasma');
+    : type === 'mill' ? 'touch_mill' : type === 'arm' ? 'touch_arm'
+    : 'touch_plasma');
+  // Controls that only exist in CNC mode
+  const cnc = isCnc();
+  document.querySelector('[data-step="0"]').hidden = !cnc;
+  $('rapid-steps').parentElement.hidden = !cnc;
+  if (!cnc && ui.jogStep === 0) ui.jogStep = 1;
+}
+
+function heatKeypad(heater, anchor) {
+  const obj = api.status[heater] || {};
+  openKeypad({ label: t(heater === 'extruder' ? 'nozzle' : 'bed'),
+    title: t('heat_target'), hint: '°C', anchor, units: false,
+    start: String(Math.round(obj.target || 0)),
+    onOk: (v) => {
+      const max = (api.settings[heater] || {}).max_temp || 300;
+      if (v < 0 || v > max) { showToast(t('heat_range') + ' ' + max
+                                        + ' °C'); return; }
+      send('SET_HEATER_TEMPERATURE HEATER=' + heater + ' TARGET='
+           + Math.round(v));
+    } });
 }
 
 // ------------------------------------------------------------ preview
@@ -575,6 +636,13 @@ function startJog(axis, dir) {
   if (ui.jogStep > 0) {
     let step = ui.jogStep;
     if (settings.get('units') === 'in') step *= MM_PER_IN;
+    if (!isCnc()) {
+      // Printer mode: relative move, modal state restored
+      send('SAVE_GCODE_STATE NAME=studio_jog\nG91\nG1 ' + axis
+           + (dir * step) + ' F' + jogF() + '\nRESTORE_GCODE_STATE '
+           + 'NAME=studio_jog');
+      return;
+    }
     send('CNC_JOG ' + axis + '=' + (dir * step) + ' F=' + jogF());
     return;
   }
@@ -902,19 +970,29 @@ function bind() {
   };
   $('btn-touch').onclick = () => {
     const type = machineType();
-    send(type === 'printer' ? 'G28' : 'TOUCH_OFF');
+    if (type === 'printer') {
+      send(api.objects.includes('bed_mesh') ? 'BED_MESH_CALIBRATE' : 'G28');
+    } else if ((api.settings || {})['gcode_macro touch_off']) {
+      send('TOUCH_OFF');
+    } else {
+      showTab('probe');
+    }
   };
   $('btn-start').onclick = () => {
     const s = machineState();
-    if (s === 'held' || s === 'hold') { send('CNC_RESUME'); return; }
+    if (s === 'held' || s === 'hold') {
+      send(isCnc() ? 'CNC_RESUME' : 'RESUME');
+      return;
+    }
     const file = shownFile();
     if (!file) { log(t('pick_file'), 'err'); showToast(t('pick_file'));
                  return; }
     api.call('printer.print.start', { filename: file })
       .catch((e) => log('!! ' + e.message));
   };
-  $('btn-pause').onclick = () => send('CNC_HOLD');
-  $('btn-stop').onclick = () => send('CNC_STOP');
+  $('btn-pause').onclick = () => send(isCnc() ? 'CNC_HOLD' : 'PAUSE');
+  $('btn-stop').onclick = () => send(isCnc() ? 'CNC_STOP'
+    : 'CANCEL_PRINT');
   $('feed-down').onclick = () => feedStep(-10);
   $('feed-up').onclick = () => feedStep(10);
   $('jog-fast').onclick = () => {
@@ -960,6 +1038,13 @@ function bind() {
     else if (d.kp) keypadInput(d.kp);
     else if (d.sec) { ui.setSection = d.sec; renderSettings(); }
     else if (d.act) { ev.stopPropagation(); settingsAction(d.act, el); }
+    else if (d.heat) { ev.stopPropagation(); heatKeypad(d.heat, el); }
+    else if (d.heatOff) {
+      send('TURN_OFF_HEATERS');
+    } else if (d.extrude) {
+      send('SAVE_GCODE_STATE NAME=studio_ext\nM83\nG1 E' + d.extrude
+           + ' F300\nRESTORE_GCODE_STATE NAME=studio_ext');
+    }
     else if (d.store) {
       store.set(d.store, d.v).catch(() => {});
     } else if (d.storeToggle) {

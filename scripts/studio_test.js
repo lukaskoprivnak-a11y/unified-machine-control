@@ -121,6 +121,39 @@ async function main() {
                            + '.png' });
     }
     await p.click('[data-tab="run"]');
+    // Panels by [machine] type: the sim machine is a plasma table, the
+    // printer and arm views are shown with injected status (layout only)
+    for (const type of ['printer', 'arm']) {
+      await p.evaluate((ty) => {
+        const api = window.studio.api;
+        if (ty === 'printer') {
+          api.objects = api.objects.filter((o) => o !== 'cnc_motion');
+          api.merge({ machine: { type: 'printer', cnc_mode: false },
+            extruder: { temperature: 212.4, target: 215, can_extrude: true },
+            heater_bed: { temperature: 59.8, target: 60 },
+            fan: { speed: 0.5 } });
+        } else {
+          api.merge({ machine: { type: 'arm', cnc_mode: true },
+            arm: { joints: [0, 45, -30, 0, 60, 90] } });
+        }
+      }, type);
+      await p.waitForTimeout(300);
+      await layoutChecks(p, ok, tag + '_' + type, 80);
+      await p.screenshot({ path: SHOTS + '/studio-' + type + '-' + tag
+                           + '.png' });
+      if (type === 'printer') {
+        ok[tag + '_printer_panel'] = (await p.textContent('#tool-tiles'))
+          .includes('212 / 215 °C') && await p.isHidden('[data-zero="X"]')
+          && await p.isHidden('[data-step="0"]');
+      } else {
+        ok[tag + '_arm_panel'] = (await p.textContent('#tool-tiles'))
+          .includes('45.00°');
+      }
+    }
+    await p.reload();
+    await p.waitForFunction(() => window.studio.api.connected &&
+      window.studio.api.status.machine, null, { timeout: 15000 });
+    await p.waitForTimeout(1000);
     if (w === 1280) {
       // Known start: homed, G54 without offsets
       await p.evaluate(() => window.studio.api.gcode(
