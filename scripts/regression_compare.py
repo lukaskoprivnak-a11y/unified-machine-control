@@ -141,6 +141,7 @@ def run_klippy(python, tree, run, workdir, gcode_path):
 # prefix of the other and every extra command lies in the last
 # EXIT_TAIL_LINES lines of its output.
 EXIT_TAIL_LINES = 100
+MAX_ATTEMPTS = 4
 
 # Step commands travel in the stepper's own command queue; other commands
 # for the same oid (e.g. stepper_stop_on_trigger during homing) are sent
@@ -252,9 +253,10 @@ def main():
                 with open(gcode_path, 'w') as f:
                     f.write('\n'.join(gcode + FLUSH_GCODE + ['']))
                 # A real regression is deterministic; a rare host-timing
-                # artefact is not. A failing case is therefore run once
-                # more and reported only if it fails again.
-                for attempt in range(2):
+                # artefact (wall clock driven heater/fan updates on a busy
+                # CI runner) is not. A failing case is therefore run again
+                # and reported only if every attempt fails.
+                for attempt in range(MAX_ATTEMPTS):
                     res_b, out_b, log_b = run_klippy(options.python, base,
                                                      run, workdir, gcode_path)
                     res_h, out_h, log_h = run_klippy(options.python, head,

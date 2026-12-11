@@ -83,9 +83,13 @@ krokoch:
    vtedy, keď je jedna postupnosť začiatkom druhej a všetky príkazy navyše
    ležia v posledných 100 riadkoch výstupu. Výpis to označí ako
    „exit tail differs".
-6. **Jedno opakovanie:** skutočná regresia je deterministická, artefakt
-   časovania nie. Test, ktorý zlyhá, sa spustí ešte raz a nahlási sa až
-   vtedy, keď zlyhá znova (výpis „passed on retry").
+6. **Opakovanie (najviac 4 pokusy):** skutočná regresia je
+   deterministická, artefakt časovania nie. Test, ktorý zlyhá, sa spustí
+   znova a nahlási sa až vtedy, keď zlyhajú všetky pokusy (výpis „passed
+   on retry"). Pôvodne bol jeden opakovaný pokus; 11. 12. 2026 v CI
+   zlyhal prípad `printer-artillery-genius-pro-2022.cfg` dvakrát po sebe
+   (príkaz ventilátora riadený reálnym časom na vyťaženom CI stroji),
+   lokálne prešiel 3 z 3. Preto 4 pokusy.
 
 ## Výsledok (11. 12. 2026, počítač cnc)
 
