@@ -204,7 +204,50 @@ def test_cycle_stop():
 def test_stop_while_held():
     return _stop_check('stop_while_held', True)
 
-TESTS = {'feed_hold': test_feed_hold, 'hold_on_path': test_hold_on_path,
+def live_velocity():
+    return query('motion_report')['motion_report']['live_velocity']
+
+def wait_velocity(target, timeout=3., tol=0.03):
+    t0 = time.time()
+    ok = wait_for(lambda: abs(live_velocity() - target) <= target * tol,
+                  timeout)
+    return (time.time() - t0) if ok else None
+
+def test_overrides():
+    gcode('G90\nG0 X100 Y100 Z20\nM400\nCNC_RAPID_OVERRIDE S=100\nM220 S100')
+    start_job('cnc_test_override.gcode', ['G1 X1200 Y100 F3000'])
+    res = {'test': 'overrides'}
+    res['t_100pct'] = wait_velocity(50., 5.)
+    gcode('M220 S50')
+    res['t_50pct'] = wait_velocity(25.)
+    gcode('M220 S200')
+    res['t_200pct'] = wait_velocity(100.)
+    gcode('M220 S5')
+    res['clamped_to_10pct'] = wait_velocity(5.) is not None
+    gcode('M220 S100')
+    wait_for(lambda: job_state() == 'complete', 120, poll=0.2)
+    wait_for(lambda: query('cnc_motion')['cnc_motion']['state'] == 'idle',
+             30, poll=0.2)
+    end_ok = abs(live_pos()[0] - 1200.) < 0.01
+    # Rapid override on a long G0 (rapid = max_velocity, 150 mm/s)
+    gcode('CNC_RAPID_OVERRIDE S=50')
+    start_job('cnc_test_rapid.gcode', ['G0 X100 Y100'])
+    res['t_rapid_50pct'] = wait_velocity(75., 8.)
+    wait_for(lambda: query('cnc_motion')['cnc_motion']['state'] == 'idle',
+             60, poll=0.2)
+    gcode('CNC_RAPID_OVERRIDE S=100')
+    st = query('webhooks')
+    res['end_ok'] = end_ok
+    res['ok'] = bool(res['t_100pct'] is not None and res['t_50pct']
+                     and res['t_200pct'] and res['clamped_to_10pct']
+                     and res['t_rapid_50pct'] and end_ok
+                     and st['webhooks']['state'] == 'ready')
+    for k in list(res):
+        if isinstance(res[k], float):
+            res[k] = round(res[k], 3)
+    return res
+
+TESTS = {'overrides': test_overrides, 'feed_hold': test_feed_hold, 'hold_on_path': test_hold_on_path,
          'cycle_stop': test_cycle_stop, 'stop_while_held': test_stop_while_held}
 
 def main():

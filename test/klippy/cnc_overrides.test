@@ -1,0 +1,22 @@
+# Tests CNC feed override (M220, clamped) and rapid override (G0)
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG ../../config/sample-plasma-table-sim.cfg
+
+G28
+G0 Z20
+M220 S50
+G1 X300 Y200 F3000
+M220 S300
+G1 X100 Y100
+M220 S1
+G1 X110 Y100
+M220 S100
+CNC_RAPID_OVERRIDE S=25
+G0 X1000 Y500
+CNC_RAPID_OVERRIDE S=100
+CNC_RAPID_OVERRIDE
+G0 X0 Y0 Z280

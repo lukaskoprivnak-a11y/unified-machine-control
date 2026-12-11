@@ -53,6 +53,15 @@ class CncMotion:
         self.replan_count = 0
         self.last_replan = {}
         self.realtime_handlers = {}
+        self.realtime_param_handlers = {}
+        # Overrides (feed override lives in gcode_move.speed_factor = M220)
+        self.rapid_override = 1.
+        self.rapid_pending = False
+        self.min_feed_override = config.getfloat(
+            'min_feed_override', 10., minval=1., maxval=100.)
+        self.max_feed_override = config.getfloat(
+            'max_feed_override', 200., minval=100., maxval=1000.)
+        self.gcode_move = None
         self.state_timer = None
         # Register realtime handlers
         self.register_realtime('CNC_HOLD', self.request_hold)
@@ -61,6 +70,9 @@ class CncMotion:
         self.register_realtime('RESUME', self.request_resume)
         self.register_realtime('CNC_STOP', self.request_stop)
         self.register_realtime('CANCEL_PRINT', self.request_stop)
+        self.register_realtime_params('M220', self.cmd_M220)
+        self.register_realtime_params('CNC_RAPID_OVERRIDE',
+                                      self.cmd_CNC_RAPID_OVERRIDE)
         gcode = self.printer.lookup_object('gcode')
         gcode.register_command('CNC_HOLD', self.cmd_CNC_HOLD,
                                desc=self.cmd_CNC_HOLD_help)
@@ -68,6 +80,9 @@ class CncMotion:
                                desc=self.cmd_CNC_RESUME_help)
         gcode.register_command('CNC_STOP', self.cmd_CNC_STOP,
                                desc=self.cmd_CNC_STOP_help)
+        gcode.register_command('CNC_RAPID_OVERRIDE',
+                               self.cmd_CNC_RAPID_OVERRIDE,
+                               desc=self.cmd_CNC_RAPID_OVERRIDE_help)
         webhooks = self.printer.lookup_object('webhooks')
         webhooks.register_endpoint('cnc/hold', self._handle_web_hold)
         webhooks.register_endpoint('cnc/resume', self._handle_web_resume)
@@ -83,6 +98,13 @@ class CncMotion:
         self.toolhead = self.printer.lookup_object('toolhead')
         gcode_move = self.printer.lookup_object('gcode_move')
         self.next_transform = gcode_move.set_move_transform(self)
+        self.gcode_move = gcode_move
+        # G0 is a rapid move (max velocity) in CNC mode, M220 is clamped
+        gcode = self.printer.lookup_object('gcode')
+        gcode.register_command('G0', None)
+        gcode.register_command('G0', self.cmd_G0)
+        self.orig_M220 = gcode.register_command('M220', None)
+        gcode.register_command('M220', self.cmd_M220)
         self._install_realtime_intercept()
     def _handle_ready(self):
         self.state_timer = self.reactor.register_timer(self._update_state)
@@ -98,20 +120,42 @@ class CncMotion:
             logging.warning("cnc_motion: realtime intercept not installed")
             return
         orig = endpoints['gcode/script']
+        gcode = self.printer.lookup_object('gcode')
         def handle_script(web_request):
             script = web_request.get_str('script')
-            handler = self.realtime_handlers.get(script.strip().upper())
+            line = script.strip()
+            handler = self.realtime_handlers.get(line.upper())
             if handler is not None:
                 msg = handler()
-                gcode = self.printer.lookup_object('gcode')
                 if msg:
                     gcode.respond_info(msg)
+                web_request.send({})
+                return
+            parts = line.split()
+            if (parts and '\n' not in line
+                    and parts[0].upper() in self.realtime_param_handlers):
+                cmd = parts[0].upper()
+                params = {}
+                for p in parts[1:]:
+                    if '=' in p:
+                        k, v = p.split('=', 1)
+                    else:
+                        k, v = p[:1], p[1:]
+                    params[k.upper()] = v
+                gcmd = gcode.create_gcode_command(cmd, line, params)
+                try:
+                    self.realtime_param_handlers[cmd](gcmd)
+                except gcode.error as e:
+                    gcode.respond_raw("!! %s" % (str(e),))
                 web_request.send({})
                 return
             orig(web_request)
         endpoints['gcode/script'] = handle_script
     def register_realtime(self, cmd, handler):
         self.realtime_handlers[cmd.upper()] = handler
+    def register_realtime_params(self, cmd, handler):
+        # handler(gcmd) for realtime commands with parameters (M220 S50)
+        self.realtime_param_handlers[cmd.upper()] = handler
     # Move transform interface
     def get_position(self):
         return self.next_transform.get_position()
@@ -119,6 +163,8 @@ class CncMotion:
         if self.stop_requested:
             # Rest of the program line after a cycle stop is discarded
             return
+        rapid = self.rapid_pending
+        base_factor = self.gcode_move.speed_factor
         self.active_moves += 1
         try:
             # Finish any path interrupted by a feed hold first
@@ -126,8 +172,9 @@ class CncMotion:
             startpos = self.next_transform.get_position()
             axes_d = [newpos[i] - startpos[i] for i in range(3)]
             dist = math.sqrt(sum([d*d for d in axes_d]))
+            eff_speed = self._effective_speed(speed, rapid, base_factor)
             seg_len = max(self.min_segment_length,
-                          speed * self.cnc_toolhead.commit_horizon
+                          eff_speed * self.cnc_toolhead.commit_horizon
                           * self.segment_ratio)
             count = max(1, int(math.ceil(dist / seg_len)))
             for i in range(1, count + 1):
@@ -138,7 +185,7 @@ class CncMotion:
                     pos = [startpos[j] + (newpos[j] - startpos[j]) * r
                            for j in range(len(newpos))]
                 self._wait_and_refeed()
-                self._feed_one(pos, speed)
+                self._feed_one(pos, speed, rapid, base_factor)
         except CycleStop:
             pass
         finally:
@@ -148,13 +195,21 @@ class CncMotion:
             self._wait_while_held()
             if not self.refeed:
                 return
-            pos, speed = self.refeed.pop(0)
-            self._feed_one(pos, speed)
-    def _feed_one(self, pos, speed):
-        entry = {'end': list(pos), 'speed': speed, 'end_time': None}
+            pos, speed, rapid, base_factor = self.refeed.pop(0)
+            self._feed_one(pos, speed, rapid, base_factor)
+    def _effective_speed(self, speed, rapid, base_factor):
+        if rapid:
+            return self.toolhead.get_max_velocity()[0] * self.rapid_override
+        return speed * self.gcode_move.speed_factor / base_factor
+    def _feed_one(self, pos, speed, rapid=False, base_factor=None):
+        if base_factor is None:
+            base_factor = self.gcode_move.speed_factor
+        entry = {'end': list(pos), 'speed': speed, 'rapid': rapid,
+                 'base_factor': base_factor, 'end_time': None}
         self.fed.append(entry)
         replans = self.replan_count
-        self.next_transform.move(pos, speed)
+        self.next_transform.move(
+            pos, self._effective_speed(speed, rapid, base_factor))
         if self.replan_count == replans:
             def note_end(print_time, entry=entry):
                 entry['end_time'] = print_time
@@ -276,7 +331,8 @@ class CncMotion:
             remaining -= seg
             p = end
             j += 1
-        refeed = [(list(e['end']), e['speed']) for e in self.fed[j:]]
+        refeed = [(list(e['end']), e['speed'], e['rapid'], e['base_factor'])
+                  for e in self.fed[j:]]
         del self.fed[j:]
         self.refeed = refeed + self.refeed
     # Hold / resume
@@ -389,6 +445,9 @@ class CncMotion:
             'hold': self.hold_requested,
             'hold_count': self.hold_count,
             'stop_count': self.stop_count,
+            'feed_override': round(self.gcode_move.speed_factor * 60. * 100.
+                                   if self.gcode_move else 100., 1),
+            'rapid_override': round(self.rapid_override * 100., 1),
             'last_hold_latency': round(self.last_hold_latency, 3),
             'last_replan': self.last_replan,
         }
@@ -399,6 +458,28 @@ class CncMotion:
     cmd_CNC_RESUME_help = "Resume after a feed hold"
     def cmd_CNC_RESUME(self, gcmd):
         gcmd.respond_info(self.request_resume())
+    def cmd_G0(self, gcmd):
+        self.rapid_pending = True
+        try:
+            self.gcode_move.cmd_G1(gcmd)
+        finally:
+            self.rapid_pending = False
+    def cmd_M220(self, gcmd):
+        # Feed override in percent, clamped to the CNC range
+        value = gcmd.get_float('S', 100., above=0.)
+        value = min(self.max_feed_override,
+                    max(self.min_feed_override, value))
+        gm = self.gcode_move
+        factor = value / (60. * 100.)
+        gm.speed = gm._get_gcode_speed() * factor
+        gm.speed_factor = factor
+    cmd_CNC_RAPID_OVERRIDE_help = "Rapid (G0) override in percent (S=1..100)"
+    def cmd_CNC_RAPID_OVERRIDE(self, gcmd):
+        value = gcmd.get_float('S', None, minval=1., maxval=100.)
+        if value is not None:
+            self.rapid_override = value / 100.
+        gcmd.respond_info("Rapid override %d%%"
+                          % (round(self.rapid_override * 100.),))
     cmd_CNC_STOP_help = "Cycle stop: smooth stop and cancel the program"
     def cmd_CNC_STOP(self, gcmd):
         gcmd.respond_info(self.request_stop())
