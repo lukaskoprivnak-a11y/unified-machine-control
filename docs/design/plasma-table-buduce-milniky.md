@@ -7,6 +7,12 @@ This file may be distributed under the terms of the GNU GPLv3 license.
 Stav: **návrh**, nič z toho ešte nie je implementované. Podklad pre ďalšie
 kroky po míľniku 1 (CNC režim, kroky K0 až K13) a míľniku 2 (plazma modul).
 
+**Zaradenie (rozhodnutie LuKa, 2026-12-11):** míľniky P1 až P10 sa začínajú
+až **po K13** (prvý reálny rez bez THC). Celkové poradie je teda K0 → K1 → …
+→ K13 → P1 → P2 → … → P10. Tabuľka nižšie určuje poradie iba v rámci P.
+Požiadavky, ktoré už patria do K1 až K10 (horák cez relé, pierce delay,
+arc OK, E-stop, pracovné súradnice), sa riešia tam, nie v P.
+
 Pravidlá pre všetky míľniky v tomto dokumente:
 
 - Vývoj a testy prebiehajú najprv iba v simulácii na virtuálnych pinoch
