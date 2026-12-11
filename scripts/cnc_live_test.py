@@ -161,7 +161,51 @@ def test_hold_on_path(holds=8, feed=3000.):
                  and abs(p_end[0] - x0) < 0.01 and abs(p_end[1] - y0) < 0.01)
     return res
 
-TESTS = {'feed_hold': test_feed_hold, 'hold_on_path': test_hold_on_path}
+def _stop_check(name, hold_first):
+    gcode('G90\nG0 X100 Y100 Z20 F9000\nM400')
+    start_job('cnc_test_stop.gcode', ['G1 X1000 Y100 F3000',
+                                      'G1 X1000 Y500', 'G1 X100 Y500'])
+    wait_for(lambda: query('cnc_motion')['cnc_motion']['state'] == 'run', 10)
+    time.sleep(2.)
+    if hold_first:
+        gcode('PAUSE')
+        wait_for(lambda: query('cnc_motion')['cnc_motion']['state']
+                 == 'held', 5)
+        time.sleep(0.5)
+    p_req = live_pos()
+    t0 = time.time()
+    gcode('CANCEL_PRINT')
+    idle = wait_for(lambda: query('cnc_motion')['cnc_motion']['state']
+                    == 'idle', 10)
+    t_idle = time.time() - t0
+    p_stop = live_pos()
+    st = query('print_stats', 'webhooks', 'gcode_move')
+    gpos = st['gcode_move']['gcode_position']
+    # Machine must still accept moves and know where it is
+    gcode('G90\nG1 X150 Y150 F6000\nM400')
+    p_next = live_pos()
+    res = {'test': name, 'stop_to_idle_s': round(t_idle, 3),
+           'travel_after_request_mm': round(p_stop[0] - p_req[0], 2),
+           'print_state': st['print_stats']['state'],
+           'gcode_pos_matches': abs(gpos[0] - p_stop[0]) < 0.01,
+           'next_move_ok': abs(p_next[0] - 150.) < 0.01
+                           and abs(p_next[1] - 150.) < 0.01}
+    res['ok'] = bool(idle and st['webhooks']['state'] == 'ready'
+                     and res['print_state'] == 'cancelled'
+                     and res['gcode_pos_matches'] and res['next_move_ok']
+                     and p_stop[0] < 999.)
+    if hold_first:
+        res['ok'] = res['ok'] and abs(res['travel_after_request_mm']) < 0.01
+    return res
+
+def test_cycle_stop():
+    return _stop_check('cycle_stop', False)
+
+def test_stop_while_held():
+    return _stop_check('stop_while_held', True)
+
+TESTS = {'feed_hold': test_feed_hold, 'hold_on_path': test_hold_on_path,
+         'cycle_stop': test_cycle_stop, 'stop_while_held': test_stop_while_held}
 
 def main():
     global BASE

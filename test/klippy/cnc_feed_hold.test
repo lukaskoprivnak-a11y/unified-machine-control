@@ -20,6 +20,10 @@ CNC_HOLD
 CNC_HOLD
 CNC_RESUME
 CNC_RESUME
+# Cycle stop with nothing running, and stop of a held idle machine
+CNC_STOP
+CNC_HOLD
+CNC_STOP
 G91
 G1 X10 Y-10 F3000
 G90

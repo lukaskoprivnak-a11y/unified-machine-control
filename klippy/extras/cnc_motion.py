@@ -24,6 +24,10 @@ FED_HISTORY_TIME = 5.     # keep fed segments this long after their end
 MAX_FUTURE = 4096         # max trapq entries inspected by a hold replan
 MIN_CUT_LEAD = 0.050      # never change motion closer than this to "now"
 CUT_MARGIN = 0.002
+STOP_TIMEOUT = 10.        # max wait for the program to unwind on stop
+
+class CycleStop(Exception):
+    pass
 
 class CncMotion:
     def __init__(self, config, cnc_toolhead):
@@ -37,6 +41,8 @@ class CncMotion:
         self.toolhead = self.next_transform = None
         # Hold state; reported state is idle / run / hold (stopping) / held
         self.hold_requested = False
+        self.stop_requested = False
+        self.stop_count = 0
         self.standstill = False
         self.hold_time = self.held_time = 0.
         self.hold_count = 0
@@ -53,14 +59,19 @@ class CncMotion:
         self.register_realtime('PAUSE', self.request_hold)
         self.register_realtime('CNC_RESUME', self.request_resume)
         self.register_realtime('RESUME', self.request_resume)
+        self.register_realtime('CNC_STOP', self.request_stop)
+        self.register_realtime('CANCEL_PRINT', self.request_stop)
         gcode = self.printer.lookup_object('gcode')
         gcode.register_command('CNC_HOLD', self.cmd_CNC_HOLD,
                                desc=self.cmd_CNC_HOLD_help)
         gcode.register_command('CNC_RESUME', self.cmd_CNC_RESUME,
                                desc=self.cmd_CNC_RESUME_help)
+        gcode.register_command('CNC_STOP', self.cmd_CNC_STOP,
+                               desc=self.cmd_CNC_STOP_help)
         webhooks = self.printer.lookup_object('webhooks')
         webhooks.register_endpoint('cnc/hold', self._handle_web_hold)
         webhooks.register_endpoint('cnc/resume', self._handle_web_resume)
+        webhooks.register_endpoint('cnc/stop', self._handle_web_stop)
         self.printer.register_event_handler("klippy:connect",
                                             self._handle_connect)
         self.printer.register_event_handler("klippy:ready",
@@ -76,7 +87,8 @@ class CncMotion:
     def _handle_ready(self):
         self.state_timer = self.reactor.register_timer(self._update_state)
     def _handle_shutdown(self):
-        self.hold_requested = False
+        self.hold_requested = self.stop_requested = False
+        self.refeed = []
     def _install_realtime_intercept(self):
         # Wrap the webhooks "gcode/script" endpoint so that realtime
         # commands are executed at once instead of queueing for the mutex.
@@ -104,6 +116,9 @@ class CncMotion:
     def get_position(self):
         return self.next_transform.get_position()
     def move(self, newpos, speed):
+        if self.stop_requested:
+            # Rest of the program line after a cycle stop is discarded
+            return
         self.active_moves += 1
         try:
             # Finish any path interrupted by a feed hold first
@@ -124,6 +139,8 @@ class CncMotion:
                            for j in range(len(newpos))]
                 self._wait_and_refeed()
                 self._feed_one(pos, speed)
+        except CycleStop:
+            pass
         finally:
             self.active_moves -= 1
     def _wait_and_refeed(self):
@@ -152,6 +169,8 @@ class CncMotion:
             return
         eventtime = self.reactor.monotonic()
         while self.hold_requested:
+            if self.stop_requested:
+                raise CycleStop()
             if self.printer.is_shutdown():
                 raise self.printer.command_error("Shutdown during feed hold")
             eventtime = self.reactor.pause(eventtime + STATE_POLL_TIME)
@@ -282,6 +301,8 @@ class CncMotion:
             self.reactor.update_timer(self.state_timer, self.reactor.NOW)
         return "Feed hold"
     def request_resume(self):
+        if self.stop_requested:
+            return "Cycle stop in progress"
         if not self.hold_requested:
             return "No feed hold active"
         self.hold_requested = False
@@ -290,6 +311,49 @@ class CncMotion:
         if print_stats is not None and self._sd_printing():
             print_stats.note_start()
         return "Resume"
+    # Cycle stop: decelerate on the path, discard the rest, cancel the job
+    def request_stop(self):
+        if self.stop_requested:
+            return "Cycle stop already in progress"
+        sd = self.printer.lookup_object('virtual_sdcard', None)
+        sd_loaded = sd is not None and sd.current_file is not None
+        if not (self.hold_requested or self.active_moves or self.refeed
+                or sd_loaded):
+            return "Nothing to stop"
+        if not self.hold_requested:
+            msg = self.request_hold()
+            if not self.hold_requested:
+                return msg
+        self.stop_requested = True
+        self.stop_count += 1
+        self.refeed = []
+        if sd is not None and sd.is_active():
+            # Let the SD print loop exit after the current line returns
+            sd.must_pause_work = True
+        self.reactor.register_callback(self._finish_stop)
+        return "Cycle stop"
+    def _finish_stop(self, eventtime):
+        sd = self.printer.lookup_object('virtual_sdcard', None)
+        end = eventtime + STOP_TIMEOUT
+        while eventtime < end:
+            if self.printer.is_shutdown():
+                return
+            busy = self.active_moves or (sd is not None and sd.is_active())
+            if not busy and not self._is_moving(eventtime):
+                break
+            eventtime = self.reactor.pause(eventtime + STATE_POLL_TIME)
+        else:
+            logging.warning("cnc_motion: cycle stop wait timed out")
+        if sd is not None and sd.current_file is not None:
+            sd.do_cancel()
+        self.fed = []
+        self.refeed = []
+        self.hold_requested = self.stop_requested = False
+        gcode_move = self.printer.lookup_object('gcode_move')
+        gcode_move.reset_last_position()
+        self.printer.send_event("cnc:cycle_stop")
+        self.printer.lookup_object('gcode').respond_info(
+            "Cycle stop complete")
     def _sd_printing(self):
         sd = self.printer.lookup_object('virtual_sdcard', None)
         return sd is not None and sd.is_active()
@@ -310,6 +374,8 @@ class CncMotion:
             return self.reactor.NEVER
         return eventtime + STATE_POLL_TIME
     def get_state(self, eventtime):
+        if self.stop_requested:
+            return 'stopping'
         if self.hold_requested:
             return 'held' if self.standstill else 'hold'
         if self.active_moves or self._is_moving(eventtime):
@@ -322,6 +388,7 @@ class CncMotion:
             'state': self.get_state(eventtime),
             'hold': self.hold_requested,
             'hold_count': self.hold_count,
+            'stop_count': self.stop_count,
             'last_hold_latency': round(self.last_hold_latency, 3),
             'last_replan': self.last_replan,
         }
@@ -332,6 +399,19 @@ class CncMotion:
     cmd_CNC_RESUME_help = "Resume after a feed hold"
     def cmd_CNC_RESUME(self, gcmd):
         gcmd.respond_info(self.request_resume())
+    cmd_CNC_STOP_help = "Cycle stop: smooth stop and cancel the program"
+    def cmd_CNC_STOP(self, gcmd):
+        gcmd.respond_info(self.request_stop())
+        sd = self.printer.lookup_object('virtual_sdcard', None)
+        if sd is not None and sd.is_cmd_from_sd():
+            # Called from the program itself: the SD loop must unwind first
+            return
+        # From the console: finish the stop before the next command runs
+        eventtime = self.reactor.monotonic()
+        while self.stop_requested and not self.printer.is_shutdown():
+            eventtime = self.reactor.pause(eventtime + STATE_POLL_TIME)
+    def _handle_web_stop(self, web_request):
+        web_request.send({'result': self.request_stop()})
     def _handle_web_hold(self, web_request):
         web_request.send({'result': self.request_hold()})
     def _handle_web_resume(self, web_request):
