@@ -121,6 +121,98 @@ rozlišovať backend:
   počas behu programu.
 - Pri vývoji sa na skutočnú dosku nič nenahráva bez súhlasu LuKa.
 
+## Princíp nastavení: jeden zdroj pravdy
+
+Rozhodnutie (LuKo, 12. 12. 2026): každé nastavenie má **jedno miesto**,
+kde je uložené. Unimo ho nikam nekopíruje.
+
+| Čo | Kde je uložené | Kto ho mení |
+|---|---|---|
+| Pohyb a hardvér: osi, kroky, rýchlosti, zrýchlenia, rozsahy, referencovanie, snímače, sonda, piny, výstupy (horák, chladenie) | **`config.yaml` na doske FluidNC** | Studio cez formulár (Správca), Správca aj ako text, WebUI FluidNC |
+| Pracovné súradnice G54–G59, G92 | v doske (FluidNC si ich ukladá sám) | Studio príkazmi G10 / nulovaním |
+| Materiály a rezné parametre, role a PIN-y, vzhľad a jazyk, štatistiky, história, programy (G-kódy) | **Raspberry Pi** (Unimo Link: súbory a databáza) | Studio |
+| Nastavenie mosta: adresa dosky, úložisko programov, parametre dotyku | Raspberry Pi, `fluidnc.cfg` | inštalátor / Správca |
+
+Pravidlá:
+
+- Most si hodnoty z `config.yaml` iba **číta** – pri pripojení a po
+  každom zápise. Rozsahy osí, smer referencovania a `must_home` pre
+  kontrolu programov a pre Studio berie vždy z aktuálneho súboru na
+  doske. Žiadna kópia v databáze, ktorá by sa mohla rozísť.
+- Program sa na dosku nahráva iba ako **pracovná kópia** na beh. Originál
+  zostáva na Raspberry Pi. Kópia na SD karte sa pri ďalšom štarte
+  porovná podľa veľkosti a v prípade rozdielu nahrá znova.
+- Zmeny `config.yaml` robí Studio **priamo v súbore**: načíta aktuálny
+  text z dosky, zmení iba upravené hodnoty a ostatné riadky (komentáre,
+  poradie, kľúče, ktorým Studio nerozumie) nechá tak. Nikdy ho
+  negeneruje nanovo zo svojho modelu – ruka, WebUI aj Studio sa tak
+  nemôžu prepísať navzájom.
+- **Pred každým zápisom záloha**: most stiahne aktuálny súbor do
+  `config/fluidnc_backups/<názov>-<dátum>.yaml`. Studio ukáže rozdiel a
+  zápis potvrdí Správca. Zálohu možno jedným ťuknutím obnoviť.
+- Zápis je dovolený iba v pokoji (stav Idle/Alarm, žiadny program). Nový
+  konfig FluidNC načíta až po reštarte dosky – Studio ho ponúkne ako
+  samostatný krok s potvrdením, nikdy počas behu programu.
+
+Alternatívy:
+
+- *Kópia nastavení v Unime, z ktorej sa config.yaml generuje* –
+  zamietnuté: úpravy cez WebUI alebo priamo v súbore by sa pri ďalšom
+  zápise stratili a dve kópie sa rozídu.
+- *Nastavenia Unima (materiály, role…) ukladať na dosku* – zamietnuté:
+  pamäť dosky je malá (Doberman: 52 KB voľných v LocalFS) a nepatria
+  k pohybu.
+
+### Formulár nastavení stroja
+
+Nastavenie → Stroj → **Nastavenia dosky** (Správca):
+
+- Sekcie podľa `config.yaml`: Osi (pre každú os: kroky/mm, max.
+  rýchlosť, zrýchlenie, rozsah, soft limity), Referencovanie (cyklus,
+  smer, rýchlosti, odskok, `must_home`), Motory a snímače (piny
+  krok/smer/disable, koncáky NC/NO, pull-up, pár motorov na osi),
+  Sonda (pin, toolsetter), Výstupy (horák/relé, chladenie, digitálne
+  výstupy), Ovládacie vstupy (`control:`), Krokovanie (I2S/RMT,
+  impulz, oneskorenie smeru).
+- Každé pole má jednotku, rozsah, nápovedu a pri pinoch kontrolu
+  kolízie (ten istý pin dvakrát). Polia, ktoré Studio nepozná, sa
+  ukážu iba v textovom režime a pri zápise zostanú nezmenené.
+- Pri kroky/mm Studio ponúkne výpočet z pohonu (remeň, hrebeň,
+  skrutka, microstep) – rovnaký ako sprievodca.
+- **Text**: Správca môže prepnúť na textový editor `config.yaml`
+  (hotový: kontrola YAML, sekcia `axes:`, záloha). Formulár a text
+  pracujú nad tým istým súborom.
+- Upozornenia z kontroly: vypnuté soft limity, `must_home: false`,
+  chýbajúce vstupy `control:` (pripomenúť hardvérový E-STOP) – iba
+  ako informácia, nič sa nemení samo.
+
+### Sprievodca pre obe dosky
+
+Sprievodca nastavením (`sprievodca-a-role.md`) kladie **rovnaké
+otázky pre všetky dosky**. Odpovede sú jeden spoločný popis stroja a
+podľa typu dosky z nich vznikne:
+
+- `printer.cfg` pre Unimo jadro (Manta M8P a iné dosky Klipper),
+- `config.yaml` pre FluidNC (Doberman a iné ESP32).
+
+| Otázka | printer.cfg (Unimo jadro) | config.yaml (FluidNC) |
+|---|---|---|
+| pohon osi | `rotation_distance`, `microsteps`, `full_steps_per_rotation` | `steps_per_mm` = kroky na otáčku × microstep / `rotation_distance` |
+| rozsah osi | `position_min/max`, `position_endstop` | `max_travel_mm`, `homing/mpos_mm`, `positive_direction` |
+| rýchlosť, zrýchlenie | `max_velocity` (mm/s), `max_accel` | `max_rate_mm_per_min` (mm/min), `acceleration_mm_per_sec2` |
+| dva motory na osi | `[stepper_y1]` | `motor0` / `motor1` |
+| koncáky | `endstop_pin: ^!PG6` | `limit_neg_pin: gpio.40:low:pu` |
+| referencovanie | `homing_speed`, `second_homing_speed`, `homing_retract_dist`, poradie v `[homing_override]` | `seek/feed_mm_per_min`, `pulloff_mm`, `cycle` |
+| sonda / plávajúca hlava | `[cnc_probe]` | `probe: pin` |
+| horák | `[cnc_tool torch]` | `relay:` (M3/M5) |
+| Arc OK, THC | `[cnc_tool torch]` arc_ok, THC | nie je (iba Unimo jadro) |
+
+Pri FluidNC sprievodca **nevytvorí súbor naslepo**: ak už na doske
+konfig je, zmení v ňom iba hodnoty z odpovedí (rovnaký postup ako
+formulár), inak začne zo šablóny pre danú dosku. Zápis vždy so
+zálohou, s rozdielom a s potvrdením Správcu. Pri vývoji sa na
+skutočnú dosku nič nezapisuje bez súhlasu LuKa.
+
 ## Tabuľka funkcií
 
 | Funkcia | Unimo jadro | FluidNC | V Studiu pri FluidNC |

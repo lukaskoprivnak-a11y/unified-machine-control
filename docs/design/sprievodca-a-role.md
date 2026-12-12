@@ -145,6 +145,12 @@ Bezpečnostné vstupy (E-STOP, krytovanie) sprievodca iba **popíše a
 zobrazí ich stav**. Pripomenie, že E-STOP musí byť hardvérový a
 nezávislý od softvéru (pozri `k10-bezpecnost.md`).
 
+Otázky sú **rovnaké pre všetky dosky**. Podľa typu dosky z nich
+vznikne `printer.cfg` (Unimo jadro) alebo `config.yaml` (FluidNC). Pri
+FluidNC sprievodca mení existujúci `config.yaml` na doske iba v
+hodnotách z odpovedí. Prevodová tabuľka a princíp „jeden zdroj
+pravdy“ sú v `fluidnc-backend.md`.
+
 ### 5. Vygenerovaný konfig
 
 - Obsahuje **iba sekcie pre zvolený typ stroja** (fréza nemá `[extruder]`,
