@@ -302,8 +302,8 @@ export class ConfigEditor {
     if (slash > 0) fd.append('path', path.slice(0, slash));
     fd.append('file', new Blob([text], { type: 'text/plain' }),
               path.slice(slash + 1));
-    const r = await fetch('/server/files/upload', { method: 'POST',
-                                                   body: fd });
+    const r = await fetch(this.ctx.api.withConn('/server/files/upload'),
+                          { method: 'POST', body: fd });
     if (!r.ok) throw new Error(r.status + ' ' + (await r.text()));
   }
 

@@ -34,7 +34,8 @@
 #   3. ~/printer_data (config, logs, gcodes, comms), printer.cfg from a
 #      sample, moonraker.conf
 #   4. core service <name>-core.service (name from branding/branding.json)
-#   5. API server (Moonraker, upstream) with its own installer
+#   5. API server (Moonraker, upstream) with its own installer, plus the
+#      components of link/components (roles of the web interface)
 #   6. web interface (Unimo Studio) served by nginx at http://<host>/
 #   7. optional: CM4 USB, fixed IP, firmware build
 # It never flashes firmware and never moves a machine.
@@ -227,6 +228,9 @@ run env MOONRAKER_DISABLE_SYSTEMCTL=y \
 # Enable it always (also with --no-start): after a reboot the API server
 # must come up with the core service.
 run sudo systemctl enable moonraker.service
+# Components of this repository (roles of the web interface)
+run "${REPO}/scripts/install-link-components.sh" "${MOONRAKER_DIR}" \
+    "${DATA}/config/moonraker.conf"
 # Allow the API server to restart the core service
 ASVC="${DATA}/moonraker.asvc"
 if [ "${DRY}" = y ]; then

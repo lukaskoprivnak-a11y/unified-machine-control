@@ -38,7 +38,7 @@ let sheetMap = null;
 let printer = null;
 let mill = null;
 const store = new Store(api);
-const access = new Access(store);
+const access = new Access(store, api);
 const ui = {
   tab: 'run', jogStep: 1, jogFast: false, jogTimer: null,
   setSection: 'general', kp: null, branding: {}, lastJobState: '',
@@ -215,10 +215,8 @@ function renderLock(ok) {
       .forEach((b) => { b.disabled = true; });
   }
   const chip = $('hdr-role');
-  chip.textContent = locked ? t('locked_cutting')
-    : t('role_' + access.role()) + (access.hasPin() ? (access.unlocked
-      ? ' · ' + t('lock') : ' · ' + t('unlock')) : '');
-  chip.disabled = locked || !access.hasPin();
+  chip.textContent = locked ? t('locked_cutting') : roleChipText();
+  chip.disabled = locked || !access.installed;
   chip.classList.toggle('b-orange', locked);
   if (!ok) return;
 }
@@ -239,18 +237,29 @@ function askPin(anchor, title, then) {
                start: '', onOk: then });
 }
 
+function roleChipText() {
+  if (!access.installed) return t('role_admin') + ' · ' + t('acc_open');
+  if (access.setupMode()) return t('role_admin') + ' · ' + t('acc_setup');
+  const who = access.user() ? access.user() + ' · ' : '';
+  return who + t('role_' + access.role())
+    + ' · ' + t(access.loggedIn() ? 'logout' : 'login');
+}
+
+function accessChanged() {
+  render();
+  if (ui.tab === 'settings') renderSettings();
+}
+
 function roleChipClick() {
-  if (!access.hasPin()) return;
-  if (access.unlocked) {
-    access.lock();
-    render();
-    if (ui.tab === 'settings') renderSettings();
+  if (!access.installed) return;
+  if (access.loggedIn()) {
+    access.logout().then(() => showToast(t('logged_out')));
     return;
   }
   askPin($('hdr-role'), t('pin_enter'), (pin) => {
-    if (!access.unlock(pin)) showToast(t('pin_wrong'));
-    render();
-    if (ui.tab === 'settings') renderSettings();
+    access.login(pin).then((r) => {
+      showToast(t('logged_in') + ': ' + r.user);
+    }).catch((e) => showToast(t('pin_wrong') + ' (' + e.message + ')'));
   });
 }
 
@@ -997,29 +1006,9 @@ function renderSettings() {
     }
     break;
   }
-  case 'access': {
-    const has = access.hasPin();
-    const admin = access.can('settings');
-    html = '<p class="muted">' + esc(t('sa_note')) + '</p>'
-      + '<div class="set-row"><div class="lbl"><b>' + esc(t('sa_current'))
-      + '</b><span>' + esc(t('role_' + access.role())) + '</span></div>'
-      + (has ? '<button class="b-accent" data-act="'
-        + (access.unlocked ? 'lock' : 'unlock') + '">'
-        + esc(t(access.unlocked ? 'lock' : 'unlock')) + '</button>' : '')
-      + '</div>'
-      + setRow('pin', '<div class="seg">' + (admin ? '<button data-act='
-        + '"pin-set">' + esc(t(has ? 'sa_pin_change' : 'sa_pin_set'))
-        + '</button>' + (has ? '<button data-act="pin-remove">'
-        + esc(t('sa_pin_remove')) + '</button>' : '') : '') + '</div>', 'sa_')
-      + setRow('role', storeSeg('default_role', [
-        ['operator', t('role_operator')], ['setter', t('role_setter')]],
-        store.get('default_role', 'operator')), 'sa_')
-      + setRow('lock', admin ? toggleBtn('data-store-toggle',
-        'lock_cutting', access.lockWhileCutting(), t('sa_lock'))
-        : '<span class="set-val">' + esc(access.lockWhileCutting()
-          ? t('yes') : t('no')) + '</span>', 'sa_');
+  case 'access':
+    html = renderAccess();
     break;
-  }
   case 'config':
     html = cfgEditor.renderSection();
     break;
@@ -1051,20 +1040,123 @@ async function settingsAction(act, el) {
   }
   if (act === 'cfg-open') { cfgEditor.open(el.dataset.path); return; }
   if (act === 'open-materials') { showTab('materials'); return; }
-  if (act === 'unlock' || act === 'lock') { roleChipClick(); return; }
-  if (act === 'pin-remove') {
-    await access.setPin('');
-    renderSettings();
-    render();
-    return;
-  }
-  if (act === 'pin-set') {
-    askPin(el, t('pin_new'), async (pin) => {
-      if (!/^\d{4,8}$/.test(pin)) { showToast(t('pin_short')); return; }
-      await access.setPin(pin);
-      showToast(t('saved'));
+  if (act === 'login' || act === 'logout') { roleChipClick(); return; }
+  if (act.startsWith('acc-')) { accessAction(act, el); return; }
+}
+
+// Settings / Access: role of this panel, users and the change log.
+// Everything here is checked again by the API server (studio_access).
+function renderAccess() {
+  const inp = $('acc-name');
+  if (inp) ui.accName = inp.value;
+  const admin = access.can('settings');
+  const inst = access.installed;
+  let warn = '';
+  if (!inst) warn = t('acc_not_installed');
+  else if (access.setupMode()) warn = t('acc_setup_h');
+  const rem = access.remaining();
+  let html = '<p class="muted">' + esc(t('acc_note')) + '</p>'
+    + (warn ? '<p class="acc-warn">' + esc(warn) + '</p>' : '')
+    + '<div class="set-row"><div class="lbl"><b>' + esc(t('sa_current'))
+    + '</b><span>' + esc((access.user() ? access.user() + ' · ' : '')
+      + t('role_' + access.role())
+      + (rem !== null && rem !== undefined
+        ? ' · ' + t('acc_remaining') + ' ' + fmtTime(rem) : ''))
+    + '</span></div>'
+    + (inst && !access.setupMode() ? '<button class="b-accent" data-act="'
+      + (access.loggedIn() ? 'logout' : 'login') + '">'
+      + esc(t(access.loggedIn() ? 'logout' : 'login')) + '</button>' : '')
+    + '</div>'
+    + setRow('lock', admin ? toggleBtn('data-store-toggle',
+      'lock_cutting', access.lockWhileCutting(), t('sa_lock'))
+      : '<span class="set-val">' + esc(access.lockWhileCutting()
+        ? t('yes') : t('no')) + '</span>', 'sa_');
+  if (!inst || !admin) return html;
+  const users = ui.accUsers || [];
+  html += '<h3 class="acc-h">' + esc(t('acc_users')) + '</h3>'
+    + '<div id="acc-users">' + users.map((u) => '<div class="set-row">'
+      + '<div class="lbl"><b>' + esc(u.name) + '</b><span>'
+      + esc(t('role_' + u.role)) + '</span></div><div class="seg">'
+      + '<button data-act="acc-pin" data-name="' + esc(u.name) + '" data-role="'
+      + u.role + '">' + esc(t('acc_pin_change')) + '</button>'
+      + '<button data-act="acc-del" data-name="' + esc(u.name) + '">'
+      + esc(t('acc_delete')) + '</button></div></div>').join('')
+    + '</div>'
+    + '<div class="set-row acc-new"><input id="acc-name" maxlength="32" '
+    + 'autocomplete="off" value="' + esc(ui.accName || '') + '" '
+    + 'placeholder="' + esc(t('acc_name')) + '">'
+    + '<div class="seg">' + ['operator', 'admin'].map((r) => '<button '
+      + 'data-act="acc-role" data-role="' + r + '" class="'
+      + ((ui.accRole || 'operator') === r ? 'sel' : '') + '">'
+      + esc(t('role_' + r)) + '</button>').join('') + '</div>'
+    + '<button class="b-accent" data-act="acc-add">' + esc(t('acc_add'))
+    + '</button></div>'
+    + '<h3 class="acc-h">' + esc(t('acc_audit')) + '</h3>'
+    + '<div id="acc-audit" class="acc-audit">'
+    + (ui.accAudit || []).map((e) => '<div class="acc-ev acc-'
+      + esc(e.kind) + '"><span class="mono">'
+      + esc(new Date(e.time * 1000).toLocaleString()) + '</span><b>'
+      + esc(e.user || '–') + '</b><span>' + esc(t('acc_k_' + e.kind))
+      + '</span><span class="mono">' + esc(e.what) + '</span></div>')
+      .join('') + '</div>';
+  if (!ui.accLoading) loadAccessLists();
+  return html;
+}
+
+// Users and change log come from the server; render again when they do
+async function loadAccessLists() {
+  ui.accLoading = true;
+  try {
+    const [users, audit] = await Promise.all([access.users(),
+                                              access.audit(40)]);
+    const key = JSON.stringify([users, audit]);
+    ui.accUsers = users;
+    ui.accAudit = audit.slice().reverse();
+    if (key !== ui.accKey && ui.tab === 'settings'
+        && ui.setSection === 'access') {
+      ui.accKey = key;
       renderSettings();
-      render();
+    }
+  } catch (e) {
+    showToast(t('acc_err') + ': ' + e.message);
+  } finally {
+    setTimeout(() => { ui.accLoading = false; }, 2000);
+  }
+}
+
+function accessAction(act, el) {
+  const fail = (e) => showToast(t('acc_err') + ': ' + e.message);
+  const done = () => {
+    ui.accKey = '';
+    ui.accLoading = false;
+    access.refresh();
+  };
+  if (act === 'acc-role') {
+    ui.accRole = el.dataset.role;
+    renderSettings();
+  } else if (act === 'acc-add') {
+    const name = ($('acc-name').value || '').trim();
+    if (!name) { showToast(t('acc_name_need')); return; }
+    askPin(el, t('pin_new'), (pin) => {
+      if (!/^\d{4,8}$/.test(pin)) { showToast(t('pin_short')); return; }
+      access.saveUser(name, ui.accRole || 'operator', pin).then(() => {
+        ui.accName = '';
+        $('acc-name').value = '';
+        showToast(t('saved'));
+        done();
+      }).catch(fail);
+    });
+  } else if (act === 'acc-pin') {
+    askPin(el, t('pin_new'), (pin) => {
+      if (!/^\d{4,8}$/.test(pin)) { showToast(t('pin_short')); return; }
+      access.saveUser(el.dataset.name, el.dataset.role, pin).then(() => {
+        showToast(t('saved'));
+        done();
+      }).catch(fail);
+    });
+  } else if (act === 'acc-del') {
+    confirmBox(t('acc_del_q') + ' ' + el.dataset.name + '?').then((ok) => {
+      if (ok) access.deleteUser(el.dataset.name).then(done).catch(fail);
     });
   }
 }
@@ -1309,14 +1401,27 @@ function bind() {
     if (ui.tab === 'settings') renderSettings();
     if (ui.tab === 'materials') materials.render();
   });
-  $('hdr-role').onclick = roleChipClick;
+  $('hdr-role').onclick = (ev) => { ev.stopPropagation(); roleChipClick(); };
   $('hdr-map').onclick = async () => {
     if (await confirmBox(t('sm_off_q'))) send('SHEET_MAP_OFF');
   };
   api.addEventListener('connection', (ev) => {
     if (!ev.detail) stopJog();
+    else access.connected();
     render();
   });
+  // The server ended this panel's session (inactivity, user changed)
+  api.addEventListener('access', (ev) => {
+    const why = (ev.detail || {}).reason;
+    access.setToken('');
+    access.refresh();
+    if (why === 'timeout') showToast(t('acc_timeout'));
+    else if (why === 'user_changed') showToast(t('acc_user_changed'));
+  });
+  access.addEventListener('change', accessChanged);
+  for (const ev of ['pointerdown', 'keydown']) {
+    document.addEventListener(ev, () => access.activity(), true);
+  }
   api.addEventListener('gcode', (ev) => {
     log(ev.detail);
     // Errors reported by the core while a job runs or starts

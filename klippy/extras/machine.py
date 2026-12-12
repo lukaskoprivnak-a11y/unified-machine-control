@@ -6,6 +6,8 @@
 #
 # type: printer - nothing changes, Klipper print behaviour is untouched
 # type: mill | plasma | laser - CNC mode (short, interruptible horizon)
+# The sample configs (config/sample-*.cfg) carry a comment with every
+# type and a short description - keep it in step with MACHINE_TYPES.
 #
 # Kinematics stay in the [printer] section for now.
 

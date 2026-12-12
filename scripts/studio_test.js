@@ -622,35 +622,17 @@ async function main() {
       ok.material_saved = await p.evaluate(() =>
         window.studio.store.get('materials')[1].pierce_delay === 0.9);
       await p.screenshot({ path: SHOTS + '/studio-materials.png' });
-      // Access: set PIN, panel becomes operator, unlock again, remove PIN
-      await p.evaluate(() =>
-        window.studio.store.set('default_role', 'operator'));
+      // Access: this stack has no studio_access component, so the panel
+      // says the server is unprotected and keeps full access (the roles
+      // are tested against the mill stack by studio_access_test.js)
       await p.click('[data-tab="settings"]');
       await p.click('[data-sec="access"]');
-      await p.click('[data-act="pin-set"]');
-      for (const k of ['1', '2', '3', '4']) {
-        await p.click('#kp-keys [data-key="' + k + '"]');
-      }
-      await p.click('[data-kp="ok"]');
-      await p.waitForTimeout(500);
-      await p.click('[data-act="lock"]');
       await p.waitForTimeout(300);
-      ok.access_operator = await p.evaluate(() =>
-        window.studio.access.role() === 'operator') &&
-        !(await p.isVisible('[data-sec="machine"]'));
-      await p.screenshot({ path: SHOTS + '/studio-access-locked.png' });
-      await p.click('[data-act="unlock"]');
-      for (const k of ['1', '2', '3', '4']) {
-        await p.click('#kp-keys [data-key="' + k + '"]');
-      }
-      await p.click('[data-kp="ok"]');
-      await p.waitForTimeout(300);
-      ok.access_unlock = await p.evaluate(() =>
-        window.studio.access.role() === 'admin');
-      await p.click('[data-act="pin-remove"]');
-      await p.waitForTimeout(300);
-      ok.access_no_pin = await p.evaluate(() =>
-        !window.studio.access.hasPin());
+      ok.access_fallback = await p.evaluate(() =>
+        window.studio.access.installed === false &&
+        window.studio.access.role() === 'admin' &&
+        !!document.querySelector('#settings-rows .acc-warn'));
+      await p.screenshot({ path: SHOTS + '/studio-access-open.png' });
       for (const sec of ['machine', 'plasma', 'network']) {
         await p.click('[data-sec="' + sec + '"]');
         await p.waitForTimeout(sec === 'network' ? 1200 : 300);

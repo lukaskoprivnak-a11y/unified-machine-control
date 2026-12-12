@@ -18,6 +18,7 @@ export class Api extends EventTarget {
     this.info = {};
     this.serverInfo = {};
     this.connected = false;
+    this.wsId = null;              // websocket id, ties HTTP calls to it
   }
 
   url() {
@@ -29,6 +30,11 @@ export class Api extends EventTarget {
     this.ws = new WebSocket(this.url());
     this.ws.onopen = () => {
       this.connected = true;
+      this.wsId = null;
+      this.call('server.websocket.id').then((r) => {
+        this.wsId = r.websocket_id;
+        this.emit('wsid', this.wsId);
+      }).catch(() => {});
       this.emit('connection', true);
       this.startup();
     };
@@ -68,6 +74,9 @@ export class Api extends EventTarget {
       case 'notify_klippy_disconnected':
         this.refreshInfo();
         break;
+      case 'notify_studio_access_changed':
+        this.emit('access', msg.params && msg.params[0]);
+        break;
       case 'notify_filelist_changed':
         this.emit('files', msg.params[0]);
         break;
@@ -85,6 +94,18 @@ export class Api extends EventTarget {
       this.ws.send(JSON.stringify({ jsonrpc: '2.0', method,
                                     params: params || {}, id }));
     });
+  }
+
+  // Query string that ties an HTTP request to this websocket, so the
+  // API server checks it with the role logged in on this connection
+  connQuery() {
+    return this.wsId ? 'connection_id=' + this.wsId : '';
+  }
+
+  withConn(url) {
+    const q = this.connQuery();
+    if (!q) return url;
+    return url + (url.includes('?') ? '&' : '?') + q;
   }
 
   gcode(script, quiet) {

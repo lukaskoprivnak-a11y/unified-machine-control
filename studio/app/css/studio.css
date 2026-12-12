@@ -272,6 +272,24 @@ input, select { font: inherit; color: var(--text); background: var(--field);
 .toggle.on { justify-content: flex-end; background: var(--accent); }
 .set-val { flex-shrink: 0; font-weight: 600; padding: 12px 16px;
   border-radius: var(--radius-s); background: var(--raised); }
+/* Settings / Access */
+.acc-warn { padding: 12px 16px; border-radius: var(--radius-s);
+  background: var(--orange-soft); color: var(--text);
+  border-left: 4px solid var(--orange); }
+.acc-h { margin: 18px 0 6px; font-size: 16px; }
+.acc-new { flex-wrap: wrap; }
+.acc-new input { flex: 1 1 160px; min-height: 44px; min-width: 0;
+  padding: 0 12px; border-radius: var(--radius-s); font: inherit;
+  background: var(--field); color: var(--text);
+  border: 1px solid var(--line); }
+.acc-audit { display: flex; flex-direction: column; gap: 2px;
+  max-height: 320px; overflow-y: auto; font-size: 13px; }
+.acc-ev { display: grid; gap: 10px; padding: 6px 8px;
+  grid-template-columns: 180px 110px 110px 1fr; align-items: baseline;
+  border-bottom: 1px solid var(--line); }
+.acc-ev .mono { font-family: 'IBM Plex Mono', monospace;
+  overflow-wrap: anywhere; }
+.acc-ev.acc-refused b, .acc-ev.acc-login_failed b { color: var(--red); }
 .about p { max-width: 760px; }
 .about ul { padding-left: 20px; }
 a { color: var(--accent); }

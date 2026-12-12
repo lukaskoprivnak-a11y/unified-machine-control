@@ -419,34 +419,60 @@ const T = {
   sn_note: ['Sieť (Wi-Fi, pevná IP) sa nastavuje v systéme počítača '
     + 'stroja.', 'The network (Wi-Fi, static IP) is set in the operating '
     + 'system of the machine computer.'],
-  sa_note: ['PIN je len zámok rozhrania proti nechceným zmenám, nie '
-    + 'zabezpečenie siete.', 'The PIN only locks the interface against '
-    + 'accidental changes; it does not secure the network.'],
-  sa_pin: ['PIN', 'PIN'],
-  sa_pin_h: ['Bez PIN-u má každý plný prístup', 'Without a PIN everybody '
-    + 'has full access'],
-  sa_pin_set: ['Nastaviť PIN', 'Set PIN'],
-  sa_pin_change: ['Zmeniť PIN', 'Change PIN'],
-  sa_pin_remove: ['Zrušiť PIN', 'Remove PIN'],
-  sa_role: ['Rola bez odomknutia', 'Role when locked'],
-  sa_role_h: ['Čo smie obsluha bez PIN-u', 'What the operator may do '
-    + 'without the PIN'],
   sa_lock: ['Zámok počas pálenia', 'Lock while cutting'],
   sa_lock_h: ['Počas behu programu iba ŠTART/POZASTAVIŤ/STOP a korekcie',
               'While a job runs only START/PAUSE/STOP and overrides'],
   sa_current: ['Tento panel', 'This panel'],
   role_operator: ['Operátor', 'Operator'],
-  role_setter: ['Nastavovač', 'Setter'],
   role_admin: ['Správca', 'Admin'],
-  unlock: ['Odomknúť', 'Unlock'],
-  lock: ['Zamknúť', 'Lock'],
+  login: ['Prihlásiť', 'Log in'],
+  logout: ['Odhlásiť', 'Log out'],
+  logged_in: ['Prihlásený', 'Logged in'],
+  logged_out: ['Odhlásené', 'Logged out'],
+  acc_open: ['bez ochrany', 'unprotected'],
+  acc_setup: ['nastav Správcu', 'create an admin'],
+  acc_note: ['Role kontroluje server (Unimo Link): operátor nezmení '
+    + 'nastavenia ani priamym volaním API. E-STOP funguje vždy, aj bez '
+    + 'prihlásenia. Správca sa po nečinnosti odhlási sám.', 'Roles are '
+    + 'checked by the server (Unimo Link): an operator cannot change the '
+    + 'settings even by calling the API directly. E-STOP always works, '
+    + 'also without logging in. An admin is logged out after inactivity.'],
+  acc_not_installed: ['Server nemá ochranu rolí (studio_access) – každý '
+    + 'má plný prístup. Nainštaluj ju skriptom '
+    + 'install-link-components.sh.', 'The server has no role protection '
+    + '(studio_access) – everybody has full access. Install it with '
+    + 'install-link-components.sh.'],
+  acc_setup_h: ['Zatiaľ nie je žiadny Správca, každý má plný prístup. '
+    + 'Vytvor prvého Správcu s PIN-om – potom sa ochrana zapne.',
+    'There is no admin yet, everybody has full access. Create the first '
+    + 'admin with a PIN – then the protection turns on.'],
+  acc_remaining: ['odhlásenie o', 'logout in'],
+  acc_timeout: ['Správca bol odhlásený po nečinnosti', 'Admin logged out '
+    + 'after inactivity'],
+  acc_user_changed: ['Používateľ bol zmenený, prihlás sa znova',
+    'The user was changed, log in again'],
+  acc_users: ['Používatelia', 'Users'],
+  acc_name: ['Meno', 'Name'],
+  acc_name_need: ['Zadaj meno', 'Enter a name'],
+  acc_add: ['Pridať', 'Add'],
+  acc_pin_change: ['Zmeniť PIN', 'Change PIN'],
+  acc_delete: ['Odstrániť', 'Delete'],
+  acc_del_q: ['Odstrániť používateľa', 'Delete user'],
+  acc_err: ['Chyba prístupu', 'Access error'],
+  acc_audit: ['Záznam zmien', 'Change log'],
+  acc_k_login: ['prihlásenie', 'login'],
+  acc_k_login_failed: ['zlý PIN', 'wrong PIN'],
+  acc_k_logout: ['odhlásenie', 'logout'],
+  acc_k_refused: ['zamietnuté', 'refused'],
+  acc_k_change: ['zmena', 'change'],
+  acc_k_users: ['používatelia', 'users'],
   pin_enter: ['Zadaj PIN', 'Enter PIN'],
   pin_new: ['Nový PIN (4–8 číslic)', 'New PIN (4–8 digits)'],
   pin_wrong: ['Nesprávny PIN', 'Wrong PIN'],
   pin_short: ['PIN musí mať 4 až 8 číslic', 'The PIN needs 4 to 8 digits'],
   locked_cutting: ['Zamknuté počas pálenia', 'Locked while cutting'],
-  no_right: ['Na toto treba odomknúť (PIN).', 'Unlock (PIN) needed for '
-    + 'this.'],
+  no_right: ['Na toto treba prihlásiť Správcu (PIN).', 'This needs an '
+    + 'admin login (PIN).'],
   set_materials_h: ['Knižnica materiálov je v záložke Materiály.',
                     'The material library is in the Materials tab.'],
   open_materials: ['Otvoriť materiály', 'Open materials'],

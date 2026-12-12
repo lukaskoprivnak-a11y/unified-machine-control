@@ -4,7 +4,9 @@
 // with the keypad, spindle override, coolant toggles, the tool table
 // (add, edit, delete), tool change banner with Continue, measuring on
 // the tool setter.
-// Usage: node scripts/studio_mill_test.js [url] [screenshot-dir]
+// Usage: node scripts/studio_mill_test.js [url] [screenshot-dir] [PIN]
+// With role protection on the server (studio_access) the test logs in
+// with the admin PIN (default 1234) to edit the tool table.
 // Moves the SIMULATED mill and runs its simulated spindle only - never
 // run against a real machine.
 //
@@ -15,6 +17,7 @@
 const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:8082/studio/';
 const SHOTS = process.argv[3] || '.';
+const ADMIN_PIN = process.argv[4] || '1234';
 const SIZES = [[1280, 1024], [1920, 1080]];
 
 async function layoutChecks(p, ok, tag, view) {
@@ -91,6 +94,11 @@ async function confirm(p) {
       && window.studio.api.status.machine
       && window.studio.api.status.webhooks.state === 'ready', null,
     { timeout: 30000 });
+    await p.waitForFunction(() => window.studio.access.installed !== null);
+    await p.evaluate((pin) => {
+      const a = window.studio.access;
+      return a.role() === 'admin' ? null : a.login(pin);
+    }, ADMIN_PIN);
     await p.evaluate(() => window.studio.settings.set('lang', 'sk'));
     const g = (s) => p.evaluate((x) => window.studio.api.gcode(x), s);
     await g('M5\nM9\nCNC_SPINDLE_OVERRIDE S=100\nSIM_SHEET OFF=1\nG28');

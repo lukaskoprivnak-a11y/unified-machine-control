@@ -1,64 +1,152 @@
-// Unimo Studio: access (PIN, role, lock while cutting)
+// Unimo Studio: roles (operator / admin) checked by the API server
 //
 // Copyright (C) 2026  LuKo
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //
-// A convenience lock of the interface against accidental changes, NOT a
-// security boundary: anyone on the network can still reach the API. The
-// PIN is stored hashed in the machine database (store.js).
+// The roles are enforced by the API server component studio_access
+// (link/components/studio_access.py): this module only shows the state,
+// logs in with a PIN and hides what the role may not do. Without that
+// component (not installed) nothing is protected and every panel has
+// full access - the settings say so.
 //
-// Roles: operator (run jobs), setter (+ materials, probing, files),
-// admin (+ machine settings, updates, backups, access).
-const LEVEL = { operator: 0, setter: 1, admin: 2 };
-const NEED = { files_delete: 1, materials: 1, probe: 1, tools: 1,
-  settings: 2 };
+// Roles: operator (run jobs, jog, zero, probe, sheet map, load programs,
+// select materials, overrides), admin (+ configuration, tool and
+// material tables, firmware, updates, backups, users and PINs).
+const LEVEL = { operator: 0, admin: 1 };
+const NEED = { files_delete: 1, materials: 1, probe: 0, tools: 1,
+  settings: 1 };
+const TOKEN_KEY = 'studio_access_token';
+const TOUCH_MS = 20000;            // activity ping at most this often
 
-// FNV-1a 32 bit, salted: enough to not keep the PIN in plain text
-export function pinHash(pin) {
-  let h = 0x811c9dc5;
-  for (const ch of 'unimo-studio:' + pin) {
-    h ^= ch.charCodeAt(0);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h.toString(16);
-}
-
-export class Access {
-  constructor(store) {
+export class Access extends EventTarget {
+  constructor(store, api) {
+    super();
     this.store = store;
-    this.unlocked = false;   // admin until locked again (this panel only)
+    this.api = api;
+    this.state = null;             // status from the server, null = none
+    this.installed = null;         // component present (null = unknown)
+    this.lastTouch = 0;
   }
 
-  hasPin() {
-    return !!this.store.get('pin_hash', '');
+  token() {
+    try { return sessionStorage.getItem(TOKEN_KEY) || ''; }
+    catch (e) { return ''; }
   }
 
-  // Role of this panel: without a PIN everybody is admin
+  setToken(tok) {
+    try {
+      if (tok) sessionStorage.setItem(TOKEN_KEY, tok);
+      else sessionStorage.removeItem(TOKEN_KEY);
+    } catch (e) { /* private mode */ }
+  }
+
+  changed() {
+    this.dispatchEvent(new Event('change'));
+  }
+
+  // After every (re)connect: resume the session of this browser tab
+  async connected() {
+    const tok = this.token();
+    if (tok) {
+      try {
+        this.state = await this.api.call('server.studio_access.resume',
+                                          { token: tok });
+        this.installed = true;
+        this.changed();
+        return;
+      } catch (e) {
+        this.setToken('');
+      }
+    }
+    await this.refresh();
+  }
+
+  async refresh() {
+    try {
+      this.state = await this.api.call('server.studio_access.status');
+      this.installed = true;
+    } catch (e) {
+      // Method not found: the server has no role protection
+      this.installed = /not found|404|-32601/i.test(e.message)
+        ? false : this.installed;
+      this.state = null;
+    }
+    this.changed();
+  }
+
   role() {
-    if (!this.hasPin() || this.unlocked) return 'admin';
-    return this.store.get('default_role', 'operator');
+    if (!this.installed || !this.state) return 'admin';
+    return this.state.role === 'admin' ? 'admin' : 'operator';
+  }
+
+  user() {
+    return (this.state && this.state.user) || '';
+  }
+
+  loggedIn() {
+    return !!(this.state && this.state.logged_in);
+  }
+
+  setupMode() {
+    return !!(this.state && this.state.setup_mode);
+  }
+
+  remaining() {
+    return this.state ? this.state.remaining : null;
   }
 
   can(action) {
     return LEVEL[this.role()] >= (NEED[action] || 0);
   }
 
-  unlock(pin) {
-    this.unlocked = pinHash(pin) === this.store.get('pin_hash', '');
-    return this.unlocked;
+  async login(pin) {
+    const r = await this.api.call('server.studio_access.login', { pin });
+    this.setToken(r.token);
+    this.state = r;
+    this.changed();
+    return r;
   }
 
-  lock() {
-    this.unlocked = false;
+  async logout() {
+    try {
+      this.state = await this.api.call('server.studio_access.logout');
+    } catch (e) { /* refresh below */ }
+    this.setToken('');
+    await this.refresh();
+  }
+
+  // Keeps an admin session alive while somebody uses this panel
+  activity() {
+    if (!this.loggedIn() || this.role() !== 'admin') return;
+    const now = Date.now();
+    if (now - this.lastTouch < TOUCH_MS) return;
+    this.lastTouch = now;
+    this.api.call('server.studio_access.touch').then((r) => {
+      this.state = r;
+    }).catch(() => {});
+  }
+
+  users() {
+    return this.api.call('server.studio_access.get_users').then((r) => r.users);
+  }
+
+  saveUser(name, role, pin) {
+    const p = { name, role };
+    if (pin) p.pin = pin;
+    return this.api.call('server.studio_access.post_users', p);
+  }
+
+  deleteUser(name) {
+    return this.api.call('server.studio_access.delete_users', { name });
+  }
+
+  audit(limit) {
+    return this.api.call('server.studio_access.audit', { limit: limit || 50 })
+      .then((r) => r.entries);
   }
 
   lockWhileCutting() {
     return !!this.store.get('lock_cutting', true);
-  }
-
-  async setPin(pin) {
-    await this.store.set('pin_hash', pin ? pinHash(pin) : '');
-    this.unlocked = !!pin;
   }
 }

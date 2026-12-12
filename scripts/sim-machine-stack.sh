@@ -20,6 +20,7 @@
 #   SIM_MCU_ELF  Linux MCU built with CONFIG_LINUX_GPIO_SIM
 #                (~/printer_data/build/out-linux/klipper.elf)
 #   SIM_API_DIR  API server checkout      (~/moonraker)
+#   SIM_ADMIN_TIMEOUT  admin logout after this many seconds (> 30)
 #   SIM_API_ENV  its virtualenv           (~/moonraker-env)
 #   SIM_PY_ENV   klippy virtualenv        (~/klippy-env)
 set -e
@@ -97,6 +98,19 @@ enable_object_processing: True
 provider: none
 validate_service: False
 CONF
+    # Components of this repository linked into the API checkout
+    # (scripts/install-link-components.sh) are enabled here as well
+    for f in "$SRC"/link/components/*.py; do
+        name=$(basename "$f" .py)
+        if [ -e "$SIM_API_DIR/moonraker/components/$name.py" ]; then
+            printf '\n[%s]\n' "$name" >> "$SIM_DIR/config/moonraker.conf"
+            # Short admin timeout for the role tests
+            if [ "$name" = studio_access ] && [ -n "$SIM_ADMIN_TIMEOUT" ]; then
+                echo "admin_timeout: $SIM_ADMIN_TIMEOUT" \
+                    >> "$SIM_DIR/config/moonraker.conf"
+            fi
+        fi
+    done
     : > "$PIDS"
     # Real-time priority when allowed (faster steps), plain otherwise
     local rt=""

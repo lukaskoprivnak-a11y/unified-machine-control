@@ -122,15 +122,13 @@ ktoré zostáva na `/`. Nainštaluje sa skriptom `scripts/install-studio.sh`
   `printer.cfg`). **Plazma:** aktuálne hodnoty horáka a počítadlá.
   **Sieť:** názov a IP adresy počítača stroja. **Materiály:** odkaz na
   záložku.
-- **Prístup:** PIN (4–8 číslic, uložený ako hash), rola bez odomknutia
-  (Operátor / Nastavovač), zámok počas pálenia. Bez PIN-u je každý panel
-  Správca. S PIN-om je panel po zamknutí v nastavenej role; Odomknúť
-  (v hlavičke alebo v Prístupe) dá Správcu, kým ho niekto nezamkne.
-  Operátor: prevádzka, súbory bez mazania, materiály iba prezerať.
-  Nastavovač: + sondovanie, úprava materiálov, mazanie súborov.
-  Správca: + všetky sekcie Nastavenia.
-  **Je to len zámok rozhrania proti omylom, nie zabezpečenie** – API je
-  v sieti dostupné aj bez neho.
+- **Prístup:** role Operátor / Správca kontroluje server (komponent
+  `studio_access` v Unimo Link), nie iba rozhranie – operátor nezmení
+  nastavenia ani priamym volaním API. Prihlásenie PIN-om cez čip roly v
+  hlavičke, automatické odhlásenie Správcu po nečinnosti, správa
+  používateľov a záznam zmien v Nastavenie → Prístup. E-STOP je vždy
+  dostupný bez prihlásenia. Bez komponentu na serveri má každý panel plný
+  prístup a Prístup na to upozorní. Podrobne v `sprievodca-a-role.md`.
 - **Zámok počas pálenia** (predvolene zapnutý): počas behu programu sú
   iba ŠTART/POZASTAVIŤ/STOP, korekcie a náhľad; záložky, ručný posun,
   nulovanie a rýchle tlačidlá sú zablokované.
