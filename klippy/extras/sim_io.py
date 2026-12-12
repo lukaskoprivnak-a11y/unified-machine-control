@@ -11,13 +11,16 @@
 # [sim_io]
 # plasma_arc_ok_pin: ...  # optional: simulate a plasma source that reports
 # plasma_arc_delay: 0.2   # arc OK this long after the torch relay is on
+# sheet_probe_pin: ...    # optional: input closed by SIM_SHEET when there
+#                         # is no [cnc_probe] (e.g. the [probe] of a printer)
 #
 # SIM_INPUT PIN=<pin> VALUE=<0|1>  set the electrical level of an input
 # SIM_ARC FAIL=<0|1>               the arc does not ignite
 # SIM_ARC LOSS=1                   the arc goes out now (while burning)
 # SIM_SHEET Z=<z> WARP=<mm> [SHAPE=bowl|saddle|wave] [OFF=1]
-#   a virtual sheet: the probe input of [cnc_probe] closes whenever the
-#   tool is at or below the sheet surface (floating head). Z is the machine
+#   a virtual sheet: the probe input of [cnc_probe] (or sheet_probe_pin)
+#   closes whenever the tool is at or below the sheet surface (floating
+#   head, bed probe). Z is the machine
 #   Z of the surface at the sheet centre, WARP the height of the bend.
 
 import math
@@ -55,6 +58,7 @@ class SimIO:
         self.arc_timer = self.reactor.register_timer(self._arc_ignite)
         self.sheet = None
         self.sheet_contact = None
+        self.sheet_probe_pin = config.get('sheet_probe_pin', None)
         self.probe_pin = None
         self.sheet_timer = self.reactor.register_timer(self._sheet_poll)
         self.cmds = {}
@@ -73,8 +77,9 @@ class SimIO:
                                desc=self.cmd_SIM_SHEET_help)
     def _handle_connect(self):
         names = set(['mcu'])
-        if self.arc_pin is not None:
-            names.add(parse_pin(self.arc_pin)[0])
+        for pin in (self.arc_pin, self.sheet_probe_pin):
+            if pin is not None:
+                names.add(parse_pin(pin)[0])
         for name in names:
             self._lookup(name)
         if self.arc_pin is not None:
@@ -84,6 +89,8 @@ class SimIO:
         probe = self.printer.lookup_object('cnc_probe', None)
         if probe is not None:
             self.probe_pin = probe.pin_desc
+        elif self.sheet_probe_pin is not None:
+            self.probe_pin = self.sheet_probe_pin
         # A simulated signal comes from outside: it must not wait for a
         # running G-code line (CNC mode realtime commands)
         motion = self.printer.lookup_object('cnc_motion', None)
@@ -191,7 +198,8 @@ class SimIO:
                          " WARP=<mm> [SHAPE=bowl|saddle|wave] [OFF=1]"
     def cmd_SIM_SHEET(self, gcmd):
         if self.probe_pin is None:
-            raise gcmd.error("SIM_SHEET needs a [cnc_probe]")
+            raise gcmd.error("SIM_SHEET needs a [cnc_probe] or"
+                             " sheet_probe_pin")
         if gcmd.get_int('OFF', 0, minval=0, maxval=1):
             self.sheet = None
             self.reactor.update_timer(self.sheet_timer, self.reactor.NEVER)

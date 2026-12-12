@@ -1,0 +1,28 @@
+# The Voron Tridex config for the Manta M8P v2 (STM32H723) with two
+# STM32G0B1 CAN head boards must load and run (batch mode, no hardware)
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY stm32h723.dict head0=stm32g0b1.dict head1=stm32g0b1.dict
+CONFIG ../../config/sample-voron-tridex-manta-m8p-v2.cfg
+
+# PRINT_START is covered by voron_tridex_print.test: in batch mode the
+# probe "hits" at position_min, so with z_offset the mesh would be below
+# the fade range
+G28
+Z_TILT_ADJUST
+G28 Z
+M190 S60
+M104 T0 S210
+M104 T1 S215
+T0
+M109 T0 S210
+G1 X100 Y100 Z0.2 F6000
+G1 X120 E1 F1800
+T1
+G1 X150 Y120 E1 F1800
+ACTIVATE_COPY_MODE
+G1 X60 Y60 F6000
+ACTIVATE_SINGLE_MODE
+PRINT_END

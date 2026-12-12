@@ -16,6 +16,7 @@ export class Api extends EventTarget {
     this.objects = [];
     this.settings = {};
     this.info = {};
+    this.serverInfo = {};
     this.connected = false;
   }
 
@@ -118,9 +119,16 @@ export class Api extends EventTarget {
         'cnc_coords', 'cnc_safety', 'cnc_program', 'cnc_probe', 'sim_io',
         'cnc_sheet_map',
         'cnc_toolhead', 'extruder', 'heater_bed', 'fan', 'idle_timeout'];
+      // 3D printer: every heater, sensor, fan and filament sensor
+      const PREFIX = ['cnc_tool ', 'temperature_sensor ', 'temperature_fan ',
+        'heater_generic ', 'fan_generic ', 'heater_fan ', 'controller_fan ',
+        'filament_switch_sensor ', 'filament_motion_sensor '];
       for (const o of this.objects) {
-        if (o.startsWith('cnc_tool ')) want.push(o);
+        if (PREFIX.some((p) => o.startsWith(p)) || /^extruder\d+$/.test(o)) {
+          want.push(o);
+        }
       }
+      want.push('bed_mesh', 'z_tilt', 'dual_carriage', 'exclude_object');
       const subs = {};
       for (const o of want) if (this.objects.includes(o)) subs[o] = null;
       const res = await this.call('printer.objects.subscribe',
@@ -130,6 +138,9 @@ export class Api extends EventTarget {
       const cfg = await this.call('printer.objects.query',
                                   { objects: { configfile: ['settings'] } });
       this.settings = cfg.status.configfile.settings;
+      try {
+        this.serverInfo = await this.call('server.info');
+      } catch (e) { this.serverInfo = {}; }
       this.emit('ready', this);
     } catch (e) {
       setTimeout(() => this.startup(), RETRY_MS);

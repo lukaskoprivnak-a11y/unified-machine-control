@@ -376,9 +376,15 @@ async function main() {
         ok[tag + '_printer_panel'] = (await p.textContent('#tool-tiles'))
           .includes('212 / 215 °C') && await p.isHidden('[data-zero="X"]')
           && await p.isHidden('[data-step="0"]');
+        // Printer: own tab, no plasma materials and CNC probing
+        ok[tag + '_printer_tabs'] = await p.isVisible('[data-tab="print"]')
+          && await p.isHidden('[data-tab="materials"]')
+          && await p.isHidden('[data-tab="probe"]');
       } else {
         ok[tag + '_arm_panel'] = (await p.textContent('#tool-tiles'))
           .includes('45.00°');
+        ok[tag + '_arm_tabs'] = await p.isHidden('[data-tab="print"]')
+          && await p.isHidden('[data-tab="materials"]');
       }
     }
     await p.reload();

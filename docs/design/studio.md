@@ -253,6 +253,45 @@ mapa a prehnutie, Zapnúť / Vypnúť kompenzáciu, Nový plech, uložené mapy.
 V hlavičke „MAPA PLECHU ✕“, kým je kompenzácia zapnutá (klik = vypnúť).
 Podrobnosti a rozhodnutia: [mapa-plechu.md](mapa-plechu.md).
 
+## Časť 9 – záložka Tlač (3D tlačiareň)
+
+Záložka **Tlač** sa zobrazí iba pri `[machine] type: printer`; tlačiareň
+naopak nevidí záložky Materiály (plazma) a Sondovanie (CNC G38). Panel
+čerpá všetko zo stavových objektov jadra, nič nemá napevno (počet trysiek,
+ventilátorov a snímačov podľa konfigu):
+
+- **Teploty:** graf posledných 10 minút (história zo
+  `server.temperature_store` + vlastné vzorky každú sekundu), plná čiara =
+  teplota, prerušovaná = cieľ, nitkový kríž s bublinou po prejdení myšou
+  alebo prstom. Pod grafom riadok na každý ohrievač a snímač (farba =
+  legenda, teplota, cieľ – ťuknutím klávesnica, výkon v %), predvoľby
+  PLA / PETG / ABS / ASA (aktívna tryska + podložka) a Vypnúť ohrev.
+  Farby sú pevné poradie kategorickej palety (overené validátorom na
+  farbosleposť pre tmavý aj svetlý režim), ohrievač si farbu drží.
+- **Filament:** výber T0 / T1 (pri viacerých hlavách, makrá T0/T1), stav
+  trysky (studená = nedá sa vysúvať), snímače filamentu, dĺžka 5 / 10 /
+  50 / 100 mm, Vysunúť / Zasunúť, Zaviesť / Vybrať filament (ak sú makrá
+  `LOAD_FILAMENT` / `UNLOAD_FILAMENT`).
+- **Prietok a rýchlosť:** M221 (krok 1 %, 50–150 %), M220 (krok 5 %,
+  10–300 %), pressure advance aktívnej trysky cez klávesnicu.
+- **Ventilátory:** všetky `fan`, `fan_generic`, `heater_fan`,
+  `controller_fan`, `temperature_fan` s otáčkami; ovládateľné majú 0 / 50
+  / 100 %, ostatné „automaticky".
+- **Mapa podložky:** farebná mapa `probed_matrix` (modrá = nižšie ako
+  priemer, sivá = priemer, červená = vyššie, hodnoty v bunkách), profil a
+  rozptyl, Zmerať mapu, Vyrovnať Z (ak je `[z_tilt]`), Načítať uložený
+  profil, Vypnúť mapu.
+- **Timelapse:** ak je na serveri doplnok moonraker-timelapse: zapnutie,
+  režim po vrstvách / hyperlapse, video po tlači, Vytvoriť video teraz a
+  posledných 5 videí. Bez doplnku iba vysvetlenie (simulácia ho nemá).
+
+Na prevádzkovej obrazovke má tlačiareň s dvomi hlavami dlaždice Tryska
+T0, Tryska T1 a Podložka.
+
+Simulácia tlačiarne beží vedľa plazmy ako druhý stroj:
+`scripts/sim-printer-stack.sh start` → `http://<VM>:8081/studio/`
+(pozri [3d-tlac.md](3d-tlac.md)).
+
 ## Testovanie
 
 `node scripts/studio_test.js [url] [priečinok-na-snímky]` (Playwright,
@@ -272,3 +311,10 @@ sondovanie podľa typu stroja, mobil (iPhone 13: všetko sa zmestí, ciele
 ≥ 44 px, menu, E-STOP najväčší) a editor konfigurácie (chyba blokuje
 uloženie, záloha, uložiť a reštartovať, odmietnutá konfigurácia a
 obnova; na konci vráti pôvodný printer.cfg a zmaže svoje zálohy).
+
+`node scripts/studio_print_test.js [url] [priečinok-na-snímky]` (od časti
+9, simulovaná tlačiareň na porte 8081): záložky podľa typu stroja,
+rozloženie 1280×1024 a 1920×1080, ciele ≥ 44 px, SK/EN texty, cieľová
+teplota cez klávesnicu, predvoľba PLA, ohrev a história v grafe, bublina
+grafu, vysunutie 5 mm po zahriatí, ventilátor 50 %, M221/M220, pressure
+advance, výmena T1/T0 a meranie mapy podložky zo simulovaného povrchu.

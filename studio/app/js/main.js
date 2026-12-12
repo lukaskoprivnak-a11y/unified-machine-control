@@ -16,6 +16,7 @@ import { Materials } from './materials.js';
 import { Updates } from './updates.js';
 import { ConfigEditor } from './config.js';
 import { SheetMap } from './sheetmap.js';
+import { PrinterPanel } from './printer.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -33,6 +34,7 @@ let materials = null;
 let updates = null;
 let cfgEditor = null;
 let sheetMap = null;
+let printer = null;
 const store = new Store(api);
 const access = new Access(store);
 const ui = {
@@ -184,6 +186,8 @@ function render() {
   if (ui.tab === 'probe') { probe.render(); sheetMap.render(); }
   if (ui.tab === 'materials') materials.render();
   if (ui.tab === 'files') files.renderDetail();
+  if (ui.tab === 'print') printer.render();
+  renderTabs();
   drawPreview();
 }
 
@@ -521,7 +525,9 @@ function renderTool(ok) {
     const ex = st.extruder;
     const cold = !ex || !ok || ex.temperature < ((api.settings.extruder
       || {}).min_extrude_temp || 170);
-    html = heaterTile('nozzle', 'extruder', ex, ok)
+    const two = api.objects.includes('extruder1');
+    html = heaterTile(two ? 'nozzle_t0' : 'nozzle', 'extruder', ex, ok)
+      + (two ? heaterTile('nozzle_t1', 'extruder1', st.extruder1, ok) : '')
       + heaterTile('bed', 'heater_bed', st.heater_bed, ok)
       + tile('fan', st.fan ? Math.round((st.fan.speed || 0) * 100) + ' %'
                            : '–')
@@ -579,7 +585,8 @@ function renderTool(ok) {
 
 function heatKeypad(heater, anchor) {
   const obj = api.status[heater] || {};
-  openKeypad({ label: t(heater === 'extruder' ? 'nozzle' : 'bed'),
+  openKeypad({ label: t(heater === 'heater_bed' ? 'bed'
+    : heater === 'extruder1' ? 'nozzle_t1' : 'nozzle'),
     title: t('heat_target'), hint: '°C', anchor, units: false,
     start: String(Math.round(obj.target || 0)),
     onOk: (v) => {
@@ -759,7 +766,26 @@ function stopJog() {
 // ------------------------------------------------------------ tabs
 const VIEWS = { run: 'view-run', console: 'view-console',
                 settings: 'view-settings', files: 'view-files',
-                probe: 'view-probe', materials: 'view-materials' };
+                probe: 'view-probe', materials: 'view-materials',
+                print: 'view-print' };
+
+// Tabs that only make sense for some machine types
+function tabAllowed(tab) {
+  const type = machineType();
+  if (tab === 'print') return type === 'printer';
+  if (tab === 'materials') return type === 'plasma';
+  if (tab === 'probe') return type !== 'printer';
+  return true;
+}
+
+function renderTabs() {
+  // Machine type unknown yet (connecting): keep the tabs as they are
+  if (!api.status.machine) return;
+  document.querySelectorAll('#tabs [data-tab]').forEach((b) => {
+    b.hidden = !tabAllowed(b.dataset.tab);
+  });
+  if (!tabAllowed(ui.tab)) showTab('run');
+}
 
 function setMenu(open) {
   document.body.classList.toggle('menu-open', open);
@@ -783,6 +809,10 @@ function showTab(tab) {
   if (tab === 'probe') { probe.render(); sheetMap.render(); }
   if (tab === 'materials') { materials.render(); store.load(); }
   if (tab === 'settings') store.load();
+  if (tab === 'print') {
+    printer.render();
+    if (!printer.tlChecked) printer.loadTimelapse();
+  }
   if (tab === 'run') drawPreview();
 }
 
@@ -1257,7 +1287,14 @@ function bind() {
     requestAnimationFrame(drawPreview);
   });
   api.addEventListener('status', render);
-  api.addEventListener('ready', () => store.load());
+  api.addEventListener('ready', () => {
+    store.load();
+    printer.tlChecked = false;
+    if (machineType() === 'printer') {
+      printer.loadHistory();
+      if (ui.tab === 'print') printer.loadTimelapse();
+    }
+  });
   store.addEventListener('change', () => {
     render();
     if (ui.tab === 'settings') renderSettings();
@@ -1338,6 +1375,8 @@ cfgEditor = new ConfigEditor(Object.assign({}, ctx, {
   rerender: () => { if (ui.tab === 'settings') renderSettings(); } }));
 materials = new Materials(Object.assign({}, ctx, { store,
   can: (a) => access.can(a) }));
+printer = new PrinterPanel(Object.assign({}, ctx, { send,
+  can: (a) => access.can(a) }));
 bind();
 render();
 wake();
@@ -1345,4 +1384,4 @@ loadBranding();
 api.connect();
 // Expose for tests and debugging in the browser console
 window.studio = { api, ui, settings, preview, files, probe, materials,
-  store, access, updates, cfgEditor, sheetMap };
+  store, access, updates, cfgEditor, sheetMap, printer };

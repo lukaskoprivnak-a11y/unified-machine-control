@@ -13,6 +13,11 @@
   --red: #C8322A; --red-ink: #FFFFFF; --red-soft: #3A1310;
   --estop: #D92D20; --grid: #1A2028; --grid-bg: #0B0E12;
   --path-done: #4FB3FF; --path-todo: #4A5462; --path-rapid: #2C3540;
+  /* Chart series (fixed order) and diverging bed mesh scale */
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+  --series-4: #d28e05; --series-5: #e24d8b; --series-6: #0aac23;
+  --series-7: #9887ef; --series-8: #eb6263;
+  --div-low: #338ced; --div-mid: #383838; --div-high: #eb6263;
 }
 [data-theme="light"] {
   --bg: #EEF1F5; --panel: #FFFFFF; --line: #D5DBE3; --field: #F7F9FB;
@@ -25,6 +30,10 @@
   --red: #B42318; --red-ink: #FFFFFF; --red-soft: #FBE3E1;
   --estop: #C8322A; --grid: #E3E8EE; --grid-bg: #F7F9FB;
   --path-done: #1F6FB2; --path-todo: #A9B2BF; --path-rapid: #C9D0D9;
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
+  --series-4: #f2a600; --series-5: #ee7fac; --series-6: #008a17;
+  --series-7: #6a4ce2; --series-8: #ec4647;
+  --div-low: #257de0; --div-mid: #efefef; --div-high: #ec4647;
 }
 /* Control sizes: touch (min. 44 px targets, design sizes) or compact */
 :root, [data-size="touch"] {
@@ -573,4 +582,77 @@ button svg { flex-shrink: 0; }
   .map-chip { padding: 0 10px; font-size: 13px; }
   .map-chip .long { display: none; }
   .map-chip .short { display: inline; }
+}
+
+/* 3D printer tab */
+.print { overflow: auto; display: block; }
+.print-grid { display: grid; gap: var(--gap);
+  grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+.pr-temps { grid-column: span 2; }
+.pr-col { display: flex; flex-direction: column; gap: var(--gap); }
+.pr-graph-box { position: relative; height: 300px; }
+#pr-graph { position: absolute; inset: 0; width: 100%; height: 100%;
+  display: block; touch-action: none; }
+.pr-tip { position: absolute; top: 8px; pointer-events: none;
+  background: var(--raised); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 10px; font-size: 13px;
+  white-space: nowrap; }
+.pr-tip .sw, .pr-heat .sw, .pr-mesh-legend .sw { display: inline-block;
+  width: 12px; height: 12px; border-radius: 3px; margin-right: 6px;
+  vertical-align: -1px; flex-shrink: 0; }
+.sw.s1 { background: var(--series-1); } .sw.s2 { background: var(--series-2); }
+.sw.s3 { background: var(--series-3); } .sw.s4 { background: var(--series-4); }
+.sw.s5 { background: var(--series-5); } .sw.s6 { background: var(--series-6); }
+.sw.s7 { background: var(--series-7); } .sw.s8 { background: var(--series-8); }
+.sw.lo { background: var(--div-low); } .sw.hi { background: var(--div-high); }
+.pr-heaters { display: flex; flex-direction: column; gap: 6px;
+  margin-top: 10px; }
+.pr-heat { display: flex; align-items: center; gap: 10px; padding: 0 10px;
+  min-height: 52px; border-radius: var(--radius-s); background: var(--raised); }
+.pr-heat b { width: 90px; text-align: right; }
+.pr-target { width: 96px; height: var(--btn-h-s); }
+.pr-pow { width: 48px; text-align: right; font-size: 13px; }
+.pr-presets { margin-top: 10px; flex-wrap: wrap; }
+.pr-presets button { flex: 1; min-width: 96px; height: var(--btn-h-s);
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; line-height: 1.15; }
+.pr-presets small { font-weight: 400; font-size: 11px; color: var(--muted); }
+.pr-tools button, .pr-steps button, .pr-actions button { flex: 1;
+  height: var(--btn-h-s); }
+.pr-tools, .pr-steps, .pr-actions { margin-top: 10px; }
+.pr-actions.wrap { flex-wrap: wrap; }
+.pr-actions.wrap button { flex: 1 1 40%; }
+.pr-flow { display: flex; flex-direction: column; gap: 10px; }
+.pr-pa { height: var(--btn-h-s); width: 100%; }
+.pr-fan { display: flex; align-items: center; gap: 8px; min-height: 52px; }
+.pr-fan + .pr-fan { border-top: 1px solid var(--line); }
+.pr-fan .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.pr-fan-bar { width: 60px; flex-shrink: 0; }
+.pr-fan-bar i { background: var(--accent); }
+.pr-fan b { width: 52px; text-align: right; }
+.pr-fan button { width: 48px; height: var(--btn-h-s); padding: 0; }
+.pr-auto { width: 160px; text-align: center; font-size: 13px; }
+.pr-mesh { width: 100%; aspect-ratio: 1.6; display: block;
+  border-radius: var(--radius-s); background: var(--field); }
+.pr-mesh-legend { margin: 8px 0 0; font-size: 13px; display: flex;
+  align-items: center; gap: 4px; }
+.pr-mesh-legend .sw.hi { margin-left: 12px; }
+.pr-mesh-info { margin: 6px 0 0; font-size: 13px; }
+.pr-timelapse { display: flex; flex-direction: column; gap: 8px; }
+.pr-timelapse > button.b-dim { height: var(--btn-h-s); }
+.pr-tl-files { display: flex; flex-direction: column; gap: 4px; }
+.pr-tl-file { display: flex; align-items: center; min-height: 44px;
+  padding: 0 10px; border-radius: var(--radius-s); color: var(--text);
+  text-decoration: none; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1500px) {
+  .print-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pr-graph-box { height: 260px; }
+  .pr-col { grid-column: span 2; flex-direction: row; align-items: start; }
+  .pr-col > .panel { flex: 1; min-width: 0; }
+}
+@media (max-width: 700px) {
+  .print-grid { grid-template-columns: minmax(0, 1fr); }
+  .pr-temps, .pr-col { grid-column: auto; }
+  .pr-col { flex-direction: column; }
 }

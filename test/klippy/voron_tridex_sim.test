@@ -1,0 +1,35 @@
+# Tests the simulated Voron Tridex sample config (sample-voron-tridex-sim.cfg):
+# IDEX tool changes, copy/mirror mode, heaters, fans and print macros
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG ../../config/sample-voron-tridex-sim.cfg
+
+G28
+M140 S60
+M104 S210 T0
+M104 S215 T1
+T0
+G1 X100 Y100 Z5 F6000
+M106 S128
+G1 X120 E2 F1200
+T1
+G1 X200 Y150 F6000
+M106 S255
+G1 X180 E2 F1200
+M107
+T0
+ACTIVATE_COPY_MODE
+G1 X60 Y60 F6000
+ACTIVATE_MIRROR_MODE
+G1 X40 F6000
+ACTIVATE_SINGLE_MODE
+M221 S95
+M220 S110
+SET_PRESSURE_ADVANCE ADVANCE=0.04
+M104 S0 T0
+M104 S0 T1
+M140 S0
+M84

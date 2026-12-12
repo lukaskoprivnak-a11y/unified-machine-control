@@ -1,0 +1,27 @@
+# Simulated Voron Tridex: PRINT_START (Z tilt, adaptive mesh), a short
+# print with exclude_object, filament change, PAUSE/RESUME and PRINT_END
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG ../../config/sample-voron-tridex-sim.cfg
+
+PRINT_START BED=60 T0=210 T1=215 TOOL=0
+EXCLUDE_OBJECT_DEFINE NAME=part_a CENTER=100,100 POLYGON=[[90,90],[110,90],[110,110],[90,110]]
+EXCLUDE_OBJECT_DEFINE NAME=part_b CENTER=150,100 POLYGON=[[140,90],[160,90],[160,110],[140,110]]
+EXCLUDE_OBJECT_START NAME=part_a
+G1 X90 Y90 Z0.2 F6000
+G1 X110 E1 F1800
+EXCLUDE_OBJECT_END NAME=part_a
+EXCLUDE_OBJECT NAME=part_b
+EXCLUDE_OBJECT_START NAME=part_b
+G1 X160 E1 F1800
+EXCLUDE_OBJECT_END NAME=part_b
+PAUSE
+RESUME
+T1
+G1 X150 Y120 E1 F1800
+PRINT_END
+LOAD_FILAMENT TOOL=1 TEMP=220
+UNLOAD_FILAMENT TOOL=1 TEMP=220

@@ -287,6 +287,49 @@ This file may be distributed under the terms of the GNU GPLv3 license.
   </div>
 </main>
 
+<!-- 3D printer -->
+<main id="view-print" class="view page print" hidden>
+  <div class="print-grid">
+    <section class="panel pr-temps">
+      <div class="panel-title" data-i18n="pr_temps"></div>
+      <div class="pr-graph-box">
+        <canvas id="pr-graph" role="img" data-i18n-aria="pr_graph"></canvas>
+        <div id="pr-tip" class="pr-tip" hidden></div>
+      </div>
+      <div id="pr-heaters" class="pr-heaters"></div>
+      <div id="pr-presets" class="row pr-presets"></div>
+    </section>
+    <div class="pr-col">
+      <section class="panel">
+        <div class="panel-title" data-i18n="pr_filament"></div>
+        <div id="pr-filament"></div>
+      </section>
+      <section class="panel">
+        <div class="panel-title" data-i18n="pr_flow_speed"></div>
+        <div id="pr-flow" class="pr-flow"></div>
+      </section>
+    </div>
+    <section class="panel">
+      <div class="panel-title" data-i18n="pr_fans"></div>
+      <div id="pr-fans"></div>
+    </section>
+    <section class="panel" id="pr-mesh-panel">
+      <div class="panel-title" data-i18n="pr_mesh"></div>
+      <canvas id="pr-mesh" class="pr-mesh" role="img"
+              data-i18n-aria="pr_mesh"></canvas>
+      <p class="muted pr-mesh-legend"><i class="sw lo"></i>
+        <span data-i18n="pr_mesh_low"></span>
+        <i class="sw hi"></i><span data-i18n="pr_mesh_high"></span></p>
+      <p id="pr-mesh-info" class="pr-mesh-info"></p>
+      <div id="pr-mesh-actions" class="row pr-actions wrap"></div>
+    </section>
+    <section class="panel">
+      <div class="panel-title" data-i18n="pr_timelapse"></div>
+      <div id="pr-timelapse" class="pr-timelapse"></div>
+    </section>
+  </div>
+</main>
+
 <!-- Console -->
 <main id="view-console" class="view page" hidden>
   <div class="panel page-panel">
@@ -317,6 +360,7 @@ This file may be distributed under the terms of the GNU GPLv3 license.
 
 <nav class="tabs" id="tabs">
   <button data-tab="run" class="sel" data-i18n="tab_run"></button>
+  <button data-tab="print" data-i18n="tab_print" hidden></button>
   <button data-tab="files" data-i18n="tab_files"></button>
   <button data-tab="probe" data-i18n="tab_probe"></button>
   <button data-tab="materials" data-i18n="tab_materials"></button>
