@@ -310,12 +310,12 @@ class BridgeTest(unittest.IsolatedAsyncioTestCase):
         await self.c.call('fluidnc/restart_board')
         await self.until(lambda: self.emu.machine.restarts == 1)
         await self.until(lambda: not self.bridge.link_ok, msg='link drop')
+        # The old axes stay until the bridge has read the new config
         await self.until(lambda: self.bridge.link_ok
-                         and self.bridge.axes_cfg, timeout=20.,
-                         msg='reconnect')
+                         and self.st('toolhead')['axis_maximum'][0] == 1400.,
+                         timeout=20., msg='reconnect with the new axes')
         self.assertEqual(self.emu.machine.cfg['axes']['x']['max_travel_mm'],
                          1400.)
-        self.assertEqual(self.st('toolhead')['axis_maximum'][0], 1400.)
         # Refused while a job would be running
         self.bridge.job_state = 'printing'
         with self.assertRaises(RuntimeError):

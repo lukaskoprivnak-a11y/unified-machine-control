@@ -676,9 +676,12 @@ class Bridge:
             return {'state': wh['state'], 'state_message':
                     wh['state_message'], 'hostname': socket.gethostname(),
                     'software_version': VERSION, 'cpu_info': 'FluidNC '
-                    + (self.version or '?'), 'klipper_path':
-                    os.path.dirname(os.path.dirname(os.path.dirname(
-                        os.path.abspath(__file__)))),
+                    + (self.version or '?'),
+                    # The bridge folder, not the repository: the update
+                    # manager of the API server must not offer a git
+                    # update of a "klipper" that is not there
+                    'klipper_path': os.path.dirname(
+                        os.path.abspath(__file__)),
                     'python_path': sys.executable, 'process_id': os.getpid(),
                     'user_id': os.getuid(), 'group_id': os.getgid(),
                     'log_file': self.cfg.get('log_file', ''),

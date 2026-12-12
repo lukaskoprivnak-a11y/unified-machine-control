@@ -330,6 +330,19 @@ Výpis karty `$SD/List` je rekurzívny – karta používaná v počítači
 (priečinky `.Spotlight-V100`, `System Volume Information`) sa vypisuje
 desiatky sekúnd, preto má most na výpis čakanie 180 s.
 
+**Aktualizácie Studia z vydaní na GitHube** (profil `board`): každé
+vydanie má ako *prvú* prílohu `unimo-studio.zip`
+(`scripts/build-studio-release.sh <tag>` – `studio/app` + `branding/`
++ `release_info.json`). Rozbalené v `~/unimo-studio` (mimo git
+repozitára) ho profil obsluhuje namiesto Studia z pracovnej kópie
+a API server ho spravuje ako `[update_manager unimo-studio]`
+`type: web`, `channel: beta` (berie aj pre-release). „Aktualizovať“
+stiahne zip najnovšieho vydania, „Vrátiť späť“ stiahne *prvú* prílohu
+predchádzajúceho vydania (preto poradie príloh). Prvá inštalácia:
+`unzip -o unimo-studio.zip -d ~/unimo-studio` a reštart profilu.
+Most hlási API serveru ako „cestu Klippera“ svoj priečinok (nie
+repozitár), aby sa neponúkala git aktualizácia neexistujúceho jadra.
+
 ## Testovanie
 
 `node scripts/studio_test.js [url] [priečinok-na-snímky]` (Playwright,

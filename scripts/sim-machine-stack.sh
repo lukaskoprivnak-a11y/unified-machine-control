@@ -174,6 +174,7 @@ CONF
 
 [update_manager]
 enable_auto_refresh: False
+enable_system_updates: False
 
 [update_manager unimo-studio]
 type: web
