@@ -13,6 +13,7 @@ import { Probe } from './probe.js';
 import { Store } from './store.js';
 import { Access } from './access.js';
 import { Materials } from './materials.js';
+import { isEdgeStartProgram } from './speed-test.js';
 import { Updates } from './updates.js';
 import { ConfigEditor } from './config.js';
 import { SheetMap } from './sheetmap.js';
@@ -86,7 +87,10 @@ function machineType() {
 // Backend of the machine: the Unimo core, or a FluidNC board through
 // the bridge (link/fluidnc), which lists what it cannot do
 function fluidnc() {
-  return (api.status.machine || {}).backend === 'fluidnc';
+  // Before the board answers (unplugged, wrong address) the bridge still
+  // identifies itself: Settings -> Machine keeps the setup wizard
+  return (api.status.machine || {}).backend === 'fluidnc'
+    || (api.info || {}).app === 'Unimo FluidNC bridge';
 }
 
 function feature(name) {
@@ -1315,7 +1319,7 @@ function bind() {
       showTab('probe');
     }
   };
-  $('btn-start').onclick = () => {
+  $('btn-start').onclick = async () => {
     const s = machineState();
     if (s === 'held' || s === 'hold') {
       send(isCnc() ? 'CNC_RESUME' : 'RESUME');
@@ -1324,6 +1328,7 @@ function bind() {
     const file = shownFile();
     if (!file) { log(t('pick_file'), 'err'); showToast(t('pick_file'));
                  return; }
+    if (!await edgeStartOk(file)) return;
     ui.jobError = null;
     ui.dismissedErr = null;
     ui.starting = true;
@@ -1570,6 +1575,37 @@ sheetMap = new SheetMap(Object.assign({}, ctx, {
 cfgEditor = new ConfigEditor(Object.assign({}, ctx, {
   can: (a) => access.can(a),
   rerender: () => { if (ui.tab === 'settings') renderSettings(); } }));
+// Edge start (no piercing): warn before the start when the program asks
+// for it (marker in its first 4 KB) or the active material needs it
+async function edgeStartOk(file) {
+  const tool = api.toolName();
+  const active = tool ? (api.status[tool] || {}).material : '';
+  if (active && materials.list().some((m) => m.name === active
+                                      && m.edge_start)) {
+    return confirmBox(t('edge_warn_mat'));
+  }
+  let head = '';
+  try {
+    const r = await fetch(api.withConn('/server/files/gcodes/'
+      + file.split('/').map(encodeURIComponent).join('/')),
+    { headers: { Range: 'bytes=0-4095' }, cache: 'no-store' });
+    if (r.ok && r.body) {
+      const reader = r.body.getReader();
+      const dec = new TextDecoder();
+      while (head.length < 4096) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        head += dec.decode(value, { stream: true });
+      }
+      reader.cancel().catch(() => {});
+    }
+  } catch (e) { /* no warning without the file */ }
+  if (isEdgeStartProgram(head.slice(0, 4096))) {
+    return confirmBox(t('edge_warn'));
+  }
+  return true;
+}
+
 materials = new Materials(Object.assign({}, ctx, { store,
   can: (a) => access.can(a) }));
 printer = new PrinterPanel(Object.assign({}, ctx, { send,

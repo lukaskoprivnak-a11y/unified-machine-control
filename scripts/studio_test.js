@@ -626,9 +626,14 @@ async function main() {
         { machine: { type: 'plasma', cnc_mode: true } }));
       await sheetMapTest(p, ok);
       // Materials: edit a value, save, use for cutting (SET_CNC_TOOL)
-      await p.evaluate(() => window.studio.store.set('materials', null));
+      // The API server refuses a null value: delete the key
+      await p.evaluate(async () => {
+        await window.studio.api.call('server.database.delete_item',
+          { namespace: 'unimo_studio', key: 'materials' }).catch(() => {});
+        await window.studio.store.load();
+      });
       await p.click('[data-tab="materials"]');
-      await p.click('[data-mat="1"]');
+      await p.click('[data-mat="5"]');
       await p.click('[data-mf="pierce_delay"]');
       for (const k of ['0', ',', '9']) {
         await p.click('#kp-keys [data-key="' + k + '"]');
@@ -638,14 +643,16 @@ async function main() {
       await p.click('#mat-use');
       await p.waitForFunction(() => {
         const s = window.studio.api.status['cnc_tool torch'] || {};
-        return s.material === 'Oceľ 6 mm' && Math.abs(s.pierce_delay - 0.9)
-          < 1e-6 && s.pierce_height === 4;
+        return s.material === 'S235 6 mm' && Math.abs(s.pierce_delay - 0.9)
+          < 1e-6 && s.pierce_height === 3.8;
       }, null, { timeout: 10000 });
       ok.material_use = true;
       ok.material_header = (await p.textContent('#hdr-material'))
-        === 'Oceľ 6 mm';
-      ok.material_saved = await p.evaluate(() =>
-        window.studio.store.get('materials')[1].pierce_delay === 0.9);
+        === 'S235 6 mm';
+      ok.material_saved = await p.evaluate(() => {
+        const m = window.studio.store.get('materials')[5];
+        return m.pierce_delay === 0.9 && m.src.pierce_delay === 'user';
+      });
       await p.screenshot({ path: SHOTS + '/studio-materials.png' });
       // Access: without the studio_access component the panel says the
       // server is unprotected and keeps full access; with it the test is

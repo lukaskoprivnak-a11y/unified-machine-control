@@ -273,6 +273,8 @@ This file may be distributed under the terms of the GNU GPLv3 license.
     <div class="row-between"><span class="panel-title"
       data-i18n="mat_library"></span>
       <button id="mat-add" class="b-accent" data-i18n="mat_add"></button></div>
+    <div id="mat-filter" class="seg mat-filter"></div>
+    <button id="mat-chart" class="b-dim" data-i18n="mat_chart" hidden></button>
     <div id="mat-list" class="file-list"></div>
   </div>
   <div class="panel page-panel">
@@ -280,15 +282,20 @@ This file may be distributed under the terms of the GNU GPLv3 license.
     <div id="mat-editor" hidden>
       <input id="mat-name" class="mat-name" data-i18n-ph="mat_name"
              maxlength="40" autocomplete="off">
+      <div id="mat-state"></div>
       <div id="mat-fields" class="probe-params"></div>
       <p class="muted" data-i18n="mat_note"></p>
       <p id="mat-fnc" class="acc-warn" data-i18n="mat_fnc" hidden></p>
       <div class="row mat-actions">
         <button id="mat-use" class="b-green" data-i18n="mat_use"></button>
         <button id="mat-save" class="b-accent" data-i18n="save"></button>
+        <button id="mat-verify" class="b-dim"></button>
+        <button id="mat-test-open" class="b-dim" data-i18n="mt_open"
+                aria-pressed="false"></button>
         <span class="grow"></span>
         <button id="mat-delete" class="b-dim" data-i18n="file_delete"></button>
       </div>
+      <div id="mat-test" class="mat-test" hidden></div>
     </div>
   </div>
 </main>

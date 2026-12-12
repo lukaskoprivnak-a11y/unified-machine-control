@@ -8,6 +8,7 @@
 // data-i18n="key" (text) or data-i18n-aria="key" (aria-label).
 import * as settings from './settings.js';
 import { WIZARD } from './i18n-wizard.js';
+import { CUT } from './i18n-cut.js';
 
 const T = {
   // Header and states
@@ -376,11 +377,10 @@ const T = {
   mat_confirm_delete: ['Zmazať materiál', 'Delete material'],
   mat_note: ['Výšky a oneskorenie prepálenia sa pošlú do horáka. Posuv a '
     + 'prúd sú pre CAM a obsluhu (posuv určuje program, prúd zdroj). '
-    + 'Prednastavené hodnoty sú len príklad – over ich v tabuľke rezania '
-    + 'zdroja.', 'Heights and pierce delay are sent to the torch. Feed and '
-    + 'current are for the CAM and the operator (the program sets the '
-    + 'feed, the source the current). Preset values are examples only – '
-    + 'check the cut chart of the plasma source.'],
+    + 'Tlak vzduchu nastavíš na zdroji.', 'Heights and pierce delay are '
+    + 'sent to the torch. Feed and current are for the CAM and the operator '
+    + '(the program sets the feed, the source the current). Set the air '
+    + 'pressure on the source.'],
   mf_thickness: ['Hrúbka', 'Thickness'],
   mf_feed: ['Posuv', 'Feed'],
   mf_amps: ['Prúd', 'Current'],
@@ -766,7 +766,7 @@ const T = {
               'Select a program in the Files tab first.'],
 };
 
-Object.assign(T, WIZARD);
+Object.assign(T, WIZARD, CUT);
 
 export function t(key) {
   const v = T[key];
