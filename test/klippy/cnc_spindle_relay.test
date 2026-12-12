@@ -1,0 +1,16 @@
+# CNC spindle on a relay (no speed control): M3 with and without S, M5
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_spindle_relay.cfg
+
+G28
+M3 S20000
+G1 X50 F1000
+M5
+M3
+M7
+M9
+M5

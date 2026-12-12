@@ -1,0 +1,22 @@
+# CNC spindle on a 0-10 V converter: M3/M4/M5 with S, S alone, override,
+# direction change, coolant, program translation of S and M8/M9
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_spindle_analog.cfg
+
+G28
+M3 S12000
+G0 X10 Y10
+CNC_SPINDLE_SPEED S=1000
+CNC_SPINDLE_SPEED S=50000
+CNC_SPINDLE_OVERRIDE S=150
+M4 S6000
+CNC_SPINDLE_OVERRIDE S=100
+M8
+M9
+M5
+M3
+M5

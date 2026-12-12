@@ -1,0 +1,10 @@
+# hex register value out of range must be refused
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_spindle_badreg.cfg
+SHOULD_FAIL
+
+G28

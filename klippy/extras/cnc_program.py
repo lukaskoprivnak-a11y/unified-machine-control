@@ -44,10 +44,17 @@ def fmt(v):
     s = ('%.6f' % (v,)).rstrip('0').rstrip('.')
     return s if s not in ('', '-0') else '0'
 
+# Execution order of M codes inside one line (RS274): tool change,
+# spindle, coolant, then the rest
+M_ORDER = {6: 0, 3: 1, 4: 1, 5: 1, 7: 2, 8: 2, 9: 2}
+
 class CncTranslator:
-    def __init__(self):
+    # features: machine modules present - 'spindle' ([cnc_spindle]),
+    # 'coolant' ([cnc_coolant]), 'toolchange' ([cnc_toolchange])
+    def __init__(self, features=()):
         self.motion = None      # modal motion G0/G1/G2/G3
         self.warnings = []
+        self.features = frozenset(features)
     def is_klipper_style(self, line):
         # Klipper extended commands (SET_PIN PIN=x, TOUCH_OFF, ...)
         word = line.split(None, 1)[0] if line.split() else ''
@@ -88,18 +95,35 @@ class CncTranslator:
                                  " feed missing in the CAM?)"
                                  % (fmt(params['F']),))
         out = []
-        # Speed, tool
-        if 'S' in params:
-            self.warnings.append("S word ignored (no spindle)")
+        feat = self.features
+        # Tool select, speed
+        spindle_m = [m for m in mcodes if m in (3, 4)]
         if 'T' in params:
-            self.warnings.append("T word ignored (single tool)")
-        # M codes before motion (torch on/off, ...)
+            if 'toolchange' in feat:
+                out.append('CNC_TOOL_SELECT T=%d' % (int(params['T']),))
+            else:
+                self.warnings.append("T word ignored (single tool)")
+        if 'S' in params:
+            if 'spindle' not in feat:
+                self.warnings.append("S word ignored (no spindle)")
+            elif not spindle_m:
+                out.append('CNC_SPINDLE_SPEED S=%s' % (fmt(params['S']),))
+        # M codes before motion (tool change, spindle, coolant, torch)
         post_m = []
-        for m in mcodes:
+        for m in sorted(mcodes, key=lambda m: M_ORDER.get(m, 3)):
+            if m == 6 and 'toolchange' in feat:
+                out.append('M6')
+                continue
+            if m in (7, 8, 9) and 'coolant' in feat:
+                out.append('M%d' % (m,))
+                continue
             if m in NOOP_M:
                 continue
             if m in (0, 1):
                 post_m.append('CNC_HOLD')
+                continue
+            if m in (3, 4) and 'S' in params and 'spindle' in feat:
+                out.append('M%d S%s' % (m, fmt(params['S'])))
                 continue
             out.append('M%s' % (fmt(m),))
         # G codes
@@ -173,7 +197,7 @@ class ProgramChecker:
                    tool_heights=(), tool_delay=0.):
         # tool_heights: (name, Z above work Z0) moves done by M3 itself
         # tool_delay: pierce delay [s] done by M3 itself
-        tr = CncTranslator()
+        tr = CncTranslator(machine_features(self.printer))
         amin, amax = limits
         st = self.coords.get_status()
         wcs = {k: list(v) for k, v in st['wcs'].items()}
@@ -346,7 +370,8 @@ class ProgramChecker:
                                 break
                     elif name == 'M5':
                         torch_on = False
-                    elif name == 'CNC_HOLD':
+                    elif name in ('CNC_HOLD', 'CNC_SPINDLE_SPEED',
+                                  'CNC_TOOL_SELECT', 'M7', 'M8', 'M9'):
                         pass
                     else:
                         # Klipper style command or macro (probe, touch off):
@@ -387,6 +412,15 @@ class ProgramChecker:
                 check_point(n, [cx + r0 * math.cos(ang),
                                 cy + r0 * math.sin(ang), start[2]])
         return sweep * r0 + abs(end[2] - start[2])
+
+def machine_features(printer):
+    # Which optional machine modules the program may use
+    feats = []
+    for obj, name in (('cnc_spindle', 'spindle'), ('cnc_coolant', 'coolant'),
+                      ('cnc_toolchange', 'toolchange')):
+        if printer.lookup_object(obj, None) is not None:
+            feats.append(name)
+    return feats
 
 def pierce_delay(printer):
     # Pierce delay done by M3 itself (torch module), 0 without one
@@ -444,6 +478,7 @@ class CncProgram:
         self.printer.register_event_handler("klippy:connect",
                                             self._handle_connect)
     def _handle_connect(self):
+        self.translator.features = frozenset(machine_features(self.printer))
         sd = self.printer.lookup_object('virtual_sdcard', None)
         if sd is None:
             return

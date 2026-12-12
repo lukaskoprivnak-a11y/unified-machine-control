@@ -1,0 +1,10 @@
+# a spindle and a torch on one machine must be refused (both use M3/M5)
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_spindle_conflict.cfg
+SHOULD_FAIL
+
+G28

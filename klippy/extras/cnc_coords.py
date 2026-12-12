@@ -10,8 +10,9 @@
 #        + offset of the active work system (G54..G59)
 #        + G92 offset
 #        + tool length offset (Z, G43)
-# Work offsets and the tool table are stored in a JSON file next to the
-# printer config so that they survive a restart. G92 is not stored (it is
+# Work offsets and the tool table (length, diameter, name of each tool,
+# reference height of the tool setter) are stored in a JSON file next to
+# the printer config so that they survive a restart. G92 is not stored (it is
 # a temporary shift, cleared by restart and by G92.1).
 import json, logging, os
 
@@ -31,7 +32,9 @@ class CncCoords:
         self.wcs = [[0., 0., 0.] for _ in WCS_NAMES]
         self.active = 0
         self.g92 = [0., 0., 0.]
-        self.tools = {}
+        self.tools = {}         # tool -> length offset (Z)
+        self.tool_info = {}     # tool -> {'diameter': d, 'name': text}
+        self.tool_reference = None  # tool setter trigger Z of length 0
         self.tool_offset = 0.
         self.tool_number = 0
         self.gcode_move = None
@@ -73,6 +76,12 @@ class CncCoords:
             self.active = WCS_NAMES.index(data.get('active', 'G54'))
             self.tools = {int(k): float(v)
                           for k, v in data.get('tools', {}).items()}
+            self.tool_info = {
+                int(k): {'diameter': float(v.get('diameter', 0.)),
+                         'name': str(v.get('name', ''))[:40]}
+                for k, v in data.get('tool_info', {}).items()}
+            ref = data.get('tool_reference')
+            self.tool_reference = None if ref is None else float(ref)
         except Exception:
             logging.exception("cnc_coords: unable to read %s", self.filename)
             raise self.printer.config_error(
@@ -84,6 +93,9 @@ class CncCoords:
             'active': WCS_NAMES[self.active],
             'wcs': {name: self.wcs[i] for i, name in enumerate(WCS_NAMES)},
             'tools': {str(k): v for k, v in sorted(self.tools.items())},
+            'tool_info': {str(k): v for k, v in sorted(
+                self.tool_info.items())},
+            'tool_reference': self.tool_reference,
         }
         tmp = self.filename + '.tmp'
         try:
@@ -147,14 +159,43 @@ class CncCoords:
             self._save()
         elif l_val == 1:
             tool = gcmd.get_int('P', minval=1)
-            self.tools[tool] = gcmd.get_float('Z', 0.)
-            if tool == self.tool_number:
-                self.tool_offset = self.tools[tool]
-                self.apply_base()
-            self._save()
+            r = gcmd.get_float('R', None, minval=0.)
+            self.set_tool(tool, z=gcmd.get_float('Z', 0.),
+                          diameter=None if r is None else 2. * r)
         else:
             raise gcmd.error("G10 L%d not supported (use L1, L2, L20)"
                              % (l_val,))
+    # Tool table (also used by [cnc_toolchange])
+    def set_tool(self, tool, z=None, diameter=None, name=None):
+        if z is not None:
+            self.tools[tool] = z
+        info = self.tool_info.setdefault(tool, {'diameter': 0., 'name': ''})
+        if diameter is not None:
+            info['diameter'] = diameter
+        if name is not None:
+            info['name'] = name[:40]
+        if tool not in self.tools:
+            self.tools[tool] = 0.
+        if tool == self.tool_number:
+            self.tool_offset = self.tools[tool]
+            self.apply_base([2])
+        self._save()
+    def delete_tool(self, tool):
+        self.tools.pop(tool, None)
+        self.tool_info.pop(tool, None)
+        if tool == self.tool_number:
+            self.tool_number = 0
+            self.tool_offset = 0.
+            self.apply_base([2])
+        self._save()
+    def set_tool_reference(self, z):
+        self.tool_reference = z
+        self._save()
+    def use_tool_offset(self, tool):
+        # G43 H<tool> (0 = no offset)
+        self.tool_number = tool
+        self.tool_offset = self.tools.get(tool, 0.)
+        self.apply_base([2])
     def cmd_G92(self, gcmd):
         mpos = self._machine_pos()
         vals = [gcmd.get_float(a, None) for a in AXES]
@@ -230,5 +271,11 @@ class CncCoords:
             'g92': list(self.g92),
             'tool': self.tool_number,
             'tool_offset': self.tool_offset,
+            'tools': [{'tool': t, 'length': self.tools[t],
+                       'diameter': self.tool_info.get(t, {}).get(
+                           'diameter', 0.),
+                       'name': self.tool_info.get(t, {}).get('name', '')}
+                      for t in sorted(self.tools)],
+            'tool_reference': self.tool_reference,
             'offsets_file': self.filename,
         }
