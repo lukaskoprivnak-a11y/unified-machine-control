@@ -106,8 +106,14 @@ fi
 if [ -n "${STATIC_IP}" ] && [ -z "${GATEWAY}" ]; then
     echo "--static-ip needs --gateway"; exit 2
 fi
-NAME=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))\
-['name'].lower())" "${REPO}/branding/branding.json")
+# Read the product name without python3: on a clean system it is not
+# installed yet (packages come in step 1).
+NAME=$(sed -n 's/^[[:space:]]*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+    "${REPO}/branding/branding.json" | head -n1 | tr '[:upper:]' '[:lower:]')
+if [ -z "${NAME}" ]; then
+    echo "Cannot read the product name from branding/branding.json" >&2
+    exit 1
+fi
 CORE_SERVICE="${NAME}-core"
 USER_NAME=$(id -un)
 echo "Installing ${NAME} from ${REPO} for user ${USER_NAME}"
