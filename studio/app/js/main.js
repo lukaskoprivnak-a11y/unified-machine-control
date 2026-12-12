@@ -280,6 +280,14 @@ function accessChanged() {
 }
 
 function roleChipClick() {
+  if (!api.connected) {
+    showToast(t('conn_server_short'));
+    return;
+  }
+  if (access.installed === null) {
+    showToast(t('acc_loading'));
+    return;
+  }
   if (!access.installed) return;
   if (access.loggedIn()) {
     access.logout().then(() => showToast(t('logged_out')));
@@ -292,11 +300,39 @@ function roleChipClick() {
   });
 }
 
+// Why the machine cannot be operated right now, in plain words: the
+// server of this panel, the core / bridge behind it, or the board
+function linkProblem() {
+  if (!api.connected) {
+    const ago = api.offlineSince ? Math.round((Date.now()
+      - api.offlineSince) / 1000) : 0;
+    return t('conn_server_down').replace('{host}', location.host)
+      .replace('{s}', ago);
+  }
+  const wh = api.status.webhooks || {};
+  if (wh.state === 'disconnected') return t('conn_core_down');
+  const fn = (api.status.machine || {}).fluidnc;
+  if ((fn && fn.connected === false) || (fluidnc() && /FluidNC not reach|lost/
+    .test(wh.state_message || ''))) {
+    return t('conn_board_down').replace('{host}', (fn && fn.host)
+      || (fn && fn.link) || '?');
+  }
+  return '';
+}
+
 function renderAlarm(state) {
   const cs = api.status.cnc_safety || {};
   const wh = api.status.webhooks || {};
   const alarm = $('alarm');
-  if (state === 'estop' || state === 'alarm') {
+  const link = linkProblem();
+  $('btn-alarm-retry').hidden = !!api.connected;
+  if (link) {
+    alarm.hidden = false;
+    alarm.className = 'alarm offline';
+    $('alarm-text').textContent = link;
+    $('btn-alarm-restart').hidden = true;
+    $('btn-alarm-home').hidden = true;
+  } else if (state === 'estop' || state === 'alarm') {
     alarm.hidden = false;
     alarm.className = 'alarm';
     $('alarm-text').textContent = t('st_' + state) + ': ' + (cs.reason
@@ -1302,7 +1338,9 @@ function bind() {
     }
   };
   $('btn-alarm-restart').onclick = () =>
-    api.call('printer.firmware_restart').catch(() => {});
+    api.call('printer.firmware_restart').catch((e) =>
+      showToast(t('alarm_restart') + ': ' + e.message));
+  $('btn-alarm-retry').onclick = () => api.reconnectNow();
   $('btn-alarm-home').onclick = () => send('G28');
   $('btn-home').onclick = () => send('G28');
   $('btn-zero-all').onclick = () => send('G10 L20 P0 X0 Y0 Z0');
@@ -1497,7 +1535,10 @@ function bind() {
     if (!ev.detail) stopJog();
     else access.connected();
     render();
+    if (ui.tab === 'settings') renderSettings();
   });
+  // While offline: the banner counts the seconds since the drop
+  setInterval(() => { if (!api.connected) renderAlarm('offline'); }, 1000);
   // The server ended this panel's session (inactivity, user changed)
   api.addEventListener('access', (ev) => {
     const why = (ev.detail || {}).reason;
@@ -1569,6 +1610,7 @@ const ctx = { api, esc, setHtml, fmtTime, toUnits, fmtLen, positions, ready,
 files = new Files(Object.assign({}, ctx, { can: (a) => access.can(a) }));
 probe = new Probe(Object.assign({}, ctx, { can: (a) => access.can(a) }));
 updates = new Updates(Object.assign({}, ctx, {
+  can: (a) => access.can(a),
   rerender: () => { if (ui.tab === 'settings') renderSettings(); } }));
 sheetMap = new SheetMap(Object.assign({}, ctx, {
   can: (a) => access.can(a), program: () => ui.prog }));

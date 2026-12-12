@@ -111,13 +111,17 @@ class FluidClient:
     """Keeps the connection, polls the status, runs line commands."""
 
     def __init__(self, link, on_status, on_line, on_state,
-                 poll=0.2, retry=2.0):
+                 poll=0.2, retry=2.0, stale=6.0):
         self.link = link
         self.on_status = on_status      # parsed status dict
         self.on_line = on_line          # every other line from the board
         self.on_state = on_state        # (connected: bool, message)
         self.poll = poll
         self.retry = retry
+        # The board answers every status poll: silence this long with no
+        # command in progress = a dead link (WiFi gone without a TCP
+        # reset), which is closed and opened again
+        self.stale = stale
         self.connected = False
         self.pending = None             # [future, lines] of the command
         self.cmd_lock = asyncio.Lock()
@@ -148,8 +152,16 @@ class FluidClient:
             try:
                 self.on_state(True, '')
                 while True:
+                    try:
+                        raw = await asyncio.wait_for(self.link.readline(),
+                                                     self.stale)
+                    except asyncio.TimeoutError:
+                        if self.pending is not None:
+                            continue    # a long command: it has a timeout
+                        raise ConnectionError('no answer from the board '
+                                              'for %.0f s' % (self.stale,))
                     # Keep the indentation (config.yaml is read this way)
-                    line = (await self.link.readline()).rstrip('\r\n')
+                    line = raw.rstrip('\r\n')
                     if line.strip():
                         self.handle(line)
             except (ConnectionError, OSError, asyncio.IncompleteReadError,

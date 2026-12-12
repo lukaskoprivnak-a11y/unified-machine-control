@@ -95,8 +95,20 @@ def axis_config(yaml_text):
             ax = out['axes'].setdefault(path[1], {
                 'max_travel_mm': 1000., 'max_rate_mm_per_min': 1000.,
                 'soft_limits': False, 'positive_direction': True,
-                'mpos_mm': 0.})
+                'mpos_mm': 0., 'homing_cycle': 0, 'motors': 0,
+                'limit_pins': 0})
             name = path[-1]
+            if len(path) == 3 and re.match(r'motor\d$', name):
+                ax['motors'] += 1
+            if len(path) == 4 and path[2].startswith('motor') \
+                    and name.startswith('limit_') and name.endswith('_pin') \
+                    and val and val.upper() != 'NO_PIN':
+                ax['limit_pins'] += 1
+            if path[2:] == ['homing', 'cycle']:
+                try:
+                    ax['homing_cycle'] = int(float(val))
+                except ValueError:
+                    pass
             try:
                 if name in ('max_travel_mm', 'max_rate_mm_per_min',
                             'mpos_mm'):
@@ -141,6 +153,7 @@ class Machine:
         self.clients = []               # output callbacks
         self.sockets = []               # telnet sockets (dropped on $Bye)
         self.restarts = 0
+        self.mute = False               # tests: ignore everything (no RST)
         self.boot()
 
     # ------------------------------------------------------------ setup
@@ -811,6 +824,8 @@ class TelnetHandler(socketserver.BaseRequestHandler):
                 data = sock.recv(4096)
                 if not data:
                     break
+                if m.mute:
+                    continue    # a dead WiFi: the board hears nothing
                 for b in data:
                     if b == ord('?'):
                         send(m.status())

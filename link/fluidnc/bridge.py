@@ -966,6 +966,19 @@ class Bridge:
             await self.gcode_line(line)
 
     async def home(self):
+        # Homing with the switches not wired drives the axis to the end of
+        # its travel (FluidNC: ALARM:9 only after the whole approach)
+        blind = [a.upper() for a, ax in sorted(
+            (self.axes_cfg.get('axes') or {}).items())
+            if ax.get('homing_cycle', 0) > 0 and ax.get('motors')
+            and not ax.get('limit_pins')]
+        if blind:
+            raise BridgeError(
+                'Homing refused: axis %s has a homing cycle but no limit '
+                'switch in %s (the axis would run to the end of its '
+                'travel). Wire the switches and set their pins first.'
+                % (', '.join(blind), self.config_filename or 'config.yaml'))
+        logging.info("fluidnc: homing ($H) requested")
         await self.client.command('$H', timeout=180.)
         # The answer comes at the end of the cycle; wait for the report
         end = time.monotonic() + 5.

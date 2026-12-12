@@ -109,6 +109,9 @@ input, select { font: inherit; color: var(--text); background: var(--field);
   padding: 8px var(--gap); background: var(--red); color: #fff;
   font-weight: 600; }
 .alarm.needs { background: var(--orange); color: var(--orange-ink); }
+.alarm.offline { background: var(--orange); color: var(--orange-ink); }
+.alarm span { flex: 1; }
+.alarm button { min-height: 44px; }
 .alarm button { background: #0003; color: inherit; }
 
 #views { flex: 1; min-height: 0; display: flex; }

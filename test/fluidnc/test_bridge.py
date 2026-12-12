@@ -287,6 +287,22 @@ class BridgeTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any('FluidNC' in x for x in self.c.output))
         await self.c.gcode('FLUIDNC_RAW CMD="$G"')
 
+    async def test_homing_refused_without_limit_switches(self):
+        # Motor sections with a homing cycle but no limit pin: $H would
+        # drive the axis to the end of its travel
+        saved = self.bridge.axes_cfg
+        self.bridge.axes_cfg = {'must_home': True, 'axes': {
+            'x': dict(saved['axes'].get('x', {}), homing_cycle=2,
+                      motors=2, limit_pins=0),
+            'z': dict(saved['axes'].get('z', {}), homing_cycle=1,
+                      motors=1, limit_pins=1)}}
+        try:
+            with self.assertRaises(RuntimeError) as cm:
+                await self.c.gcode('G28')
+            self.assertIn('Homing refused: axis X', str(cm.exception))
+        finally:
+            self.bridge.axes_cfg = saved
+
     async def test_config_read_and_write_with_backup(self):
         r = await self.c.call('fluidnc/config_read')
         self.assertEqual(r['filename'], 'config.yaml')
@@ -300,6 +316,20 @@ class BridgeTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn('max_travel_mm: 1500', f.read())
         self.assertIn(b'max_travel_mm: 1400',
                       self.emu.machine.localfs['config.yaml'])
+
+    async def test_silent_board_is_dropped_and_reconnected(self):
+        # WiFi of the board gone without a TCP reset: nothing answers
+        self.bridge.client.stale = 1.0
+        self.emu.machine.mute = True
+        await self.until(lambda: not self.bridge.link_ok, timeout=10.,
+                         msg='silence not noticed')
+        await self.until(lambda: self.st('machine')['fluidnc']['connected']
+                         is False, timeout=5., msg='status not reported')
+        self.emu.machine.mute = False
+        await self.until(lambda: self.bridge.link_ok
+                         and self.st('webhooks')['state'] == 'ready',
+                         timeout=20., msg='no reconnect')
+        self.assertTrue(self.st('machine')['fluidnc']['connected'])
 
     async def test_restart_board_reads_the_new_config(self):
         r = await self.c.call('fluidnc/config_read')

@@ -27,6 +27,30 @@ const T = {
   st_alarm: ['ALARM', 'ALARM'],
   st_needs_homing: ['TREBA REFEROVAŤ', 'HOMING NEEDED'],
   st_offline: ['BEZ SPOJENIA', 'OFFLINE'],
+  conn_server_down: ['Server Unimo ({host}) neodpovedá už {s} s – skúšam sa '
+    + 'pripojiť znova. Ovládanie je vypnuté. Ak to trvá: je tablet na tej '
+    + 'istej WiFi a beží server (VM)?', 'The Unimo server ({host}) has not '
+    + 'answered for {s} s – reconnecting. Controls are disabled. If it '
+    + 'lasts: is the tablet on the same WiFi and is the server (VM) up?'],
+  conn_server_short: ['Server Unimo nie je pripojený – počkaj na '
+    + 'spojenie (pruh hore).', 'The Unimo server is not connected – wait '
+    + 'for the connection (banner on top).'],
+  conn_core_down: ['Server odpovedá, ale jadro / most k doske nie je '
+    + 'pripojené – štartuje alebo nebeží. Ovládanie stroja je vypnuté.',
+  'The server answers but the core / bridge to the board is not '
+    + 'connected – starting or not running. Machine controls are '
+    + 'disabled.'],
+  conn_board_down: ['Doska FluidNC ({host}) nie je dostupná – most sa '
+    + 'pripája znova každé 2 s. Skontroluj napájanie a WiFi dosky. '
+    + 'Ovládanie stroja je vypnuté.', 'The FluidNC board ({host}) is '
+    + 'not reachable – the bridge reconnects every 2 s. Check the power '
+    + 'and WiFi of the board. Machine controls are disabled.'],
+  conn_retry: ['Skúsiť hneď', 'Retry now'],
+  acc_loading: ['Stav prihlásenia sa ešte načítava – skús o chvíľu.',
+                'The login state is still loading – try again shortly.'],
+  upd_admin: ['Aktualizácie môže spúšťať iba Správca – prihlás sa PINom '
+    + '(tlačidlo s rolou vpravo hore).', 'Only an administrator can run '
+    + 'updates – log in with a PIN (role button top right).'],
   st_startup: ['ŠTARTUJE', 'STARTING'],
   alarm_restart: ['Reštartovať firmvér', 'Restart firmware'],
   alarm_home: ['Referovať (G28)', 'Home (G28)'],

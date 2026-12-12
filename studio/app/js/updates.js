@@ -48,6 +48,7 @@ export class Updates {
       this.mcu = (q.status.mcu || {}).mcu_version || null;
     } catch (e) {
       c.log('!! ' + e.message);
+      if (refresh) c.toast(t('upd_check') + ': ' + e.message);
     }
     this.busy = '';
     c.rerender();
@@ -168,10 +169,16 @@ export class Updates {
     }
     const running = c.jobRunning();
     const vi = (this.status || {}).version_info || {};
+    // Why the buttons cannot be used: said, not silent
+    const why = !c.api.connected ? t('conn_server_short')
+      : (c.can && !c.can('settings')) ? t('upd_admin') : '';
+    const off = !!why;
     let html = '<p class="muted">' + c.esc(t('upd_note')) + '</p>'
+      + (why ? '<p class="acc-warn">' + c.esc(why) + '</p>' : '')
       + '<div class="row"><button class="b-accent" data-act="upd-refresh"'
-      + (this.busy ? ' disabled' : '') + '>' + c.esc(this.busy === 'refresh'
-        ? t('upd_checking') : t('upd_check')) + '</button>'
+      + (this.busy || off ? ' disabled' : '') + '>'
+      + c.esc(this.busy === 'refresh' ? t('upd_checking') : t('upd_check'))
+      + '</button>'
       + (running ? '<span class="warn-text">' + c.esc(t('busy_job'))
         + '</span>' : '') + '</div>';
     const names = Object.keys(vi).filter((n) => n !== 'system').sort();
@@ -191,15 +198,15 @@ export class Updates {
       } else {
         state = t('upd_current'); cls = 'ok';
       }
-      const canUp = cls === 'accent' && !running && !this.busy;
-      const canBack = back && back !== '?' && back !== ver && !running
-        && !this.busy && !v.is_dirty;
+      const canUp = cls === 'accent' && !running && !this.busy && !off;
+      const hasBack = back && back !== '?' && back !== ver && !v.is_dirty;
+      const canBack = hasBack && !running && !this.busy && !off;
       html += '<div class="set-row"><div class="lbl"><b>' + c.esc(n)
         + '</b><span class="mono">' + c.esc(ver) + ' · <span class="st-'
         + cls + '">' + c.esc(state) + '</span></span></div><div class="seg">'
-        + (canBack ? '<button data-act="upd-rollback" data-name="'
-          + c.esc(n) + '">' + c.esc(t('upd_back')) + ' ' + c.esc(back)
-          + '</button>' : '')
+        + (hasBack ? '<button data-act="upd-rollback" data-name="'
+          + c.esc(n) + '"' + (canBack ? '' : ' disabled') + '>'
+          + c.esc(t('upd_back')) + ' ' + c.esc(back) + '</button>' : '')
         + '<button class="b-accent" data-act="upd-upgrade" data-name="'
         + c.esc(n) + '"' + (canUp ? '' : ' disabled') + '>'
         + c.esc(this.busy === n ? t('upd_running') : t('upd_do'))

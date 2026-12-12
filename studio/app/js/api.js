@@ -5,6 +5,11 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
 const RETRY_MS = 2000;
+// A tablet that was in the background, or a weak WiFi, can leave a
+// websocket that looks open but carries nothing: a heartbeat call finds
+// it, closes it and connects again, so requests do not hang silently
+const BEAT_MS = 5000;              // heartbeat period
+const BEAT_TIMEOUT_MS = 6000;      // no answer this long = connection dead
 
 export class Api extends EventTarget {
   constructor() {
@@ -19,6 +24,22 @@ export class Api extends EventTarget {
     this.serverInfo = {};
     this.connected = false;
     this.wsId = null;              // websocket id, ties HTTP calls to it
+    this.offlineSince = null;      // ms timestamp of the last drop
+    this.retryAt = null;           // next connection attempt (ms)
+    this.lastRx = 0;               // last message from the server (ms)
+    this.retryTimer = null;
+    this.beatTimer = null;
+    this.beatBusy = false;
+    const wake = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (!this.connected) this.reconnectNow();
+      else this.beat();
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', wake);
+      window.addEventListener('pageshow', wake);
+      window.addEventListener('online', wake);
+    }
   }
 
   url() {
@@ -27,9 +48,16 @@ export class Api extends EventTarget {
   }
 
   connect() {
-    this.ws = new WebSocket(this.url());
-    this.ws.onopen = () => {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.retryAt = null;
+    const ws = new WebSocket(this.url());
+    this.ws = ws;
+    ws.onopen = () => {
+      if (ws !== this.ws) return;
       this.connected = true;
+      this.offlineSince = null;
+      this.lastRx = Date.now();
       this.wsId = null;
       this.call('server.websocket.id').then((r) => {
         this.wsId = r.websocket_id;
@@ -37,15 +65,66 @@ export class Api extends EventTarget {
       }).catch(() => {});
       this.emit('connection', true);
       this.startup();
+      clearInterval(this.beatTimer);
+      this.beatTimer = setInterval(() => this.beat(), BEAT_MS);
     };
-    this.ws.onclose = () => {
-      this.connected = false;
-      for (const p of this.pending.values()) p.reject(new Error('closed'));
-      this.pending.clear();
-      this.emit('connection', false);
-      setTimeout(() => this.connect(), RETRY_MS);
+    ws.onclose = () => {
+      if (ws !== this.ws) return;
+      this.dropped();
     };
-    this.ws.onmessage = (ev) => this.onMessage(JSON.parse(ev.data));
+    ws.onmessage = (ev) => {
+      if (ws !== this.ws) return;
+      this.lastRx = Date.now();
+      this.onMessage(JSON.parse(ev.data));
+    };
+  }
+
+  // The connection is gone: fail what waits, try again shortly
+  dropped() {
+    const was = this.connected || this.offlineSince === null;
+    this.connected = false;
+    clearInterval(this.beatTimer);
+    this.beatTimer = null;
+    if (this.offlineSince === null) this.offlineSince = Date.now();
+    for (const p of this.pending.values()) {
+      p.reject(new Error('connection to the server lost'));
+    }
+    this.pending.clear();
+    if (was) this.emit('connection', false);
+    clearTimeout(this.retryTimer);
+    this.retryAt = Date.now() + RETRY_MS;
+    this.retryTimer = setTimeout(() => this.connect(), RETRY_MS);
+    this.emit('retry', this.retryAt);
+  }
+
+  // Drop the current socket (if any) and connect at once
+  reconnectNow() {
+    const old = this.ws;
+    this.ws = null;
+    if (old) {
+      old.onopen = old.onclose = old.onmessage = null;
+      try { old.close(); } catch (e) { /* already closed */ }
+    }
+    if (this.connected) this.dropped();
+    this.connect();
+  }
+
+  // Heartbeat: a small call; no answer in time = dead connection
+  async beat() {
+    if (!this.connected || this.beatBusy) return;
+    this.beatBusy = true;
+    const ws = this.ws;
+    const timer = setTimeout(() => {
+      if (ws === this.ws && this.connected) {
+        this.lastError = 'heartbeat';
+        this.reconnectNow();
+      }
+    }, BEAT_TIMEOUT_MS);
+    try {
+      await this.call('server.info');
+    } catch (e) { /* the timer or onclose handles it */ }
+    clearTimeout(timer);
+    this.beatBusy = false;
   }
 
   emit(name, detail) {
@@ -122,7 +201,14 @@ export class Api extends EventTarget {
       this.status.webhooks = { state: this.info.state,
                                state_message: this.info.state_message };
       this.emit('status', this.status);
-    } catch (e) { /* reconnect handles it */ }
+    } catch (e) {
+      // The server answers, the core / bridge behind it does not
+      if (this.connected) {
+        this.status.webhooks = { state: 'disconnected',
+                                 state_message: e.message };
+        this.emit('status', this.status);
+      }
+    }
   }
 
   async startup() {
