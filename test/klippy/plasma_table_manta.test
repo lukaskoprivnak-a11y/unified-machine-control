@@ -1,0 +1,19 @@
+# The plasma table config for the Manta M8P v2 (STM32H723) must load and
+# run the basic CNC commands (batch mode, no hardware)
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY stm32h723.dict
+CONFIG ../../config/sample-plasma-table-manta-m8p-v2.cfg
+
+G28
+G53 G0 Z20 F3000
+G10 L20 P1 X0 Y0 Z0
+G0 X100 Y100
+G38.3 Z-10 F300
+G0 Z5
+M3
+G1 X300 F3000
+M5
+M400

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<!-- Copyright (C) 2026  LuKo. This file may be distributed under the
+     terms of the GNU GPLv3 license. Generated with the diagram-design
+     skill (default skin). -->
+<html lang="sk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Plazmový stôl – signály a riadenie</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Geist', system-ui, sans-serif; background: #f5f5f5;
+      color: #2d3142; min-height: 100vh; display: flex; align-items: center;
+      justify-content: center; padding: 2rem; }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow { font-family: 'Geist Mono', ui-monospace, monospace;
+      font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em;
+      text-transform: uppercase; color: #4f5d75; margin-bottom: 0.5rem; }
+    h1 { font-family: 'Instrument Serif', 'Noto Serif', serif;
+      font-size: 2rem; font-weight: 400; letter-spacing: -0.02em;
+      line-height: 1.15; margin-bottom: 1rem; }
+    svg { width: 100%; min-width: 1120px; display: block; }
+    @page { size: A4 landscape; margin: 10mm; }
+    @media print {
+      body { padding: 0; }
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Schéma zapojenia 1/2 · K12 · Manta M8P v2</p>
+    <h1>Plazmový stôl – signály a riadenie</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1120 792" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="k12-schema-signaly-title k12-schema-signaly-desc">
+        <title id="k12-schema-signaly-title">Plazmový stôl – signály a riadenie</title>
+        <desc id="k12-schema-signaly-desc">Signálové prepojenie dosky Manta M8P v2 s driverami TB6600 cez prevodník úrovní, so snímačmi cez optočlenovú dosku, s plávajúcou hlavou, relé horáka, plazmou a terminálom cez LAN.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+  <path d="M 260,92 H 420" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+  <rect x="328.0" y="72" width="24" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="340" y="81" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">LAN</text>
+  <path d="M 700,92 H 820" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="728.0" y="72" width="64" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="760" y="81" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">STEP DIR EN</text>
+  <path d="M 940,124 V 240" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="948.0" y="176" width="24" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="960.0" y="185" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">5 V</text>
+  <path d="M 260,272 H 472 Q 480,272 480,264 V 144" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="333.0" y="252" width="54" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="360" y="261" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PROBE PD8</text>
+  <path d="M 260,452 H 420" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="325.5" y="432" width="29" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="340" y="441" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">24 V</text>
+  <path d="M 560,420 V 144" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="568.0" y="294" width="34" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="585.0" y="303" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">3,3 V</text>
+  <path d="M 700,128 H 772 Q 780,128 780,136 V 444 Q 780,452 788,452 H 820" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="723.0" y="294" width="49" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="747.5" y="303" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FAN0 PF7</text>
+  <path d="M 940,484 V 600" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="948.0" y="536" width="34" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="965.0" y="545" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SPÚŠŤ</text>
+  <path d="M 820,632 H 568 Q 560,632 560,624 V 484" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="670.5" y="612" width="39" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="690" y="621" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ARC OK</text>
+  <rect x="40" y="60" width="220" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="40" y="60" width="220" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+  <rect x="48" y="66" width="44" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="70.0" y="75" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">TERMINÁL</text>
+  <text x="150.0" y="98.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Terminál 17" a router</text>
+  <text x="150.0" y="113.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">vlastné PC · prehliadač</text>
+  <rect x="420" y="40" width="280" height="104" rx="6" fill="#f5f5f5"/>
+  <rect x="420" y="40" width="280" height="104" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+  <rect x="428" y="46" width="44" height="12" rx="2" fill="transparent" stroke="#bf4520" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="450.0" y="55" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">RIADENIE</text>
+  <text x="560.0" y="98.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Manta M8P v2 + CM4</text>
+  <text x="560.0" y="113.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">STM32H723 · Unimo · pevná IP</text>
+  <rect x="820" y="60" width="240" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="820" y="60" width="240" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="828" y="66" width="36" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="846.0" y="75" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">BUFFER</text>
+  <text x="940.0" y="98.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Prevodník 74ACT244</text>
+  <text x="940.0" y="113.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">3,3 V → 5 V · 8–15 mA</text>
+  <rect x="820" y="240" width="240" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="820" y="240" width="240" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="828" y="246" width="40" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="848.0" y="255" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DRIVERY</text>
+  <text x="940.0" y="278.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">5× TB6600 + motory</text>
+  <text x="940.0" y="293.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">X1 X2 Y Z A · 36 V · 1/8</text>
+  <rect x="40" y="240" width="220" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="40" y="240" width="220" height="64" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+  <rect x="48" y="246" width="31" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="63.5" y="255" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">VSTUP</text>
+  <text x="150.0" y="278.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Plávajúca hlava</text>
+  <text x="150.0" y="293.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">port PROBE · 24 V</text>
+  <rect x="40" y="420" width="220" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="40" y="420" width="220" height="64" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+  <rect x="48" y="426" width="36" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="66.0" y="435" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">VSTUPY</text>
+  <text x="150.0" y="458.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Snímače a tlačidlá</text>
+  <text x="150.0" y="473.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">indukčné NC · koncáky · 24 V</text>
+  <rect x="420" y="420" width="280" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="420" y="420" width="280" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="428" y="426" width="44" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="450.0" y="435" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">IZOLÁCIA</text>
+  <text x="560.0" y="458.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Optočlenová I/O doska</text>
+  <text x="560.0" y="473.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">24 V → 3,3 V · STOP, EXP1</text>
+  <rect x="820" y="420" width="240" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="820" y="420" width="240" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="828" y="426" width="36" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="846.0" y="435" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">VÝSTUP</text>
+  <text x="940.0" y="458.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Relé horáka</text>
+  <text x="940.0" y="473.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">cievka 24 V · dióda</text>
+  <rect x="820" y="600" width="240" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="820" y="600" width="240" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+  <rect x="828" y="606" width="36" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="846.0" y="615" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">PLAZMA</text>
+  <text x="940.0" y="638.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Sherman Proficut 110</text>
+  <text x="940.0" y="653.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">bez CNC konektora</text>
+  <text x="40" y="600" fill="#4f5d75" font-size="15" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">Všetky vstupy zo stroja idú cez optočleny:</text>
+  <text x="40" y="618" fill="#4f5d75" font-size="15" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">snímač zopnutý alebo prerušený kábel = HIGH.</text>
+  <text x="40" y="660" fill="#4f5d75" font-size="15" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">Tienené káble, tienenie uzemnené na jednej strane,</text>
+  <text x="40" y="678" fill="#4f5d75" font-size="15" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">signály ďalej od kábla horáka a zemniaceho kábla.</text>
+  <line x1="40" y1="708" x2="1080" y2="708" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+  <text x="40" y="732" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGENDA</text>
+  <rect x="140" y="722" width="20" height="14" rx="3" fill="rgba(191,69,32,0.08)" stroke="#bf4520"/>
+  <text x="168" y="732" fill="#2d3142" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">riadiaca doska</text>
+  <rect x="278" y="722" width="20" height="14" rx="3" fill="rgba(79,93,117,0.10)" stroke="#5a6580"/>
+  <text x="306" y="732" fill="#2d3142" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">vstup zo stroja</text>
+  <rect x="421" y="722" width="20" height="14" rx="3" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)"/>
+  <text x="449" y="732" fill="#2d3142" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">externé zariadenie</text>
+  <line x1="581" y1="729" x2="601" y2="729" stroke="#4f5d75" stroke-width="1.2"/>
+  <text x="609" y="732" fill="#2d3142" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">signál</text>
+  <line x1="674" y1="729" x2="694" y2="729" stroke="#2e5aa8" stroke-width="1.2"/>
+  <text x="702" y="732" fill="#2d3142" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">sieť LAN</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<!-- Copyright (C) 2026  LuKo. This file may be distributed under the
+     terms of the GNU GPLv3 license. Generated with the diagram-design
+     skill (default skin). -->
+<html lang="sk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Plazmový stôl – napájanie a E-stop</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Geist', system-ui, sans-serif; background: #f5f5f5;
+      color: #2d3142; min-height: 100vh; display: flex; align-items: center;
+      justify-content: center; padding: 2rem; }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow { font-family: 'Geist Mono', ui-monospace, monospace;
+      font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em;
+      text-transform: uppercase; color: #4f5d75; margin-bottom: 0.5rem; }
+    h1 { font-family: 'Instrument Serif', 'Noto Serif', serif;
+      font-size: 2rem; font-weight: 400; letter-spacing: -0.02em;
+      line-height: 1.15; margin-bottom: 1rem; }
+    svg { width: 100%; min-width: 1120px; display: block; }
+    @page { size: A4 landscape; margin: 10mm; }
+    @media print {
+      body { padding: 0; }
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Schéma zapojenia 2/2 · K12 · hardvérový E-stop</p>
+    <h1>Plazmový stôl – napájanie a E-stop</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1120 792" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="k12-schema-napajanie-title k12-schema-napajanie-desc">
+        <title id="k12-schema-napajanie-title">Plazmový stôl – napájanie a E-stop</title>
+        <desc id="k12-schema-napajanie-desc">Napájanie stola zo siete cez zdroje 24 V a 36 V a hardvérový E-stop, ktorý cez bezpečnostné relé a stýkač K1 odpojí drivery a preruší spúšť horáka nezávisle od softvéru.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+  <path d="M 260,92 H 420" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="323.0" y="72" width="34" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="340" y="81" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">230 V</text>
+  <path d="M 660,92 H 820" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="725.5" y="72" width="29" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="740" y="81" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">24 V</text>
+  <path d="M 150,124 V 240" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="158.0" y="176" width="34" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="175.0" y="185" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">230 V</text>
+  <path d="M 150,304 V 420" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="158.0" y="356" width="34" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="175.0" y="365" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">230 V</text>
+  <path d="M 150,484 V 600" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="158.0" y="536" width="29" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="172.5" y="545" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">36 V</text>
+  <path d="M 540,124 V 230" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="548.0" y="171" width="29" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="562.5" y="180" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">24 V</text>
+  <path d="M 420,272 H 260" fill="none" stroke="#bf4520" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+  <rect x="313.0" y="252" width="54" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="340" y="261" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CIEVKA K1</text>
+  <path d="M 900,420 V 304 Q 900,296 892,296 H 660" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="759.0" y="304" width="34" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="776" y="313" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">2× NC</text>
+  <path d="M 540,314 V 420" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="548.0" y="361" width="44" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="570.0" y="370" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">KONTAKT</text>
+  <path d="M 660,264 H 932 Q 940,264 940,256 V 124" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+  <rect x="948.0" y="184" width="54" height="12" rx="2" fill="#f5f5f5"/>
+  <text x="975.0" y="193" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">STAV PC15</text>
+  <rect x="40" y="60" width="220" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="40" y="60" width="220" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+  <rect x="48" y="66" width="28" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="62.0" y="75" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SIEŤ</text>
+  <text x="150.0" y="98.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Sieť 230 V</text>
+  <text x="150.0" y="113.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">hlavný vypínač · istič</text>
+  <rect x="420" y="60" width="240" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="420" y="60" width="240" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="428" y="66" width="31" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="443.5" y="75" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ZDROJ</text>
+  <text x="540.0" y="98.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Zdroj 24 V</text>
+  <text x="540.0" y="113.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">doska · snímače · relé</text>
+  <rect x="820" y="60" width="240" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="820" y="60" width="240" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="828" y="66" width="44" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="850.0" y="75" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">RIADENIE</text>
+  <text x="940.0" y="98.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Manta M8P v2 + I/O doska</text>
+  <text x="940.0" y="113.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">ostáva napájaná</text>
+  <rect x="40" y="240" width="220" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="40" y="240" width="220" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="48" y="246" width="36" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="66.0" y="255" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">STÝKAČ</text>
+  <text x="150.0" y="278.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Stýkač K1</text>
+  <text x="150.0" y="293.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">AC strana zdroja 36 V</text>
+  <rect x="420" y="230" width="240" height="84" rx="6" fill="#f5f5f5"/>
+  <rect x="420" y="230" width="240" height="84" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+  <rect x="428" y="236" width="53" height="12" rx="2" fill="transparent" stroke="#bf4520" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="454.5" y="245" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">BEZPEČNOSŤ</text>
+  <text x="540.0" y="278.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Bezpečnostné relé</text>
+  <text x="540.0" y="293.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">kat. podľa posúdenia rizík</text>
+  <rect x="820" y="420" width="240" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="820" y="420" width="240" height="64" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+  <rect x="828" y="426" width="31" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="843.5" y="435" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">VSTUP</text>
+  <text x="940.0" y="458.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Tlačidlá E-STOP</text>
+  <text x="940.0" y="473.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">2 kanály · NC kontakty</text>
+  <rect x="40" y="420" width="220" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="40" y="420" width="220" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="48" y="426" width="31" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="63.5" y="435" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ZDROJ</text>
+  <text x="150.0" y="458.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Zdroj 36 V</text>
+  <text x="150.0" y="473.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">len drivery TB6600</text>
+  <rect x="420" y="420" width="240" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="420" y="420" width="240" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+  <rect x="428" y="426" width="36" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="446.0" y="435" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">PLAZMA</text>
+  <text x="540.0" y="458.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Spúšť horáka Proficut</text>
+  <text x="540.0" y="473.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">relé PF7 v sérii s kontaktom</text>
+  <rect x="40" y="600" width="220" height="64" rx="6" fill="#f5f5f5"/>
+  <rect x="40" y="600" width="220" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+  <rect x="48" y="606" width="40" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.4" stroke-width="0.8"/>
+  <text x="68.0" y="615" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DRIVERY</text>
+  <text x="150.0" y="638.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">5× TB6600</text>
+  <text x="150.0" y="653.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">motory bez napätia</text>
+  <text x="420" y="600" fill="#4f5d75" font-size="15" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">E-STOP bez softvéru: K1 odpojí 36 V driverov</text>
+  <text x="420" y="618" fill="#4f5d75" font-size="15" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">a kontakt bezpečnostného relé preruší spúšť horáka.</text>
+  <text x="420" y="660" fill="#4f5d75" font-size="15" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">Doska ostáva zapnutá a stav E-STOP iba hlási;</text>
+  <text x="420" y="678" fill="#4f5d75" font-size="15" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">reštart ide až po uvoľnení a potvrdení (reset).</text>
+  <line x1="40" y1="708" x2="1080" y2="708" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+  <text x="40" y="732" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGENDA</text>
+  <rect x="140" y="722" width="20" height="14" rx="3" fill="rgba(191,69,32,0.08)" stroke="#bf4520"/>
+  <text x="168" y="732" fill="#2d3142" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">bezpečnostný obvod</text>
+  <line x1="300" y1="729" x2="320" y2="729" stroke="#bf4520" stroke-width="1.2"/>
+  <text x="328" y="732" fill="#2d3142" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">odpojenie pohonov</text>
+  <line x1="454" y1="729" x2="474" y2="729" stroke="#4f5d75" stroke-width="1.2"/>
+  <text x="482" y="732" fill="#2d3142" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">napájanie / kontakt</text>
+  <line x1="620" y1="729" x2="640" y2="729" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4"/>
+  <text x="648" y="732" fill="#2d3142" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">iba hlásenie stavu</text>
+  <rect x="780" y="722" width="20" height="14" rx="3" fill="rgba(79,93,117,0.10)" stroke="#5a6580"/>
+  <text x="808" y="732" fill="#2d3142" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">vstup</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
