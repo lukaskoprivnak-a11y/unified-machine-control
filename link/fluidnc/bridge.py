@@ -126,6 +126,7 @@ class Bridge:
         self.job_message = ''
         self.job_progress = 0.
         self.job_size = 0
+        self.status_seq = 0
         self.job_pierces = []
         self.job_file = ''
         self.job_start = None
@@ -154,6 +155,7 @@ class Bridge:
 
     def on_status(self, st):
         prev = self.st.get('state')
+        self.status_seq += 1
         self.st.update(st)
         if 'wco' not in st and 'wpos' in st and 'mpos' in st:
             self.st['wco'] = [m - w for m, w in zip(st['mpos'], st['wpos'])]
@@ -764,9 +766,14 @@ class Bridge:
                 self.job_state not in ('printing', 'paused'):
             return
         self.client.realtime(grbl.RT_HOLD)
+        # Judge only reports sent after the hold: an older one may still
+        # say Idle while a job that was just started begins to move
+        seq = self.status_seq
         end = time.monotonic() + 5.
         while time.monotonic() < end:
-            if self.st['state'] in ('Idle', 'Alarm') or \
+            if self.status_seq < seq + 2:
+                pass
+            elif self.st['state'] in ('Idle', 'Alarm') or \
                     (self.st['state'] == 'Hold' and
                      self.st.get('substate') == '0'):
                 break
