@@ -20,6 +20,33 @@ function stamp() {
     + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
 }
 
+// Order of release versions like v0.1.2-rc, v0.1.2, v1.0.0-beta.2:
+// > 0 when a is newer. A release candidate is older than its release.
+// null when either one is not such a version (git describe strings)
+export function compareVersions(a, b) {
+  const p = (v) => {
+    const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?$/
+      .exec(String(v || ''));
+    return m ? [+m[1], +m[2], +m[3], m[4] || null] : null;
+  };
+  const x = p(a);
+  const y = p(b);
+  if (!x || !y) return null;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  if (x[3] === y[3]) return 0;
+  if (!x[3]) return 1;
+  if (!y[3]) return -1;
+  return x[3] < y[3] ? -1 : 1;
+}
+
+// A newer remote version can be installed; an older one cached from an
+// earlier check is not offered as an update
+export function isNewer(remote, local) {
+  if (!remote || remote === '?' || remote === local) return false;
+  const c = compareVersions(remote, local);
+  return c === null ? true : c > 0;
+}
+
 export class Updates {
   // ctx: api, esc, confirmBox, toast, log, jobRunning(), rerender()
   constructor(ctx) {
@@ -31,6 +58,24 @@ export class Updates {
     this.busy = '';
     this.loadedUpd = false;
     this.loadedBak = false;
+    // Result of the last check or update, always shown under the button
+    this.result = null;
+  }
+
+  setResult(ok, text) {
+    const d = new Date();
+    const hm = String(d.getHours()).padStart(2, '0') + ':'
+      + String(d.getMinutes()).padStart(2, '0');
+    this.result = { ok, text: hm + ' – ' + text };
+    this.ctx.toast(text);
+  }
+
+  // Components that can be updated: entries without any version (for
+  // example a core the API server cannot manage) are left out
+  components() {
+    const vi = (this.status || {}).version_info || {};
+    return Object.keys(vi).filter((n) => n !== 'system'
+      && (vi[n].version || vi[n].remote_version)).sort();
   }
 
   // ---------------------------------------------------------- data
@@ -46,9 +91,21 @@ export class Updates {
       const q = await c.api.call('printer.objects.query',
                                  { objects: { mcu: ['mcu_version'] } });
       this.mcu = (q.status.mcu || {}).mcu_version || null;
+      if (refresh) {
+        const vi = this.status.version_info || {};
+        const found = this.components().filter((n) =>
+          isNewer(vi[n].remote_version, vi[n].version))
+          .map((n) => n + ' ' + vi[n].remote_version);
+        this.setResult(true, found.length
+          ? t('upd_found') + ' ' + found.join(', ')
+          : t('upd_all_current'));
+      }
     } catch (e) {
       c.log('!! ' + e.message);
-      if (refresh) c.toast(t('upd_check') + ': ' + e.message);
+      if (refresh) {
+        this.setResult(false, /Method not found/i.test(e.message)
+          ? t('upd_no_manager') : t('upd_failed') + ' ' + e.message);
+      }
     }
     this.busy = '';
     c.rerender();
@@ -150,10 +207,17 @@ export class Updates {
         await this.createBackup((up ? 'pred-' : 'spat-') + name);
         await c.api.call(up ? 'machine.update.upgrade'
           : 'machine.update.rollback', { name });
-        c.toast(t(up ? 'upd_done' : 'upd_back_done') + ': ' + name);
+        this.setResult(true, t(up ? 'upd_done' : 'upd_back_done') + ': '
+                       + name);
+        if (name === 'unimo-studio') {
+          // The files of this page were replaced: load the new ones
+          this.setResult(true, t('upd_reload'));
+          setTimeout(() => location.reload(), 2500);
+        }
       } catch (e) {
         c.log('!! ' + name + ': ' + e.message);
-        c.toast(name + ': ' + e.message);
+        this.setResult(false, name + ': ' + t('upd_failed') + ' '
+                       + e.message);
       }
       this.busy = '';
       return this.loadStatus(false);
@@ -180,8 +244,13 @@ export class Updates {
       + c.esc(this.busy === 'refresh' ? t('upd_checking') : t('upd_check'))
       + '</button>'
       + (running ? '<span class="warn-text">' + c.esc(t('busy_job'))
-        + '</span>' : '') + '</div>';
-    const names = Object.keys(vi).filter((n) => n !== 'system').sort();
+        + '</span>' : '') + '</div>'
+      + (this.busy && this.busy !== 'refresh' && this.busy !== 'backup'
+        ? '<p class="acc-warn" role="status">' + c.esc(t('upd_running')
+          + ' ' + this.busy) + '</p>' : '')
+      + (this.result ? '<p class="' + (this.result.ok ? 'muted' : 'acc-warn')
+        + '" role="status">' + c.esc(this.result.text) + '</p>' : '');
+    const names = this.components();
     for (const n of names) {
       const v = vi[n];
       const ver = v.version || v.full_version_string || '?';
@@ -193,7 +262,7 @@ export class Updates {
         state = t('upd_invalid'); cls = 'bad';
       } else if (v.is_dirty) {
         state = t('upd_dirty'); cls = 'warn';
-      } else if (remote !== '?' && remote !== ver) {
+      } else if (isNewer(remote, ver)) {
         state = t('upd_available') + ' ' + remote; cls = 'accent';
       } else {
         state = t('upd_current'); cls = 'ok';

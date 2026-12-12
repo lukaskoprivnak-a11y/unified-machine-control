@@ -568,6 +568,15 @@ const T = {
     + 'before each and the previous version can be restored.'],
   upd_check: ['Skontrolovať aktualizácie', 'Check for updates'],
   upd_checking: ['Kontrolujem…', 'Checking…'],
+  upd_found: ['Dostupná aktualizácia:', 'Update available:'],
+  upd_all_current: ['Skontrolované – všetko je aktuálne.',
+                    'Checked – everything is up to date.'],
+  upd_failed: ['Chyba:', 'Error:'],
+  upd_no_manager: ['Server nemá zapnuté aktualizácie (sekcia update_manager '
+                   + 'v moonraker.conf).', 'The server has no updates '
+                   + 'enabled (update_manager section in moonraker.conf).'],
+  upd_reload: ['Studio je aktualizované – načítavam stránku znova…',
+               'Studio is updated – reloading the page…'],
   upd_do: ['Aktualizovať', 'Update'],
   upd_running: ['Aktualizujem…', 'Updating…'],
   upd_back: ['Vrátiť na', 'Roll back to'],
