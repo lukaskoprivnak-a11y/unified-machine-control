@@ -5,8 +5,8 @@ This file may be distributed under the terms of the GNU GPLv3 license.
 # K12: Inštalátor a systém na CM4 (eMMC)
 
 Stav: inštalátor `scripts/install-unimo.sh` napísaný, suchý beh
-(`--dry-run`) na VM prešiel. **Test na čistom systéme čaká na súhlas
-LuKa** (spôsob testu: kontajner na VM, nová VM alebo až CM4).
+(`--dry-run`) na VM prešiel a **test na čistom Debiane 13 v kontajneri
+prešiel** (2026-12-12, pozri časť 3). Zostáva test na CM4.
 
 Cieľ: na čistý Raspberry Pi OS Lite 64-bit na CM4002032 (2 GB RAM,
 32 GB eMMC, bez WiFi) jedným príkazom nainštalovať celé Unimo.
@@ -90,10 +90,45 @@ Po inštalácii: ID MCU z `ls /dev/serial/by-id/` do `[mcu] serial:`,
 |---|---|
 | syntax (`bash -n`), dĺžka riadkov | OK |
 | suchý beh na VM `cnc` so všetkými voľbami | OK (2026-12-12) |
-| čistý Debian 13 (x86) – celá inštalácia, Studio, API, služby po reštarte | čaká na súhlas |
+| čistý Debian 13 (x86) – celá inštalácia, Studio, API, služby po reštarte | OK (2026-12-12, kontajner) |
 | Raspberry Pi OS Lite 64-bit na CM4 | keď bude CM4 |
 
 Pri teste na čistom systéme sa overí: služby `unimo-core`, `moonraker`,
 `nginx` bežia aj po reštarte, Studio sa načíta, API `/printer/info`
 odpovedá (bez MCU hlási, že sa nevie pripojiť – očakávané), druhé
 spustenie inštalátora nič nepokazí.
+
+### Výsledok testu na čistom systéme (2026-12-12)
+
+Prostredie: kontajner `systemd-nspawn` na VM `cnc` s čistým Debianom 13
+(`debootstrap trixie`, iba `systemd`, `dbus`, `sudo`, `ca-certificates`,
+`locales`), používateľ `pi` so `sudo`. Po teste bol kontajner zmazaný.
+
+Postup: inštalácia s `--no-start` (štart služieb pri inštalácii bol v
+kontajneri zablokovaný, aby nekolidovali s VM), potom reštart kontajnera
+s vlastnou sieťou (`--private-network`) a kontrola služieb.
+
+Nájdené a opravené chyby:
+
+1. Na čistom systéme chýba `python3` a inštalátor ho potreboval na
+   prečítanie názvu z `branding/branding.json` ešte pred inštaláciou
+   balíkov (`python3: command not found`). Názov sa teraz číta cez
+   `sed`.
+2. S voľbou `--no-start` sa služba `moonraker` nezapla (`enable`) a po
+   reštarte nebežala. Teraz sa zapína vždy, voľba `--no-start` iba
+   vynechá okamžitý štart.
+
+Výsledok po oprave:
+
+| Kontrola | Výsledok |
+|---|---|
+| inštalácia na čistom systéme (`rc=0`) | OK |
+| druhé spustenie inštalátora | OK, nič nepokazilo |
+| po reštarte: `unimo-core`, `moonraker`, `nginx` aktívne, žiadna služba v stave failed | OK |
+| `GET :7125/server/info` | OK, `klippy_connected: true`, žiadne chybné komponenty |
+| `GET :7125/printer/info` | OK, stav `startup` (bez MCU – očakávané) |
+| Studio cez nginx `GET /` a API cez nginx `/server/info` | 200 / 200 |
+
+Poznámka: v kontajneri chýbal záznam názvu stroja v `/etc/hosts`
+(`sudo: unable to resolve host`). Raspberry Pi OS ho má, preto to
+inštalátor nerieši.

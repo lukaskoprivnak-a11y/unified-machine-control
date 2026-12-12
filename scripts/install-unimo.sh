@@ -224,6 +224,9 @@ fi
 run env MOONRAKER_DISABLE_SYSTEMCTL=y \
     "${MOONRAKER_DIR}/scripts/install-moonraker.sh" -z \
     -c "${DATA}/config/moonraker.conf" -d "${DATA}"
+# Enable it always (also with --no-start): after a reboot the API server
+# must come up with the core service.
+run sudo systemctl enable moonraker.service
 # Allow the API server to restart the core service
 ASVC="${DATA}/moonraker.asvc"
 if [ "${DRY}" = y ]; then
@@ -333,7 +336,6 @@ fi
 if [ "${START}" = y ]; then
     say "Starting services"
     run sudo systemctl restart "${CORE_SERVICE}.service"
-    run sudo systemctl enable moonraker.service
     run sudo systemctl restart moonraker.service
     run sudo systemctl reload-or-restart nginx
 fi
