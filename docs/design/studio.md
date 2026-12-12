@@ -338,7 +338,9 @@ repozitára) ho profil obsluhuje namiesto Studia z pracovnej kópie
 a API server ho spravuje ako `[update_manager unimo-studio]`
 `type: web`, `channel: beta` (berie aj pre-release). „Aktualizovať“
 stiahne zip najnovšieho vydania, „Vrátiť späť“ stiahne *prvú* prílohu
-predchádzajúceho vydania (preto poradie príloh). Prvá inštalácia:
+predchádzajúceho vydania (preto poradie príloh – GitHub ich radí podľa
+mena, licencia je preto `unimo-studio_LICENSE-GPLv3.txt`; zip má
+`COPYING` aj vo vnútri). Prvá inštalácia:
 `unzip -o unimo-studio.zip -d ~/unimo-studio` a reštart profilu.
 Most hlási API serveru ako „cestu Klippera“ svoj priečinok (nie
 repozitár), aby sa neponúkala git aktualizácia neexistujúceho jadra.

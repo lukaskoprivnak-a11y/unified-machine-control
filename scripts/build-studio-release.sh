@@ -9,7 +9,9 @@
 # (or commit) with the release_info.json the update manager of the API
 # server (Moonraker, type: web) reads: version, owner and project. The
 # zip goes to the GitHub release of the tag as its FIRST asset - a
-# rollback downloads the first asset of the previous release.
+# rollback downloads the first asset of the previous release, and GitHub
+# lists the assets by name (the license next to it:
+# unimo-studio_LICENSE-GPLv3.txt).
 #   scripts/build-studio-release.sh v0.1.1-rc [out-dir]
 # Install (once) into the folder the update manager keeps:
 #   unzip -o unimo-studio.zip -d ~/unimo-studio
@@ -22,11 +24,12 @@ OWNER=lukaskoprivnak-a11y
 PROJECT=unified-machine-control
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-git -C "$SRC" archive --format=tar "$TAG" studio/app branding \
+git -C "$SRC" archive --format=tar "$TAG" studio/app branding COPYING \
     | tar -x -C "$WORK"
 mkdir -p "$WORK/pkg"
 cp -r "$WORK/studio/app/." "$WORK/pkg/"
 cp -r "$WORK/branding" "$WORK/pkg/branding"
+cp "$WORK/COPYING" "$WORK/pkg/COPYING"
 rm -rf "$WORK/pkg/__pycache__"
 cat > "$WORK/pkg/release_info.json" <<JSON
 {
