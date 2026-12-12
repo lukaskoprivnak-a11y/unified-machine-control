@@ -124,6 +124,70 @@ export function highlightConfig(text, problems) {
   }).join('\n') + '\n';
 }
 
+// FluidNC config.yaml: two-space indentation, "key: value" or "key:"
+// for a group, "- item" lists, # comments. Returns [{line, level, msg}].
+const YAML_KEY_RE = /^(\s*)([A-Za-z0-9_./\-]+)\s*:(.*)$/;
+
+export function checkYaml(text) {
+  const out = [];
+  let hasAxes = false;
+  let prevIndent = 0;
+  let prevGroup = true;
+  text.split('\n').forEach((raw, i) => {
+    const n = i + 1;
+    const line = raw.replace(/\r$/, '');
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) return;
+    if (/^\s*\t/.test(line)) {
+      out.push({ line: n, level: 'error', msg: t('cfg_y_tab') });
+      return;
+    }
+    const indent = line.length - line.trimStart().length;
+    if (indent % 2) {
+      out.push({ line: n, level: 'error', msg: t('cfg_y_indent') });
+    }
+    if (indent > prevIndent && !prevGroup) {
+      out.push({ line: n, level: 'error', msg: t('cfg_y_deeper') });
+    }
+    if (trimmed.startsWith('- ')) {
+      prevIndent = indent;
+      prevGroup = false;
+      return;
+    }
+    const m = YAML_KEY_RE.exec(line);
+    if (!m) {
+      out.push({ line: n, level: 'error', msg: t('cfg_y_syntax') });
+      return;
+    }
+    if (indent === 0 && m[2] === 'axes') hasAxes = true;
+    prevIndent = indent;
+    prevGroup = m[3].split('#')[0].trim() === '';
+  });
+  if (!hasAxes) out.push({ line: 1, level: 'error', msg: t('cfg_y_axes') });
+  return out;
+}
+
+export function highlightYaml(text, problems) {
+  const bad = new Map();
+  (problems || []).forEach((p) => {
+    if (!bad.has(p.line) || p.level === 'error') bad.set(p.line, p.level);
+  });
+  return text.split('\n').map((raw, i) => {
+    const line = raw.replace(/\r$/, '');
+    let h;
+    if (line.trim().startsWith('#')) {
+      h = '<span class="c-com">' + escHtml(line) + '</span>';
+    } else {
+      const m = YAML_KEY_RE.exec(line);
+      h = m ? escHtml(m[1]) + '<span class="' + (m[3].trim() ? 'c-key'
+        : 'c-sec') + '">' + escHtml(m[2]) + '</span>:<span class="c-val">'
+        + escHtml(m[3]) + '</span>' : escHtml(line);
+    }
+    const lv = bad.get(i + 1);
+    return lv ? '<span class="c-' + lv + '">' + (h || ' ') + '</span>' : h;
+  }).join('\n') + '\n';
+}
+
 export class ConfigEditor {
   // ctx: api, esc, confirmBox, toast, log, jobRunning(), can(),
   //      rerender()
@@ -137,6 +201,11 @@ export class ConfigEditor {
     this.lastBackup = '';
     this.busy = false;
     this.bound = false;
+    this.mode = 'cfg';        // 'cfg' (core) or 'fluidnc' (config.yaml)
+  }
+
+  fluidnc() {
+    return ((this.ctx.api.status.machine || {}).backend) === 'fluidnc';
   }
 
   $(id) { return document.getElementById(id); }
@@ -159,6 +228,15 @@ export class ConfigEditor {
 
   renderSection() {
     const c = this.ctx;
+    if (this.fluidnc()) {
+      const f = ((c.api.status.machine || {}).fluidnc || {});
+      return '<p class="muted">' + c.esc(t('cfg_fnc_note')) + '</p>'
+        + '<div class="set-row"><div class="lbl"><b class="mono">'
+        + c.esc(f.config_file || 'config.yaml') + '</b><span>FluidNC '
+        + c.esc(f.version || '') + '</span></div><button class="b-accent"'
+        + ' data-act="cfg-open-fluidnc">' + c.esc(t('cfg_open'))
+        + '</button></div>';
+    }
     if (!this.loaded) this.loadFiles();
     const rows = this.files.map((p) => '<div class="set-row"><div class="lbl">'
       + '<b class="mono">' + c.esc(p) + '</b></div><button class="b-accent"'
@@ -209,12 +287,41 @@ export class ConfigEditor {
       c.toast(t('cfg_load_err') + ': ' + e.message);
       return;
     }
+    this.mode = 'cfg';
+    this.$('cfg-save-restart').hidden = false;
     this.path = path;
     this.lastBackup = '';
     this.$('cfg-file').textContent = path;
     this.$('cfg-text').value = this.orig;
     this.$('cfg-editor').hidden = false;
     this.status('');
+    this.update();
+    this.$('cfg-text').scrollTop = 0;
+    this.syncScroll();
+  }
+
+  // config.yaml of the FluidNC board, through the bridge (admin only,
+  // the API server checks it too)
+  async openFluidnc() {
+    const c = this.ctx;
+    if (!c.can('settings')) { c.toast(t('cfg_admin_only')); return; }
+    this.bind();
+    let r;
+    try {
+      r = await c.api.call('printer.fluidnc.config_read');
+    } catch (e) {
+      c.toast(t('cfg_load_err') + ': ' + e.message);
+      return;
+    }
+    this.mode = 'fluidnc';
+    this.orig = r.text;
+    this.path = r.filename;
+    this.lastBackup = '';
+    this.$('cfg-file').textContent = 'FluidNC: ' + r.filename;
+    this.$('cfg-save-restart').hidden = true;
+    this.$('cfg-text').value = this.orig;
+    this.$('cfg-editor').hidden = false;
+    this.status(t('cfg_fnc_hint'));
     this.update();
     this.$('cfg-text').scrollTop = 0;
     this.syncScroll();
@@ -230,8 +337,10 @@ export class ConfigEditor {
 
   update(announce) {
     const text = this.$('cfg-text').value;
-    this.problems = checkConfig(text, this.files);
-    this.$('cfg-hl').innerHTML = highlightConfig(text, this.problems);
+    const yaml = this.mode === 'fluidnc';
+    this.problems = yaml ? checkYaml(text) : checkConfig(text, this.files);
+    this.$('cfg-hl').innerHTML = yaml ? highlightYaml(text, this.problems)
+      : highlightConfig(text, this.problems);
     const n = text.split('\n').length;
     let g = '';
     for (let i = 1; i <= n; i++) g += i + '\n';
@@ -330,6 +439,10 @@ export class ConfigEditor {
     }
     if (restart && c.jobRunning()) { c.toast(t('busy_job')); return; }
     const text = this.$('cfg-text').value;
+    if (this.mode === 'fluidnc') {
+      await this.saveFluidnc(text);
+      return;
+    }
     const q = (restart ? t('cfg_confirm_restart') : t('cfg_confirm_save'))
       .replace('{f}', this.path);
     if (!await c.confirmBox(q)) return;
@@ -342,6 +455,29 @@ export class ConfigEditor {
       this.status(t('cfg_saved').replace('{b}', this.lastBackup), 'ok');
       c.log(t('cfg_saved').replace('{b}', this.lastBackup));
       if (restart) await this.restartCore();
+    } catch (e) {
+      this.status(t('cfg_save_err') + ': ' + e.message, 'bad');
+    }
+    this.setBusy(false);
+  }
+
+  // The bridge backs the old file up and uploads the new one; FluidNC
+  // reads it at its next start (restart of the board is up to the user)
+  async saveFluidnc(text) {
+    const c = this.ctx;
+    if (c.jobRunning()) { c.toast(t('busy_job')); return; }
+    if (!await c.confirmBox(t('cfg_fnc_confirm').replace('{f}', this.path))) {
+      return;
+    }
+    this.setBusy(true);
+    try {
+      const r = await c.api.call('printer.fluidnc.config_write', { text });
+      this.orig = text;
+      this.lastBackup = r.backup;
+      this.update();
+      const b = String(r.backup).split('/').pop();
+      this.status(t('cfg_fnc_saved').replace('{b}', b), 'ok');
+      c.log(t('cfg_fnc_saved').replace('{b}', b));
     } catch (e) {
       this.status(t('cfg_save_err') + ': ' + e.message, 'bad');
     }

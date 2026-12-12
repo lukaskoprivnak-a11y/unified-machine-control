@@ -4,7 +4,9 @@
 //
 // Needs Playwright with Chromium and the sim stack with the interface at
 // http://<host>/studio/ (scripts/install-studio.sh).
-// Usage: node scripts/studio_test.js [url] [screenshot-dir]
+// Usage: node scripts/studio_test.js [url] [screenshot-dir] [PIN]
+// With role protection on the server (studio_access) the test logs in
+// with the admin PIN (default 1234).
 // Moves the SIMULATED machine only - never run against a real machine.
 //
 // Copyright (C) 2026  LuKo
@@ -14,6 +16,7 @@
 const { chromium, devices } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost/studio/';
 const SHOTS = process.argv[3] || '.';
+const ADMIN_PIN = process.argv[4] || '1234';
 const SIZES = [[1280, 1024], [1920, 1080]];
 const DEMO = 'studio_demo_nest.nc';
 
@@ -39,11 +42,19 @@ function demoProgram() {
   return L.join('\n') + '\n';
 }
 
+// Admin token of the role protection (studio_access), null without it
+let TOKEN = null;
+function apiUrl(path, base) {
+  const u = new URL(path, base);
+  if (TOKEN) u.searchParams.set('studio_token', TOKEN);
+  return u;
+}
+
 async function upload(base, name, text, root) {
   const fd = new FormData();
   if (root) fd.append('root', root);
   fd.append('file', new Blob([text]), name);
-  const r = await fetch(new URL('/server/files/upload', base), {
+  const r = await fetch(apiUrl('/server/files/upload', base), {
     method: 'POST', body: fd });
   if (!r.ok) throw new Error('upload ' + r.status);
 }
@@ -243,7 +254,7 @@ async function configEditorTest(p, ok) {
     await upload(BASE, 'printer.cfg', orig, 'config');
     for (const f of await cfgList()) {
       if (f.startsWith('unimo_cfg_backups/') && !before.includes(f)) {
-        await fetch(new URL('/server/files/config/' + f, BASE),
+        await fetch(apiUrl('/server/files/config/' + f, BASE),
                     { method: 'DELETE' });
       }
     }
@@ -255,6 +266,17 @@ async function configEditorTest(p, ok) {
 
 // Phone: one scrolled page with status, position, preview, cycle
 // buttons, E-STOP and jog; the other views behind the menu button
+// Admin rights when the server protects the roles (studio_access)
+async function admin(p) {
+  await p.waitForFunction(() => window.studio.access.installed !== null,
+                          null, { timeout: 15000 });
+  await p.evaluate((pin) => {
+    const a = window.studio.access;
+    return a.installed && a.role() !== 'admin' ? a.login(pin) : null;
+  }, ADMIN_PIN);
+  TOKEN = await p.evaluate(() => window.studio.access.token());
+}
+
 async function phoneTest(b, ok, errs) {
   const ctx = await b.newContext({ ...devices['iPhone 13'] });
   const p = await ctx.newPage();
@@ -262,6 +284,7 @@ async function phoneTest(b, ok, errs) {
   await p.goto(BASE);
   await p.waitForFunction(() => window.studio.api.connected &&
     window.studio.api.status.machine, null, { timeout: 15000 });
+  await admin(p);
   await p.waitForTimeout(1500);
   const check = () => p.evaluate(() => {
     const W = innerWidth;
@@ -334,6 +357,7 @@ async function main() {
     await p.reload();
     await p.waitForFunction(() => window.studio.api.connected &&
       window.studio.api.status.machine, null, { timeout: 15000 });
+    await admin(p);
     await p.waitForTimeout(1500);
     // No virtual sheet or sheet map left over from an earlier run
     await p.evaluate(() => window.studio.api.gcode(
@@ -390,6 +414,7 @@ async function main() {
     await p.reload();
     await p.waitForFunction(() => window.studio.api.connected &&
       window.studio.api.status.machine, null, { timeout: 15000 });
+    await admin(p);
     await p.waitForTimeout(1000);
     if (w === 1280) {
       // Known start: homed, G54 without offsets
@@ -622,16 +647,18 @@ async function main() {
       ok.material_saved = await p.evaluate(() =>
         window.studio.store.get('materials')[1].pierce_delay === 0.9);
       await p.screenshot({ path: SHOTS + '/studio-materials.png' });
-      // Access: this stack has no studio_access component, so the panel
-      // says the server is unprotected and keeps full access (the roles
-      // are tested against the mill stack by studio_access_test.js)
+      // Access: without the studio_access component the panel says the
+      // server is unprotected and keeps full access; with it the test is
+      // logged in as admin (the roles themselves are tested by
+      // studio_access_test.py / .js)
       await p.click('[data-tab="settings"]');
       await p.click('[data-sec="access"]');
       await p.waitForTimeout(300);
-      ok.access_fallback = await p.evaluate(() =>
-        window.studio.access.installed === false &&
-        window.studio.access.role() === 'admin' &&
-        !!document.querySelector('#settings-rows .acc-warn'));
+      ok.access_panel = await p.evaluate(() => {
+        const a = window.studio.access;
+        const warn = !!document.querySelector('#settings-rows .acc-warn');
+        return a.role() === 'admin' && (a.installed ? !warn : warn);
+      });
       await p.screenshot({ path: SHOTS + '/studio-access-open.png' });
       for (const sec of ['machine', 'plasma', 'network']) {
         await p.click('[data-sec="' + sec + '"]');

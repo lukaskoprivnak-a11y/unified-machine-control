@@ -407,6 +407,65 @@ const T = {
   type_laser: ['laser', 'laser'],
   type_printer: ['3D tlačiareň', '3D printer'],
   type_arm: ['robotické rameno', 'robot arm'],
+  set_plasma_fnc: ['FluidNC horák iba zapína a vypína (M3/M5). Výšky a '
+    + 'časy prepichnutia sú v programe; Arc OK a THC sú iba s Unimo jadrom.',
+    'FluidNC only switches the torch (M3/M5). Pierce heights and delays '
+    + 'are in the program; Arc OK and THC need the Unimo core.'],
+  core_only: ['iba Unimo jadro', 'Unimo core only'],
+  ft_yes: ['áno', 'yes'],
+  fnc_note: ['Stroj riadi doska FluidNC cez most Unimo. Program beží z '
+    + 'pamäte dosky, takže výpadok WiFi rez nezastaví. E-STOP je '
+    + 'hardvérový na doske.', 'A FluidNC board drives the machine through '
+    + 'the Unimo bridge. The program runs from the memory of the board, so '
+    + 'a WiFi loss does not stop the cut. The E-STOP is hardware on the '
+    + 'board.'],
+  fnc_backend: ['Riadenie', 'Controller'],
+  fnc_link: ['Spojenie', 'Link'],
+  fnc_state: ['Stav dosky', 'Board state'],
+  fnc_config: ['Konfigurácia dosky', 'Board configuration'],
+  fnc_features: ['Funkcie s FluidNC', 'Features with FluidNC'],
+  ft_motion: ['Poloha, referovanie, jog, hold, korekcie, G54–G59',
+              'Position, homing, jog, hold, overrides, G54–G59'],
+  ft_probe: ['Sondovanie G38.2, dotyk plazmy', 'Probing G38.2, plasma touch'],
+  ft_program: ['Beh programu z pamäte dosky', 'Program run from the board'],
+  ft_check: ['Kontrola programu (rozsah, kódy)',
+             'Program check (travel, codes)'],
+  ft_torch: ['Horák M3/M5', 'Torch M3/M5'],
+  ft_arc_ok: ['Čakanie na Arc OK, strata oblúka', 'Wait for Arc OK, arc loss'],
+  ft_thc: ['THC (výška podľa napätia)', 'THC (height by voltage)'],
+  ft_sheet_map: ['Mapa plechu', 'Sheet map'],
+  ft_profile_split: ['Delenie dlhých profilov', 'Long profile splitting'],
+  ft_materials: ['Materiál nastaví horák', 'Material sets the torch'],
+  ft_tools: ['Tabuľka nástrojov', 'Tool table'],
+  ft_config: ['Úprava konfigurácie (Správca)', 'Config editing (admin)'],
+  mat_fnc: ['S FluidNC sa materiál do horáka nenastavuje: výšky a časy '
+    + 'prepichnutia musia byť v programe (postprocesor). Tabuľka slúži ako '
+    + 'prehľad.', 'With FluidNC the material is not sent to the torch: '
+    + 'pierce heights and delays must be in the program (post processor). '
+    + 'The table is for reference.'],
+  cfg_fnc_note: ['config.yaml dosky FluidNC. Pred každým uložením sa '
+    + 'pôvodný súbor zálohuje do config/fluidnc_backups. Doska ho použije '
+    + 'až po reštarte.', 'config.yaml of the FluidNC board. Before every '
+    + 'save the old file is backed up to config/fluidnc_backups. The board '
+    + 'uses it after a restart.'],
+  cfg_fnc_hint: ['FluidNC config.yaml – zmena sa prejaví po reštarte dosky.',
+                 'FluidNC config.yaml – takes effect after a board restart.'],
+  cfg_fnc_confirm: ['Uložiť {f} do dosky FluidNC? Pôvodný súbor sa '
+    + 'zálohuje. Doska ho načíta až po reštarte (vypni a zapni ju, keď '
+    + 'stroj stojí).', 'Save {f} to the FluidNC board? The old file is '
+    + 'backed up. The board reads it after a restart (power-cycle it '
+    + 'while the machine is stopped).'],
+  cfg_fnc_saved: ['Uložené do FluidNC, záloha {b}. Platí po reštarte dosky.',
+                  'Saved to FluidNC, backup {b}. Active after a board '
+                  + 'restart.'],
+  cfg_y_tab: ['Tabulátor – YAML potrebuje medzery', 'Tab – YAML needs '
+    + 'spaces'],
+  cfg_y_indent: ['Odsadenie musí byť po dvoch medzerách', 'Indent by two '
+    + 'spaces'],
+  cfg_y_deeper: ['Odsadené viac, ale riadok vyššie nie je skupina',
+                 'Indented, but the line above is not a group'],
+  cfg_y_syntax: ['Očakáva sa „kľúč: hodnota“', 'Expected "key: value"'],
+  cfg_y_axes: ['Chýba sekcia axes:', 'The axes: section is missing'],
   set_plasma_note: ['Hodnoty horáka nastaví výber materiálu.',
                     'The torch values are set by the material selection.'],
   sp_arc_timeout: ['Čakanie na Arc OK', 'Arc OK timeout'],

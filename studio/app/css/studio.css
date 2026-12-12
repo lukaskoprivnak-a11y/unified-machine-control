@@ -272,6 +272,14 @@ input, select { font: inherit; color: var(--text); background: var(--field);
 .toggle.on { justify-content: flex-end; background: var(--accent); }
 .set-val { flex-shrink: 0; font-weight: 600; padding: 12px 16px;
   border-radius: var(--radius-s); background: var(--raised); }
+/* FluidNC backend: features of the Unimo core only */
+.core-only .v { color: var(--muted); font-size: 15px; }
+.ft-table { display: flex; flex-direction: column; }
+.ft-row { display: flex; justify-content: space-between; gap: 12px;
+  padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.ft-row b.ok { color: var(--green); }
+.ft-row b.off { color: var(--muted); font-weight: 500; }
+
 /* Settings / Access */
 .acc-warn { padding: 12px 16px; border-radius: var(--radius-s);
   background: var(--orange-soft); color: var(--text);

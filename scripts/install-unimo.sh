@@ -24,6 +24,17 @@
 #   --dns <ip>          DNS server for --static-ip (default: gateway)
 #   --build-firmware    build the Manta M8P v2 firmware into out-manta/
 #                       (never flashes it)
+#   --backend <name>    core (default): the motion core drives a Klipper
+#                       type board; fluidnc: no core, the FluidNC bridge
+#                       (link/fluidnc) talks to a FluidNC board instead
+#   --fluidnc-host <ip> address of the FluidNC board (WiFi, telnet + HTTP)
+#   --fluidnc-serial <dev>  USB serial of the FluidNC board instead of
+#                       telnet, e.g. /dev/ttyUSB0 (files still need WiFi)
+#   --machine <type>    machine type for the FluidNC bridge: plasma
+#                       (default), laser or mill
+#   --kiosk             Raspberry Pi OS with desktop: log in on its own
+#                       and open Studio full screen on the local monitor
+#                       (touch screen), no screen blanking
 #   --no-start          install, but do not start the services
 #   --dry-run           print what would be done, change nothing
 #
@@ -37,8 +48,11 @@
 #   5. API server (Moonraker, upstream) with its own installer, plus the
 #      components of link/components (roles of the web interface)
 #   6. web interface (Unimo Studio) served by nginx at http://<host>/
-#   7. optional: CM4 USB, fixed IP, firmware build
-# It never flashes firmware and never moves a machine.
+#   7. optional: CM4 USB, fixed IP, firmware build, kiosk
+# With --backend fluidnc steps 2 and 4 are replaced by the bridge service
+# <name>-fluidnc.service and its config fluidnc.cfg (never overwritten).
+# It never flashes firmware, never writes to a FluidNC board and never
+# moves a machine. The bridge only starts when the board address is given.
 set -eu
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -48,6 +62,7 @@ MOONRAKER_DIR="${HOME}/moonraker"
 MOONRAKER_URL="https://github.com/Arksine/moonraker.git"
 SAMPLE="sample-plasma-table-manta-m8p-v2.cfg"
 CM4=n; STATIC_IP=""; GATEWAY=""; DNS=""; FIRMWARE=n; START=y; DRY=n
+BACKEND=core; FNC_HOST=""; FNC_SERIAL=""; FNC_MACHINE=plasma; KIOSK=n
 
 usage() { sed -n '/^# Options:/,/^# What it does/p' "$0" | sed 's/^# \?//'; }
 
@@ -59,6 +74,11 @@ while [ $# -gt 0 ]; do
         --gateway) GATEWAY="$2"; shift;;
         --dns) DNS="$2"; shift;;
         --build-firmware) FIRMWARE=y;;
+        --backend) BACKEND="$2"; shift;;
+        --fluidnc-host) FNC_HOST="$2"; shift;;
+        --fluidnc-serial) FNC_SERIAL="$2"; shift;;
+        --machine) FNC_MACHINE="$2"; shift;;
+        --kiosk) KIOSK=y;;
         --no-start) START=n;;
         --dry-run) DRY=y;;
         -h|--help) usage; exit 0;;
@@ -104,6 +124,18 @@ fi
 if [ ! -f "${REPO}/config/${SAMPLE}" ]; then
     echo "Sample config not found: config/${SAMPLE}"; exit 1
 fi
+case "${BACKEND}" in
+    core|fluidnc) ;;
+    *) echo "--backend must be core or fluidnc"; exit 2;;
+esac
+case "${FNC_MACHINE}" in
+    plasma|laser|mill) ;;
+    *) echo "--machine must be plasma, laser or mill"; exit 2;;
+esac
+if [ "${BACKEND}" = fluidnc ] && { [ "${CM4}" = y ] || \
+        [ "${FIRMWARE}" = y ]; }; then
+    echo "--cm4 and --build-firmware belong to the core backend"; exit 2
+fi
 if [ -n "${STATIC_IP}" ] && [ -z "${GATEWAY}" ]; then
     echo "--static-ip needs --gateway"; exit 2
 fi
@@ -116,6 +148,7 @@ if [ -z "${NAME}" ]; then
     exit 1
 fi
 CORE_SERVICE="${NAME}-core"
+[ "${BACKEND}" = fluidnc ] && CORE_SERVICE="${NAME}-fluidnc"
 USER_NAME=$(id -un)
 echo "Installing ${NAME} from ${REPO} for user ${USER_NAME}"
 [ "${DRY}" = y ] && echo "(dry run: nothing is changed)"
@@ -123,9 +156,16 @@ echo "Installing ${NAME} from ${REPO} for user ${USER_NAME}"
 # --- 1. packages ----------------------------------------------------------
 say "System packages"
 PKGS="git python3 python3-venv python3-dev libffi-dev build-essential"
-PKGS="${PKGS} libncurses-dev libusb-1.0-0 pkg-config"
-PKGS="${PKGS} gcc-arm-none-eabi binutils-arm-none-eabi"
-PKGS="${PKGS} libnewlib-arm-none-eabi dfu-util nginx"
+if [ "${BACKEND}" = core ]; then
+    PKGS="${PKGS} libncurses-dev libusb-1.0-0 pkg-config"
+    PKGS="${PKGS} gcc-arm-none-eabi binutils-arm-none-eabi"
+    PKGS="${PKGS} libnewlib-arm-none-eabi dfu-util"
+else
+    # The bridge needs only the standard library (pyserial for USB)
+    PKGS="${PKGS} python3-serial"
+fi
+PKGS="${PKGS} nginx curl"
+[ "${KIOSK}" = y ] && PKGS="${PKGS} chromium"
 run sudo apt-get update
 # shellcheck disable=SC2086
 run sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ${PKGS}
@@ -133,6 +173,7 @@ run sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ${PKGS}
 run sudo usermod -aG dialout,tty "${USER_NAME}"
 
 # --- 2. python environment ------------------------------------------------
+if [ "${BACKEND}" = core ]; then
 say "Python environment ${PYENV}"
 if [ ! -x "${PYENV}/bin/python" ]; then
     run python3 -m venv "${PYENV}"
@@ -143,13 +184,46 @@ run "${PYENV}/bin/pip" install -q -r \
 # Build the C helper once (avoids a delay at the first start)
 run "${PYENV}/bin/python" -c "import sys; sys.path.insert(0, '${REPO}/klippy');\
  import chelper; chelper.get_ffi()"
+fi
 
 # --- 3. data folders and configs ------------------------------------------
 say "Data folder ${DATA}"
 for d in config logs gcodes comms database; do
     run mkdir -p "${DATA}/${d}"
 done
-if [ ! -f "${DATA}/config/printer.cfg" ]; then
+if [ "${BACKEND}" = fluidnc ]; then
+    if [ ! -f "${DATA}/config/fluidnc.cfg" ]; then
+        if [ -n "${FNC_SERIAL}" ]; then
+            SER="serial: ${FNC_SERIAL}"
+        else
+            SER="#serial: /dev/ttyUSB0"
+        fi
+        write_user "${DATA}/config/fluidnc.cfg" <<EOF
+# FluidNC bridge (written by scripts/install-unimo.sh)
+[fluidnc]
+# WiFi address of the board (telnet port 23, HTTP port 80)
+host: ${FNC_HOST:-192.168.1.???}
+telnet_port: 23
+http_port: 80
+# USB instead of telnet (files still go over WiFi)
+${SER}
+#baud: 115200
+machine_type: ${FNC_MACHINE}
+# auto: SD card when present, else the flash (LocalFS)
+program_storage: auto
+gcode_dir: ${DATA}/gcodes
+backup_dir: ${DATA}/config/fluidnc_backups
+# Touch-off of the floating head: feed, max. distance, switch travel
+touch_feed: 300
+touch_distance: 80
+touch_offset: 0
+touch_retract: 5
+EOF
+        echo "  fluidnc.cfg written (check host and touch_offset)"
+    else
+        echo "  fluidnc.cfg exists, left unchanged"
+    fi
+elif [ ! -f "${DATA}/config/printer.cfg" ]; then
     run cp "${REPO}/config/${SAMPLE}" "${DATA}/config/printer.cfg"
     echo "  printer.cfg from config/${SAMPLE} (edit [mcu] serial)"
 else
@@ -191,6 +265,30 @@ else
 fi
 
 # --- 4. core service ------------------------------------------------------
+if [ "${BACKEND}" = fluidnc ]; then
+say "FluidNC bridge service ${CORE_SERVICE}.service"
+write_root "/etc/systemd/system/${CORE_SERVICE}.service" <<EOF
+[Unit]
+Description=${NAME} FluidNC bridge (FluidNC board behind the API server)
+Documentation=${REPO}/docs/design/fluidnc-backend.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=${USER_NAME}
+SupplementaryGroups=dialout tty
+WorkingDirectory=${REPO}
+ExecStart=/usr/bin/python3 ${REPO}/link/fluidnc/bridge.py \
+ -c ${DATA}/config/fluidnc.cfg -l ${DATA}/logs/fluidnc.log \
+ -a ${DATA}/comms/klippy.sock
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+else
 say "Core service ${CORE_SERVICE}.service"
 write_root "/etc/systemd/system/${CORE_SERVICE}.service" <<EOF
 [Unit]
@@ -213,6 +311,7 @@ RestartSec=10
 [Install]
 WantedBy=multi-user.target
 EOF
+fi
 run sudo systemctl daemon-reload
 run sudo systemctl enable "${CORE_SERVICE}.service"
 
@@ -336,10 +435,55 @@ if [ "${FIRMWARE}" = y ]; then
          "explicit confirmation)"
 fi
 
+if [ "${KIOSK}" = y ]; then
+    say "Kiosk: Studio full screen on the local monitor"
+    if ! command -v labwc > /dev/null && [ "${DRY}" = n ]; then
+        echo "  labwc not found: needs Raspberry Pi OS with desktop"; exit 1
+    fi
+    # Desktop with automatic login, no screen blanking
+    run sudo raspi-config nonint do_boot_behaviour B4
+    run sudo raspi-config nonint do_blanking 1
+    run mkdir -p "${HOME}/.config/labwc" "${HOME}/.local/bin"
+    KIOSK_BIN="${HOME}/.local/bin/${NAME}-kiosk"
+    write_user "${KIOSK_BIN}" <<'EOF'
+#!/bin/sh
+# Studio in kiosk mode (written by scripts/install-unimo.sh)
+# Wait for the web server, then open Studio full screen
+i=0
+while [ $i -lt 60 ] && ! curl -fs -o /dev/null http://localhost/; do
+    i=$((i + 1)); sleep 1
+done
+exec chromium --kiosk --noerrdialogs --disable-infobars \
+    --no-first-run --disable-session-crashed-bubble \
+    --disable-features=Translate --overscroll-history-navigation=0 \
+    --disable-pinch --password-store=basic http://localhost/
+EOF
+    run chmod +x "${KIOSK_BIN}"
+    AUTO="${HOME}/.config/labwc/autostart"
+    if [ "${DRY}" = y ]; then
+        echo "  [dry-run] add ${KIOSK_BIN} to ${AUTO}"
+    elif ! grep -q "${NAME}-kiosk" "${AUTO}" 2>/dev/null; then
+        echo "${KIOSK_BIN} &" >> "${AUTO}"
+    fi
+    echo "  active after a reboot; touch mapping and resolution:"\
+         "docs/design/fluidnc-rpi4-instalacia.md"
+fi
+
 # --- start ----------------------------------------------------------------
+BRIDGE_START=y
+if [ "${BACKEND}" = fluidnc ] && [ -z "${FNC_HOST}" ] && \
+        [ -z "${FNC_SERIAL}" ]; then
+    BRIDGE_START=n
+fi
 if [ "${START}" = y ]; then
     say "Starting services"
-    run sudo systemctl restart "${CORE_SERVICE}.service"
+    if [ "${BRIDGE_START}" = y ]; then
+        run sudo systemctl restart "${CORE_SERVICE}.service"
+    else
+        echo "  ${CORE_SERVICE} not started: set host in"\
+             "${DATA}/config/fluidnc.cfg, then"\
+             "sudo systemctl start ${CORE_SERVICE}"
+    fi
     run sudo systemctl restart moonraker.service
     run sudo systemctl reload-or-restart nginx
 fi
@@ -347,7 +491,11 @@ fi
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 say "Done"
 echo "  Studio:   http://${IP:-<ip>}/"
-echo "  config:   ${DATA}/config/printer.cfg"
+if [ "${BACKEND}" = fluidnc ]; then
+    echo "  config:   ${DATA}/config/fluidnc.cfg"
+else
+    echo "  config:   ${DATA}/config/printer.cfg"
+fi
 echo "  logs:     ${DATA}/logs/"
 echo "  services: ${CORE_SERVICE}, moonraker, nginx"
 echo "  Log out and in again (group dialout) before using a USB MCU."

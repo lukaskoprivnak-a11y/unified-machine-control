@@ -297,6 +297,28 @@ záložka Nástroje – podrobnosti v `frezovanie.md`. Simulovaná fréza:
 `scripts/sim-machine-stack.sh mill start` → `http://<VM>:8082/studio/`,
 test `scripts/studio_mill_test.js`.
 
+## Časť 11 – FluidNC backend
+
+Studio ovláda aj dosku FluidNC (Doberman) cez most `link/fluidnc` –
+návrh v `fluidnc-backend.md`, inštalácia na Raspberry Pi 4 v
+`fluidnc-rpi4-instalacia.md`. Studio sa nemení podľa backendu, iba
+podľa `machine.backend` a `machine.features`:
+
+- hlavička ukazuje „FluidNC <verzia>“,
+- funkcie iba pre Unimo jadro (Arc OK, THC, fázy horáka, Použiť
+  materiál, mapa plechu) sú skryté alebo označené „iba Unimo jadro“,
+- Nastavenie → Stroj: stav spojenia a tabuľka funkcií FluidNC / Unimo
+  jadro,
+- Nastavenie → Konfigurácia: editor `config.yaml` (iba Správca),
+  kontrola YAML (tabulátory, odsadenie, sekcia `axes:`), potvrdenie a
+  záloha predchádzajúceho súboru pred každým uložením,
+- priebeh programu v náhľade: FluidNC hlási iba percentá (`SD:`), most
+  z nich odhadne pozíciu v súbore, náhľad a počet prepálení idú podľa
+  nej.
+
+Simulácia: `scripts/sim-machine-stack.sh fluidnc start` →
+`http://<VM>:8083/studio/`, test `scripts/studio_fluidnc_test.js`.
+
 ## Testovanie
 
 `node scripts/studio_test.js [url] [priečinok-na-snímky]` (Playwright,
@@ -323,3 +345,12 @@ rozloženie 1280×1024 a 1920×1080, ciele ≥ 44 px, SK/EN texty, cieľová
 teplota cez klávesnicu, predvoľba PLA, ohrev a história v grafe, bublina
 grafu, vysunutie 5 mm po zahriatí, ventilátor 50 %, M221/M220, pressure
 advance, výmena T1/T0 a meranie mapy podložky zo simulovaného povrchu.
+
+`node scripts/studio_fluidnc_test.js [url] [priečinok-na-snímky] [PIN]`
+(časť 11, FluidNC emulátor + most na porte 8083): hlavička FluidNC,
+referencovanie z pruhu alarmu, krokový posun, nulovanie, korekcia
+posuvu a rýchloposuvu, dlaždica „iba Unimo jadro“, dotyk materiálu
+G38.2, kontrola programu, nahratie do pamäte dosky a beh (priebeh v
+náhľade, pozastavenie, pokračovanie, dokončenie, prepálenia), konzola
+`$I`, tabuľka funkcií, editor config.yaml so zálohou a odmietnutím
+tabulátora, angličtina, softvérový E-STOP a nové referencovanie.

@@ -61,7 +61,8 @@ EXPIRE_POLL = 5.
 DEFAULT_ADMIN_GCODE = [
     'SAVE_CONFIG', 'SAVE_VARIABLE', 'CNC_TOOL_SET', 'CNC_TOOL_DELETE',
     'SET_KINEMATIC_POSITION', 'FORCE_MOVE', 'RUN_SHELL_COMMAND',
-    'CNC_HORIZON', 'SET_TMC_CURRENT', 'SET_TMC_FIELD', 'FIRMWARE_UPDATE']
+    'CNC_HORIZON', 'SET_TMC_CURRENT', 'SET_TMC_FIELD', 'FIRMWARE_UPDATE',
+    'FLUIDNC_RAW']
 
 # Calls that change something and are open to operators. Everything else
 # that is not a plain read (GET) needs an admin.
@@ -87,6 +88,8 @@ ALWAYS_OPEN = ('/printer/emergency_stop', '/printer/firmware_restart',
 ADMIN_READS = ('/access/api_key', '/access/oneshot_token',
                '/access/users/list', '/server/studio_access/users',
                '/server/studio_access/audit')
+# Everything below these paths needs an admin (FluidNC bridge config)
+ADMIN_PREFIXES = ('/printer/fluidnc/config',)
 # Database namespaces only admins may change (others: interface data)
 PROTECTED_NAMESPACES = ('unimo_studio', 'moonraker', 'update_manager',
                         'database', NAMESPACE)
@@ -172,7 +175,7 @@ class StudioAccess:
         # None = open to operators, else a short reason for the log
         if endpoint in ALWAYS_OPEN:
             return None
-        if endpoint in ADMIN_READS:
+        if endpoint in ADMIN_READS or endpoint.startswith(ADMIN_PREFIXES):
             return endpoint
         if endpoint == '/printer/gcode/script':
             cmd = self._gcode_needs_admin(args.get('script', ''))

@@ -81,6 +81,26 @@ function machineType() {
   return (api.status.machine || {}).type || 'printer';
 }
 
+// Backend of the machine: the Unimo core, or a FluidNC board through
+// the bridge (link/fluidnc), which lists what it cannot do
+function fluidnc() {
+  return (api.status.machine || {}).backend === 'fluidnc';
+}
+
+function feature(name) {
+  const f = (api.status.machine || {}).features;
+  return !f || f[name] !== false;
+}
+
+// Features that depend on the backend (Settings / Machine)
+const FEATURE_ROWS = [
+  ['ft_motion', null], ['ft_probe', 'probe'],
+  ['ft_program', null], ['ft_check', 'program_check'],
+  ['ft_torch', null], ['ft_arc_ok', 'arc_ok'], ['ft_thc', 'thc'],
+  ['ft_sheet_map', 'sheet_map'], ['ft_profile_split', 'profile_split'],
+  ['ft_materials', 'materials_apply'], ['ft_tools', 'tool_table'],
+  ['ft_config', null]];
+
 function ready() {
   return api.connected && (api.status.webhooks || {}).state === 'ready';
 }
@@ -166,8 +186,10 @@ function render() {
   $('hdr-material').textContent = toolSt.material || t('material_none');
   // Sheet map compensation is on: visible in the header, click = off
   $('hdr-map').hidden = !(st.cnc_sheet_map || {}).active;
-  $('hdr-conn').textContent = api.connected ? t('connected')
-                                            : t('disconnected');
+  const fn = (st.machine || {}).fluidnc;
+  $('hdr-conn').textContent = !api.connected ? t('disconnected')
+    : fn ? 'FluidNC ' + (fn.version || '') + (fn.connected ? ''
+      : ' · ' + t('disconnected')) : t('connected');
   renderAlarm(state);
   renderDro(ok);
   renderJob(state);
@@ -577,11 +599,21 @@ function renderTool(ok) {
     const [arc, arcc] = live(tl.arc_ok, (v) => v
       ? [t('yes'), 'ok'] : [t('no'), '']);
     const phase = ok && tl.phase ? t('ph_' + tl.phase) : '–';
-    html = tile('torch', out, outc) + tile('arc_ok', arc, arcc)
-      + tile('arc_voltage', typeof tl.arc_voltage === 'number' && ok
-        ? Math.round(tl.arc_voltage) + ' V' : '–')
-      + tile('thc', t('thc_none'))
-      + tile('phase', phase) + tile('pierces', String(tl.pierce_count || 0));
+    if (!feature('arc_ok')) {
+      // FluidNC: the torch is only switched, no Arc OK / THC / phases
+      html = tile('torch', out, outc)
+        + tile('pierces', String(tl.pierce_count || 0))
+        + '<div class="tile tile-wide core-only"><div class="k">'
+        + esc(t('arc_ok') + ' · ' + t('thc') + ' · ' + t('phase'))
+        + '</div><div class="v">' + esc(t('core_only')) + '</div></div>';
+    } else {
+      html = tile('torch', out, outc) + tile('arc_ok', arc, arcc)
+        + tile('arc_voltage', typeof tl.arc_voltage === 'number' && ok
+          ? Math.round(tl.arc_voltage) + ' V' : '–')
+        + tile('thc', t('thc_none'))
+        + tile('phase', phase) + tile('pierces', String(tl.pierce_count
+          || 0));
+    }
     if (tl.last_error) {
       html += '<div class="tile tile-wide"><div '
         + 'class="v bad">' + esc(tl.last_error) + '</div></div>';
@@ -920,6 +952,10 @@ function renderSettings() {
     break;
   case 'machine': {
     const type = machineType();
+    if (fluidnc()) {
+      html = renderFluidncMachine();
+      break;
+    }
     const pr = cfg.printer || {};
     const ax = ['x', 'y', 'z'].map((a) => (cfg['stepper_' + a] || {})
       .position_max);
@@ -946,7 +982,8 @@ function renderSettings() {
     const name = api.toolName();
     const tl = name ? (st[name] || {}) : {};
     const tc = name ? (cfg[name] || {}) : {};
-    html = '<p class="muted">' + esc(t('set_plasma_note')) + '</p>'
+    html = '<p class="muted">' + esc(t(fluidnc() ? 'set_plasma_fnc'
+      : 'set_plasma_note')) + '</p>'
       + infoRow(t('material'), tl.material || t('material_none'))
       + infoRow(t('mf_pierce_height'), mm(tl.pierce_height))
       + infoRow(t('mf_pierce_delay'), tl.pierce_delay !== undefined
@@ -1039,9 +1076,41 @@ async function settingsAction(act, el) {
     return;
   }
   if (act === 'cfg-open') { cfgEditor.open(el.dataset.path); return; }
+  if (act === 'cfg-open-fluidnc') { cfgEditor.openFluidnc(); return; }
   if (act === 'open-materials') { showTab('materials'); return; }
   if (act === 'login' || act === 'logout') { roleChipClick(); return; }
   if (act.startsWith('acc-')) { accessAction(act, el); return; }
+}
+
+// Settings / Machine with the FluidNC backend: board, link and the
+// table of what works with FluidNC and what only with the Unimo core
+function renderFluidncMachine() {
+  const st = api.status;
+  const m = st.machine || {};
+  const fn = m.fluidnc || {};
+  const th = st.toolhead || {};
+  const unit = settings.get('units') === 'in' ? ' in' : ' mm';
+  const travel = [0, 1, 2].map((i) => {
+    const a = (th.axis_minimum || [])[i];
+    const b = (th.axis_maximum || [])[i];
+    return a === undefined || Math.abs(a) > 1e5 ? '–' : fmtLen(b - a);
+  }).join(' × ') + unit;
+  return '<p class="muted">' + esc(t('fnc_note')) + '</p>'
+    + infoRow(t('sm_type'), t('type_' + machineType()))
+    + infoRow(t('fnc_backend'), 'FluidNC ' + (fn.version || '?'))
+    + infoRow(t('fnc_link'), (fn.link || '–') + ' · '
+      + t(fn.connected ? 'connected' : 'disconnected'))
+    + infoRow(t('fnc_state'), fn.state || '–')
+    + infoRow(t('sm_travel'), travel)
+    + infoRow(t('sm_axes'), (th.homed_axes || '–').toUpperCase())
+    + infoRow(t('fnc_config'), fn.config_file || '–')
+    + '<h3 class="acc-h">' + esc(t('fnc_features')) + '</h3>'
+    + '<div class="ft-table">' + FEATURE_ROWS.map(([key, f]) => {
+      const on = f === null || feature(f);
+      return '<div class="ft-row"><span>' + esc(t(key)) + '</span><b class="'
+        + (on ? 'ok' : 'off') + '">' + esc(on ? t('ft_yes')
+          : t('core_only')) + '</b></div>';
+    }).join('') + '</div>';
 }
 
 // Settings / Access: role of this panel, users and the change log.

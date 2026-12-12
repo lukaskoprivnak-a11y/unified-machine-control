@@ -11,7 +11,9 @@
 # (scripts/studio_dev_proxy.py) on their own ports:
 #   printer  Voron Tridex   config/sample-voron-tridex-sim.cfg   7126 8081
 #   mill     1000 x 600 mm  config/sample-mill-1000x600-sim.cfg  7127 8082
-#   scripts/sim-machine-stack.sh printer|mill start|stop|status
+#   fluidnc  plasma table on the FluidNC emulator and the FluidNC bridge
+#            (link/fluidnc, no klippy)                            7128 8083
+#   scripts/sim-machine-stack.sh printer|mill|fluidnc start|stop|status
 # Then open http://<host>:<web port>/studio/ . SIMULATION ONLY: the MCU
 # is the simulated Linux process, never a real board.
 #
@@ -40,8 +42,14 @@ case "$MACHINE" in
         API_PORT=7127
         WEB_PORT=8082
         ;;
+    fluidnc)
+        SAMPLE=
+        EXTRA_CFG=
+        API_PORT=7128
+        WEB_PORT=8083
+        ;;
     *)
-        echo "Usage: $0 printer|mill start|stop|status"; exit 2 ;;
+        echo "Usage: $0 printer|mill|fluidnc start|stop|status"; exit 2 ;;
 esac
 SIM_DIR="${SIM_DIR:-/tmp/unimo-$MACHINE-sim}"
 SIM_MCU_ELF="${SIM_MCU_ELF:-$HOME/printer_data/build/out-linux/klipper.elf}"
@@ -64,14 +72,30 @@ do_start() {
         echo "Already running (see $PIDS); stop it first"
         exit 1
     fi
-    [ -x "$SIM_MCU_ELF" ] || { echo "No simulated MCU: $SIM_MCU_ELF"; exit 1; }
+    if [ "$MACHINE" != fluidnc ] && [ ! -x "$SIM_MCU_ELF" ]; then
+        echo "No simulated MCU: $SIM_MCU_ELF"; exit 1
+    fi
     mkdir -p "$SIM_DIR"/{config,comms,logs,gcodes,database}
+    if [ "$MACHINE" = fluidnc ]; then
+        cat > "$SIM_DIR/config/fluidnc.cfg" <<CONF
+# FluidNC bridge of the simulated stack (emulator on this host)
+[fluidnc]
+host: 127.0.0.1
+telnet_port: ${SIM_FLUIDNC_TELNET:-2323}
+http_port: ${SIM_FLUIDNC_HTTP:-8088}
+machine_type: plasma
+gcode_dir: $SIM_DIR/gcodes
+backup_dir: $SIM_DIR/config/fluidnc_backups
+socket: $SIM_DIR/comms/klippy.sock
+CONF
+    else
     # Printer config: the sample with the pty and data paths of this stack
     sed -e "s#^serial: /tmp/klipper_host_mcu\$#serial: $MCU_PTY#" \
         -e "s#^path: ~/printer_data/gcodes#path: $SIM_DIR/gcodes#" \
         "$SRC/config/$SAMPLE" > "$SIM_DIR/config/printer.cfg"
     if [ -n "$EXTRA_CFG" ]; then
         cp "$SRC/config/$EXTRA_CFG" "$SIM_DIR/config/"
+    fi
     fi
     cat > "$SIM_DIR/config/moonraker.conf" <<CONF
 [server]
@@ -115,11 +139,25 @@ CONF
     # Real-time priority when allowed (faster steps), plain otherwise
     local rt=""
     if [ "$(ulimit -r)" != "0" ]; then rt="-r"; fi
+    if [ "$MACHINE" = fluidnc ]; then
+        start_bg emulator "$SIM_DIR/logs/emulator.log" python3 \
+            "$SRC/link/fluidnc/emulator.py" \
+            --telnet "${SIM_FLUIDNC_TELNET:-2323}" \
+            --http "${SIM_FLUIDNC_HTTP:-8088}"
+        sleep 0.5
+        start_bg bridge "$SIM_DIR/logs/bridge.out" python3 \
+            "$SRC/link/fluidnc/bridge.py" -c "$SIM_DIR/config/fluidnc.cfg" \
+            -l "$SIM_DIR/logs/bridge.log"
+        for i in $(seq 20); do
+            [ -e "$SIM_DIR/comms/klippy.sock" ] && break; sleep 0.2
+        done
+    else
     start_bg mcu "$SIM_DIR/logs/mcu.log" "$SIM_MCU_ELF" $rt -I "$MCU_PTY"
     for i in $(seq 20); do [ -e "$MCU_PTY" ] && break; sleep 0.2; done
     start_bg klippy "$SIM_DIR/logs/klippy.out" "$SIM_PY_ENV/bin/python" \
         "$SRC/klippy/klippy.py" "$SIM_DIR/config/printer.cfg" \
         -l "$SIM_DIR/logs/klippy.log" -a "$SIM_DIR/comms/klippy.sock"
+    fi
     start_bg api "$SIM_DIR/logs/api.out" "$SIM_API_ENV/bin/python" \
         "$SIM_API_DIR/moonraker/moonraker.py" -d "$SIM_DIR"
     start_bg web "$SIM_DIR/logs/web.log" "$SIM_API_ENV/bin/python" \
@@ -149,5 +187,5 @@ case "$1" in
     start) do_start ;;
     stop) do_stop ;;
     status) do_status ;;
-    *) echo "Usage: $0 printer|mill start|stop|status"; exit 2 ;;
+    *) echo "Usage: $0 printer|mill|fluidnc start|stop|status"; exit 2 ;;
 esac

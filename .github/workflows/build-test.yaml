@@ -1,5 +1,6 @@
 # Perform continuous integration tests on updates and pull requests
-# Modified 2026 by LuKo - full history, manual trigger, print-mode regression vs upstream
+# Modified 2026 by LuKo - full history, manual trigger, print-mode regression vs upstream,
+# FluidNC bridge tests against the emulator
 name: Build test
 on: [push, pull_request, workflow_dispatch]
 
@@ -25,6 +26,9 @@ jobs:
 
     - name: Print-mode regression vs upstream (klippy -o, bit for bit)
       run: ./scripts/ci-regression.sh 2>&1
+
+    - name: FluidNC bridge against the emulator (no board)
+      run: python3 -m unittest discover -s test/fluidnc -v 2>&1
 
     - name: Upload micro-controller data dictionaries
       uses: actions/upload-artifact@v4

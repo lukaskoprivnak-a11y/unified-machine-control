@@ -161,6 +161,11 @@ export class Materials {
       + unit(c, f) + '</small></button>').join(''));
     $('mat-save').disabled = !canEdit;
     $('mat-delete').disabled = !canEdit;
+    // FluidNC: the program carries its own heights and delays
+    const apply = (((c.api.status.machine || {}).features || {})
+      .materials_apply) !== false;
+    $('mat-fnc').hidden = apply;
+    $('mat-use').hidden = !apply;
     $('mat-use').disabled = !tool || !c.ready() || c.jobRunning();
   }
 }
