@@ -374,6 +374,17 @@ class ProtocolTest(unittest.TestCase):
         data = b'(M3 in a comment)\nG0 X1\nM3\nG1 X2\nM5\nM03 S1\nM30\n'
         self.assertEqual(B.pierce_offsets(data), [24, 36])
 
+    def test_http_list_of_fluidnc_4_1(self):
+        import client
+        f = client.HttpFiles('127.0.0.1')
+        f._get = lambda path, args: json.dumps({'status': 'No SD card'})
+        with self.assertRaises(IOError):
+            f.list_sync('sd')
+        f._get = lambda path, args: json.dumps({'files': [
+            {'name': 'a.nc', 'size': '4096'},
+            {'name': '.Trashes', 'size': '-1'}], 'status': 'Ok'})
+        self.assertEqual(f.list_sync('sd'), {'a.nc': 4096})
+
 
 if __name__ == '__main__':
     unittest.main()

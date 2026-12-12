@@ -244,8 +244,12 @@ class HttpFiles:
 
     def list_sync(self, fs):
         data = json.loads(self._get(self.ROUTES[fs], {'path': '/'}))
+        # FluidNC 4.1 answers {"status": "No SD card"} without a list
+        if 'files' not in data:
+            raise IOError('%s: %s' % (fs, data.get('status', 'no list')))
+        # Sizes are strings, directories have size -1
         return {f['name']: int(f.get('size', 0) or 0)
-                for f in data.get('files', [])}
+                for f in data['files'] if int(f.get('size', 0) or 0) >= 0}
 
     def delete_sync(self, fs, name):
         self._get(self.ROUTES[fs], {'path': '/', 'action': 'delete',

@@ -254,10 +254,12 @@ Samostatný postup: `docs/design/fluidnc-rpi4-instalacia.md`.
 
 ## Otvorené otázky
 
-- Verzia FluidNC na Dobermane: podľa nej sa overia cesty HTTP pre súbory
-  (`/upload` pre SD, `/files` pre LocalFS) a dostupnosť telnetu. Tieto
-  cesty sú v moste v jednom mieste a dajú sa nastaviť.
-- Má Doberman SD kartu? Ak nie, programy idú do LocalFS (na ESP32 je
-  málo miesta, most vtedy maže staré programy, ktoré nahral sám).
+- ~~Verzia FluidNC a cesty HTTP~~ – overené 12. 12. 2026 na Dobermane
+  (FluidNC v4.1.1, ESP32-S3, 8 MB flash): telnet port 23 funguje (bez
+  úvodného hlásenia, verziu most zistí cez `$I`), LocalFS `/files`
+  (zoznam aj nahratie), SD `/upload` (zoznam; veľkosti sú reťazce,
+  priečinky majú -1, bez karty prichádza `{"status": "No SD card"}`).
+- ~~SD karta~~ – je vložená a FluidNC ju číta. Programy idú na SD
+  (LocalFS má po aktualizácii 1,94 MB).
 - Arc OK: má FluidNC na Dobermane zapojený vstup Arc OK (napr. ako
   `feed hold` alebo `M66`)? Od toho závisí, či sa dá v Studiu zobraziť.
