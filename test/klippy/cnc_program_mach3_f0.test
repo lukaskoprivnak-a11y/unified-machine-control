@@ -1,0 +1,11 @@
+# A program with feed F0 (cutting feed missing in the CAM) must not start
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_program.cfg
+SHOULD_FAIL
+
+G28
+SDCARD_PRINT_FILE FILENAME=mach3_f0.tap

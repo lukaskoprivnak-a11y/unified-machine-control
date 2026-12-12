@@ -12,6 +12,11 @@
 # G38.3 X/Y/Z F  same, no error without contact
 # G38.4 X/Y/Z F  probe away, stop when the contact opens, error if it stays
 # G38.5 X/Y/Z F  same, no error
+# G31 X/Y/Z F    Mach3 probe as written by CAM posts (Fusion "Mach3
+#                Plasma": G31 Z-100 F1000, then G92 Z<offset>). Works like
+#                G38.2 (error without contact), but a target beyond the
+#                machine travel is moved to the travel limit and F is
+#                lowered to max_speed instead of an error.
 #
 # The target is in work coordinates (G90/G91 apply). The probe input stops
 # all X/Y/Z steppers on the MCU (same mechanism as homing), so the stop
@@ -46,6 +51,9 @@ class CncProbe:
                                      " (error if it stays)"),
                            ('G38.5', "Probe away until contact opens")]:
             gcode.register_command(code, self._make_handler(code), desc=desc)
+        gcode.register_command('G31', self.cmd_G31,
+                               desc="Mach3 probe (as G38.2, target limited"
+                                    " to the machine travel)")
         gcode.register_command('QUERY_CNC_PROBE', self.cmd_QUERY_CNC_PROBE,
                                desc="Report the state of the probe input")
     def _handle_mcu_identify(self):
@@ -62,20 +70,27 @@ class CncProbe:
         toolhead = self.printer.lookup_object('toolhead')
         return bool(self.mcu_endstop.query_endstop(
             toolhead.get_last_move_time()))
-    def probe(self, gcmd, code):
+    def cmd_G31(self, gcmd):
+        self.probe(gcmd, 'G38.2', label='G31', clamp=True)
+    def probe(self, gcmd, code, label=None, clamp=False):
+        label = label or code
         toward = code in ('G38.2', 'G38.3')
         must_trigger = code in ('G38.2', 'G38.4')
         toolhead = self.printer.lookup_object('toolhead')
         gcode_move = self.printer.lookup_object('gcode_move')
         homed = toolhead.get_kinematics().get_status(None)['homed_axes']
         if not all(a in homed for a in 'xyz'):
-            raise gcmd.error("%s: home all axes first" % (code,))
+            raise gcmd.error("%s: home all axes first" % (label,))
         feed = gcmd.get_float('F', None, above=0.)
         if feed is None:
             feed = gcode_move.speed * 60.
+        if feed > self.max_speed and clamp:
+            gcmd.respond_info("%s: F%.0f lowered to the probe limit of %.0f"
+                              " mm/min" % (label, feed, self.max_speed))
+            feed = self.max_speed
         if feed > self.max_speed:
             raise gcmd.error("%s: F%.0f above the probe limit of %.0f"
-                             " mm/min" % (code, feed, self.max_speed))
+                             " mm/min" % (label, feed, self.max_speed))
         # Wait until any feed hold is released, then for queued motion
         self.motion.wait_while_held()
         toolhead.wait_moves()
@@ -93,18 +108,24 @@ class CncProbe:
                 target[i] = v + gcode_move.base_position[i]
             else:
                 target[i] = start[i] + v
+        if clamp:
+            # CAM probe targets (Z-100) are "far enough", not a position
+            kin_st = toolhead.get_kinematics().get_status(None)
+            for i in range(3):
+                target[i] = min(max(target[i], kin_st['axis_minimum'][i]),
+                                kin_st['axis_maximum'][i])
         # Avoid "-0.000 out of range" from float noise at the limits
         target[:3] = [round(v, 6) for v in target[:3]]
         if not moved:
-            raise gcmd.error("%s needs a target (X, Y or Z)" % (code,))
+            raise gcmd.error("%s needs a target (X, Y or Z)" % (label,))
         speed = feed / 60.
         # Same limit check as every other CNC move
         self.motion.check_move(start, target, speed)
         state = self._query()
         if toward and state:
-            raise gcmd.error("%s: probe already in contact" % (code,))
+            raise gcmd.error("%s: probe already in contact" % (label,))
         if not toward and not state:
-            raise gcmd.error("%s: probe not in contact" % (code,))
+            raise gcmd.error("%s: probe not in contact" % (label,))
         from . import homing as homing_mod
         hmove = homing_mod.HomingMove(self.printer,
                                       [(self.mcu_endstop, 'probe')])
@@ -114,11 +135,11 @@ class CncProbe:
                                         check_triggered=must_trigger)
         except self.printer.command_error as e:
             gcode_move.reset_last_position()
-            self.last_result = {'code': code, 'success': False,
+            self.last_result = {'code': label, 'success': False,
                                 'error': str(e)}
             if self.printer.is_shutdown():
                 raise gcmd.error("Probing failed due to printer shutdown")
-            raise gcmd.error("%s: %s" % (code, str(e)))
+            raise gcmd.error("%s: %s" % (label, str(e)))
         # Did the contact change? (probe now in contact for G38.2/3, open
         # for G38.4/5)
         success = self._query() == toward
@@ -135,15 +156,15 @@ class CncProbe:
         self.probe_count += 1
         work = gcode_move.get_status()['gcode_position']
         self.last_result = {
-            'code': code, 'success': success,
+            'code': label, 'success': success,
             'position': [round(v, 4) for v in trigpos[:3]],
             'work_position': [round(work[i], 4) for i in range(3)]}
         if success:
             gcmd.respond_info(
                 "%s contact at X%.3f Y%.3f Z%.3f (work X%.3f Y%.3f Z%.3f)"
-                % ((code,) + tuple(trigpos[:3]) + tuple(work[:3])))
+                % ((label,) + tuple(trigpos[:3]) + tuple(work[:3])))
         else:
-            gcmd.respond_info("%s: no contact change" % (code,))
+            gcmd.respond_info("%s: no contact change" % (label,))
     def cmd_QUERY_CNC_PROBE(self, gcmd):
         gcmd.respond_info("probe: %s" % (
             "TRIGGERED" if self._query() else "open",))

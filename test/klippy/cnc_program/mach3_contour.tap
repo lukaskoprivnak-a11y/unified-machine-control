@@ -1,0 +1,27 @@
+(SYNTHETIC TEST PROGRAM - NOT A REAL FUSION 360 OUTPUT)
+(Written in the format of the Autodesk Mach3 Plasma post rev 44253)
+(To be verified against real Fusion output later)
+(Copyright 2026 LuKo - GNU GPLv3)
+(Part: plate 200x120 R10, one outer contour)
+(Post settings: defaults useZAxis no, probe no)
+N10 G90
+N15 G71
+
+(2D Profile1)
+N20 G0 X125. Y15.
+N25 M3
+N30 G4 P1.
+N35 G3 X120. Y20. I-5. J0. F2400.
+N40 G1 X30.
+N45 G2 X20. Y30. I0. J10.
+N50 G1 Y130.
+N55 G2 X30. Y140. I10. J0.
+N60 G1 X210.
+N65 G2 X220. Y130. I0. J-10.
+N70 G1 Y30.
+N75 G2 X210. Y20. I-10. J0.
+N80 G1 X120.
+N85 G3 X115. Y15. I0. J-5.
+N90 M5
+
+N95 M30

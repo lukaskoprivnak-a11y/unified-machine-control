@@ -9,6 +9,12 @@ Stav: **návrh**, nič z toho ešte nie je implementované (zadanie LuKa
 `plasma-table-buduce-milniky.md` (simulácia najprv, žiadne príkazy
 reálnemu stroju bez potvrdenia, bezpečnosť hardvérová).
 
+Aktualizácia 2026-12-12: časť 1 je rozpracovaná v K7 – formát Mach3
+Plasma postu je odvodený z jeho kódu, interpreter ho spracuje (G71, G31,
+G4 po M3, F0, G41) a testuje sa na **syntetických** programoch, ktoré
+treba overiť na skutočnom výstupe z Fusionu. Podrobnosti v
+`k7-interpreter.md`, časť „Dialekt Fusion 360 Mach3 Plasma“.
+
 Stroj, s ktorým návrh počíta: plazmový stôl s pracovnou dĺžkou X
 2,7 m, krokové motory 57HD4016-01 (1,8°, 2 A) s drivermi TB6600
 (mikrokrok 8, 36 V), Sherman Proficut 110 bez CNC konektora (horák cez

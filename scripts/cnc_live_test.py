@@ -9,7 +9,7 @@
 # It moves the machine: never point it at a real machine.
 #
 # Each test prints one JSON line and the script exits non-zero on failure.
-import argparse, json, math, sys, threading, time, uuid
+import argparse, json, math, os, sys, threading, time, uuid
 import urllib.error, urllib.parse, urllib.request
 
 BASE = 'http://localhost:7125'
@@ -706,11 +706,81 @@ def test_sheet_map():
                     if isinstance(v, bool))
     return res
 
+PROGRAM_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           '..', 'test', 'klippy', 'cnc_program')
+
+def check_file(name):
+    return api('GET', '/printer/cnc/check_file', {'filename': name})
+
+def run_job(name, timeout):
+    t0 = time.time()
+    api('POST', '/printer/print/start', {'filename': name})
+    wait_for(lambda: job_state() == 'printing', 5)
+    done = wait_for(lambda: job_state() in ('complete', 'error',
+                                            'cancelled'), timeout)
+    return done and job_state() == 'complete', time.time() - t0
+
+def test_mach3():
+    # Synthetic programs in the Fusion "Mach3 Plasma" post format
+    res = {'test': 'mach3'}
+    gcode('SIM_INPUT PIN=%s VALUE=0' % (PROBE_PIN,))
+    gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90\nG0 Z20\nM400')
+    gcode('G10 L20 P1 Z0')
+    for f in sorted(os.listdir(PROGRAM_DIR)):
+        if f.startswith('mach3_') and f.endswith('.tap'):
+            with open(os.path.join(PROGRAM_DIR, f)) as fh:
+                upload(f, fh.read())
+    try:
+        good = ['contour', 'holes', 'arcs', 'multi_part', 'z_probe']
+        errs = {g: check_file('mach3_%s.tap' % (g,))['errors']
+                for g in good}
+        res['checks_ok'] = all(not e for e in errs.values())
+        if not res['checks_ok']:
+            res['check_errors'] = errs
+        res['g41_refused'] = any("'In computer'" in e for e in check_file(
+            'mach3_g41.tap')['errors'])
+        res['f0_refused'] = any('must be above 0' in e for e in check_file(
+            'mach3_f0.tap')['errors'])
+        # G4 right after M3 does not add to the pierce delay of M3
+        upload('live_m3.tap', 'N10 G90\nN15 M3\nN20 M5\nN25 M30\n')
+        upload('live_m3_g4.tap',
+               'N10 G90\nN15 M3\nN20 G4 P2.\nN25 M5\nN30 M30\n')
+        ok1, t1 = run_job('live_m3.tap', 30)
+        ok2, t2 = run_job('live_m3_g4.tap', 30)
+        delay = torch()['pierce_delay']
+        res['g4_extra_s'] = round(t2 - t1, 2)
+        res['g4_max_ok'] = bool(ok1 and ok2 and abs(
+            (t2 - t1) - (2. - delay)) < 0.3)
+        # A program with holes and arcs: every hole pierced, complete
+        p0 = torch()['pierce_count']
+        res['holes_complete'], _ = run_job('mach3_holes.tap', 120)
+        res['holes_pierces'] = torch()['pierce_count'] - p0
+        res['holes_ok'] = res['holes_pierces'] == 6
+        # Z + G31 probe on a simulated flat sheet at machine Z 15
+        gcode('G0 Z40\nM400')
+        gcode('SIM_SHEET Z=15 WARP=0')
+        p0 = torch()['pierce_count']
+        n0 = query('cnc_probe')['cnc_probe']['probe_count']
+        res['probe_complete'], _ = run_job('mach3_z_probe.tap', 120)
+        pr = query('cnc_probe')['cnc_probe']
+        res['probe_count'] = pr['probe_count'] - n0
+        res['probe_z'] = pr['last_result'].get('position', [0, 0, 0])[2]
+        res['probe_ok'] = (res['probe_count'] == 2
+                           and pr['last_result'].get('code') == 'G31'
+                           and abs(res['probe_z'] - 15.) < 0.1
+                           and torch()['pierce_count'] - p0 == 2)
+    finally:
+        gcode('SIM_SHEET OFF=1\nG92.1\nG90\nG0 Z60\nM400')
+        gcode('SIM_INPUT PIN=%s VALUE=0' % (PROBE_PIN,))
+    res['ok'] = all(v for k, v in res.items() if isinstance(v, bool))
+    return res
+
 TESTS = {'coords': test_coords,
          'program': test_program,
          'torch': test_torch,
          'probe': test_probe,
          'sheet_map': test_sheet_map,
+         'mach3': test_mach3,
          'safety': test_safety,
          'jog': test_jog,
          'overrides': test_overrides,

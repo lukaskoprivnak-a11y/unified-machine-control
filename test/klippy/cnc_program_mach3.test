@@ -1,0 +1,23 @@
+# Synthetic programs in the Fusion "Mach3 Plasma" post format: check and run
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_program.cfg
+
+; Check without homing (warns, assumes start at 0,0,0)
+CNC_CHECK FILENAME=mach3_contour.tap
+G28
+G53 G0 Z20 F3000
+G10 L20 P1 X0 Y0 Z0
+CNC_CHECK FILENAME=mach3_contour.tap
+CNC_CHECK FILENAME=mach3_holes.tap
+CNC_CHECK FILENAME=mach3_arcs.tap
+CNC_CHECK FILENAME=mach3_multi_part.tap
+CNC_CHECK FILENAME=mach3_z_probe.tap
+; Error cases are reported by the check (and refused at start)
+CNC_CHECK FILENAME=mach3_g41.tap
+CNC_CHECK FILENAME=mach3_f0.tap
+SDCARD_PRINT_FILE FILENAME=mach3_multi_part.tap
+M400

@@ -1,0 +1,17 @@
+(SYNTHETIC TEST PROGRAM - NOT A REAL FUSION 360 OUTPUT)
+(Written in the format of the Autodesk Mach3 Plasma post rev 44253)
+(To be verified against real Fusion output later)
+(Copyright 2026 LuKo - GNU GPLv3)
+(Error case: feed F0 missing cutting feed in CAM)
+N10 G90
+N15 G71
+
+(2D Profile1)
+N20 G0 X20. Y20.
+N25 M3
+N30 G4 P1.
+N35 G1 X120. F0.
+N40 G1 Y80.
+N45 M5
+
+N50 M30
