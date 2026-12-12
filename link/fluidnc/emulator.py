@@ -153,7 +153,7 @@ class Machine:
             self.tlo = 0.
             self.prb = ([0.] * self.naxes, False)
             self.homed = False
-            self.reset_state(alarm=11 if self.cfg['must_home'] else 0)
+            self.reset_state(alarm=14 if self.cfg['must_home'] else 0)
 
     def reset_state(self, alarm=0):
         self.active = 'G54'

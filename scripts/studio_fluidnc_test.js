@@ -207,6 +207,8 @@ async function confirm(p) {
       await layoutChecks(p, ok, tag + '_files', 'view-files');
       await p.screenshot({ path: SHOTS + '/studio-fnc-files.png' });
       await p.click('#file-load');
+      await waitFor(p, () =>
+        window.studio.api.status.cnc_motion.state === 'idle', null, 30000);
       await p.waitForFunction((f) => window.studio.ui.prog &&
         window.studio.ui.progFile === f, DEMO, { timeout: 10000 });
       await p.click('#btn-start');

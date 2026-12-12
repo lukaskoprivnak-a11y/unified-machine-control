@@ -34,6 +34,7 @@ FEED_MIN, FEED_MAX = 10, 200
 RAPID_LEVELS = (25, 50, 100)
 
 ALARMS = {
+    # FluidNC v4.1 (ExecAlarm in FluidNC/src/Alarm.h)
     1: "Hard limit triggered",
     2: "Soft limit: target beyond the machine travel",
     3: "Reset while in motion, position may be lost",
@@ -43,11 +44,15 @@ ALARMS = {
     7: "Homing: door opened",
     8: "Homing: pull-off did not clear the switch",
     9: "Homing: switch not found",
-    10: "Homing: dual axis switch not found",
-    11: "Homing required",
-    14: "Spindle control error",
-    15: "Control pin initially on",
-    16: "Ambiguous switch",
+    10: "Spindle control error",
+    11: "Control or limit pin active at start",
+    12: "Homing: ambiguous switch",
+    13: "Hard stop",
+    14: "Homing required",
+    15: "Initialization",
+    16: "I/O expander reset",
+    17: "G-code error",
+    18: "Probe hit a hard limit",
 }
 
 ERRORS = {

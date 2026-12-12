@@ -358,6 +358,11 @@ class Bridge:
             raise BridgeError('File outside the program folder')
         if self.job_state in ('printing', 'paused'):
             raise BridgeError('A program is already running')
+        # A move sent just before the start may still be running
+        for _ in range(50):
+            if self.st['state'] not in ('Run', 'Jog'):
+                break
+            await asyncio.sleep(0.2)
         if self.st['state'] not in ('Idle',):
             raise BridgeError('The machine is not ready (%s)' % (
                 self.st['state'],))
@@ -423,9 +428,9 @@ class Bridge:
         if not self.link_ok:
             return 'alarm', self.link_msg
         if self.st['state'] == 'Alarm':
-            if self.last_alarm in (0, 11) and not self.homed:
+            if self.last_alarm in (0, 14) and not self.homed:
                 return 'needs_homing', 'Homing required'
-            if self.last_alarm in (0, 11):
+            if self.last_alarm in (0, 14):
                 return 'needs_homing', 'Unlock or home ($X / $H)'
             return 'alarm', grbl.alarm_text(self.last_alarm)
         if self.must_home() and not self.homed and \
