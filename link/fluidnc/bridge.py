@@ -31,6 +31,7 @@ from emulator import axis_config  # noqa: E402
 VERSION = 'fluidnc-bridge 0.1'
 STATUS_INTERVAL = 0.25
 JOG_KEEPALIVE_TIMEOUT = 0.5
+LIST_TIMEOUT = 180.
 WCS = ('G54', 'G55', 'G56', 'G57', 'G58', 'G59')
 
 FEATURES = {
@@ -867,6 +868,10 @@ class Bridge:
                 raise BridgeError('Start programs from the Files tab')
             if cmd == '$H':
                 await self.home()
+            elif re.match(r'^\$(SD|LocalFS)/List', cmd, re.I):
+                # FluidNC lists the card recursively: a card used in a
+                # computer (index folders) takes tens of seconds
+                await self.board(line, timeout=LIST_TIMEOUT)
             else:
                 await self.board(line)
         elif any(cmd.startswith(u) for u in UNSUPPORTED):

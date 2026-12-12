@@ -319,6 +319,17 @@ podľa `machine.backend` a `machine.features`:
 Simulácia: `scripts/sim-machine-stack.sh fluidnc start` →
 `http://<VM>:8083/studio/`, test `scripts/studio_fluidnc_test.js`.
 
+Skutočná doska vedľa simulácie (samostatný profil, vlastné údaje
+v `~/unimo-board`, simulácie bežia ďalej):
+`FLUIDNC_HOST=<IP dosky> scripts/sim-machine-stack.sh board start` →
+`http://<VM>:8084/studio/`. Most sám od seba dosku iba číta (stav `?`,
+`$I`, `$#`, `$G`, konfig, zoznam súborov); pohyb, horák a zmeny
+nastavení idú iba z akcie používateľa. Prvý Správca v novom profile
+si nastaví vlastný PIN (dovtedy je profil v režime nastavenia).
+Výpis karty `$SD/List` je rekurzívny – karta používaná v počítači
+(priečinky `.Spotlight-V100`, `System Volume Information`) sa vypisuje
+desiatky sekúnd, preto má most na výpis čakanie 180 s.
+
 ## Testovanie
 
 `node scripts/studio_test.js [url] [priečinok-na-snímky]` (Playwright,
