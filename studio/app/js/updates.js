@@ -88,9 +88,14 @@ export class Updates {
         await c.api.call('machine.update.refresh');
       }
       this.status = await c.api.call('machine.update.status');
-      const q = await c.api.call('printer.objects.query',
-                                 { objects: { mcu: ['mcu_version'] } });
-      this.mcu = (q.status.mcu || {}).mcu_version || null;
+      // Board firmware version: only information, the core may be down
+      try {
+        const q = await c.api.call('printer.objects.query',
+                                   { objects: { mcu: ['mcu_version'] } });
+        this.mcu = (q.status.mcu || {}).mcu_version || null;
+      } catch (e) {
+        this.mcu = null;
+      }
       if (refresh) {
         const vi = this.status.version_info || {};
         const found = this.components().filter((n) =>
