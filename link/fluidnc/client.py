@@ -251,6 +251,13 @@ class HttpFiles:
         return {f['name']: int(f.get('size', 0) or 0)
                 for f in data['files'] if int(f.get('size', 0) or 0) >= 0}
 
+    def download_sync(self, fs, name):
+        """The file as stored (blank lines and CRLF kept, unlike
+        $LocalFS/Show over telnet)"""
+        url = self.base + '/' + fs + '/' + urllib.parse.quote(name)
+        with urllib.request.urlopen(url, timeout=self.timeout) as r:
+            return r.read()
+
     def delete_sync(self, fs, name):
         self._get(self.ROUTES[fs], {'path': '/', 'action': 'delete',
                                     'filename': name})
@@ -277,6 +284,9 @@ class HttpFiles:
 
     async def delete(self, fs, name):
         return await self.call(self.delete_sync, fs, name)
+
+    async def download(self, fs, name):
+        return await self.call(self.download_sync, fs, name)
 
     async def upload(self, fs, name, data):
         return await self.call(self.upload_sync, fs, name, data)

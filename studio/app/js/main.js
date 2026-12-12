@@ -18,6 +18,7 @@ import { ConfigEditor } from './config.js';
 import { SheetMap } from './sheetmap.js';
 import { PrinterPanel } from './printer.js';
 import { MillPanel } from './mill.js';
+import { Wizard } from './wizard.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -34,6 +35,7 @@ let probe = null;
 let materials = null;
 let updates = null;
 let cfgEditor = null;
+let wizard = null;
 let sheetMap = null;
 let printer = null;
 let mill = null;
@@ -268,6 +270,7 @@ function roleChipText() {
 }
 
 function accessChanged() {
+  if (wizard && !wizard.el.hidden && !access.can('settings')) wizard.close();
   render();
   if (ui.tab === 'settings') renderSettings();
 }
@@ -737,8 +740,8 @@ function setKeypadMode(mode) {
 
 function updateKeypad() {
   const k = ui.kp;
-  const v = k.mask ? '•'.repeat(k.text.length) : (k.text || k.start)
-    .replace('.', ',');
+  const v = k.mask ? '•'.repeat(k.text.length) : k.ip ? (k.text || k.start)
+    : (k.text || k.start).replace('.', ',');
   $('kp-display').textContent = k.label + (k.mask ? ': ' : ' = ') + v;
 }
 
@@ -751,6 +754,11 @@ function keypadInput(key) {
     k.text = k.text.slice(0, -1);
   } else if (key === '±' || key === '-') {
     k.text = k.text.startsWith('-') ? k.text.slice(1) : '-' + k.text;
+  } else if (k.ip && /^[0-9.,]$/.test(key)) {
+    // IPv4 address: digits and dots
+    const c = key === ',' ? '.' : key;
+    if (k.text.length < 15 && !(c === '.' && (!k.text
+      || k.text.endsWith('.')))) k.text += c;
   } else if (key === ',' || key === '.') {
     if (!k.text.includes('.')) k.text = (k.text.replace('-', '') ? k.text
       : k.text + '0') + '.';
@@ -1077,6 +1085,7 @@ async function settingsAction(act, el) {
   }
   if (act === 'cfg-open') { cfgEditor.open(el.dataset.path); return; }
   if (act === 'cfg-open-fluidnc') { cfgEditor.openFluidnc(); return; }
+  if (act === 'wizard-open') { wizard.open(); return; }
   if (act === 'open-materials') { showTab('materials'); return; }
   if (act === 'login' || act === 'logout') { roleChipClick(); return; }
   if (act.startsWith('acc-')) { accessAction(act, el); return; }
@@ -1096,6 +1105,10 @@ function renderFluidncMachine() {
     return a === undefined || Math.abs(a) > 1e5 ? '–' : fmtLen(b - a);
   }).join(' × ') + unit;
   return '<p class="muted">' + esc(t('fnc_note')) + '</p>'
+    + (access.can('settings') ? '<div class="set-row"><div class="lbl"><b>'
+      + esc(t('wz_open')) + '</b><span>' + esc(t('wz_open_h'))
+      + '</span></div><button class="b-accent" data-act="wizard-open" '
+      + 'id="btn-wizard">' + esc(t('wz_open')) + '</button></div>' : '')
     + infoRow(t('sm_type'), t('type_' + machineType()))
     + infoRow(t('fnc_backend'), 'FluidNC ' + (fn.version || '?'))
     + infoRow(t('fnc_link'), (fn.link || '–') + ' · '
@@ -1457,6 +1470,7 @@ function bind() {
     requestAnimationFrame(drawPreview);
   });
   api.addEventListener('status', render);
+  api.addEventListener('status', () => wizard.onStatus());
   api.addEventListener('ready', () => {
     store.load();
     printer.tlChecked = false;
@@ -1562,6 +1576,8 @@ printer = new PrinterPanel(Object.assign({}, ctx, { send,
   can: (a) => access.can(a) }));
 mill = new MillPanel(Object.assign({}, ctx, { send,
   can: (a) => access.can(a) }));
+wizard = new Wizard(Object.assign({}, ctx, {
+  can: (a) => access.can(a) }));
 bind();
 render();
 wake();
@@ -1569,4 +1585,4 @@ loadBranding();
 api.connect();
 // Expose for tests and debugging in the browser console
 window.studio = { api, ui, settings, preview, files, probe, materials,
-  store, access, updates, cfgEditor, sheetMap, printer, mill };
+  store, access, updates, cfgEditor, sheetMap, printer, mill, wizard };

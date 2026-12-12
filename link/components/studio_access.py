@@ -88,8 +88,10 @@ ALWAYS_OPEN = ('/printer/emergency_stop', '/printer/firmware_restart',
 ADMIN_READS = ('/access/api_key', '/access/oneshot_token',
                '/access/users/list', '/server/studio_access/users',
                '/server/studio_access/audit')
-# Everything below these paths needs an admin (FluidNC bridge config)
-ADMIN_PREFIXES = ('/printer/fluidnc/config',)
+# Everything below these paths needs an admin (FluidNC bridge config,
+# restart of the board, connection of the bridge, setup wizard scans)
+ADMIN_PREFIXES = ('/printer/fluidnc/config', '/printer/fluidnc/restart_board',
+                  '/printer/fluidnc/setup', '/server/studio_setup/')
 # Database namespaces only admins may change (others: interface data)
 PROTECTED_NAMESPACES = ('unimo_studio', 'moonraker', 'update_manager',
                         'database', NAMESPACE)

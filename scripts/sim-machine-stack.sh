@@ -167,6 +167,11 @@ CONF
                 echo "admin_timeout: $SIM_ADMIN_TIMEOUT" \
                     >> "$SIM_DIR/config/moonraker.conf"
             fi
+            # The emulator serves its HTTP on its own port
+            if [ "$name" = studio_setup ] && [ "$MACHINE" = fluidnc ]; then
+                echo "fluidnc_http_port: ${SIM_FLUIDNC_HTTP:-8088}" \
+                    >> "$SIM_DIR/config/moonraker.conf"
+            fi
         fi
     done
     : > "$PIDS"

@@ -4,8 +4,10 @@ This file may be distributed under the terms of the GNU GPLv3 license.
 -->
 # Sprievodca nastavením stroja a role v Unimo Studiu
 
-Stav: **návrh**. Implementácia sprievodcu príde až po K12 (test s reálnou
-Mantou M8P v2). Hneď sú hotové iba dve časti, v simulácii:
+Stav: **sprievodca pre dosky FluidNC je hotový** (12. 12. 2026, pozri
+„Implementácia pre FluidNC“ nižšie). Pre Unimo jadro (Manta M8P v2)
+zatiaľ iba náhľad `printer.cfg` z tých istých odpovedí; zápis, firmvér a
+profily strojov prídu po K12. Hotové sú aj tieto časti, v simulácii:
 
 - komentár so všetkými typmi strojov v sekcii `[machine]` (bod 9),
 - role Operátor / Správca s ochranou na strane servera (bod 11).
@@ -26,7 +28,56 @@ konfig a ponúkne zmenu iba vybraných častí.
   pregeneruje. Zamietnuté, lebo ručné úpravy by sa pri každom spustení
   sprievodcu stratili.
 
-## Kroky sprievodcu
+## Implementácia pre FluidNC (v0.1.1-rc)
+
+Nastavenie → Stroj → **Sprievodca nastavením** (iba Správca; server to
+overí znova cez `studio_access`). Celá obrazovka pod hlavičkou, E-STOP
+zostáva viditeľný. Kroky:
+
+1. **Doska** – pripojená doska (verzia, adresa, konfig), hľadanie v
+   sieti a na USB, ručné zadanie IP (klávesnica Studia). Komponent
+   `link/components/studio_setup.py` + `link/fluidnc/discover.py`:
+   v sieti iba čítanie (port 80, HTTP `[ESP800]`, `$I`,
+   `$Config/Filename`), USB porty iba vypíše zo sysfs – neotvára ich,
+   lebo otvorenie portu ESP32 dosku reštartuje. „Pripojiť túto dosku“
+   zmení `host` v `fluidnc.cfg` a most sa reštartuje (`fluidnc/setup`).
+2. **Typ stroja** – plazma / fréza / laser; tlačiareň a rameno pri
+   FluidNC nie. Typ sa uloží do `fluidnc.cfg` (`machine_type`).
+3. **Stroj** – názov, `must_home`, každá os: pojazd, rýchlosť,
+   zrýchlenie, počet motorov (2 = vyrovnanie portálu), pohon (hrebeň:
+   modul + zuby, skrutka: stúpanie, remeň: rozteč + zuby, alebo priamo
+   kroky/mm), prevod, kroky motora, mikrokrok → **výpočet krokov/mm** a
+   krokov/s; referencovanie (min/max/bez), soft a hard limity; každý
+   motor: konektor, otočenie smeru, snímač (vstup, NPN/PNP/spínač,
+   NO/NC, namontovaný). Plávajúca hlava / sonda a výstup horáka /
+   vretena / lasera. Všetko predvyplnené z `config.yaml` na doske.
+4. **Kontrola** – chyby a upozornenia (pin dvakrát, chýbajúci konektor,
+   snímače nenamontované…), rozdiel `config.yaml` oproti doske, náhľad
+   `printer.cfg` pre Unimo jadro z tých istých odpovedí.
+5. **Zápis** – prepínač „Rozumiem…“, tlačidlo a potvrdenie; most pred
+   zápisom uloží zálohu (`config/fluidnc_backups`). **Reštart dosky** je
+   samostatné tlačidlo s potvrdením (`$Bye`); po reštarte Studio načíta
+   `config.yaml` znova a porovná ho so zapísaným.
+6. **Overenie** – živý stav snímačov (pole `Pn` z FluidNC); test smeru
+   osí je pripravený, ale vypnutý, kým nebudú zapojené motory.
+
+Jeden zdroj pravdy: odpovede sa neukladajú nikam inam. Pohon osi si
+sprievodca zapíše ako komentár do `config.yaml`
+(`# unimo-drive: rack module=1.5 teeth=20 ratio=1 steps=200
+microstep=8`), pri ďalšom otvorení ho prečíta. Bez komentára pohon
+odhadne z `steps_per_mm` a označí ho ako odhad. Nenamontovaný snímač:
+vstup `NO_PIN` s komentárom `# TODO sensor: …` a `hard_limits: false`.
+Mení sa iba to, na čo sa sprievodca pýta; rovnaké čísla zostanú
+zapísané ako boli (80 vs 80.000), komentáre, poradie a neznáme kľúče
+zostanú. `config.yaml` most číta cez HTTP (`/localfs/config.yaml`)
+bajt po bajte – výpis cez telnet stráca prázdne riadky a CRLF.
+
+Model je v `studio/app/js/setup-model.js` (bez DOM, testy
+`node --test test/studio/setup_model_test.mjs`, v CI), rozhranie v
+`studio/app/js/wizard.js`, texty v `studio/app/js/i18n-wizard.js`.
+Prehliadačový test proti emulátoru: `scripts/studio_wizard_test.js`.
+
+## Kroky sprievodcu (pôvodný návrh pre obe dosky)
 
 Sprievodca je celá obrazovka v Studiu s krokmi hore (1 až 7). Každý krok
 sa dá preskočiť späť. Ovládanie spĺňa pravidlá Studia: texty SK/EN,

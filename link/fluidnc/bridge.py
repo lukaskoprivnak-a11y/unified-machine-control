@@ -287,6 +287,15 @@ class Bridge:
         self.max_rate = min(rates) if rates else 6000.
 
     async def read_config(self):
+        # Over HTTP the file comes byte for byte (the setup wizard edits
+        # it in place); the telnet dump drops blank lines and CRLF
+        try:
+            data = await self.files.download('localfs', self.config_filename)
+            if b'axes:' in data:
+                return data.decode(errors='replace')
+        except Exception as e:
+            logging.info('fluidnc: %s over HTTP failed (%s), using telnet',
+                         self.config_filename, e)
         lines = await self.client.command(
             '$LocalFS/Show=' + self.config_filename, timeout=30.)
         return '\n'.join(ln for ln in lines
@@ -482,6 +491,10 @@ class Bridge:
                                 'connected': self.link_ok,
                                 'link': self.client.link.describe(),
                                 'state': st['state'],
+                                'host': self.cfg.get('host', ''),
+                                'http_port': int(self.cfg.get('http_port',
+                                                              80)),
+                                'serial': self.cfg.get('serial', ''),
                                 'config_file': self.config_filename}}
         if name == 'configfile':
             cfg = {'machine': {'type': self.machine_type},
@@ -529,8 +542,10 @@ class Bridge:
                     'tool_reference': None, 'offsets_file': 'FluidNC'}
         if name == 'cnc_safety':
             state, reason = self.safety()
+            # pins: the Pn field of FluidNC (X Y Z A limits, P probe...)
             return {'state': state, 'reason': reason, 'estop_pin': False,
-                    'limit_pin': False, 'buttons': {}}
+                    'limit_pin': False, 'buttons': {},
+                    'pins': st.get('pins', '')}
         if name == 'cnc_probe':
             return {'last_result': self.probe_result,
                     'probe_count': self.probe_count}
@@ -652,7 +667,8 @@ class Bridge:
                  'gcode/subscribe_output', 'pause_resume/pause',
                  'pause_resume/resume', 'pause_resume/cancel',
                  'fluidnc/info', 'fluidnc/config_read',
-                 'fluidnc/config_write']
+                 'fluidnc/config_write', 'fluidnc/restart_board',
+                 'fluidnc/setup']
 
     async def handle(self, writer, method, params):
         if method == 'info':
@@ -716,14 +732,15 @@ class Bridge:
             return {'filename': self.config_filename, 'text': text}
         if method == 'fluidnc/config_write':
             return await self.write_config(params.get('text', ''))
+        if method == 'fluidnc/restart_board':
+            return self.restart_board()
+        if method == 'fluidnc/setup':
+            return self.setup(params)
         raise BridgeError('Unknown request %s' % (method,))
 
     # ---------------------------------------------------------- config
     async def write_config(self, text):
-        if self.job_state in ('printing', 'paused') or \
-                self.st['state'] not in ('Idle', 'Alarm'):
-            raise BridgeError('The machine must be idle to change the '
-                              'FluidNC configuration')
+        self.check_idle('change the FluidNC configuration')
         if 'axes:' not in text or not axis_config(text)['axes']:
             raise BridgeError('This does not look like a FluidNC config '
                               '(no axes section)')
@@ -746,6 +763,68 @@ class Bridge:
         self.axes_cfg = {}
         return {'backup': backup, 'filename': self.config_filename,
                 'restart_needed': True}
+
+    def check_idle(self, what):
+        if self.job_state in ('printing', 'paused') or \
+                self.st['state'] not in ('Idle', 'Alarm'):
+            raise BridgeError('The machine must be idle to %s' % (what,))
+
+    def restart_board(self):
+        """$Bye: FluidNC restarts and reads config.yaml again. The
+        connection drops and the client connects again by itself."""
+        self.check_idle('restart the board')
+        if not self.link_ok:
+            raise BridgeError('FluidNC not connected')
+        self.client.link.write(b'$Bye\n')
+        self.axes_cfg = {}
+        self.homed = False
+        self.refresh_needed = True
+        self.respond('// FluidNC restarts (reads %s again)' % (
+            self.config_filename,))
+        return {'restarting': True}
+
+    def setup(self, params):
+        """Setup wizard: another board address and / or machine type.
+        Written to the bridge config file, then the bridge starts again
+        (the API server connects again and reads the new objects)."""
+        self.check_idle('change the board connection')
+        changes = {}
+        host = params.get('host')
+        if host is not None:
+            host = str(host).strip()
+            if not re.match(r'^[A-Za-z0-9][A-Za-z0-9.\-]{0,62}$', host):
+                raise BridgeError('Invalid board address %r' % (host,))
+            changes['host'] = host
+            for key in ('telnet_port', 'http_port'):
+                if params.get(key):
+                    changes[key] = str(int(params[key]))
+        mtype = params.get('machine_type')
+        if mtype is not None:
+            if mtype not in ('plasma', 'mill', 'laser'):
+                raise BridgeError('Unknown machine type %r' % (mtype,))
+            changes['machine_type'] = mtype
+        path = self.cfg.get('config_path')
+        if not changes:
+            return {'changed': False}
+        if not path:
+            raise BridgeError('The bridge runs without a config file')
+        path = os.path.expanduser(path)
+        with open(path) as f:
+            text = f.read()
+        text = update_ini(text, 'fluidnc', changes)
+        with open(path + '.tmp', 'w') as f:
+            f.write(text)
+        os.replace(path + '.tmp', path)
+        self.respond('// Bridge config changed (%s), the bridge starts '
+                     'again' % (', '.join('%s: %s' % kv for kv in
+                                          sorted(changes.items())),))
+        asyncio.get_running_loop().call_later(0.5, self.reexec)
+        return {'changed': True, 'restart': True}
+
+    def reexec(self):
+        logging.info('fluidnc bridge: starting again with the new config')
+        logging.shutdown()
+        os.execv(sys.executable, [sys.executable] + sys.argv)
 
     # ---------------------------------------------------------- G-code
     def emergency(self):
@@ -1000,6 +1079,44 @@ class Bridge:
         finally:
             bg.cancel()
             await self.client.stop()
+
+
+def update_ini(text, section, changes):
+    """Sets 'key: value' lines of one section, keeps everything else
+    (comments, order). Missing keys go to the end of the section."""
+    lines = text.split('\n')
+    out = []
+    left = dict(changes)
+    in_sec = False
+    seen = False
+
+    def flush():
+        while out and not out[-1].strip():
+            out.pop()
+        for k, v in left.items():
+            out.append('%s: %s' % (k, v))
+        left.clear()
+        out.append('')
+    for ln in lines:
+        m = re.match(r'^\[([^\]]+)\]', ln)
+        if m:
+            if in_sec:
+                flush()
+            in_sec = m.group(1).strip() == section
+            seen = seen or in_sec
+            out.append(ln)
+            continue
+        km = re.match(r'^([A-Za-z0-9_]+)\s*[:=]', ln)
+        if in_sec and km and km.group(1) in left:
+            out.append('%s: %s' % (km.group(1), left.pop(km.group(1))))
+            continue
+        out.append(ln)
+    if in_sec:
+        flush()
+    if not seen:
+        out.append('[%s]' % (section,))
+        flush()
+    return '\n'.join(out).rstrip('\n') + '\n'
 
 
 def load_config(path):

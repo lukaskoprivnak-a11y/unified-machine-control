@@ -139,6 +139,8 @@ class Machine:
         self.sd = {}
         self.sheet_z = sheet_z          # simulated plate surface (MPos Z)
         self.clients = []               # output callbacks
+        self.sockets = []               # telnet sockets (dropped on $Bye)
+        self.restarts = 0
         self.boot()
 
     # ------------------------------------------------------------ setup
@@ -154,6 +156,17 @@ class Machine:
             self.prb = ([0.] * self.naxes, False)
             self.homed = False
             self.reset_state(alarm=14 if self.cfg['must_home'] else 0)
+
+    def restart(self):
+        with self.lock:
+            self.restarts += 1
+            self.boot()
+            socks = list(self.sockets)
+        for s in socks:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
 
     def reset_state(self, alarm=0):
         self.active = 'G54'
@@ -372,6 +385,11 @@ class Machine:
                 out('[G92:%s]' % fmt(self.g92))
                 out('[TLO:%.3f]' % self.tlo)
                 out('[PRB:%s:%d]' % (fmt(self.prb[0]), self.prb[1]))
+            elif up == 'BYE':
+                # Restart of the board: config.yaml is read again, every
+                # telnet client is dropped (no answer, like the board)
+                self.restart()
+                return
             elif up == 'X':
                 if self.alarm:
                     self.alarm = 0
@@ -779,6 +797,7 @@ class TelnetHandler(socketserver.BaseRequestHandler):
                     pass
         with m.lock:
             m.clients.append(send)
+            m.sockets.append(sock)
         send(m.greeting())
         lines = []
         worker = threading.Thread(target=self.worker, args=(lines, send),
@@ -814,6 +833,8 @@ class TelnetHandler(socketserver.BaseRequestHandler):
             with m.lock:
                 if send in m.clients:
                     m.clients.remove(send)
+                if sock in m.sockets:
+                    m.sockets.remove(sock)
 
     def worker(self, lines, send):
         m = self.server.machine
@@ -887,7 +908,12 @@ class HttpHandler(http.server.BaseHTTPRequestHandler):
         if url.path == '/command':
             cmd = q.get('plain', q.get('commandText', ''))
             lines = []
-            if len(cmd) == 1 and ord(cmd) in grbl.REALTIME:
+            if cmd.upper() == '[ESP800]':
+                lines.append('FW version: FluidNC %s # FW target:grbl-'
+                             'embedded # FW HW:Direct SD # primary sd:/sd '
+                             '# hostname:emulator # axis:%d'
+                             % (VERSION, m.naxes))
+            elif len(cmd) == 1 and ord(cmd) in grbl.REALTIME:
                 if cmd == '?':
                     lines.append(m.status())
                 else:

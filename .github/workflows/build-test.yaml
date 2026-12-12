@@ -30,6 +30,9 @@ jobs:
     - name: FluidNC bridge against the emulator (no board)
       run: python3 -m unittest discover -s test/fluidnc -v 2>&1
 
+    - name: Studio setup wizard model (node)
+      run: node --test test/studio/setup_model_test.mjs 2>&1
+
     - name: Upload micro-controller data dictionaries
       uses: actions/upload-artifact@v4
       with:

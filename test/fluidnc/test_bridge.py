@@ -12,6 +12,7 @@ import asyncio, json, os, shutil, sys, tempfile, time, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'link', 'fluidnc'))
 import bridge as B  # noqa: E402
+import discover as D  # noqa: E402
 import emulator as E  # noqa: E402
 import grbl  # noqa: E402
 import program  # noqa: E402
@@ -300,6 +301,59 @@ class BridgeTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(b'max_travel_mm: 1400',
                       self.emu.machine.localfs['config.yaml'])
 
+    async def test_restart_board_reads_the_new_config(self):
+        r = await self.c.call('fluidnc/config_read')
+        new = r['text'].replace('max_travel_mm: 1500', 'max_travel_mm: 1400')
+        await self.c.call('fluidnc/config_write', {'text': new})
+        self.assertEqual(self.emu.machine.cfg['axes']['x']['max_travel_mm'],
+                         1500.)
+        await self.c.call('fluidnc/restart_board')
+        await self.until(lambda: self.emu.machine.restarts == 1)
+        await self.until(lambda: not self.bridge.link_ok, msg='link drop')
+        await self.until(lambda: self.bridge.link_ok
+                         and self.bridge.axes_cfg, timeout=20.,
+                         msg='reconnect')
+        self.assertEqual(self.emu.machine.cfg['axes']['x']['max_travel_mm'],
+                         1400.)
+        self.assertEqual(self.st('toolhead')['axis_maximum'][0], 1400.)
+        # Refused while a job would be running
+        self.bridge.job_state = 'printing'
+        with self.assertRaises(RuntimeError):
+            await self.c.call('fluidnc/restart_board')
+        self.bridge.job_state = 'standby'
+
+    async def test_setup_changes_the_bridge_config(self):
+        path = os.path.join(self.tmp, 'fluidnc.cfg')
+        with open(path, 'w') as f:
+            f.write('# bridge\n[fluidnc]\nhost: 10.0.0.9\n'
+                    'machine_type: plasma\n')
+        self.bridge.cfg['config_path'] = path
+        calls = []
+        self.bridge.reexec = lambda: calls.append(1)
+        with self.assertRaises(RuntimeError):
+            await self.c.call('fluidnc/setup', {'host': 'bad host;rm'})
+        with self.assertRaises(RuntimeError):
+            await self.c.call('fluidnc/setup', {'machine_type': 'printer'})
+        r = await self.c.call('fluidnc/setup', {'host': '192.168.7.7',
+                                                'machine_type': 'mill'})
+        self.assertTrue(r['changed'])
+        with open(path) as f:
+            text = f.read()
+        self.assertIn('host: 192.168.7.7', text)
+        self.assertIn('machine_type: mill', text)
+        self.assertIn('# bridge', text)
+        await self.until(lambda: calls, msg='bridge restart')
+
+    async def test_discover_finds_the_emulator(self):
+        b = await D.probe_host('127.0.0.1', self.emu.http_port)
+        self.assertIsNotNone(b)
+        self.assertEqual(b['machine'], 'Unimo emulator plasma')
+        self.assertEqual(b['config'], 'config.yaml')
+        self.assertIn('emu', b['version'])
+        # Nothing on the telnet port answers like FluidNC over HTTP
+        self.assertIsNone(await D.probe_host('127.0.0.1',
+                                             self.emu.telnet_port))
+
     async def test_link_loss_keeps_the_job_running(self):
         await self.home()
         await self.write_prog('long.nc', 'G0 X10 Y10\nM3\n'
@@ -373,6 +427,32 @@ class ProtocolTest(unittest.TestCase):
     def test_pierce_offsets(self):
         data = b'(M3 in a comment)\nG0 X1\nM3\nG1 X2\nM5\nM03 S1\nM30\n'
         self.assertEqual(B.pierce_offsets(data), [24, 36])
+
+    def test_discover_parsers(self):
+        info = D.parse_esp800(
+            'FW version: FluidNC v4.1.1 # FW target:grbl-embedded  # FW '
+            'HW:Direct SD  # primary sd:/sd # hostname:fluidnc # axis:3')
+        self.assertEqual(info['version'], 'v4.1.1')
+        self.assertEqual(info['hostname'], 'fluidnc')
+        self.assertEqual(info['axis'], '3')
+        self.assertIsNone(D.parse_esp800('<html>router</html>'))
+        i = D.parse_info(['[VER:4.1 FluidNC v4.1.1 (esp32s3-wifi) :]',
+                          '[OPT:MPHS]', '[MSG:Machine: CNC Plasma]'])
+        self.assertEqual(i, {'version': 'v4.1.1', 'build': 'esp32s3-wifi',
+                             'machine': 'CNC Plasma'})
+        self.assertEqual(D.dechunk(b'5\r\nhello\r\n0\r\n\r\n'),
+                         b'hello')
+        self.assertTrue(D.valid_host('192.168.1.169'))
+        self.assertTrue(D.valid_host('fluidnc.local'))
+        self.assertFalse(D.valid_host('a b'))
+        self.assertFalse(D.valid_host('$(x)'))
+
+    def test_update_ini(self):
+        t = '# c\n[fluidnc]\nhost: 1.2.3.4\n# keep\n\n[x]\na: 1\n'
+        out = B.update_ini(t, 'fluidnc', {'host': '5.6.7.8',
+                                          'machine_type': 'mill'})
+        self.assertEqual(out, '# c\n[fluidnc]\nhost: 5.6.7.8\n# keep\n'
+                         'machine_type: mill\n\n[x]\na: 1\n')
 
     def test_http_list_of_fluidnc_4_1(self):
         import client

@@ -7,6 +7,7 @@
 // Every text of the interface comes from here. Elements carry
 // data-i18n="key" (text) or data-i18n-aria="key" (aria-label).
 import * as settings from './settings.js';
+import { WIZARD } from './i18n-wizard.js';
 
 const T = {
   // Header and states
@@ -764,6 +765,8 @@ const T = {
   pick_file: ['Najprv vyber program v záložke Súbory.',
               'Select a program in the Files tab first.'],
 };
+
+Object.assign(T, WIZARD);
 
 export function t(key) {
   const v = T[key];
