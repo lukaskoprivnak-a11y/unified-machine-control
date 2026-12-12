@@ -30,6 +30,13 @@
 #   SIM_ADMIN_TIMEOUT  admin logout after this many seconds (> 30)
 #   SIM_API_ENV  its virtualenv           (~/moonraker-env)
 #   SIM_PY_ENV   klippy virtualenv        (~/klippy-env)
+# "board" only:
+#   FLUIDNC_HOST       address of the FluidNC board (required)
+#   STUDIO_DIR         installed Studio release (~/unimo-studio): when it
+#                      exists, Studio is served from there and the update
+#                      manager of the API server keeps it (updates and
+#                      rollback from the GitHub releases, pre-releases
+#                      included); otherwise Studio of this checkout
 set -e
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 MACHINE="$1"
@@ -156,6 +163,26 @@ enable_object_processing: True
 provider: none
 validate_service: False
 CONF
+    STUDIO_APP="$SRC/studio/app"
+    STUDIO_BRAND="$SRC/branding"
+    if [ "$MACHINE" = board ]; then
+        STUDIO_DIR="${STUDIO_DIR:-$HOME/unimo-studio}"
+        if [ -f "$STUDIO_DIR/release_info.json" ]; then
+            STUDIO_APP="$STUDIO_DIR"
+            STUDIO_BRAND="$STUDIO_DIR/branding"
+            cat >> "$SIM_DIR/config/moonraker.conf" <<CONF
+
+[update_manager]
+enable_auto_refresh: False
+
+[update_manager unimo-studio]
+type: web
+channel: beta
+repo: lukaskoprivnak-a11y/unified-machine-control
+path: $STUDIO_DIR
+CONF
+        fi
+    fi
     # Components of this repository linked into the API checkout
     # (scripts/install-link-components.sh) are enabled here as well
     for f in "$SRC"/link/components/*.py; do
@@ -202,8 +229,8 @@ CONF
     start_bg api "$SIM_DIR/logs/api.out" "$SIM_API_ENV/bin/python" \
         "$SIM_API_DIR/moonraker/moonraker.py" -d "$SIM_DIR"
     start_bg web "$SIM_DIR/logs/web.log" "$SIM_API_ENV/bin/python" \
-        "$SRC/scripts/studio_dev_proxy.py" "$SRC/studio/app" \
-        "$SRC/branding" "127.0.0.1:$API_PORT" "$WEB_PORT"
+        "$SRC/scripts/studio_dev_proxy.py" "$STUDIO_APP" \
+        "$STUDIO_BRAND" "127.0.0.1:$API_PORT" "$WEB_PORT"
     echo "Started: http://$(hostname -I | awk '{print $1}'):$WEB_PORT/studio/"
 }
 
