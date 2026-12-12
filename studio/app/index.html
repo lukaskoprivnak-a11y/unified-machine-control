@@ -52,6 +52,11 @@ This file may be distributed under the terms of the GNU GPLv3 license.
   <button id="btn-alarm-home" data-i18n="alarm_home"></button>
 </div>
 
+<div id="tc-banner" class="alarm tc-banner" hidden role="status">
+  <span id="tc-text"></span>
+  <button id="tc-resume" data-i18n="ml_tc_resume"></button>
+</div>
+
 <div id="views">
 
 <!-- Operation -->
@@ -287,6 +292,36 @@ This file may be distributed under the terms of the GNU GPLv3 license.
   </div>
 </main>
 
+<!-- CNC mill: tool table -->
+<main id="view-tools" class="view page" hidden>
+  <div class="panel side-panel mat-side">
+    <div class="row-between"><span class="panel-title"
+      data-i18n="ml_tools"></span>
+      <button id="tl-add" class="b-accent" data-i18n="ml_add"></button></div>
+    <div id="tl-list" class="file-list"></div>
+  </div>
+  <div class="panel page-panel">
+    <div class="panel-title" data-i18n="ml_state"></div>
+    <div id="tl-info" class="tiles tl-info"></div>
+    <p id="tl-empty" class="muted" data-i18n="ml_pick"></p>
+    <div id="tl-editor" hidden>
+      <input id="tl-name" class="mat-name" data-i18n-ph="ml_name"
+             maxlength="40" autocomplete="off">
+      <div id="tl-fields" class="probe-params"></div>
+      <div class="row mat-actions">
+        <button id="tl-save" class="b-accent" data-i18n="save"></button>
+        <button id="tl-load" class="b-green" data-i18n="ml_load"></button>
+        <button id="tl-measure" class="b-dim" data-i18n="ml_measure"></button>
+        <button id="tl-reference" class="b-dim"
+                data-i18n="ml_measure_ref"></button>
+        <span class="grow"></span>
+        <button id="tl-delete" class="b-dim" data-i18n="file_delete"></button>
+      </div>
+      <p class="muted" data-i18n="ml_note"></p>
+    </div>
+  </div>
+</main>
+
 <!-- 3D printer -->
 <main id="view-print" class="view page print" hidden>
   <div class="print-grid">
@@ -362,6 +397,7 @@ This file may be distributed under the terms of the GNU GPLv3 license.
   <button data-tab="run" class="sel" data-i18n="tab_run"></button>
   <button data-tab="print" data-i18n="tab_print" hidden></button>
   <button data-tab="files" data-i18n="tab_files"></button>
+  <button data-tab="tools" data-i18n="tab_tools" hidden></button>
   <button data-tab="probe" data-i18n="tab_probe"></button>
   <button data-tab="materials" data-i18n="tab_materials"></button>
   <button data-tab="console" data-i18n="tab_console"></button>

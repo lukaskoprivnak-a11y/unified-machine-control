@@ -50,6 +50,7 @@ from .cnc_motion import CycleStop
 
 OUTPUT_MIN_TIME = 0.100
 WAIT_POLL_TIME = 0.050
+FEEDBACK_POLL_TIME = 0.5
 MODBUS_TIMEOUT = 0.3
 
 def crc16(data):
@@ -245,6 +246,8 @@ class CncSpindle:
         self.last_error = ''
         self.aborted = False
         self.ramp_start = None    # (time, from rpm, to rpm, duration)
+        self.waiting = False      # a command waits for the spindle
+        self.poll_timer = None
         self.printer.register_event_handler("cnc:cycle_stop",
                                             self._handle_cycle_stop)
         self.printer.register_event_handler("klippy:shutdown",
@@ -325,6 +328,31 @@ class CncSpindle:
             except ModbusError as e:
                 self.last_error = "VFD: %s" % (e,)
                 logging.warning("cnc_spindle: %s", self.last_error)
+            if self.feedback:
+                self.poll_timer = self.reactor.register_timer(
+                    self._poll_feedback, self.reactor.NOW)
+    def _poll_feedback(self, eventtime):
+        # Output speed of the VFD for the interface while no command
+        # waits for it (override changes, coasting down after a stop)
+        if self.printer.is_shutdown():
+            return self.reactor.NEVER
+        if not self.waiting and (self.direction or self.rpm_actual > 0.):
+            try:
+                self.rpm_actual = self._read_feedback()
+                self._update_phase()
+            except ModbusError as e:
+                self.last_error = "VFD: %s" % (e,)
+        return self.reactor.monotonic() + FEEDBACK_POLL_TIME
+    def _update_phase(self):
+        if self.waiting:
+            return
+        target = self.rpm_command if self.direction else 0.
+        tol = max(self.at_speed_tolerance * max(target, 1.), 1.)
+        if abs(self.rpm_actual - target) <= tol:
+            self.phase = 'at_speed' if self.direction else 'off'
+        else:
+            self.phase = 'spin_up' if self.rpm_actual < target else (
+                'spin_down')
     # Outputs
     def _out_time(self):
         est = self.mcu.estimated_print_time(self.reactor.monotonic())
@@ -390,6 +418,15 @@ class CncSpindle:
             'spin_down')
         timeout = eventtime + dur * 2. + 5.
         end = eventtime + dur
+        self.waiting = True
+        try:
+            self._wait_loop(target, eventtime, end, timeout)
+        finally:
+            self.waiting = False
+        self.ramp_start = None
+        if not self.feedback:
+            self.rpm_actual = target
+    def _wait_loop(self, target, eventtime, end, timeout):
         while True:
             if self.aborted or self.printer.is_shutdown():
                 self.ramp_start = None
@@ -412,9 +449,6 @@ class CncSpindle:
                 if eventtime >= end:
                     break
             eventtime = self.reactor.pause(eventtime + WAIT_POLL_TIME)
-        self.ramp_start = None
-        if not self.feedback:
-            self.rpm_actual = target
     def _set(self, direction, rpm_programmed, wait=True):
         toolhead = self.printer.lookup_object('toolhead')
         toolhead.wait_moves()
@@ -449,7 +483,7 @@ class CncSpindle:
     def _off_now(self):
         self.direction = 0
         self.rpm_command = 0.
-        self.phase = 'off'
+        self.phase = 'spin_down' if self.rpm_actual > 0. else 'off'
         self.ramp_start = (self.reactor.monotonic(), self.rpm_actual, 0.,
                            self._ramp_time(self.rpm_actual, 0.))
         try:
@@ -536,11 +570,16 @@ class CncSpindle:
         if eventtime is None:
             eventtime = self.reactor.monotonic()
         actual = self.rpm_actual
-        if self.ramp_start is not None and not self.feedback:
+        if (self.ramp_start is not None and not self.feedback
+                and not self.waiting):
             actual = self._estimate(eventtime)
             if eventtime >= self.ramp_start[0] + self.ramp_start[3]:
                 self.rpm_actual = actual
                 self.ramp_start = None
+                self._update_phase()
+            else:
+                t0, a, b, dur = self.ramp_start
+                self.phase = 'spin_up' if b > a else 'spin_down'
         return {
             'driver': self.driver,
             'direction': {1: 'cw', -1: 'ccw'}.get(self.direction, 'off'),
@@ -552,6 +591,7 @@ class CncSpindle:
             'min_rpm': self.min_rpm,
             'max_rpm': self.max_rpm,
             'feedback': self.feedback,
+            'has_dir': self.driver == 'modbus' or self.dir_pin is not None,
             'last_error': self.last_error,
         }
 

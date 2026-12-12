@@ -32,6 +32,8 @@
 # CNC_TOOL_SET T=<n> [LENGTH=] [DIAMETER=] [NAME="..."], CNC_TOOL_DELETE
 # T=<n>, CNC_TOOL_MEASURE [T=<n>] [REFERENCE=1] edit the tool table.
 
+SETTER_BACKOFF = 2.0     # mm up between the fast and the slow touch
+
 class CncToolChange:
     def __init__(self, config):
         self.printer = config.get_printer()
@@ -73,6 +75,7 @@ class CncToolChange:
         self.selected = None      # next tool (T word)
         self.current = 0          # tool in the spindle (0 = unknown)
         self.waiting = False      # M6 waits for the operator
+        self.cancelled = False    # cycle stop while waiting
         self.phase = 'idle'       # idle, moving, waiting, measuring
         self.last_measure = None
         self.change_count = 0
@@ -86,6 +89,9 @@ class CncToolChange:
                                    desc=getattr(self, 'cmd_%s_help'
                                                 % (name,)))
     def _handle_cycle_stop(self):
+        # The stop ends the hold: M6 must not go on as if resumed
+        if self.waiting:
+            self.cancelled = True
         self.waiting = False
         self.phase = 'idle'
     def _run(self, script):
@@ -118,23 +124,27 @@ class CncToolChange:
         self._machine_move(x=self.setter_x, y=self.setter_y)
         self._machine_move(z=self.setter_z)
         gcode = self.printer.lookup_object('gcode')
-        def touch(feed):
+        toolhead = self.printer.lookup_object('toolhead')
+        z_min = self._limits()[0][2]
+        def touch(feed, travel):
+            # Never probe below the Z travel limit of the machine
+            travel = min(travel, toolhead.get_position()[2] - z_min)
+            if travel <= 0.:
+                raise gcmd.error("Tool setter: no Z travel left")
             self._run("SAVE_GCODE_STATE NAME=_cnc_setter\nG91")
             try:
                 sub = gcode.create_gcode_command(
-                    'G38.2', 'G38.2 Z-%.3f F%.1f' % (self.setter_travel,
-                                                     feed),
-                    {'Z': '-%.3f' % (self.setter_travel,),
-                     'F': '%.1f' % (feed,)})
+                    'G38.2', 'G38.2 Z-%.3f F%.1f' % (travel, feed),
+                    {'Z': '-%.3f' % (travel,), 'F': '%.1f' % (feed,)})
                 probe.probe(sub, 'G38.2', label='Tool setter')
             finally:
                 self._run("RESTORE_GCODE_STATE NAME=_cnc_setter")
-            toolhead = self.printer.lookup_object('toolhead')
             return toolhead.get_position()[2]
-        z = touch(self.setter_feed)
+        z = touch(self.setter_feed, self.setter_travel)
         if self.setter_slow_feed > 0.:
-            self._machine_move(z=min(z + 2., top_z))
-            z = touch(self.setter_slow_feed)
+            # Back off and touch again slowly (short travel)
+            self._machine_move(z=min(z + SETTER_BACKOFF, top_z))
+            z = touch(self.setter_slow_feed, SETTER_BACKOFF * 2.)
         self._machine_move(z=self.setter_z)
         return z
     def _measure(self, gcmd, tool, reference):
@@ -200,6 +210,7 @@ class CncToolChange:
         gcmd.respond_info(msg)
         if not self.batch:
             self.waiting = True
+            self.cancelled = False
             self.phase = 'waiting'
             self.motion.request_hold(quiet=False)
             try:
@@ -210,12 +221,24 @@ class CncToolChange:
                 gcmd.respond_info("Tool change cancelled")
                 raise
             self.waiting = False
+            if self.cancelled or self.printer.is_shutdown():
+                self.cancelled = False
+                self.phase = 'idle'
+                raise gcmd.error("Tool change cancelled: tool T%d not"
+                                 " confirmed, the tool in the spindle is"
+                                 " unchanged" % (tool,))
         self.current = tool
         self.selected = None
         self.change_count += 1
         self.phase = 'idle'
         if self.measure_after and tool:
-            self._measure(gcmd, tool, reference=False)
+            if self.coords.tool_reference is None:
+                # Nothing to measure against yet: keep the stored length
+                gcmd.respond_info("Tool %d not measured: no tool setter"
+                                  " reference yet (CNC_TOOL_MEASURE"
+                                  " REFERENCE=1)" % (tool,))
+            else:
+                self._measure(gcmd, tool, reference=False)
         if self.auto_g43:
             if tool and tool not in self.coords.tools:
                 gcmd.respond_info("Tool %d is not in the tool table: no"

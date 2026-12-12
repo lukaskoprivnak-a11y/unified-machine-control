@@ -656,3 +656,21 @@ button svg { flex-shrink: 0; }
   .pr-temps, .pr-col { grid-column: auto; }
   .pr-col { flex-direction: column; }
 }
+
+/* CNC mill: spindle panel, tool change banner, tool table */
+.alarm.tc-banner { background: var(--orange); color: var(--orange-ink); }
+.alarm.tc-banner span { flex: 1; }
+.alarm.tc-banner button { min-height: 44px; }
+.tile .v.warn { color: var(--orange); }
+.sp-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sp-btns > button { min-height: 48px; padding: 0 6px; }
+.tile-row { display: flex; align-items: baseline; gap: 10px; }
+.tile-row .v { flex: 1; text-align: right; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.sp-ovr > button { width: 56px; height: 48px; }
+.sp-ovr .ovr-val b { font-size: 22px; }
+.mat-row .tl-num { font-weight: 700; min-width: 44px; display: block; }
+.tl-info { margin-bottom: 14px; grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 900px) {
+  .tl-info { grid-template-columns: 1fr 1fr; }
+}

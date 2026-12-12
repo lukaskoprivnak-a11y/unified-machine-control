@@ -292,6 +292,13 @@ Simulácia tlačiarne beží vedľa plazmy ako druhý stroj:
 `scripts/sim-printer-stack.sh start` → `http://<VM>:8081/studio/`
 (pozri [3d-tlac.md](3d-tlac.md)).
 
+## Časť 10 – fréza (vreteno, nástroje)
+
+Panel „Vreteno a chladenie“ v Prevádzke, banner výmeny nástroja a
+záložka Nástroje – podrobnosti v `frezovanie.md`. Simulovaná fréza:
+`scripts/sim-machine-stack.sh mill start` → `http://<VM>:8082/studio/`,
+test `scripts/studio_mill_test.js`.
+
 ## Testovanie
 
 `node scripts/studio_test.js [url] [priečinok-na-snímky]` (Playwright,

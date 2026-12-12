@@ -11,7 +11,8 @@
 // Roles: operator (run jobs), setter (+ materials, probing, files),
 // admin (+ machine settings, updates, backups, access).
 const LEVEL = { operator: 0, setter: 1, admin: 2 };
-const NEED = { files_delete: 1, materials: 1, probe: 1, settings: 2 };
+const NEED = { files_delete: 1, materials: 1, probe: 1, tools: 1,
+  settings: 2 };
 
 // FNV-1a 32 bit, salted: enough to not keep the PIN in plain text
 export function pinHash(pin) {

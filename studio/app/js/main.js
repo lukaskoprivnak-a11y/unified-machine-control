@@ -17,6 +17,7 @@ import { Updates } from './updates.js';
 import { ConfigEditor } from './config.js';
 import { SheetMap } from './sheetmap.js';
 import { PrinterPanel } from './printer.js';
+import { MillPanel } from './mill.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -35,6 +36,7 @@ let updates = null;
 let cfgEditor = null;
 let sheetMap = null;
 let printer = null;
+let mill = null;
 const store = new Store(api);
 const access = new Access(store);
 const ui = {
@@ -187,6 +189,8 @@ function render() {
   if (ui.tab === 'materials') materials.render();
   if (ui.tab === 'files') files.renderDetail();
   if (ui.tab === 'print') printer.render();
+  if (ui.tab === 'tools') mill.render();
+  mill.renderBanner();
   renderTabs();
   drawPreview();
 }
@@ -540,6 +544,9 @@ function renderTool(ok) {
         : '') + '>' + esc(t('fil_extrude')) + '</button>'
       + '<button class="b-dim tile-wide" data-heat-off="1"'
       + (ok ? '' : ' disabled') + '>' + esc(t('heat_off')) + '</button>';
+  } else if (type === 'mill') {
+    title = mill.title();
+    html = mill.tiles(ok);
   } else if (type === 'arm') {
     title = t('tool_arm');
     const arm = st.arm || {};
@@ -767,12 +774,13 @@ function stopJog() {
 const VIEWS = { run: 'view-run', console: 'view-console',
                 settings: 'view-settings', files: 'view-files',
                 probe: 'view-probe', materials: 'view-materials',
-                print: 'view-print' };
+                print: 'view-print', tools: 'view-tools' };
 
 // Tabs that only make sense for some machine types
 function tabAllowed(tab) {
   const type = machineType();
   if (tab === 'print') return type === 'printer';
+  if (tab === 'tools') return type === 'mill';
   if (tab === 'materials') return type === 'plasma';
   if (tab === 'probe') return type !== 'printer';
   return true;
@@ -808,6 +816,7 @@ function showTab(tab) {
   if (tab === 'files') files.load();
   if (tab === 'probe') { probe.render(); sheetMap.render(); }
   if (tab === 'materials') { materials.render(); store.load(); }
+  if (tab === 'tools') mill.render();
   if (tab === 'settings') store.load();
   if (tab === 'print') {
     printer.render();
@@ -1377,6 +1386,8 @@ materials = new Materials(Object.assign({}, ctx, { store,
   can: (a) => access.can(a) }));
 printer = new PrinterPanel(Object.assign({}, ctx, { send,
   can: (a) => access.can(a) }));
+mill = new MillPanel(Object.assign({}, ctx, { send,
+  can: (a) => access.can(a) }));
 bind();
 render();
 wake();
@@ -1384,4 +1395,4 @@ loadBranding();
 api.connect();
 // Expose for tests and debugging in the browser console
 window.studio = { api, ui, settings, preview, files, probe, materials,
-  store, access, updates, cfgEditor, sheetMap, printer };
+  store, access, updates, cfgEditor, sheetMap, printer, mill };

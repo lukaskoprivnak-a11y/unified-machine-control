@@ -1,0 +1,139 @@
+#!/bin/bash
+# Extra simulated machines next to the main one (printer, mill)
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# Starts, next to the main simulated machine, as user processes (no
+# systemd, no root): a Linux process MCU with simulated GPIO, klippy with
+# the sample config of the machine, an API server and Studio
+# (scripts/studio_dev_proxy.py) on their own ports:
+#   printer  Voron Tridex   config/sample-voron-tridex-sim.cfg   7126 8081
+#   mill     1000 x 600 mm  config/sample-mill-1000x600-sim.cfg  7127 8082
+#   scripts/sim-machine-stack.sh printer|mill start|stop|status
+# Then open http://<host>:<web port>/studio/ . SIMULATION ONLY: the MCU
+# is the simulated Linux process, never a real board.
+#
+# Environment (defaults for the development VM):
+#   SIM_DIR      data directory           (/tmp/unimo-<machine>-sim)
+#   SIM_MCU_ELF  Linux MCU built with CONFIG_LINUX_GPIO_SIM
+#                (~/printer_data/build/out-linux/klipper.elf)
+#   SIM_API_DIR  API server checkout      (~/moonraker)
+#   SIM_API_ENV  its virtualenv           (~/moonraker-env)
+#   SIM_PY_ENV   klippy virtualenv        (~/klippy-env)
+set -e
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+MACHINE="$1"
+shift || true
+case "$MACHINE" in
+    printer)
+        SAMPLE=sample-voron-tridex-sim.cfg
+        EXTRA_CFG=voron-tridex-macros.cfg
+        API_PORT=7126
+        WEB_PORT=8081
+        ;;
+    mill)
+        SAMPLE=sample-mill-1000x600-sim.cfg
+        EXTRA_CFG=
+        API_PORT=7127
+        WEB_PORT=8082
+        ;;
+    *)
+        echo "Usage: $0 printer|mill start|stop|status"; exit 2 ;;
+esac
+SIM_DIR="${SIM_DIR:-/tmp/unimo-$MACHINE-sim}"
+SIM_MCU_ELF="${SIM_MCU_ELF:-$HOME/printer_data/build/out-linux/klipper.elf}"
+SIM_API_DIR="${SIM_API_DIR:-$HOME/moonraker}"
+SIM_API_ENV="${SIM_API_ENV:-$HOME/moonraker-env}"
+SIM_PY_ENV="${SIM_PY_ENV:-$HOME/klippy-env}"
+MCU_PTY=/tmp/klipper_host_mcu_${MACHINE}_sim
+PIDS="$SIM_DIR/pids"
+
+start_bg() {
+    # name, log, command...
+    local name="$1" log="$2"
+    shift 2
+    setsid "$@" > "$log" 2>&1 < /dev/null &
+    echo "$name $!" >> "$PIDS"
+}
+
+do_start() {
+    if [ -s "$PIDS" ]; then
+        echo "Already running (see $PIDS); stop it first"
+        exit 1
+    fi
+    [ -x "$SIM_MCU_ELF" ] || { echo "No simulated MCU: $SIM_MCU_ELF"; exit 1; }
+    mkdir -p "$SIM_DIR"/{config,comms,logs,gcodes,database}
+    # Printer config: the sample with the pty and data paths of this stack
+    sed -e "s#^serial: /tmp/klipper_host_mcu\$#serial: $MCU_PTY#" \
+        -e "s#^path: ~/printer_data/gcodes#path: $SIM_DIR/gcodes#" \
+        "$SRC/config/$SAMPLE" > "$SIM_DIR/config/printer.cfg"
+    if [ -n "$EXTRA_CFG" ]; then
+        cp "$SRC/config/$EXTRA_CFG" "$SIM_DIR/config/"
+    fi
+    cat > "$SIM_DIR/config/moonraker.conf" <<CONF
+[server]
+host: 0.0.0.0
+port: $API_PORT
+klippy_uds_address: $SIM_DIR/comms/klippy.sock
+
+[authorization]
+trusted_clients:
+    127.0.0.0/8
+    10.0.0.0/8
+    172.16.0.0/12
+    192.168.0.0/16
+    ::1/128
+cors_domains:
+    *://localhost:*
+
+[file_manager]
+enable_object_processing: True
+
+[history]
+
+[machine]
+provider: none
+validate_service: False
+CONF
+    : > "$PIDS"
+    # Real-time priority when allowed (faster steps), plain otherwise
+    local rt=""
+    if [ "$(ulimit -r)" != "0" ]; then rt="-r"; fi
+    start_bg mcu "$SIM_DIR/logs/mcu.log" "$SIM_MCU_ELF" $rt -I "$MCU_PTY"
+    for i in $(seq 20); do [ -e "$MCU_PTY" ] && break; sleep 0.2; done
+    start_bg klippy "$SIM_DIR/logs/klippy.out" "$SIM_PY_ENV/bin/python" \
+        "$SRC/klippy/klippy.py" "$SIM_DIR/config/printer.cfg" \
+        -l "$SIM_DIR/logs/klippy.log" -a "$SIM_DIR/comms/klippy.sock"
+    start_bg api "$SIM_DIR/logs/api.out" "$SIM_API_ENV/bin/python" \
+        "$SIM_API_DIR/moonraker/moonraker.py" -d "$SIM_DIR"
+    start_bg web "$SIM_DIR/logs/web.log" "$SIM_API_ENV/bin/python" \
+        "$SRC/scripts/studio_dev_proxy.py" "$SRC/studio/app" \
+        "$SRC/branding" "127.0.0.1:$API_PORT" "$WEB_PORT"
+    echo "Started: http://$(hostname -I | awk '{print $1}'):$WEB_PORT/studio/"
+}
+
+do_stop() {
+    [ -s "$PIDS" ] || { echo "Not running"; return; }
+    # Only the processes this script started
+    while read -r name pid; do
+        kill "$pid" 2> /dev/null && echo "stopped $name ($pid)" || true
+    done < "$PIDS"
+    : > "$PIDS"
+}
+
+do_status() {
+    [ -s "$PIDS" ] || { echo "Not running"; return; }
+    while read -r name pid; do
+        if kill -0 "$pid" 2> /dev/null; then echo "$name $pid running"
+        else echo "$name $pid NOT running"; fi
+    done < "$PIDS"
+}
+
+case "$1" in
+    start) do_start ;;
+    stop) do_stop ;;
+    status) do_status ;;
+    *) echo "Usage: $0 printer|mill start|stop|status"; exit 2 ;;
+esac

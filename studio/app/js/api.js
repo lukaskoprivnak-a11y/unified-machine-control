@@ -117,7 +117,7 @@ export class Api extends EventTarget {
       const want = ['webhooks', 'toolhead', 'motion_report', 'gcode_move',
         'print_stats', 'virtual_sdcard', 'machine', 'cnc_motion',
         'cnc_coords', 'cnc_safety', 'cnc_program', 'cnc_probe', 'sim_io',
-        'cnc_sheet_map',
+        'cnc_sheet_map', 'cnc_spindle', 'cnc_coolant', 'cnc_toolchange',
         'cnc_toolhead', 'extruder', 'heater_bed', 'fan', 'idle_timeout'];
       // 3D printer: every heater, sensor, fan and filament sensor
       const PREFIX = ['cnc_tool ', 'temperature_sensor ', 'temperature_fan ',
