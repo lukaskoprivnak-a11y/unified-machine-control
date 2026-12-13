@@ -179,7 +179,7 @@ class Bridge:
         elif prev == 'Home' and state == 'Idle':
             self.homed = True
         if state == 'Idle' and prev in ('Unknown', 'Alarm') \
-                and self.must_home():
+                and self.axes_cfg and self.must_home():
             # Not in alarm with homing required: it was homed before
             self.homed = True
         if state != 'Alarm':
@@ -277,6 +277,9 @@ class Bridge:
         text = await self.read_config()
         cfg = axis_config(text)
         self.axes_cfg = cfg
+        if cfg['must_home'] and self.st['state'] == 'Idle':
+            # Not in alarm with homing required: it was homed before
+            self.homed = True
         self.limits = []
         rates = []
         for a in 'xyz':
@@ -495,7 +498,10 @@ class Bridge:
                                 'http_port': int(self.cfg.get('http_port',
                                                               80)),
                                 'serial': self.cfg.get('serial', ''),
-                                'config_file': self.config_filename}}
+                                'config_file': self.config_filename,
+                                'homed': self.homed,
+                                'must_home': self.must_home(),
+                                'homing_block': self.homing_block()}}
         if name == 'configfile':
             cfg = {'machine': {'type': self.machine_type},
                    'virtual_sdcard': {'path': self.gcode_dir}}
@@ -965,19 +971,30 @@ class Bridge:
         else:
             await self.gcode_line(line)
 
-    async def home(self):
-        # Homing with the switches not wired drives the axis to the end of
-        # its travel (FluidNC: ALARM:9 only after the whole approach)
-        blind = [a.upper() for a, ax in sorted(
-            (self.axes_cfg.get('axes') or {}).items())
-            if ax.get('homing_cycle', 0) > 0 and ax.get('motors')
-            and not ax.get('limit_pins')]
+    def homing_block(self):
+        """Why homing cannot run with the board config, '' when it can.
+        Homing with the switches not wired drives the axis to the end of
+        its travel (FluidNC: ALARM:9 only after the whole approach)."""
+        axes = sorted((self.axes_cfg.get('axes') or {}).items())
+        driven = [(a, ax) for a, ax in axes if ax.get('motors')]
+        if not driven:
+            return ''       # config without motor sections (emulator)
+        blind = [a.upper() for a, ax in driven if not ax.get('limit_pins')]
+        cfg = self.config_filename or 'config.yaml'
         if blind:
-            raise BridgeError(
-                'Homing refused: axis %s has a homing cycle but no limit '
-                'switch in %s (the axis would run to the end of its '
-                'travel). Wire the switches and set their pins first.'
-                % (', '.join(blind), self.config_filename or 'config.yaml'))
+            return ('Homing refused: axis %s has no limit switch in %s (the '
+                    'axis would run to the end of its travel). Wire the '
+                    'switches and set their pins first.'
+                    % (', '.join(blind), cfg))
+        if not any(ax.get('homing_cycle', 0) > 0 for a, ax in driven):
+            return ('Homing refused: no axis has a homing cycle in %s '
+                    '(homing is switched off).' % (cfg,))
+        return ''
+
+    async def home(self):
+        block = self.homing_block()
+        if block:
+            raise BridgeError(block)
         logging.info("fluidnc: homing ($H) requested")
         await self.client.command('$H', timeout=180.)
         # The answer comes at the end of the cycle; wait for the report

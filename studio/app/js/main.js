@@ -180,6 +180,11 @@ function render() {
   const pill = $('state-pill');
   pill.className = 'state-pill ' + (PILL_CLASS[state] || '');
   pill.querySelector('span').textContent = t('st_' + state);
+  const hi = homingInfo();
+  if (state === 'ready' && hi && !hi.homed) {
+    pill.className = 'state-pill p-warn';
+    pill.querySelector('span').textContent = t('st_unhomed');
+  }
   const cc = st.cnc_coords || {};
   // Work coordinates and material are CNC (plasma) concepts
   $('hdr-wcs').parentElement.hidden = !isCnc();
@@ -209,6 +214,12 @@ function render() {
   document.querySelectorAll('[data-jog], [data-rapid]').forEach((b) => {
     b.disabled = !ok;
   });
+  if (hi && hi.block) {
+    $('btn-home').disabled = true;
+    $('btn-home').title = homeBlockedText(hi.block);
+  } else {
+    $('btn-home').title = '';
+  }
   $('btn-estop').disabled = !api.connected;
   if (machineType() === 'arm') $('btn-touch').disabled = true;
   renderLock(ok);
@@ -320,12 +331,34 @@ function linkProblem() {
   return '';
 }
 
+// Homing on a FluidNC board: done or not, and why it cannot run (limit
+// switches not wired, homing cycles off). null with other backends
+function homingInfo() {
+  const fn = (api.status.machine || {}).fluidnc;
+  if (!fn || fn.homed === undefined) return null;
+  return { homed: !!fn.homed, block: fn.homing_block || '' };
+}
+
+function homeBlockedText(block) {
+  const m = /axis ([A-Z, ]+) has no limit/.exec(block);
+  if (m) return t('home_blocked_sw').replace('{axes}', m[1]);
+  if (/no axis has a homing cycle/.test(block)) {
+    return t('home_blocked_cycle');
+  }
+  return block;
+}
+
 function renderAlarm(state) {
   const cs = api.status.cnc_safety || {};
   const wh = api.status.webhooks || {};
   const alarm = $('alarm');
   const link = linkProblem();
   $('btn-alarm-retry').hidden = !!api.connected;
+  const hi = homingInfo();
+  const why = hi && hi.block ? homeBlockedText(hi.block) : '';
+  $('btn-alarm-home').disabled = !!why;
+  $('btn-alarm-home').title = why;
+  $('btn-alarm-setpos').hidden = true;
   if (link) {
     alarm.hidden = false;
     alarm.className = 'alarm offline';
@@ -342,9 +375,21 @@ function renderAlarm(state) {
   } else if (state === 'needs_homing') {
     alarm.hidden = false;
     alarm.className = 'alarm needs';
-    $('alarm-text').textContent = t('alarm_not_homed');
+    $('alarm-text').textContent = t('alarm_not_homed')
+      + (why ? ' ' + why : '');
     $('btn-alarm-restart').hidden = true;
     $('btn-alarm-home').hidden = false;
+  } else if (hi && !hi.homed) {
+    // Homing not required (no switches yet): the position was set by
+    // hand, said loudly instead of blocking
+    alarm.hidden = false;
+    alarm.className = 'alarm needs unhomed';
+    $('alarm-text').textContent = t('unhomed_manual') + (why ? ' ' + why
+      : '');
+    $('btn-alarm-restart').hidden = true;
+    $('btn-alarm-home').hidden = false;
+    $('btn-alarm-setpos').hidden = false;
+    $('btn-alarm-setpos').disabled = !ready() || !isCnc();
   } else {
     alarm.hidden = true;
   }
@@ -735,10 +780,10 @@ function openKeypad(opts) {
   kp.style.top = top + 'px';
 }
 
-function openAxisKeypad(axis, anchor) {
+function openAxisKeypad(axis, anchor, mode) {
   const p = positions().find((q) => q.axis === axis);
   openKeypad({ label: axis, start: p ? fmtLen(p.work) : '0', anchor,
-               title: t('keypad_title'), axis, mode: 'move',
+               title: t('keypad_title'), axis, mode: mode || 'move',
                onOk: (v, mode) => axisKeypadOk(axis, v, mode) });
 }
 
@@ -1343,6 +1388,10 @@ function bind() {
   $('btn-alarm-retry').onclick = () => api.reconnectNow();
   $('btn-alarm-home').onclick = () => send('G28');
   $('btn-home').onclick = () => send('G28');
+  $('btn-alarm-setpos').onclick = (ev) => {
+    ev.stopPropagation();
+    openAxisKeypad('X', ev.currentTarget, 'set');
+  };
   $('btn-zero-all').onclick = () => send('G10 L20 P0 X0 Y0 Z0');
   $('btn-goto-zero').onclick = async () => {
     if (await confirmBox(t('confirm_goto'))) send('G90\nG0 X0 Y0');

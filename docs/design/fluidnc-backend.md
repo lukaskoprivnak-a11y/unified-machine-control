@@ -252,6 +252,36 @@ skutočnú dosku nič nezapisuje bez súhlasu LuKa.
 
 Samostatný postup: `docs/design/fluidnc-rpi4-instalacia.md`.
 
+## Referovanie a práca bez koncových spínačov
+
+- Most odmietne referovanie (`G28` / `$H`), keď niektorá os s motorom
+  nemá v `config.yaml` zapojený koncový spínač (`limit_*_pin` je
+  `NO_PIN`), alebo keď žiadna os nemá homing cyklus. Bez spínača by FluidNC
+  ťahal os až na doraz a ALARM:9 by prišiel až po celej dráhe.
+- Dôvod posiela v stave `machine.fluidnc.homing_block`, spolu s `homed`
+  a `must_home`. Studio podľa toho nechá tlačidlá Referovať neaktívne a
+  dôvod napíše do pruhu hore.
+- Keď `must_home` je `false` a stroj nie je zreferovaný, Studio stroj
+  neblokuje. Ukáže výrazné varovanie „NEREFEROVANÉ – poloha nastavená
+  ručne" a tlačidlo „Nastaviť polohu" (G10 L20). Mäkké limity sa vtedy
+  počítajú od polohy hlavy pri zapnutí dosky, preto treba portál pred
+  zapnutím posunúť do rohu referovania.
+
+### Dočasné nastavenie Dobermana bez snímačov (december 2026)
+
+Kým doska nie je v stroji a nemá snímače, má `config.yaml` na Dobermanovi
+`start/must_home: false` a homing cykly X, Y, Z nastavené na `-1`.
+Pôvodné hodnoty sú v komentároch `# TODO limit switches` priamo v súbore
+a v zálohe `config/fluidnc_backups/config.yaml.20261213-080856-pred-bez-referovania`
+profilu „board".
+
+**TODO po montáži snímačov:**
+- [ ] zapojiť spínače a nastaviť piny (`limit_neg_pin` X, Y, `limit_pos_pin` Z
+  podľa komentárov `# TODO sensor` v `config.yaml`),
+- [ ] vrátiť homing cykly: X `cycle: 2`, Y `cycle: 2`, Z `cycle: 1`,
+- [ ] vrátiť `start/must_home: true`,
+- [ ] reštartovať dosku a overiť referovanie najprv s rukou na E-stope.
+
 ## Otvorené otázky
 
 - ~~Verzia FluidNC a cesty HTTP~~ – overené 12. 12. 2026 na Dobermane

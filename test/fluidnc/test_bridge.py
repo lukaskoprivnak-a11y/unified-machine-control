@@ -300,6 +300,18 @@ class BridgeTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(RuntimeError) as cm:
                 await self.c.gcode('G28')
             self.assertIn('Homing refused: axis X', str(cm.exception))
+            self.assertNotIn('Z', str(cm.exception).split(' has ')[0])
+            m = (await self.c.call('objects/query', {
+                'objects': {'machine': None}}))['status']['machine']
+            self.assertIn('axis X', m['fluidnc']['homing_block'])
+            self.assertFalse(m['fluidnc']['homed'])
+            # Switches wired but every homing cycle off (sensorless tests)
+            self.bridge.axes_cfg = {'must_home': False, 'axes': {
+                'x': dict(saved['axes'].get('x', {}), homing_cycle=-1,
+                          motors=2, limit_pins=2)}}
+            with self.assertRaises(RuntimeError) as cm:
+                await self.c.gcode('G28')
+            self.assertIn('no axis has a homing cycle', str(cm.exception))
         finally:
             self.bridge.axes_cfg = saved
 

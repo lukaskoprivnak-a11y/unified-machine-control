@@ -55,6 +55,18 @@ const T = {
   alarm_restart: ['Reštartovať firmvér', 'Restart firmware'],
   alarm_home: ['Referovať (G28)', 'Home (G28)'],
   alarm_not_homed: ['Stroj nie je zreferovaný.', 'Machine is not homed.'],
+  st_unhomed: ['NEREFEROVANÉ', 'NOT HOMED'],
+  unhomed_manual: ['NEREFEROVANÉ – poloha nastavená ručne. Mäkké limity '
+    + 'sa počítajú od polohy pri zapnutí dosky, pred zapnutím posuň portál '
+    + 'do rohu referovania.', 'NOT HOMED – position set by hand. Soft '
+    + 'limits count from the position at board power-on; move the gantry '
+    + 'to the homing corner before switching on.'],
+  home_blocked_sw: ['Referovať sa nedá: os {axes} nemá zapojený koncový '
+    + 'spínač.', 'Homing is not possible: axis {axes} has no limit switch '
+    + 'wired.'],
+  home_blocked_cycle: ['Referovať sa nedá: homing cykly sú v configu '
+    + 'vypnuté.', 'Homing is not possible: the homing cycles are off in the '
+    + 'config.'],
   // Positions
   pos_work: ['Poloha', 'Position'],
   pos_machine: ['Stroj', 'Machine'],
