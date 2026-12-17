@@ -1,0 +1,77 @@
+{
+ "_comment": "Helper presets for motor choice (NEMA frame size). Defaults only; the user can overwrite. Copyright (C) 2026 LuKo, GNU GPLv3.",
+ "presets": [
+  {
+   "id": "nema17",
+   "name": "NEMA 17",
+   "current": 1.5,
+   "step_deg": 1.8
+  },
+  {
+   "id": "nema23",
+   "name": "NEMA 23",
+   "current": 2.8,
+   "step_deg": 1.8
+  },
+  {
+   "id": "nema34",
+   "name": "NEMA 34",
+   "current": 5.0,
+   "step_deg": 1.8
+  }
+ ],
+ "drivers": {
+  "onboard": [
+   {
+    "id": "tmc2209",
+    "name": "TMC2209",
+    "bus": "uart",
+    "max_current": 2.0
+   },
+   {
+    "id": "tmc2226",
+    "name": "TMC2226",
+    "bus": "uart",
+    "max_current": 2.0
+   },
+   {
+    "id": "tmc5160",
+    "name": "TMC5160",
+    "bus": "spi",
+    "max_current": 3.0
+   },
+   {
+    "id": "tmc2130",
+    "name": "TMC2130",
+    "bus": "spi",
+    "max_current": 1.2
+   },
+   {
+    "id": "tmc2240",
+    "name": "TMC2240",
+    "bus": "spi",
+    "max_current": 2.1
+   }
+  ],
+  "external": [
+   {
+    "id": "tb6600",
+    "name": "TB6600",
+    "pulse_us": 10,
+    "dir_setup_us": 10
+   },
+   {
+    "id": "dm542",
+    "name": "DM542 / DM556",
+    "pulse_us": 5,
+    "dir_setup_us": 5
+   },
+   {
+    "id": "other",
+    "name": "Other (step/dir)",
+    "pulse_us": 10,
+    "dir_setup_us": 10
+   }
+  ]
+ }
+}

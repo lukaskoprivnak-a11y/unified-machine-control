@@ -52,6 +52,7 @@ NAMESPACE = 'studio_access'
 OWN_PREFIX = '/server/studio_access/'
 ROLES = ('operator', 'admin')
 PIN_RE = re.compile(r'^\d{4,8}$')
+PASSWORD_RE = re.compile(r'^.{8,64}$')
 PBKDF2_ROUNDS = 100000
 AUDIT_MAX = 500
 FAIL_LIMIT = 5             # failed logins per address ...
@@ -444,11 +445,23 @@ class StudioAccess:
                 raise self.server.error("Role must be operator or admin",
                                         400)
             pin = web_request.get_str('pin', '')
+            # The setup wizard creates the administrator with a password
+            # (8 to 64 characters); operators and later admin PINs stay
+            # 4 to 8 digits. Login takes either (same hash).
+            password = web_request.get_str('password', '')
+            if password:
+                if role != 'admin':
+                    raise self.server.error(
+                        "Only an administrator has a password", 400)
+                if not PASSWORD_RE.match(password):
+                    raise self.server.error(
+                        "The password must have 8 to 64 characters", 400)
+                pin = password
             old = [u for u in self.users if u['name'] == name]
             if not pin and not old:
                 raise self.server.error("A new user needs a PIN", 400)
             if pin:
-                if not PIN_RE.match(pin):
+                if not password and not PIN_RE.match(pin):
                     raise self.server.error("The PIN must have 4 to 8"
                                             " digits", 400)
                 for u in others:

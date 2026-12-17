@@ -8,6 +8,7 @@
 // data-i18n="key" (text) or data-i18n-aria="key" (aria-label).
 import * as settings from './settings.js';
 import { WIZARD } from './i18n-wizard.js';
+import { SETUP } from './i18n-setup.js';
 import { CUT } from './i18n-cut.js';
 
 const T = {
@@ -811,7 +812,7 @@ const T = {
               'Select a program in the Files tab first.'],
 };
 
-Object.assign(T, WIZARD, CUT);
+Object.assign(T, WIZARD, CUT, SETUP);
 
 export function t(key) {
   const v = T[key];

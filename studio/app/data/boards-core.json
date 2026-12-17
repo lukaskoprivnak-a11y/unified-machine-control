@@ -1,0 +1,4547 @@
+{
+ "I3DBEEZ9": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-I3DBEEZ9.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "PB10"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "PE12"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "PG8"
+   },
+   {
+    "id": "stepper_z1 endstop",
+    "pin": "PD0"
+   }
+  ],
+  "mcu": "STM32F407",
+  "name": "I3DBEEZ9",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PB1"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PD12"
+   },
+   {
+    "id": "fan",
+    "pin": "PC8"
+   },
+   {
+    "id": "heater_fan fan1",
+    "pin": "PE5"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PA15",
+    "dir": "PF1",
+    "driver": "tmc2130",
+    "enable": "!PF2",
+    "id": "stepper_x",
+    "step": "PE9"
+   },
+   {
+    "cs_pin": "PB8",
+    "dir": "PE1",
+    "driver": "tmc2130",
+    "enable": "!PD7",
+    "id": "stepper_y",
+    "step": "PE11"
+   },
+   {
+    "cs_pin": "PB9",
+    "dir": "PC2",
+    "driver": "tmc2130",
+    "enable": "!PC0",
+    "id": "stepper_z",
+    "step": "PE13"
+   },
+   {
+    "cs_pin": "PB3",
+    "dir": "PA0",
+    "driver": "tmc2130",
+    "enable": "!PC3",
+    "id": "extruder",
+    "step": "PE14"
+   },
+   {
+    "cs_pin": "PG15",
+    "dir": "PE7",
+    "driver": "tmc2130",
+    "enable": "!PA3",
+    "id": "extruder1",
+    "step": "PD15"
+   },
+   {
+    "cs_pin": "PG12",
+    "dir": "PG9",
+    "driver": "tmc2130",
+    "enable": "!PF0",
+    "id": "extruder2",
+    "step": "PD13"
+   },
+   {
+    "cs_pin": "PE2",
+    "dir": "PE3",
+    "driver": "tmc2130",
+    "enable": "!PC13",
+    "id": "stepper_z1",
+    "step": "PE4"
+   }
+  ]
+ },
+ "azteeg_x5_mini_v3": {
+  "backend": "core",
+  "family": "lpc176x",
+  "file": "generic-azteeg-x5-mini-v3.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^P1.24"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^P1.26"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^P1.28"
+   }
+  ],
+  "mcu": "LPC1769",
+  "name": "azteeg x5 mini v3",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "P2.5"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "P2.7"
+   },
+   {
+    "id": "fan",
+    "pin": "P0.26"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "P0.11",
+    "enable": "!P0.10",
+    "id": "stepper_x",
+    "step": "P2.1"
+   },
+   {
+    "dir": "P0.20",
+    "enable": "!P0.19",
+    "id": "stepper_y",
+    "step": "P2.2"
+   },
+   {
+    "dir": "P0.22",
+    "enable": "!P0.21",
+    "id": "stepper_z",
+    "step": "P2.3"
+   },
+   {
+    "dir": "P0.5",
+    "enable": "!P0.4",
+    "id": "extruder",
+    "step": "P2.0"
+   }
+  ]
+ },
+ "bigtreetech_e3_rrf_v1_1": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-e3-rrf-v1.1.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PC0"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PC1"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PC2"
+   }
+  ],
+  "mcu": "STM32F407",
+  "name": "BTT e3 rrf v1.1",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PB3"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PB4"
+   },
+   {
+    "id": "heater_fan heatbreak_cooling_fan",
+    "pin": "PB6"
+   },
+   {
+    "id": "fan",
+    "pin": "PB5"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!PD4",
+    "driver": "tmc2209",
+    "enable": "!PD7",
+    "id": "stepper_x",
+    "step": "PD5",
+    "uart_pin": "PD6"
+   },
+   {
+    "dir": "!PA15",
+    "driver": "tmc2209",
+    "enable": "!PD3",
+    "id": "stepper_y",
+    "step": "PD0",
+    "uart_pin": "PD1"
+   },
+   {
+    "dir": "PC7",
+    "driver": "tmc2209",
+    "enable": "!PD14",
+    "id": "stepper_z",
+    "step": "PC6",
+    "uart_pin": "PD15"
+   },
+   {
+    "dir": "!PD13",
+    "driver": "tmc2209",
+    "enable": "!PD10",
+    "id": "extruder",
+    "step": "PD12",
+    "uart_pin": "PD11"
+   }
+  ]
+ },
+ "bigtreetech_gtr": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-gtr.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^!PF2"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^!PC13"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PE0"
+   }
+  ],
+  "mcu": "STM32F407",
+  "name": "BTT gtr",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PB1"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PA2"
+   },
+   {
+    "id": "fan",
+    "pin": "PE5"
+   },
+   {
+    "id": "heater_fan fan1",
+    "pin": "PE6"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PC14",
+    "dir": "PF0",
+    "driver": "tmc5160",
+    "enable": "!PF1",
+    "id": "stepper_x",
+    "step": "PC15"
+   },
+   {
+    "cs_pin": "PE1",
+    "dir": "PE2",
+    "driver": "tmc5160",
+    "enable": "!PE4",
+    "id": "stepper_y",
+    "step": "PE3"
+   },
+   {
+    "cs_pin": "PB5",
+    "dir": "PB7",
+    "driver": "tmc5160",
+    "enable": "!PB9",
+    "id": "stepper_z",
+    "step": "PB8"
+   },
+   {
+    "cs_pin": "PG10",
+    "dir": "PG11",
+    "driver": "tmc5160",
+    "enable": "!PG13",
+    "id": "extruder",
+    "step": "PG12"
+   },
+   {
+    "cs_pin": "PD4",
+    "dir": "PD5",
+    "driver": "tmc5160",
+    "enable": "!PD7",
+    "id": "extruder1",
+    "step": "PD6"
+   },
+   {
+    "cs_pin": "PC12",
+    "dir": "PD0",
+    "driver": "tmc5160",
+    "enable": "!PD2",
+    "id": "extruder2",
+    "step": "PD1"
+   }
+  ]
+ },
+ "bigtreetech_manta_e3ez": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-manta-e3ez.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PC4"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PB0"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PC6"
+   }
+  ],
+  "mcu": "STM32G0B1",
+  "name": "BTT manta e3ez",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PB11"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PB2"
+   },
+   {
+    "id": "fan",
+    "pin": "PA8"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PB8",
+    "dir": "!PA10",
+    "driver": "tmc2130",
+    "enable": "!PA13",
+    "id": "stepper_x",
+    "step": "PA14"
+   },
+   {
+    "cs_pin": "PC9",
+    "dir": "!PA15",
+    "driver": "tmc2130",
+    "enable": "!PC14",
+    "id": "stepper_y",
+    "step": "PC8"
+   },
+   {
+    "cs_pin": "PD0",
+    "dir": "PD4",
+    "driver": "tmc2130",
+    "enable": "!PD3",
+    "id": "stepper_z",
+    "step": "PD2"
+   },
+   {
+    "cs_pin": "PD1",
+    "dir": "!PD6",
+    "driver": "tmc2130",
+    "enable": "!PB3",
+    "id": "extruder",
+    "step": "PD5"
+   },
+   {
+    "cs_pin": "PB5",
+    "dir": "PB6",
+    "driver": "tmc2130",
+    "enable": "!PB4",
+    "id": "extruder1",
+    "step": "PB7"
+   }
+  ]
+ },
+ "bigtreetech_manta_m4p": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-manta-m4p.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PC0"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PC1"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PC2"
+   }
+  ],
+  "mcu": "STM32G0B1",
+  "name": "BTT manta m4p",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC8"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PD8"
+   },
+   {
+    "id": "fan",
+    "pin": "PD2"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "PA14",
+    "driver": "tmc2209",
+    "enable": "!PC7",
+    "id": "stepper_x",
+    "step": "PC6",
+    "uart_pin": "PB12"
+   },
+   {
+    "cs_pin": "PC10",
+    "dir": "!PB2",
+    "driver": "tmc2130",
+    "enable": "!PB11",
+    "id": "stepper_y",
+    "step": "PB10"
+   },
+   {
+    "cs_pin": "PC9",
+    "dir": "!PC5",
+    "driver": "tmc2130",
+    "enable": "!PB1",
+    "id": "stepper_z",
+    "step": "PB0"
+   },
+   {
+    "cs_pin": "PA13",
+    "dir": "PB4",
+    "driver": "tmc2130",
+    "enable": "!PD5",
+    "id": "extruder",
+    "step": "PB3"
+   }
+  ]
+ },
+ "bigtreetech_manta_m5p": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-manta-m5p.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PD3"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PD2"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PC3"
+   }
+  ],
+  "mcu": "STM32G0B1",
+  "name": "BTT manta m5p",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC5"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PA5"
+   },
+   {
+    "id": "fan",
+    "pin": "PA4"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PD9",
+    "dir": "!PC9",
+    "driver": "tmc2130",
+    "enable": "!PA15",
+    "id": "stepper_x",
+    "step": "PC8"
+   },
+   {
+    "cs_pin": "PD8",
+    "dir": "!PA14",
+    "driver": "tmc2130",
+    "enable": "!PA13",
+    "id": "stepper_y",
+    "step": "PA10"
+   },
+   {
+    "cs_pin": "PB10",
+    "dir": "PC7",
+    "driver": "tmc2130",
+    "enable": "!PA9",
+    "id": "stepper_z",
+    "step": "PC6"
+   },
+   {
+    "cs_pin": "PB2",
+    "dir": "!PB11",
+    "driver": "tmc2130",
+    "enable": "!PA8",
+    "id": "extruder",
+    "step": "PB12"
+   },
+   {
+    "cs_pin": "PA6",
+    "dir": "PB1",
+    "driver": "tmc2130",
+    "enable": "!PC4",
+    "id": "extruder1",
+    "step": "PB0"
+   }
+  ]
+ },
+ "bigtreetech_manta_m8p_v1_0": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-manta-m8p-v1.0.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PF3"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PF4"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PF5"
+   },
+   {
+    "id": "stepper_spare1 endstop",
+    "pin": "PC0"
+   }
+  ],
+  "mcu": "STM32G0B1",
+  "name": "BTT manta m8p v1.0",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PE3"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PB7"
+   },
+   {
+    "id": "fan",
+    "pin": "PE6"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PC10",
+    "dir": "PB4",
+    "driver": "tmc2130",
+    "enable": "!PC11",
+    "id": "stepper_x",
+    "step": "PE2"
+   },
+   {
+    "cs_pin": "PF13",
+    "dir": "PF11",
+    "driver": "tmc2130",
+    "enable": "!PB3",
+    "id": "stepper_y",
+    "step": "PF12"
+   },
+   {
+    "cs_pin": "PF9",
+    "dir": "!PD6",
+    "driver": "tmc2130",
+    "enable": "!PF10",
+    "id": "stepper_z",
+    "step": "PD7"
+   },
+   {
+    "dir": "PD2",
+    "enable": "!PD5",
+    "id": "stepper_spare1",
+    "step": "PD3"
+   },
+   {
+    "cs_pin": "PD0",
+    "dir": "PC8",
+    "driver": "tmc2130",
+    "enable": "!PD1",
+    "id": "extruder",
+    "step": "PC9"
+   },
+   {
+    "cs_pin": "PF8",
+    "dir": "PD15",
+    "driver": "tmc2130",
+    "enable": "!PA15",
+    "id": "extruder1",
+    "step": "PA10"
+   },
+   {
+    "cs_pin": "PD13",
+    "dir": "PD11",
+    "driver": "tmc2130",
+    "enable": "!PD14",
+    "id": "extruder2",
+    "step": "PD12"
+   },
+   {
+    "cs_pin": "PC7",
+    "dir": "PD8",
+    "driver": "tmc2130",
+    "enable": "!PD9",
+    "id": "extruder3",
+    "step": "PD10"
+   }
+  ]
+ },
+ "bigtreetech_manta_m8p_v1_1": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-manta-m8p-v1.1.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PF3"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PF4"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PF5"
+   },
+   {
+    "id": "stepper_spare1 endstop",
+    "pin": "PC0"
+   }
+  ],
+  "mcu": "STM32G0B1",
+  "name": "BTT manta m8p v1.1",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PE3"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PB7"
+   },
+   {
+    "id": "fan",
+    "pin": "PE6"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PC10",
+    "dir": "PB4",
+    "driver": "tmc2130",
+    "enable": "!PC11",
+    "id": "stepper_x",
+    "step": "PE2"
+   },
+   {
+    "cs_pin": "PF13",
+    "dir": "PF11",
+    "driver": "tmc2130",
+    "enable": "!PB3",
+    "id": "stepper_y",
+    "step": "PF12"
+   },
+   {
+    "cs_pin": "PF9",
+    "dir": "!PD6",
+    "driver": "tmc2130",
+    "enable": "!PF10",
+    "id": "stepper_z",
+    "step": "PD7"
+   },
+   {
+    "dir": "PD2",
+    "enable": "!PD5",
+    "id": "stepper_spare1",
+    "step": "PD3"
+   },
+   {
+    "cs_pin": "PD0",
+    "dir": "PC8",
+    "driver": "tmc2130",
+    "enable": "!PD1",
+    "id": "extruder",
+    "step": "PC9"
+   },
+   {
+    "cs_pin": "PF8",
+    "dir": "PA14",
+    "driver": "tmc2130",
+    "enable": "!PA15",
+    "id": "extruder1",
+    "step": "PA10"
+   },
+   {
+    "cs_pin": "PD14",
+    "dir": "PD9",
+    "driver": "tmc2130",
+    "enable": "!PD15",
+    "id": "extruder2",
+    "step": "PD11"
+   },
+   {
+    "cs_pin": "PD10",
+    "dir": "PC6",
+    "driver": "tmc2130",
+    "enable": "!PC7",
+    "id": "extruder3",
+    "step": "PD8"
+   }
+  ]
+ },
+ "bigtreetech_octopus_max_ez": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-octopus-max-ez.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "PF0"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "PF2"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "PF4"
+   },
+   {
+    "id": "stepper_spare1 endstop",
+    "pin": "PF3"
+   }
+  ],
+  "mcu": "STM32H723",
+  "name": "BTT octopus max ez",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PF6"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PF5"
+   },
+   {
+    "id": "fan",
+    "pin": "PA6"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PG14",
+    "dir": "PC14",
+    "driver": "tmc2130",
+    "enable": "!PE6",
+    "id": "stepper_x",
+    "step": "PC13"
+   },
+   {
+    "cs_pin": "PG13",
+    "dir": "PE5",
+    "driver": "tmc2130",
+    "enable": "!PE3",
+    "id": "stepper_y",
+    "step": "PE4"
+   },
+   {
+    "cs_pin": "PG12",
+    "dir": "PE0",
+    "driver": "tmc2130",
+    "enable": "!PE2",
+    "id": "stepper_z",
+    "step": "PE1"
+   },
+   {
+    "dir": "PB9",
+    "enable": "PB7",
+    "id": "stepper_spare1",
+    "step": "PB8"
+   },
+   {
+    "cs_pin": "PG10",
+    "dir": "PB4",
+    "driver": "tmc2130",
+    "enable": "!PB6",
+    "id": "extruder",
+    "step": "PB5"
+   },
+   {
+    "cs_pin": "PG9",
+    "dir": "PB3",
+    "driver": "tmc2130",
+    "enable": "!PD5",
+    "id": "extruder1",
+    "step": "PG15"
+   },
+   {
+    "cs_pin": "PD7",
+    "dir": "PD2",
+    "driver": "tmc2130",
+    "enable": "!PD4",
+    "id": "extruder2",
+    "step": "PD3"
+   },
+   {
+    "cs_pin": "PD6",
+    "dir": "PA9",
+    "driver": "tmc2130",
+    "enable": "!PA15",
+    "id": "extruder3",
+    "step": "PA10"
+   },
+   {
+    "cs_pin": "PG8",
+    "dir": "PC7",
+    "driver": "tmc2130",
+    "enable": "!PC9",
+    "id": "extruder4",
+    "step": "PA8"
+   },
+   {
+    "cs_pin": "PG7",
+    "dir": "PC6",
+    "driver": "tmc2130",
+    "enable": "!PC8",
+    "id": "extruder5",
+    "step": "PG6"
+   }
+  ]
+ },
+ "bigtreetech_octopus_pro_v1_0": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-octopus-pro-v1.0.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "PG6"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "PG9"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "PG10"
+   },
+   {
+    "id": "stepper_spare1 endstop",
+    "pin": "PG11"
+   }
+  ],
+  "mcu": "STM32F446",
+  "name": "BTT octopus pro v1.0",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PA2"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PA1"
+   },
+   {
+    "id": "fan",
+    "pin": "PA8"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PC4",
+    "dir": "PF12",
+    "driver": "tmc2130",
+    "enable": "!PF14",
+    "id": "stepper_x",
+    "step": "PF13"
+   },
+   {
+    "cs_pin": "PD11",
+    "dir": "PG1",
+    "driver": "tmc2130",
+    "enable": "!PF15",
+    "id": "stepper_y",
+    "step": "PG0"
+   },
+   {
+    "cs_pin": "PC6",
+    "dir": "PG3",
+    "driver": "tmc2130",
+    "enable": "!PG5",
+    "id": "stepper_z",
+    "step": "PF11"
+   },
+   {
+    "dir": "PC1",
+    "enable": "!PA0",
+    "id": "stepper_spare1",
+    "step": "PG4"
+   },
+   {
+    "cs_pin": "PF2",
+    "dir": "PF10",
+    "driver": "tmc2130",
+    "enable": "!PG2",
+    "id": "extruder",
+    "step": "PF9"
+   },
+   {
+    "cs_pin": "PE4",
+    "dir": "PF0",
+    "driver": "tmc2130",
+    "enable": "!PF1",
+    "id": "extruder1",
+    "step": "PC13"
+   },
+   {
+    "cs_pin": "PE1",
+    "dir": "PE3",
+    "driver": "tmc2130",
+    "enable": "!PD4",
+    "id": "extruder2",
+    "step": "PE2"
+   },
+   {
+    "cs_pin": "PD3",
+    "dir": "PA14",
+    "driver": "tmc2130",
+    "enable": "!PE0",
+    "id": "extruder3",
+    "step": "PE6"
+   }
+  ]
+ },
+ "bigtreetech_octopus_pro_v1_1": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-octopus-pro-v1.1.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "PG6"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "PG9"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "PG10"
+   },
+   {
+    "id": "stepper_spare1 endstop",
+    "pin": "PG11"
+   }
+  ],
+  "mcu": "STM32H723",
+  "name": "BTT octopus pro v1.1",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PA0"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PA1"
+   },
+   {
+    "id": "fan",
+    "pin": "PA8"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PC4",
+    "dir": "PF12",
+    "driver": "tmc2130",
+    "enable": "!PF14",
+    "id": "stepper_x",
+    "step": "PF13"
+   },
+   {
+    "cs_pin": "PD11",
+    "dir": "PG1",
+    "driver": "tmc2130",
+    "enable": "!PF15",
+    "id": "stepper_y",
+    "step": "PG0"
+   },
+   {
+    "cs_pin": "PC6",
+    "dir": "PG3",
+    "driver": "tmc2130",
+    "enable": "!PG5",
+    "id": "stepper_z",
+    "step": "PF11"
+   },
+   {
+    "dir": "PC1",
+    "enable": "!PA2",
+    "id": "stepper_spare1",
+    "step": "PG4"
+   },
+   {
+    "cs_pin": "PF2",
+    "dir": "PF10",
+    "driver": "tmc2130",
+    "enable": "!PG2",
+    "id": "extruder",
+    "step": "PF9"
+   },
+   {
+    "cs_pin": "PE4",
+    "dir": "PF0",
+    "driver": "tmc2130",
+    "enable": "!PF1",
+    "id": "extruder1",
+    "step": "PC13"
+   },
+   {
+    "cs_pin": "PE1",
+    "dir": "PE3",
+    "driver": "tmc2130",
+    "enable": "!PD4",
+    "id": "extruder2",
+    "step": "PE2"
+   },
+   {
+    "cs_pin": "PD3",
+    "dir": "PA14",
+    "driver": "tmc2130",
+    "enable": "!PE0",
+    "id": "extruder3",
+    "step": "PE6"
+   }
+  ]
+ },
+ "bigtreetech_octopus_v1_1": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-octopus-v1.1.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "PG6"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "PG9"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "PG10"
+   },
+   {
+    "id": "stepper_spare1 endstop",
+    "pin": "PG11"
+   }
+  ],
+  "mcu": "STM32F446",
+  "name": "BTT octopus v1.1",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PA2"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PA1"
+   },
+   {
+    "id": "fan",
+    "pin": "PA8"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PC4",
+    "dir": "PF12",
+    "driver": "tmc2130",
+    "enable": "!PF14",
+    "id": "stepper_x",
+    "step": "PF13"
+   },
+   {
+    "cs_pin": "PD11",
+    "dir": "PG1",
+    "driver": "tmc2130",
+    "enable": "!PF15",
+    "id": "stepper_y",
+    "step": "PG0"
+   },
+   {
+    "cs_pin": "PC6",
+    "dir": "PG3",
+    "driver": "tmc2130",
+    "enable": "!PG5",
+    "id": "stepper_z",
+    "step": "PF11"
+   },
+   {
+    "dir": "PC1",
+    "enable": "!PA0",
+    "id": "stepper_spare1",
+    "step": "PG4"
+   },
+   {
+    "cs_pin": "PF2",
+    "dir": "PF10",
+    "driver": "tmc2130",
+    "enable": "!PG2",
+    "id": "extruder",
+    "step": "PF9"
+   },
+   {
+    "cs_pin": "PE4",
+    "dir": "PF0",
+    "driver": "tmc2130",
+    "enable": "!PF1",
+    "id": "extruder1",
+    "step": "PC13"
+   },
+   {
+    "cs_pin": "PE1",
+    "dir": "PE3",
+    "driver": "tmc2130",
+    "enable": "!PD4",
+    "id": "extruder2",
+    "step": "PE2"
+   },
+   {
+    "cs_pin": "PD3",
+    "dir": "PA14",
+    "driver": "tmc2130",
+    "enable": "!PE0",
+    "id": "extruder3",
+    "step": "PE6"
+   }
+  ]
+ },
+ "bigtreetech_skr_2": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-skr-2.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PC1"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PC3"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PC0"
+   }
+  ],
+  "mcu": "STM32F407",
+  "name": "BTT skr 2",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PB3"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PD7"
+   },
+   {
+    "id": "fan",
+    "pin": "PB7"
+   },
+   {
+    "id": "output_pin motor_power",
+    "pin": "PC13"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PE0",
+    "dir": "PE1",
+    "driver": "tmc2130",
+    "enable": "!PE3",
+    "id": "stepper_x",
+    "step": "PE2"
+   },
+   {
+    "cs_pin": "PD3",
+    "dir": "!PD4",
+    "driver": "tmc2130",
+    "enable": "!PD6",
+    "id": "stepper_y",
+    "step": "PD5"
+   },
+   {
+    "cs_pin": "PD0",
+    "dir": "PA8",
+    "driver": "tmc2130",
+    "enable": "!PD1",
+    "id": "stepper_z",
+    "step": "PA15"
+   },
+   {
+    "cs_pin": "PC6",
+    "dir": "PD14",
+    "driver": "tmc2130",
+    "enable": "!PC7",
+    "id": "extruder",
+    "step": "PD15"
+   },
+   {
+    "cs_pin": "PD12",
+    "dir": "PD10",
+    "driver": "tmc2130",
+    "enable": "!PD13",
+    "id": "extruder1",
+    "step": "PD11"
+   }
+  ]
+ },
+ "bigtreetech_skr_3": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-skr-3.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PC1"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PC3"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PC0"
+   }
+  ],
+  "mcu": "STM32H743",
+  "name": "BTT skr 3",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PB3"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PD7"
+   },
+   {
+    "id": "fan",
+    "pin": "PB7"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PD5",
+    "dir": "PD3",
+    "driver": "tmc2130",
+    "enable": "!PD6",
+    "id": "stepper_x",
+    "step": "PD4"
+   },
+   {
+    "cs_pin": "PD0",
+    "dir": "!PA8",
+    "driver": "tmc2130",
+    "enable": "!PD1",
+    "id": "stepper_y",
+    "step": "PA15"
+   },
+   {
+    "cs_pin": "PE1",
+    "dir": "PE3",
+    "driver": "tmc2130",
+    "enable": "!PE0",
+    "id": "stepper_z",
+    "step": "PE2"
+   },
+   {
+    "cs_pin": "PC6",
+    "dir": "PD14",
+    "driver": "tmc2130",
+    "enable": "!PC7",
+    "id": "extruder",
+    "step": "PD15"
+   },
+   {
+    "cs_pin": "PD12",
+    "dir": "PD10",
+    "driver": "tmc2130",
+    "enable": "!PD13",
+    "id": "extruder1",
+    "step": "PD11"
+   }
+  ]
+ },
+ "bigtreetech_skr_cr6_v1_0": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-skr-cr6-v1.0.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "PC0"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "PC1"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "PC2"
+   }
+  ],
+  "mcu": "STM32F103",
+  "name": "BTT skr cr6 v1.0",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC8"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PC9"
+   },
+   {
+    "id": "fan",
+    "pin": "PC6"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!PB12",
+    "driver": "tmc2209",
+    "enable": "!PB14",
+    "id": "stepper_x",
+    "step": "PB13",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "PB2",
+    "driver": "tmc2209",
+    "enable": "!PB11",
+    "id": "stepper_y",
+    "step": "PB10",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "!PC5",
+    "driver": "tmc2209",
+    "enable": "!PB1",
+    "id": "stepper_z",
+    "step": "PB0",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "!PB4",
+    "driver": "tmc2209",
+    "enable": "!PD2",
+    "id": "extruder",
+    "step": "PB3",
+    "uart_pin": "PC11"
+   }
+  ]
+ },
+ "bigtreetech_skr_e3_dip": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-skr-e3-dip.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PC1"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PC0"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PC15"
+   }
+  ],
+  "mcu": "STM32F103",
+  "name": "BTT skr e3 dip",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC8"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PC9"
+   },
+   {
+    "id": "fan",
+    "pin": "PA8"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PC10",
+    "dir": "!PB15",
+    "driver": "tmc2130",
+    "enable": "!PC7",
+    "id": "stepper_x",
+    "step": "PC6"
+   },
+   {
+    "cs_pin": "PC11",
+    "dir": "!PB12",
+    "driver": "tmc2130",
+    "enable": "!PB14",
+    "id": "stepper_y",
+    "step": "PB13"
+   },
+   {
+    "cs_pin": "PC12",
+    "dir": "PB2",
+    "driver": "tmc2130",
+    "enable": "!PB11",
+    "id": "stepper_z",
+    "step": "PB10"
+   },
+   {
+    "cs_pin": "PD2",
+    "dir": "!PC5",
+    "driver": "tmc2130",
+    "enable": "!PB1",
+    "id": "extruder",
+    "step": "PB0"
+   }
+  ]
+ },
+ "bigtreetech_skr_e3_turbo": {
+  "backend": "core",
+  "family": "lpc176x",
+  "file": "generic-bigtreetech-skr-e3-turbo.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^P1.29"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^P1.28"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^P1.27"
+   }
+  ],
+  "mcu": "LPC1769",
+  "name": "BTT skr e3 turbo",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "P2.3"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "P2.5"
+   },
+   {
+    "id": "fan",
+    "pin": "P2.1"
+   },
+   {
+    "id": "heater_fan heatbreak_cooling_fan",
+    "pin": "P2.2"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!P1.8",
+    "driver": "tmc2209",
+    "enable": "!P1.0",
+    "id": "stepper_x",
+    "step": "P1.4",
+    "uart_pin": "P1.1"
+   },
+   {
+    "dir": "!P1.15",
+    "driver": "tmc2209",
+    "enable": "!P1.9",
+    "id": "stepper_y",
+    "step": "P1.14",
+    "uart_pin": "P1.10"
+   },
+   {
+    "dir": "P4.28",
+    "driver": "tmc2209",
+    "enable": "!P1.16",
+    "id": "stepper_z",
+    "step": "P4.29",
+    "uart_pin": "P1.17"
+   },
+   {
+    "dir": "!P2.7",
+    "driver": "tmc2209",
+    "enable": "!P0.4",
+    "id": "extruder",
+    "step": "P2.6",
+    "uart_pin": "P0.5"
+   },
+   {
+    "dir": "P2.12",
+    "driver": "tmc2209",
+    "enable": "!P0.21",
+    "id": "extruder1",
+    "step": "P2.11",
+    "uart_pin": "P0.22"
+   }
+  ]
+ },
+ "bigtreetech_skr_mini": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-skr-mini.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "PC2"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "PC1"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "PC0"
+   }
+  ],
+  "mcu": "STM32F103",
+  "name": "BTT skr mini",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PA8"
+   },
+   {
+    "id": "fan",
+    "pin": "PC8"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "PC7",
+    "enable": "!PB15",
+    "id": "stepper_x",
+    "step": "PC6"
+   },
+   {
+    "dir": "PB14",
+    "enable": "!PB12",
+    "id": "stepper_y",
+    "step": "PB13"
+   },
+   {
+    "dir": "PB11",
+    "enable": "!PB2",
+    "id": "stepper_z",
+    "step": "PB10"
+   },
+   {
+    "dir": "PB0",
+    "enable": "!PC4",
+    "id": "extruder",
+    "step": "PC5"
+   }
+  ]
+ },
+ "bigtreetech_skr_mini_e3_v1_0": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-skr-mini-e3-v1.0.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PC0"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PC1"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PC2"
+   }
+  ],
+  "mcu": "STM32F103",
+  "name": "BTT skr mini e3 v1.0",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC8"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PC9"
+   },
+   {
+    "id": "fan",
+    "pin": "PA8"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!PB12",
+    "driver": "tmc2209",
+    "enable": "!PB14",
+    "id": "stepper_x",
+    "step": "PB13",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "!PB2",
+    "driver": "tmc2209",
+    "enable": "!PB11",
+    "id": "stepper_y",
+    "step": "PB10",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "PC5",
+    "driver": "tmc2209",
+    "enable": "!PB1",
+    "id": "stepper_z",
+    "step": "PB0",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "!PB4",
+    "driver": "tmc2209",
+    "enable": "!PD2",
+    "id": "extruder",
+    "step": "PB3",
+    "uart_pin": "PC11"
+   }
+  ]
+ },
+ "bigtreetech_skr_mini_e3_v1_2": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-skr-mini-e3-v1.2.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PC0"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PC1"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PC2"
+   }
+  ],
+  "mcu": "STM32F103",
+  "name": "BTT skr mini e3 v1.2",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC8"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PC9"
+   },
+   {
+    "id": "fan",
+    "pin": "PA8"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!PB12",
+    "driver": "tmc2209",
+    "enable": "!PB14",
+    "id": "stepper_x",
+    "step": "PB13",
+    "uart_pin": "PB15"
+   },
+   {
+    "dir": "!PB2",
+    "driver": "tmc2209",
+    "enable": "!PB11",
+    "id": "stepper_y",
+    "step": "PB10",
+    "uart_pin": "PC6"
+   },
+   {
+    "dir": "PC5",
+    "driver": "tmc2209",
+    "enable": "!PB1",
+    "id": "stepper_z",
+    "step": "PB0",
+    "uart_pin": "PC10"
+   },
+   {
+    "dir": "!PB4",
+    "driver": "tmc2209",
+    "enable": "!PD2",
+    "id": "extruder",
+    "step": "PB3",
+    "uart_pin": "PC11"
+   }
+  ]
+ },
+ "bigtreetech_skr_mini_e3_v2_0": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-skr-mini-e3-v2.0.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PC0"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PC1"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PC2"
+   }
+  ],
+  "mcu": "STM32F103",
+  "name": "BTT skr mini e3 v2.0",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC8"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PC9"
+   },
+   {
+    "id": "heater_fan heatbreak_cooling_fan",
+    "pin": "PC7"
+   },
+   {
+    "id": "fan",
+    "pin": "PC6"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!PB12",
+    "driver": "tmc2209",
+    "enable": "!PB14",
+    "id": "stepper_x",
+    "step": "PB13",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "!PB2",
+    "driver": "tmc2209",
+    "enable": "!PB11",
+    "id": "stepper_y",
+    "step": "PB10",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "PC5",
+    "driver": "tmc2209",
+    "enable": "!PB1",
+    "id": "stepper_z",
+    "step": "PB0",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "!PB4",
+    "driver": "tmc2209",
+    "enable": "!PD2",
+    "id": "extruder",
+    "step": "PB3",
+    "uart_pin": "PC11"
+   }
+  ]
+ },
+ "bigtreetech_skr_mini_e3_v3_0": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-skr-mini-e3-v3.0.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PC0"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PC1"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PC2"
+   }
+  ],
+  "mcu": "STM32G0B1",
+  "name": "BTT skr mini e3 v3.0",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC8"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PC9"
+   },
+   {
+    "id": "heater_fan heatbreak_cooling_fan",
+    "pin": "PC7"
+   },
+   {
+    "id": "heater_fan controller_fan",
+    "pin": "PB15"
+   },
+   {
+    "id": "fan",
+    "pin": "PC6"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!PB12",
+    "driver": "tmc2209",
+    "enable": "!PB14",
+    "id": "stepper_x",
+    "step": "PB13",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "!PB2",
+    "driver": "tmc2209",
+    "enable": "!PB11",
+    "id": "stepper_y",
+    "step": "PB10",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "PC5",
+    "driver": "tmc2209",
+    "enable": "!PB1",
+    "id": "stepper_z",
+    "step": "PB0",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "!PB4",
+    "driver": "tmc2209",
+    "enable": "!PD1",
+    "id": "extruder",
+    "step": "PB3",
+    "uart_pin": "PC11"
+   }
+  ]
+ },
+ "bigtreetech_skr_mini_mz": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-skr-mini-mz.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PC0"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PC1"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PC2"
+   }
+  ],
+  "mcu": "STM32F103",
+  "name": "BTT skr mini mz",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC8"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PC9"
+   },
+   {
+    "id": "heater_fan heatbreak_cooling_fan",
+    "pin": "PC7"
+   },
+   {
+    "id": "fan",
+    "pin": "PC6"
+   },
+   {
+    "id": "output_pin red_led",
+    "pin": "PA13"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!PB12",
+    "driver": "tmc2209",
+    "enable": "!PB14",
+    "id": "stepper_x",
+    "step": "PB13",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "!PB2",
+    "driver": "tmc2209",
+    "enable": "!PB11",
+    "id": "stepper_y",
+    "step": "PB10",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "PC5",
+    "driver": "tmc2209",
+    "enable": "!PB1",
+    "id": "stepper_z",
+    "step": "PB0",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "!PB4",
+    "driver": "tmc2209",
+    "enable": "!PD2",
+    "id": "extruder",
+    "step": "PB3",
+    "uart_pin": "PC11"
+   }
+  ]
+ },
+ "bigtreetech_skr_pico_v1_0": {
+  "backend": "core",
+  "family": "rp2040",
+  "file": "generic-bigtreetech-skr-pico-v1.0.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^gpio4"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^gpio3"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^gpio25"
+   }
+  ],
+  "mcu": "RP2040",
+  "name": "BTT skr pico v1.0",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "gpio23"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "gpio21"
+   },
+   {
+    "id": "fan",
+    "pin": "gpio17"
+   },
+   {
+    "id": "heater_fan heatbreak_cooling_fan",
+    "pin": "gpio18"
+   },
+   {
+    "id": "heater_fan controller_fan",
+    "pin": "gpio20"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!gpio10",
+    "driver": "tmc2209",
+    "enable": "!gpio12",
+    "id": "stepper_x",
+    "step": "gpio11",
+    "uart_pin": "gpio9"
+   },
+   {
+    "dir": "!gpio5",
+    "driver": "tmc2209",
+    "enable": "!gpio7",
+    "id": "stepper_y",
+    "step": "gpio6",
+    "uart_pin": "gpio9"
+   },
+   {
+    "dir": "gpio28",
+    "driver": "tmc2209",
+    "enable": "!gpio2",
+    "id": "stepper_z",
+    "step": "gpio19",
+    "uart_pin": "gpio9"
+   },
+   {
+    "dir": "!gpio13",
+    "driver": "tmc2209",
+    "enable": "!gpio15",
+    "id": "extruder",
+    "step": "gpio14",
+    "uart_pin": "gpio9"
+   }
+  ]
+ },
+ "bigtreetech_skr_pro": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-bigtreetech-skr-pro.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "PB10"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "PE12"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "PG8"
+   }
+  ],
+  "mcu": "STM32F407",
+  "name": "BTT skr pro",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PB1"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PD12"
+   },
+   {
+    "id": "fan",
+    "pin": "PC8"
+   },
+   {
+    "id": "heater_fan fan1",
+    "pin": "PE5"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PA15",
+    "dir": "PF1",
+    "driver": "tmc2130",
+    "enable": "!PF2",
+    "id": "stepper_x",
+    "step": "PE9"
+   },
+   {
+    "cs_pin": "PB8",
+    "dir": "PE8",
+    "driver": "tmc2130",
+    "enable": "!PD7",
+    "id": "stepper_y",
+    "step": "PE11"
+   },
+   {
+    "cs_pin": "PB9",
+    "dir": "PC2",
+    "driver": "tmc2130",
+    "enable": "!PC0",
+    "id": "stepper_z",
+    "step": "PE13"
+   },
+   {
+    "cs_pin": "PB3",
+    "dir": "PA0",
+    "driver": "tmc2130",
+    "enable": "!PC3",
+    "id": "extruder",
+    "step": "PE14"
+   },
+   {
+    "cs_pin": "PG15",
+    "dir": "PE7",
+    "driver": "tmc2130",
+    "enable": "!PA3",
+    "id": "extruder1",
+    "step": "PD15"
+   },
+   {
+    "cs_pin": "PG12",
+    "dir": "PG9",
+    "driver": "tmc2130",
+    "enable": "!PF0",
+    "id": "extruder2",
+    "step": "PD13"
+   }
+  ]
+ },
+ "bigtreetech_skr_v1_1": {
+  "backend": "core",
+  "family": "lpc176x",
+  "file": "generic-bigtreetech-skr-v1.1.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "P1.29"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "P1.27"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "!P1.25"
+   }
+  ],
+  "mcu": "LPC1768",
+  "name": "BTT skr v1.1",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "P2.7"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "P2.5"
+   },
+   {
+    "id": "fan",
+    "pin": "P2.3"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!P0.5",
+    "enable": "!P4.28",
+    "id": "stepper_x",
+    "step": "P0.4"
+   },
+   {
+    "dir": "P2.2",
+    "enable": "!P2.0",
+    "id": "stepper_y",
+    "step": "P2.1"
+   },
+   {
+    "dir": "P0.21",
+    "enable": "!P0.19",
+    "id": "stepper_z",
+    "step": "P0.20"
+   },
+   {
+    "dir": "P0.0",
+    "enable": "!P0.10",
+    "id": "stepper_z1",
+    "step": "P0.1"
+   },
+   {
+    "dir": "P2.13",
+    "enable": "!P2.12",
+    "id": "extruder",
+    "step": "P0.11"
+   }
+  ]
+ },
+ "bigtreetech_skr_v1_3": {
+  "backend": "core",
+  "family": "lpc176x",
+  "file": "generic-bigtreetech-skr-v1.3.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "P1.29"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "P1.27"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "P1.25"
+   }
+  ],
+  "mcu": "LPC1768",
+  "name": "BTT skr v1.3",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "P2.7"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "P2.5"
+   },
+   {
+    "id": "fan",
+    "pin": "P2.3"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "P1.17",
+    "dir": "!P2.6",
+    "driver": "tmc2130",
+    "enable": "!P2.1",
+    "id": "stepper_x",
+    "step": "P2.2"
+   },
+   {
+    "cs_pin": "P1.15",
+    "dir": "!P0.20",
+    "driver": "tmc2130",
+    "enable": "!P2.8",
+    "id": "stepper_y",
+    "step": "P0.19"
+   },
+   {
+    "cs_pin": "P1.10",
+    "dir": "P2.11",
+    "driver": "tmc2130",
+    "enable": "!P0.21",
+    "id": "stepper_z",
+    "step": "P0.22"
+   },
+   {
+    "cs_pin": "P1.8",
+    "dir": "!P0.11",
+    "driver": "tmc2130",
+    "enable": "!P2.12",
+    "id": "extruder",
+    "step": "P2.13"
+   },
+   {
+    "cs_pin": "P1.1",
+    "dir": "P0.0",
+    "driver": "tmc2130",
+    "enable": "!P0.10",
+    "id": "extruder1",
+    "step": "P0.1"
+   }
+  ]
+ },
+ "bigtreetech_skr_v1_4": {
+  "backend": "core",
+  "family": "lpc176x",
+  "file": "generic-bigtreetech-skr-v1.4.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "!P1.29"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "!P1.28"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "!P1.27"
+   }
+  ],
+  "mcu": "LPC1768",
+  "name": "BTT skr v1.4",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "P2.7"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "P2.5"
+   },
+   {
+    "id": "fan",
+    "pin": "P2.3"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "P1.10",
+    "dir": "P2.6",
+    "driver": "tmc2130",
+    "enable": "!P2.1",
+    "id": "stepper_x",
+    "step": "P2.2"
+   },
+   {
+    "cs_pin": "P1.9",
+    "dir": "P0.20",
+    "driver": "tmc2130",
+    "enable": "!P2.8",
+    "id": "stepper_y",
+    "step": "P0.19"
+   },
+   {
+    "cs_pin": "P1.8",
+    "dir": "!P2.11",
+    "driver": "tmc2130",
+    "enable": "!P0.21",
+    "id": "stepper_z",
+    "step": "P0.22"
+   },
+   {
+    "cs_pin": "P1.4",
+    "dir": "!P0.11",
+    "driver": "tmc2130",
+    "enable": "!P2.12",
+    "id": "extruder",
+    "step": "P2.13"
+   },
+   {
+    "cs_pin": "P1.1",
+    "dir": "P1.14",
+    "driver": "tmc2130",
+    "enable": "!P1.16",
+    "id": "extruder1",
+    "step": "P1.15"
+   }
+  ]
+ },
+ "creality_v4_2_10": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-creality-v4.2.10.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^!PA3"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^!PA7"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^!PA5"
+   }
+  ],
+  "mcu": "STM32F103",
+  "name": "creality v4.2.10",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PA0"
+   },
+   {
+    "id": "fan",
+    "pin": "PA2"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PA1"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!PB9",
+    "driver": "tmc2208",
+    "enable": "!PC3",
+    "id": "stepper_x",
+    "step": "PC2",
+    "uart_pin": "PB0"
+   },
+   {
+    "dir": "!PB7",
+    "driver": "tmc2208",
+    "enable": "!PC3",
+    "id": "stepper_y",
+    "step": "PB8",
+    "uart_pin": "PB1"
+   },
+   {
+    "dir": "!PB5",
+    "driver": "tmc2208",
+    "enable": "!PC3",
+    "id": "stepper_z",
+    "step": "PB6",
+    "uart_pin": "PA13"
+   },
+   {
+    "dir": "!PB3",
+    "driver": "tmc2208",
+    "enable": "!PC3",
+    "id": "extruder",
+    "step": "PB4",
+    "uart_pin": "PA14"
+   }
+  ]
+ },
+ "creality_v4_2_7": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-creality-v4.2.7.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PA5"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PA6"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PA7"
+   }
+  ],
+  "mcu": "STM32F103",
+  "name": "creality v4.2.7",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PA1"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PA2"
+   },
+   {
+    "id": "fan",
+    "pin": "PA0"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "PC2",
+    "enable": "!PC3",
+    "id": "stepper_x",
+    "step": "PB9"
+   },
+   {
+    "dir": "PB8",
+    "enable": "!PC3",
+    "id": "stepper_y",
+    "step": "PB7"
+   },
+   {
+    "dir": "!PB6",
+    "enable": "!PC3",
+    "id": "stepper_z",
+    "step": "PB5"
+   },
+   {
+    "dir": "PB4",
+    "enable": "!PC3",
+    "id": "extruder",
+    "step": "PB3"
+   }
+  ]
+ },
+ "flyboard": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-flyboard.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "PC3"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "PF2"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "PF0"
+   }
+  ],
+  "mcu": "STM32F407",
+  "name": "flyboard",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PF7"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PE2"
+   },
+   {
+    "id": "fan",
+    "pin": "PF8"
+   },
+   {
+    "id": "heater_fan fan1",
+    "pin": "PF9"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PG13",
+    "dir": "PE0",
+    "driver": "tmc2130",
+    "enable": "!PE1",
+    "id": "stepper_x",
+    "step": "PB9"
+   },
+   {
+    "cs_pin": "PG10",
+    "dir": "PG11",
+    "driver": "tmc2130",
+    "enable": "!PG12",
+    "id": "stepper_y",
+    "step": "PB8"
+   },
+   {
+    "cs_pin": "PBD5",
+    "dir": "PD6",
+    "driver": "tmc2130",
+    "enable": "!PD7",
+    "id": "stepper_z",
+    "step": "PA8"
+   },
+   {
+    "cs_pin": "PD1",
+    "dir": "PD3",
+    "driver": "tmc2130",
+    "enable": "!PD4",
+    "id": "extruder",
+    "step": "PC7"
+   },
+   {
+    "cs_pin": "PA14",
+    "dir": "PA15",
+    "driver": "tmc2130",
+    "enable": "!PD0",
+    "id": "extruder1",
+    "step": "PC6"
+   },
+   {
+    "cs_pin": "PG6",
+    "dir": "PG7",
+    "driver": "tmc2130",
+    "enable": "!PG8",
+    "id": "extruder2",
+    "step": "PD15"
+   },
+   {
+    "cs_pin": "PG3",
+    "dir": "PG4",
+    "driver": "tmc2130",
+    "enable": "!PG5",
+    "id": "extruder3",
+    "step": "PD14"
+   },
+   {
+    "cs_pin": "PD10",
+    "dir": "PD8",
+    "driver": "tmc2130",
+    "enable": "!PD9",
+    "id": "extruder4",
+    "step": "PD12"
+   }
+  ]
+ },
+ "fysetc_cheetah_v1_1": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-fysetc-cheetah-v1.1.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PA1"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PB4"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PA15"
+   }
+  ],
+  "mcu": "STM32F103",
+  "name": "fysetc cheetah v1.1",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC6"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PC7"
+   },
+   {
+    "id": "fan",
+    "pin": "PC8"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!PB9",
+    "driver": "tmc2209",
+    "enable": "!PA8",
+    "id": "stepper_x",
+    "step": "PB8",
+    "uart_pin": "PA3"
+   },
+   {
+    "dir": "!PB3",
+    "driver": "tmc2209",
+    "enable": "!PB1",
+    "id": "stepper_y",
+    "step": "PB2",
+    "uart_pin": "PA3"
+   },
+   {
+    "dir": "PC1",
+    "driver": "tmc2209",
+    "enable": "!PC2",
+    "id": "stepper_z",
+    "step": "PC0",
+    "uart_pin": "PA3"
+   },
+   {
+    "dir": "!PC14",
+    "driver": "tmc2209",
+    "enable": "!PC13",
+    "id": "extruder",
+    "step": "PC15",
+    "uart_pin": "PA3"
+   }
+  ]
+ },
+ "fysetc_cheetah_v1_2": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-fysetc-cheetah-v1.2.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PA1"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PB4"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PA15"
+   }
+  ],
+  "mcu": "STM32F103",
+  "name": "fysetc cheetah v1.2",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC6"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PC7"
+   },
+   {
+    "id": "fan",
+    "pin": "PC8"
+   },
+   {
+    "id": "heater_fan heatbreak_cooling_fan",
+    "pin": "PB0"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!PB9",
+    "driver": "tmc2208",
+    "enable": "!PA8",
+    "id": "stepper_x",
+    "step": "PB8",
+    "uart_pin": "PA12"
+   },
+   {
+    "dir": "!PB3",
+    "driver": "tmc2208",
+    "enable": "!PB1",
+    "id": "stepper_y",
+    "step": "PB2",
+    "uart_pin": "PB7"
+   },
+   {
+    "dir": "PC1",
+    "driver": "tmc2208",
+    "enable": "!PC2",
+    "id": "stepper_z",
+    "step": "PC0",
+    "uart_pin": "PB11"
+   },
+   {
+    "dir": "!PC14",
+    "driver": "tmc2208",
+    "enable": "!PC13",
+    "id": "extruder",
+    "step": "PC15",
+    "uart_pin": "PA3"
+   }
+  ]
+ },
+ "fysetc_cheetah_v2_0": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-fysetc-cheetah-v2.0.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PB4"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PC8"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PB1"
+   }
+  ],
+  "mcu": "STM32F401",
+  "name": "fysetc cheetah v2.0",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC6"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PC7"
+   },
+   {
+    "id": "fan",
+    "pin": "PA1"
+   },
+   {
+    "id": "heater_fan my_hotend_fan",
+    "pin": "PA13"
+   },
+   {
+    "id": "controller_fan my_controller_fan",
+    "pin": "PA14"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "PC1",
+    "driver": "tmc2209",
+    "enable": "!PA8",
+    "id": "stepper_x",
+    "step": "PC0",
+    "uart_pin": "PA3"
+   },
+   {
+    "dir": "!PC13",
+    "driver": "tmc2209",
+    "enable": "!PC15",
+    "id": "stepper_y",
+    "step": "PC14",
+    "uart_pin": "PA3"
+   },
+   {
+    "dir": "PB8",
+    "driver": "tmc2209",
+    "enable": "!PC2",
+    "id": "stepper_z",
+    "step": "PB9",
+    "uart_pin": "PA3"
+   },
+   {
+    "dir": "!PA15",
+    "driver": "tmc2209",
+    "enable": "!PD2",
+    "id": "extruder",
+    "step": "PB2",
+    "uart_pin": "PA3"
+   }
+  ]
+ },
+ "fysetc_s6": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-fysetc-s6.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PB14"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PB13"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PA0"
+   }
+  ],
+  "mcu": "STM32F446",
+  "name": "fysetc s6",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PB3"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PC8"
+   },
+   {
+    "id": "fan",
+    "pin": "PB0"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PE7",
+    "dir": "PE10",
+    "driver": "tmc2130",
+    "enable": "!PE12",
+    "id": "stepper_x",
+    "step": "PE11"
+   },
+   {
+    "cs_pin": "PE15",
+    "dir": "PB12",
+    "driver": "tmc2130",
+    "enable": "!PD9",
+    "id": "stepper_y",
+    "step": "PD8"
+   },
+   {
+    "cs_pin": "PD10",
+    "dir": "PD13",
+    "driver": "tmc2130",
+    "enable": "!PD15",
+    "id": "stepper_z",
+    "step": "PD14"
+   },
+   {
+    "cs_pin": "PD7",
+    "dir": "!PD6",
+    "driver": "tmc2130",
+    "enable": "!PD4",
+    "id": "extruder",
+    "step": "PD5"
+   },
+   {
+    "cs_pin": "PC14",
+    "dir": "!PC13",
+    "driver": "tmc2130",
+    "enable": "!PE5",
+    "id": "extruder1",
+    "step": "PE6"
+   },
+   {
+    "cs_pin": "PC15",
+    "dir": "!PE4",
+    "driver": "tmc2130",
+    "enable": "!PE3",
+    "id": "extruder2",
+    "step": "PE2"
+   }
+  ]
+ },
+ "fysetc_s6_v2": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-fysetc-s6-v2.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PB14"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PB13"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PA0"
+   }
+  ],
+  "mcu": "STM32F446",
+  "name": "fysetc s6 v2",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PB3"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PC8"
+   },
+   {
+    "id": "fan",
+    "pin": "PB0"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PE7",
+    "dir": "PE10",
+    "driver": "tmc2130",
+    "enable": "!PE9",
+    "id": "stepper_x",
+    "step": "PE11"
+   },
+   {
+    "cs_pin": "PE15",
+    "dir": "PB12",
+    "driver": "tmc2130",
+    "enable": "!PD9",
+    "id": "stepper_y",
+    "step": "PD8"
+   },
+   {
+    "cs_pin": "PD10",
+    "dir": "PD13",
+    "driver": "tmc2130",
+    "enable": "!PD15",
+    "id": "stepper_z",
+    "step": "PD14"
+   },
+   {
+    "cs_pin": "PD7",
+    "dir": "!PD6",
+    "driver": "tmc2130",
+    "enable": "!PD4",
+    "id": "extruder",
+    "step": "PD5"
+   },
+   {
+    "cs_pin": "PC14",
+    "dir": "!PC13",
+    "driver": "tmc2130",
+    "enable": "!PE5",
+    "id": "extruder1",
+    "step": "PE6"
+   },
+   {
+    "cs_pin": "PC15",
+    "dir": "!PE4",
+    "driver": "tmc2130",
+    "enable": "!PE3",
+    "id": "extruder2",
+    "step": "PE2"
+   }
+  ]
+ },
+ "fysetc_spider": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-fysetc-spider.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PB14"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PB13"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PA0"
+   }
+  ],
+  "mcu": "STM32F446",
+  "name": "fysetc spider",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PB15"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PB4"
+   },
+   {
+    "id": "fan",
+    "pin": "PB0"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PE7",
+    "dir": "PE10",
+    "driver": "tmc2130",
+    "enable": "!PE9",
+    "id": "stepper_x",
+    "step": "PE11"
+   },
+   {
+    "cs_pin": "PE15",
+    "dir": "PB12",
+    "driver": "tmc2130",
+    "enable": "!PD9",
+    "id": "stepper_y",
+    "step": "PD8"
+   },
+   {
+    "cs_pin": "PD10",
+    "dir": "PD13",
+    "driver": "tmc2130",
+    "enable": "!PD15",
+    "id": "stepper_z",
+    "step": "PD14"
+   },
+   {
+    "cs_pin": "PD7",
+    "dir": "!PD6",
+    "driver": "tmc2130",
+    "enable": "!PD4",
+    "id": "extruder",
+    "step": "PD5"
+   },
+   {
+    "cs_pin": "PC14",
+    "dir": "!PC13",
+    "driver": "tmc2130",
+    "enable": "!PE5",
+    "id": "extruder1",
+    "step": "PE6"
+   },
+   {
+    "cs_pin": "PC15",
+    "dir": "!PE4",
+    "driver": "tmc2130",
+    "enable": "!PE3",
+    "id": "extruder2",
+    "step": "PE2"
+   },
+   {
+    "cs_pin": "PA15",
+    "dir": "PC4",
+    "driver": "tmc2130",
+    "enable": "!PE8",
+    "id": "extruder3",
+    "step": "PD12"
+   },
+   {
+    "cs_pin": "PD11",
+    "dir": "!PE0",
+    "driver": "tmc2130",
+    "enable": "!PC5",
+    "id": "extruder4",
+    "step": "PE1"
+   }
+  ]
+ },
+ "ldo_leviathan_v1_2": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-ldo-leviathan-v1.2.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "PC1"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "PC2"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "PC3"
+   }
+  ],
+  "mcu": "STM32F446",
+  "name": "ldo leviathan v1.2",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PG10"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PG11"
+   },
+   {
+    "id": "fan",
+    "pin": "PB7"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PE15",
+    "dir": "PB11",
+    "driver": "tmc5160",
+    "enable": "!PG0",
+    "id": "stepper_x",
+    "step": "PB10"
+   },
+   {
+    "cs_pin": "PE11",
+    "dir": "PF14",
+    "driver": "tmc5160",
+    "enable": "!PE9",
+    "id": "stepper_y",
+    "step": "PF15"
+   },
+   {
+    "dir": "PD3",
+    "driver": "tmc2209",
+    "enable": "!PD7",
+    "id": "stepper_z",
+    "step": "PD4",
+    "uart_pin": "PD11"
+   },
+   {
+    "dir": "PC11",
+    "driver": "tmc2209",
+    "enable": "!PD2",
+    "id": "stepper_z1",
+    "step": "PC12",
+    "uart_pin": "PD5"
+   },
+   {
+    "dir": "PC8",
+    "driver": "tmc2209",
+    "enable": "!PC10",
+    "id": "stepper_z2",
+    "step": "PC9",
+    "uart_pin": "PG8"
+   },
+   {
+    "dir": "PG6",
+    "enable": "!PC7",
+    "id": "stepper_z3",
+    "step": "PG7"
+   },
+   {
+    "dir": "PD9",
+    "enable": "!PD13",
+    "id": "extruder",
+    "step": "PD10"
+   }
+  ]
+ },
+ "mellow_fly_cdy_v3": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-mellow-fly-cdy-v3.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PC7"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PD11"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PB10"
+   }
+  ],
+  "mcu": "STM32F407",
+  "name": "mellow fly cdy v3",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PD12"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PB0"
+   },
+   {
+    "id": "fan",
+    "pin": "PA0"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PC15",
+    "dir": "PC0",
+    "driver": "tmc5160",
+    "enable": "!PC1",
+    "id": "stepper_x",
+    "step": "PE5"
+   },
+   {
+    "cs_pin": "PA8",
+    "dir": "!PC13",
+    "driver": "tmc5160",
+    "enable": "!PC14",
+    "id": "stepper_y",
+    "step": "PE4"
+   },
+   {
+    "cs_pin": "PB6",
+    "dir": "PB7",
+    "driver": "tmc5160",
+    "enable": "!PB8",
+    "id": "stepper_z",
+    "step": "PE3"
+   },
+   {
+    "cs_pin": "PD5",
+    "dir": "PD6",
+    "driver": "tmc5160",
+    "enable": "!PD7",
+    "id": "extruder",
+    "step": "PE2"
+   },
+   {
+    "cs_pin": "PD1",
+    "dir": "!PD3",
+    "driver": "tmc5160",
+    "enable": "!PD4",
+    "id": "extruder1",
+    "step": "PE1"
+   },
+   {
+    "cs_pin": "PE9",
+    "dir": "!PA15",
+    "driver": "tmc5160",
+    "enable": "!PD0",
+    "id": "extruder2",
+    "step": "PE0"
+   }
+  ]
+ },
+ "mellow_fly_e3_v2": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-mellow-fly-e3-v2.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "PE7"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "PE8"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "PE9"
+   }
+  ],
+  "mcu": "STM32F407",
+  "name": "mellow fly e3 v2",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC6"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PB0"
+   },
+   {
+    "id": "heater_fan hotend_fan",
+    "pin": "PA1"
+   },
+   {
+    "id": "controller_fan controller_fan",
+    "pin": "PA0"
+   },
+   {
+    "id": "fan",
+    "pin": "PA3"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "PC0",
+    "driver": "tmc2209",
+    "enable": "!PC1",
+    "id": "stepper_x",
+    "step": "PE5",
+    "uart_pin": "PC15"
+   },
+   {
+    "dir": "!PC13",
+    "driver": "tmc2209",
+    "enable": "!PC14",
+    "id": "stepper_y",
+    "step": "PE4",
+    "uart_pin": "PB6"
+   },
+   {
+    "dir": "!PB7",
+    "driver": "tmc2209",
+    "enable": "!PE3",
+    "id": "stepper_z",
+    "step": "PE1",
+    "uart_pin": "PD7"
+   },
+   {
+    "dir": "PD5",
+    "driver": "tmc2209",
+    "enable": "!PD6",
+    "id": "extruder",
+    "step": "PE2",
+    "uart_pin": "PD4"
+   },
+   {
+    "dir": "PD1",
+    "driver": "tmc2209",
+    "enable": "!PD3",
+    "id": "extruder1",
+    "step": "PE0",
+    "uart_pin": "PD0"
+   }
+  ]
+ },
+ "mellow_fly_gemini_v1": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-mellow-fly-gemini-v1.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PA3"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PB1"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PB10"
+   }
+  ],
+  "mcu": "STM32F405",
+  "name": "mellow fly gemini v1",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PA0"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PA2"
+   },
+   {
+    "id": "fan",
+    "pin": "PC6"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PB11",
+    "dir": "PC1",
+    "driver": "tmc5160",
+    "enable": "!PB2",
+    "id": "stepper_x",
+    "step": "PC13"
+   },
+   {
+    "cs_pin": "PB9",
+    "dir": "!PC4",
+    "driver": "tmc5160",
+    "enable": "!PB6",
+    "id": "stepper_y",
+    "step": "PC14"
+   },
+   {
+    "cs_pin": "PB8",
+    "dir": "PC5",
+    "driver": "tmc5160",
+    "enable": "!PB5",
+    "id": "stepper_z",
+    "step": "PC15"
+   },
+   {
+    "cs_pin": "PB7",
+    "dir": "PC7",
+    "driver": "tmc5160",
+    "enable": "!PB4",
+    "id": "extruder",
+    "step": "PC3"
+   }
+  ]
+ },
+ "mellow_fly_gemini_v2": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-mellow-fly-gemini-v2.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PA3"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PB1"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PB10"
+   }
+  ],
+  "mcu": "STM32F405",
+  "name": "mellow fly gemini v2",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PA0"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PA2"
+   },
+   {
+    "id": "fan",
+    "pin": "PC6"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PB11",
+    "dir": "PC1",
+    "driver": "tmc5160",
+    "enable": "!PB2",
+    "id": "stepper_x",
+    "step": "PC13"
+   },
+   {
+    "cs_pin": "PB9",
+    "dir": "!PC4",
+    "driver": "tmc5160",
+    "enable": "!PD2",
+    "id": "stepper_y",
+    "step": "PC14"
+   },
+   {
+    "cs_pin": "PB8",
+    "dir": "PC5",
+    "driver": "tmc5160",
+    "enable": "!PC12",
+    "id": "stepper_z",
+    "step": "PC15"
+   },
+   {
+    "cs_pin": "PB7",
+    "dir": "PC8",
+    "driver": "tmc5160",
+    "enable": "!PC11",
+    "id": "extruder",
+    "step": "PC3"
+   }
+  ]
+ },
+ "mellow_super_infinty_hv": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-mellow-super-infinty-hv.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "PG12"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "PG11"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "PG10"
+   }
+  ],
+  "mcu": "STM32F407",
+  "name": "mellow super infinty hv",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PB0"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PE5"
+   },
+   {
+    "id": "fan",
+    "pin": "PA0"
+   },
+   {
+    "id": "heater_fan fan1",
+    "pin": "PA1"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PC4",
+    "dir": "PC5",
+    "driver": "tmc5160",
+    "enable": "!PF11",
+    "id": "stepper_x",
+    "step": "PE2"
+   },
+   {
+    "cs_pin": "PF12",
+    "dir": "PF13",
+    "driver": "tmc5160",
+    "enable": "!PF14",
+    "id": "stepper_y",
+    "step": "PE3"
+   },
+   {
+    "cs_pin": "PF15",
+    "dir": "PG0",
+    "driver": "tmc5160",
+    "enable": "!PG1",
+    "id": "stepper_z",
+    "step": "PE4"
+   },
+   {
+    "cs_pin": "PE7",
+    "dir": "PE8",
+    "driver": "tmc5160",
+    "enable": "!PE9",
+    "id": "extruder",
+    "step": "PE14"
+   },
+   {
+    "cs_pin": "PE10",
+    "dir": "PE11",
+    "driver": "tmc5160",
+    "enable": "!PF2",
+    "id": "extruder1",
+    "step": "PE15"
+   },
+   {
+    "cs_pin": "PF1",
+    "dir": "PF0",
+    "driver": "tmc5160",
+    "enable": "!PC15",
+    "id": "extruder2",
+    "step": "PE1"
+   },
+   {
+    "cs_pin": "PG2",
+    "dir": "PG3",
+    "driver": "tmc5160",
+    "enable": "!PG4",
+    "id": "extruder3",
+    "step": "PE0"
+   },
+   {
+    "cs_pin": "PG5",
+    "dir": "PG6",
+    "driver": "tmc5160",
+    "enable": "!PG7",
+    "id": "extruder4",
+    "step": "PE6"
+   }
+  ]
+ },
+ "mks_monster8": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-mks-monster8.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "!PA14"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "!PA15"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "!PB13"
+   }
+  ],
+  "mcu": "STM32F407",
+  "name": "mks monster8",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PB1"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PB10"
+   },
+   {
+    "id": "fan",
+    "pin": "PA2"
+   },
+   {
+    "id": "heater_fan fan1",
+    "pin": "PA1"
+   },
+   {
+    "id": "heater_fan fan2",
+    "pin": "PA0"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PE6",
+    "dir": "PC13",
+    "driver": "tmc2130",
+    "enable": "!PC15",
+    "id": "stepper_x",
+    "step": "PC14"
+   },
+   {
+    "cs_pin": "PE3",
+    "dir": "!PE4",
+    "driver": "tmc2130",
+    "enable": "!PC15",
+    "id": "stepper_y",
+    "step": "PE5"
+   },
+   {
+    "cs_pin": "PB7",
+    "dir": "PE0",
+    "driver": "tmc2130",
+    "enable": "!PE2",
+    "id": "stepper_z",
+    "step": "PE1"
+   },
+   {
+    "cs_pin": "PB3",
+    "dir": "!PB4",
+    "driver": "tmc2130",
+    "enable": "!PB6",
+    "id": "extruder",
+    "step": "PB5"
+   },
+   {
+    "cs_pin": "PD4",
+    "dir": "!PD5",
+    "driver": "tmc2130",
+    "enable": "!PD7",
+    "id": "extruder1",
+    "step": "PD6"
+   },
+   {
+    "cs_pin": "PD0",
+    "dir": "!PD1",
+    "driver": "tmc2130",
+    "enable": "!PD3",
+    "id": "extruder2",
+    "step": "PD2"
+   },
+   {
+    "cs_pin": "PD15",
+    "dir": "PC6",
+    "driver": "tmc2130",
+    "enable": "!PC8",
+    "id": "extruder3",
+    "step": "PC7"
+   },
+   {
+    "cs_pin": "PD11",
+    "dir": "!PD12",
+    "driver": "tmc2130",
+    "enable": "!PD14",
+    "id": "extruder4",
+    "step": "PD13"
+   }
+  ]
+ },
+ "mks_robin_e3": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-mks-robin-e3.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PA12"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PA11"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PC6"
+   }
+  ],
+  "mcu": "STM32F103",
+  "name": "mks robin e3",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC9"
+   },
+   {
+    "id": "fan",
+    "pin": "PA8"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "PB2",
+    "driver": "tmc2209",
+    "enable": "!PC13",
+    "id": "stepper_x",
+    "step": "PC0",
+    "uart_pin": "PC7"
+   },
+   {
+    "dir": "PB9",
+    "driver": "tmc2209",
+    "enable": "!PB12",
+    "id": "stepper_y",
+    "step": "PC2",
+    "uart_pin": "PD2"
+   },
+   {
+    "dir": "!PB6",
+    "driver": "tmc2209",
+    "enable": "!PB8",
+    "id": "stepper_z",
+    "step": "PB7",
+    "uart_pin": "PC12"
+   },
+   {
+    "dir": "PB3",
+    "driver": "tmc2209",
+    "enable": "!PB5",
+    "id": "extruder",
+    "step": "PB4",
+    "uart_pin": "PC11"
+   }
+  ]
+ },
+ "mks_robin_nano_v1": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-mks-robin-nano-v1.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "!PA15"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "!PA12"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "!PA11"
+   }
+  ],
+  "mcu": "STM32F103",
+  "name": "mks robin nano v1",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC3"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PA0"
+   },
+   {
+    "id": "fan",
+    "pin": "PB1"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!PE2",
+    "enable": "!PE4",
+    "id": "stepper_x",
+    "step": "PE3"
+   },
+   {
+    "dir": "!PB9",
+    "enable": "!PE1",
+    "id": "stepper_y",
+    "step": "PE0"
+   },
+   {
+    "dir": "PB4",
+    "enable": "!PB8",
+    "id": "stepper_z",
+    "step": "PB5"
+   },
+   {
+    "dir": "!PD3",
+    "enable": "!PB3",
+    "id": "extruder",
+    "step": "PD6"
+   },
+   {
+    "dir": "!PA1",
+    "enable": "!PA3",
+    "id": "extruder1",
+    "step": "PA6"
+   }
+  ]
+ },
+ "mks_robin_nano_v2": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-mks-robin-nano-v2.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "PA15"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "!PA12"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "!PA11"
+   }
+  ],
+  "mcu": "STM32F103",
+  "name": "mks robin nano v2",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC3"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PA0"
+   },
+   {
+    "id": "fan",
+    "pin": "PB1"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!PE2",
+    "enable": "!PE4",
+    "id": "stepper_x",
+    "step": "PE3"
+   },
+   {
+    "dir": "!PB9",
+    "enable": "!PE1",
+    "id": "stepper_y",
+    "step": "PE0"
+   },
+   {
+    "dir": "PB4",
+    "enable": "!PB8",
+    "id": "stepper_z",
+    "step": "PB5"
+   },
+   {
+    "dir": "!PD3",
+    "enable": "!PB3",
+    "id": "extruder",
+    "step": "PD6"
+   },
+   {
+    "dir": "!PA1",
+    "enable": "!PA3",
+    "id": "extruder1",
+    "step": "PD15"
+   }
+  ]
+ },
+ "mks_robin_nano_v3": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-mks-robin-nano-v3.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "PA15"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "!PD2"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "!PC8"
+   }
+  ],
+  "mcu": "STM32F407",
+  "name": "mks robin nano v3",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PE5"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PA0"
+   },
+   {
+    "id": "fan",
+    "pin": "PC14"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "!PE2",
+    "enable": "!PE4",
+    "id": "stepper_x",
+    "step": "PE3"
+   },
+   {
+    "dir": "!PB9",
+    "enable": "!PE1",
+    "id": "stepper_y",
+    "step": "PE0"
+   },
+   {
+    "dir": "PB4",
+    "enable": "!PB8",
+    "id": "stepper_z",
+    "step": "PB5"
+   },
+   {
+    "dir": "!PD3",
+    "enable": "!PB3",
+    "id": "extruder",
+    "step": "PD6"
+   },
+   {
+    "dir": "!PA1",
+    "enable": "!PA3",
+    "id": "extruder1",
+    "step": "PD15"
+   }
+  ]
+ },
+ "mks_rumba32_v1_0": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-mks-rumba32-v1.0.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^PB12"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^PB15"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^PD9"
+   }
+  ],
+  "mcu": "STM32F446",
+  "name": "mks rumba32 v1.0",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC6"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PA1"
+   },
+   {
+    "id": "fan",
+    "pin": "PC9"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "PC15",
+    "driver": "tmc2209",
+    "enable": "!PC11",
+    "id": "stepper_x",
+    "step": "PA0",
+    "uart_pin": "PC14"
+   },
+   {
+    "dir": "!PE6",
+    "driver": "tmc2209",
+    "enable": "!PE3",
+    "id": "stepper_y",
+    "step": "PE5",
+    "uart_pin": "PE4"
+   },
+   {
+    "dir": "PE2",
+    "driver": "tmc2209",
+    "enable": "!PB7",
+    "id": "stepper_z",
+    "step": "PE1",
+    "uart_pin": "PE0"
+   },
+   {
+    "dir": "PB6",
+    "driver": "tmc2209",
+    "enable": "!PC12",
+    "id": "extruder",
+    "step": "PB5",
+    "uart_pin": "PC13"
+   },
+   {
+    "dir": "PD7",
+    "enable": "!PD4",
+    "id": "extruder1",
+    "step": "PD6"
+   },
+   {
+    "dir": "PD3",
+    "enable": "!PD0",
+    "id": "extruder2",
+    "step": "PD2"
+   }
+  ]
+ },
+ "mks_sgenl": {
+  "backend": "core",
+  "family": "lpc176x",
+  "file": "generic-mks-sgenl.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^P1.29"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^P1.27"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^P1.25"
+   }
+  ],
+  "mcu": "LPC1768",
+  "name": "mks sgenl",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "P2.7"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "P2.5"
+   },
+   {
+    "id": "fan",
+    "pin": "P2.4"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "P1.1",
+    "dir": "!P2.3",
+    "driver": "tmc2130",
+    "enable": "!P2.1",
+    "id": "stepper_x",
+    "step": "P2.2"
+   },
+   {
+    "cs_pin": "P1.8",
+    "dir": "!P0.20",
+    "driver": "tmc2130",
+    "enable": "!P2.8",
+    "id": "stepper_y",
+    "step": "P0.19"
+   },
+   {
+    "cs_pin": "P1.10",
+    "dir": "P2.11",
+    "driver": "tmc2130",
+    "enable": "!P0.21",
+    "id": "stepper_z",
+    "step": "P0.22"
+   },
+   {
+    "cs_pin": "P1.15",
+    "dir": "!P0.11",
+    "driver": "tmc2130",
+    "enable": "!P2.12",
+    "id": "extruder",
+    "step": "P2.13"
+   },
+   {
+    "cs_pin": "P1.17",
+    "dir": "P0.0",
+    "driver": "tmc2130",
+    "enable": "!P0.10",
+    "id": "extruder1",
+    "step": "P0.1"
+   }
+  ]
+ },
+ "prusa_buddy": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-prusa-buddy.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "tmc2209_stepper_x:virtual_endstop"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "tmc2209_stepper_y:virtual_endstop"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "probe:z_virtual_endstop"
+   }
+  ],
+  "mcu": "STM32F407",
+  "name": "prusa buddy",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PB1"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PB0"
+   },
+   {
+    "id": "heater_fan hotend_fan",
+    "pin": "PE9"
+   },
+   {
+    "id": "fan",
+    "pin": "PE11"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "PD0",
+    "driver": "tmc2209",
+    "enable": "!PD3",
+    "id": "stepper_x",
+    "step": "PD1",
+    "uart_pin": "PD5"
+   },
+   {
+    "dir": "PD12",
+    "driver": "tmc2209",
+    "enable": "!PD14",
+    "id": "stepper_y",
+    "step": "PD13",
+    "uart_pin": "PD5"
+   },
+   {
+    "dir": "!PD15",
+    "driver": "tmc2209",
+    "enable": "!PD2",
+    "id": "stepper_z",
+    "step": "PD4",
+    "uart_pin": "PD5"
+   },
+   {
+    "dir": "!PD8",
+    "driver": "tmc2209",
+    "enable": "!PD10",
+    "id": "extruder",
+    "step": "PD9",
+    "uart_pin": "PD5"
+   }
+  ]
+ },
+ "re_arm": {
+  "backend": "core",
+  "family": "lpc176x",
+  "file": "generic-re-arm.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^P1.24"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^P1.26"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^P1.29"
+   }
+  ],
+  "mcu": "LPC1768",
+  "name": "re arm",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "P2.5"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "P2.7"
+   },
+   {
+    "id": "fan",
+    "pin": "P2.4"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "P0.11",
+    "enable": "!P0.10",
+    "id": "stepper_x",
+    "step": "P2.1"
+   },
+   {
+    "dir": "P0.20",
+    "enable": "!P0.19",
+    "id": "stepper_y",
+    "step": "P2.2"
+   },
+   {
+    "dir": "P0.22",
+    "enable": "!P0.21",
+    "id": "stepper_z",
+    "step": "P2.3"
+   },
+   {
+    "dir": "P0.5",
+    "enable": "!P0.4",
+    "id": "extruder",
+    "step": "P2.0"
+   },
+   {
+    "dir": "P2.13",
+    "enable": "!P4.29",
+    "id": "extruder1",
+    "step": "P2.8"
+   }
+  ]
+ },
+ "remram": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-remram.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^!PB12"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^!PB14"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^!PD8"
+   }
+  ],
+  "mcu": "STM32F765",
+  "name": "remram",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PA3"
+   },
+   {
+    "id": "heater_fan hotend_fan",
+    "pin": "PA2"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PA1"
+   },
+   {
+    "id": "fan",
+    "pin": "PA0"
+   }
+  ],
+  "slots": [
+   {
+    "cs_pin": "PB1",
+    "dir": "PC10",
+    "driver": "tmc2130",
+    "enable": "!PC12",
+    "id": "stepper_x",
+    "step": "PA15"
+   },
+   {
+    "cs_pin": "PB0",
+    "dir": "!PD6",
+    "driver": "tmc2130",
+    "enable": "!PD4",
+    "id": "stepper_y",
+    "step": "PB3"
+   },
+   {
+    "cs_pin": "PC5",
+    "dir": "PE13",
+    "driver": "tmc2130",
+    "enable": "!PE15",
+    "id": "stepper_z",
+    "step": "PB10"
+   },
+   {
+    "cs_pin": "PC4",
+    "dir": "PE10",
+    "driver": "tmc2130",
+    "enable": "!PE11",
+    "id": "extruder",
+    "step": "PB11"
+   }
+  ]
+ },
+ "smoothieboard": {
+  "backend": "core",
+  "family": "lpc176x",
+  "file": "generic-smoothieboard.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^P1.24"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^P1.26"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^P1.28"
+   }
+  ],
+  "mcu": "",
+  "name": "smoothieboard",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "P2.7"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "P2.5"
+   },
+   {
+    "id": "fan",
+    "pin": "P2.4"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "P0.5",
+    "enable": "!P0.4",
+    "id": "stepper_x",
+    "step": "P2.0"
+   },
+   {
+    "dir": "!P0.11",
+    "enable": "!P0.10",
+    "id": "stepper_y",
+    "step": "P2.1"
+   },
+   {
+    "dir": "P0.20",
+    "enable": "!P0.19",
+    "id": "stepper_z",
+    "step": "P2.2"
+   },
+   {
+    "dir": "P0.22",
+    "enable": "!P0.21",
+    "id": "extruder",
+    "step": "P2.3"
+   },
+   {
+    "dir": "P2.13",
+    "enable": "!P4.29",
+    "id": "extruder1",
+    "step": "P2.8"
+   }
+  ]
+ },
+ "th3d_ezboard_lite_v1_2": {
+  "backend": "core",
+  "family": "lpc176x",
+  "file": "generic-th3d-ezboard-lite-v1.2.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^P1.24"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^P1.25"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^P1.26"
+   }
+  ],
+  "mcu": "LPC1769",
+  "name": "th3d ezboard lite v1.2",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "P2.7"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "P2.5"
+   },
+   {
+    "id": "fan",
+    "pin": "P2.6"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "P1.16",
+    "driver": "tmc2208",
+    "enable": "!P1.17",
+    "id": "stepper_x",
+    "step": "P2.0",
+    "uart_pin": "P0.5"
+   },
+   {
+    "dir": "P1.10",
+    "driver": "tmc2208",
+    "enable": "!P1.9",
+    "id": "stepper_y",
+    "step": "P2.1",
+    "uart_pin": "P0.11"
+   },
+   {
+    "dir": "P1.15",
+    "driver": "tmc2208",
+    "enable": "!P1.14",
+    "id": "stepper_z",
+    "step": "P2.2",
+    "uart_pin": "P0.20"
+   },
+   {
+    "dir": "P1.4",
+    "driver": "tmc2208",
+    "enable": "!P1.8",
+    "id": "extruder",
+    "step": "P2.3",
+    "uart_pin": "P0.21"
+   }
+  ]
+ },
+ "th3d_ezboard_v2_0": {
+  "backend": "core",
+  "family": "stm32",
+  "file": "generic-th3d-ezboard-v2.0.cfg",
+  "inputs": [
+   {
+    "id": "stepper_x endstop",
+    "pin": "^!PC1"
+   },
+   {
+    "id": "stepper_y endstop",
+    "pin": "^!PC2"
+   },
+   {
+    "id": "stepper_z endstop",
+    "pin": "^!PC3"
+   }
+  ],
+  "mcu": "STM32F405",
+  "name": "th3d ezboard v2.0",
+  "outputs": [
+   {
+    "id": "extruder",
+    "pin": "PC8"
+   },
+   {
+    "id": "heater_bed",
+    "pin": "PC9"
+   },
+   {
+    "id": "fan",
+    "pin": "PC6"
+   }
+  ],
+  "slots": [
+   {
+    "dir": "PD2",
+    "driver": "tmc2209",
+    "enable": "!PB5",
+    "id": "stepper_x",
+    "step": "PB3",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "PC13",
+    "driver": "tmc2209",
+    "enable": "!PC12",
+    "id": "stepper_y",
+    "step": "PB8",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "PB1",
+    "driver": "tmc2209",
+    "enable": "!PC14",
+    "id": "stepper_z",
+    "step": "PA3",
+    "uart_pin": "PC11"
+   },
+   {
+    "dir": "PB11",
+    "driver": "tmc2209",
+    "enable": "!PB2",
+    "id": "extruder",
+    "step": "PA15",
+    "uart_pin": "PC11"
+   }
+  ]
+ }
+}

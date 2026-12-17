@@ -1,0 +1,299 @@
+{
+ "_comment": "Curated boards (override boards-core.json by id) and FluidNC boards. Copyright (C) 2026 LuKo, GNU GPLv3. Pins marked detail=true come from files in this repository (config/sample-plasma-table-manta-m8p-v2.cfg, config/generic-*.cfg, docs/design/fluidnc-backend.md); boards without detail are entered by hand in the wizard.",
+ "processors": [
+  {
+   "id": "stm32",
+   "name": "STM32",
+   "backend": "core"
+  },
+  {
+   "id": "rp2040",
+   "name": "RP2040",
+   "backend": "core"
+  },
+  {
+   "id": "lpc176x",
+   "name": "LPC176x",
+   "backend": "core"
+  },
+  {
+   "id": "esp32",
+   "name": "ESP32 (FluidNC)",
+   "backend": "fluidnc"
+  }
+ ],
+ "boards": {
+  "manta_m8p_v2": {
+   "name": "BTT Manta M8P v2",
+   "family": "stm32",
+   "mcu": "STM32H723",
+   "backend": "core",
+   "detail": true,
+   "firmware": {
+    "config": "config/firmware-manta-m8p-v2-usb.config",
+    "dfu": true,
+    "boot_note": "BOOT"
+   },
+   "slots": [
+    {
+     "id": "M1",
+     "step": "PE6",
+     "dir": "PE5",
+     "enable": "!PC14",
+     "stop": "PF4"
+    },
+    {
+     "id": "M2",
+     "step": "PE2",
+     "dir": "PE1",
+     "enable": "!PE4",
+     "stop": "PF3"
+    },
+    {
+     "id": "M3",
+     "step": "PB8",
+     "dir": "PB7",
+     "enable": "!PE0",
+     "stop": "PF2"
+    },
+    {
+     "id": "M4",
+     "step": "PB4",
+     "dir": "PB3",
+     "enable": "!PB6",
+     "stop": "PF1"
+    },
+    {
+     "id": "M5",
+     "step": "PG13",
+     "dir": "PG12",
+     "enable": "!PG15",
+     "stop": "PF0"
+    }
+   ],
+   "inputs": [
+    {
+     "id": "PF4",
+     "pin": "^PF4"
+    },
+    {
+     "id": "PF3",
+     "pin": "^PF3"
+    },
+    {
+     "id": "PF2",
+     "pin": "^PF2"
+    },
+    {
+     "id": "PF1",
+     "pin": "^PF1"
+    },
+    {
+     "id": "PF0",
+     "pin": "^PF0"
+    },
+    {
+     "id": "PC15",
+     "pin": "^PC15"
+    },
+    {
+     "id": "PD8",
+     "pin": "^PD8"
+    },
+    {
+     "id": "PE7",
+     "pin": "^PE7"
+    },
+    {
+     "id": "PG1",
+     "pin": "^PG1"
+    },
+    {
+     "id": "PG0",
+     "pin": "^PG0"
+    }
+   ],
+   "outputs": [
+    {
+     "id": "FAN0",
+     "pin": "PF7"
+    },
+    {
+     "id": "FAN1",
+     "pin": "PF9"
+    },
+    {
+     "id": "FAN2",
+     "pin": "PF6"
+    },
+    {
+     "id": "FAN3",
+     "pin": "PF5"
+    }
+   ],
+   "note": "External drivers only (slot adapters, see docs/design/k12-hardver-manta.md); on-board driver pins are not in the catalogue yet."
+  },
+  "dobermann_s3": {
+   "name": "Doberman ESP32-S3",
+   "family": "esp32",
+   "mcu": "ESP32-S3",
+   "backend": "fluidnc",
+   "detail": true,
+   "slots": [
+    {
+     "id": "M1",
+     "step": "I2SO.0",
+     "dir": "I2SO.1",
+     "enable": "I2SO.2"
+    },
+    {
+     "id": "M2",
+     "step": "I2SO.3",
+     "dir": "I2SO.4",
+     "enable": "I2SO.5"
+    },
+    {
+     "id": "M3",
+     "step": "I2SO.6",
+     "dir": "I2SO.7",
+     "enable": "I2SO.8"
+    },
+    {
+     "id": "M4",
+     "step": "I2SO.9",
+     "dir": "I2SO.10",
+     "enable": "I2SO.11"
+    },
+    {
+     "id": "M5",
+     "step": "I2SO.12",
+     "dir": "I2SO.13",
+     "enable": "I2SO.14"
+    },
+    {
+     "id": "M6",
+     "step": "I2SO.15",
+     "dir": "I2SO.16",
+     "enable": "I2SO.17"
+    },
+    {
+     "id": "M7",
+     "step": "I2SO.18",
+     "dir": "I2SO.19",
+     "enable": "I2SO.20"
+    },
+    {
+     "id": "M8",
+     "step": "I2SO.21",
+     "dir": "I2SO.22",
+     "enable": "I2SO.23"
+    }
+   ],
+   "inputs": [
+    {
+     "id": "IN1",
+     "pin": "gpio.42"
+    },
+    {
+     "id": "IN2",
+     "pin": "gpio.41"
+    },
+    {
+     "id": "IN3",
+     "pin": "gpio.40"
+    },
+    {
+     "id": "IN4",
+     "pin": "gpio.39"
+    },
+    {
+     "id": "IN5",
+     "pin": "gpio.38"
+    },
+    {
+     "id": "IN6",
+     "pin": "gpio.37"
+    },
+    {
+     "id": "IN7",
+     "pin": "gpio.36"
+    },
+    {
+     "id": "IN8",
+     "pin": "gpio.48"
+    },
+    {
+     "id": "IN9",
+     "pin": "gpio.47"
+    },
+    {
+     "id": "IN10",
+     "pin": "gpio.3"
+    }
+   ],
+   "outputs": [
+    {
+     "id": "OUT1",
+     "pin": "gpio.5"
+    },
+    {
+     "id": "OUT2",
+     "pin": "gpio.45"
+    },
+    {
+     "id": "OUT3",
+     "pin": "gpio.46"
+    },
+    {
+     "id": "OUT4",
+     "pin": "gpio.4"
+    }
+   ],
+   "assumed": true,
+   "note": "Pin table not yet checked against the print of the board."
+  },
+  "fluidnc_mks_dlc32": {
+   "name": "MKS DLC32",
+   "family": "esp32",
+   "mcu": "ESP32",
+   "backend": "fluidnc",
+   "detail": false,
+   "slots": [],
+   "inputs": [],
+   "outputs": []
+  },
+  "fluidnc_6pack": {
+   "name": "Bart Dring 6-Pack",
+   "family": "esp32",
+   "mcu": "ESP32",
+   "backend": "fluidnc",
+   "detail": false,
+   "slots": [],
+   "inputs": [],
+   "outputs": []
+  },
+  "fluidnc_generic": {
+   "name": "ESP32 (other board)",
+   "family": "esp32",
+   "mcu": "ESP32",
+   "backend": "fluidnc",
+   "detail": false,
+   "slots": [],
+   "inputs": [],
+   "outputs": []
+  }
+ },
+ "name_overrides": {
+  "bigtreetech_octopus_v1_1": "BTT Octopus v1.1",
+  "bigtreetech_octopus_pro_v1_1": "BTT Octopus Pro v1.1",
+  "bigtreetech_octopus_pro_v1_0": "BTT Octopus Pro v1.0",
+  "bigtreetech_manta_m8p_v1_1": "BTT Manta M8P v1.1",
+  "bigtreetech_manta_m8p_v1_0": "BTT Manta M8P v1.0"
+ },
+ "detail_ids": [
+  "manta_m8p_v2",
+  "bigtreetech_octopus_v1_1",
+  "bigtreetech_octopus_pro_v1_1",
+  "dobermann_s3"
+ ]
+}

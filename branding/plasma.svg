@@ -1,0 +1,52 @@
+<!-- Unimo: original illustration of a CNC plasma table (own drawing, no third-party images).
+     Copyright (C) 2026  LuKo, GNU GPLv3. Colors come from CSS variables with dark-theme fallbacks,
+     so it follows the Studio theme; the whole file can be replaced in Settings. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 380" role="img" aria-label="CNC plasma table">
+  <style>
+    .pl-bg{fill:var(--il-bg,#151517)}
+    .pl-frame{fill:var(--il-frame,#2C2C32);stroke:var(--il-line,#8A8A94);stroke-width:2;stroke-linejoin:round}
+    .pl-slat{stroke:var(--il-line,#8A8A94);stroke-width:2;fill:none}
+    .pl-sheet{fill:var(--il-sheet,#3A3A42);stroke:var(--il-line,#8A8A94);stroke-width:2;stroke-linejoin:round}
+    .pl-cut{fill:none;stroke:var(--il-cut,#F4F4F5);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+    .pl-beam{fill:var(--il-frame,#2C2C32);stroke:var(--il-line,#8A8A94);stroke-width:2;stroke-linejoin:round}
+    .pl-accent{fill:var(--il-accent,#D32F2F)}
+    .pl-torch{fill:var(--il-torch,#F4F4F5);stroke:var(--il-line,#8A8A94);stroke-width:1.5}
+    .pl-spark{stroke:var(--il-spark,#FBBF24);stroke-width:2.5;stroke-linecap:round}
+    .pl-arc{fill:var(--il-arc,#7DB7FF)}
+  </style>
+  <rect class="pl-bg" width="640" height="380" rx="18"/>
+  <!-- table frame (isometric slab) -->
+  <path class="pl-frame" d="M70 250 L320 330 L590 235 L340 160 Z"/>
+  <path class="pl-frame" d="M70 250 L70 275 L320 355 L320 330 Z"/>
+  <path class="pl-frame" d="M320 330 L320 355 L590 260 L590 235 Z"/>
+  <!-- slats -->
+  <g class="pl-slat">
+    <path d="M110 245 L355 318"/><path d="M150 240 L385 308"/><path d="M190 234 L415 297"/>
+    <path d="M230 229 L445 286"/><path d="M270 223 L475 275"/><path d="M310 218 L505 264"/>
+    <path d="M350 212 L535 253"/><path d="M390 205 L560 243"/>
+  </g>
+  <!-- steel sheet with nested parts -->
+  <path class="pl-sheet" d="M120 247 L318 308 L545 227 L345 170 Z"/>
+  <g class="pl-cut">
+    <path d="M200 252 L250 267 L282 255 L232 240 Z"/>
+    <circle cx="232" cy="253" r="6"/>
+    <path d="M330 262 L400 283 L440 268 L370 247 Z"/>
+    <path d="M440 238 L480 250 L505 241 L465 229 Z"/>
+    <path d="M300 228 L335 238 L358 230 L323 220 Z"/>
+  </g>
+  <!-- gantry: rails, uprights, beam -->
+  <path class="pl-beam" d="M95 252 L120 247 L120 140 L95 145 Z"/>
+  <path class="pl-beam" d="M520 225 L548 227 L548 125 L520 122 Z"/>
+  <path class="pl-beam" d="M95 135 L548 112 L548 134 L95 157 Z"/>
+  <path class="pl-accent" d="M95 135 L548 112 L548 120 L95 143 Z"/>
+  <!-- carriage + torch at the cut -->
+  <rect class="pl-beam" x="300" y="106" width="64" height="62" rx="6"/>
+  <rect class="pl-accent" x="300" y="106" width="64" height="9" rx="4"/>
+  <rect class="pl-torch" x="324" y="168" width="16" height="42" rx="4"/>
+  <path class="pl-torch" d="M326 210 L338 210 L334 226 L330 226 Z"/>
+  <!-- arc and sparks -->
+  <path class="pl-arc" d="M329 226 L335 226 L338 252 L326 252 Z" opacity=".9"/>
+  <g class="pl-spark"><path d="M326 254 L304 262"/><path d="M338 254 L362 260"/><path d="M332 256 L336 276"/><path d="M328 255 L312 276"/><path d="M336 255 L352 274"/></g>
+  <!-- cable chain -->
+  <path d="M332 106 C332 80 410 70 470 70" fill="none" style="stroke:var(--il-line,#8A8A94);stroke-width:5;stroke-dasharray:10 4"/>
+</svg>

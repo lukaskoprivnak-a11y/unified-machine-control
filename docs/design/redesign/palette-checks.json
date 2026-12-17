@@ -1,0 +1,352 @@
+{
+ "palette": {
+  "dark": {
+   "bg": "#0A0A0B",
+   "panel": "#151517",
+   "raised": "#202024",
+   "field": "#0F0F11",
+   "text": "#F4F4F5",
+   "muted": "#A9A9B2",
+   "ctrl": "#8A8A94",
+   "accent": "#D32F2F",
+   "accent_ink": "#FFFFFF",
+   "accent_text": "#FF7468",
+   "ok": "#4ADE80",
+   "ok_ink": "#06140E",
+   "warn": "#FBBF24",
+   "err": "#FF8077",
+   "estop": "#E10600",
+   "estop_ink": "#FFFFFF",
+   "estop_frame": "#FFD400",
+   "btn": "#2C2C32",
+   "btn_ink": "#F4F4F5"
+  },
+  "light": {
+   "bg": "#F1F1F3",
+   "panel": "#FFFFFF",
+   "raised": "#E8E8EB",
+   "field": "#FFFFFF",
+   "text": "#121214",
+   "muted": "#53535B",
+   "ctrl": "#74747E",
+   "accent": "#C62828",
+   "accent_ink": "#FFFFFF",
+   "accent_text": "#B71C1C",
+   "ok": "#17702F",
+   "ok_ink": "#FFFFFF",
+   "warn": "#7A5200",
+   "err": "#B3261E",
+   "estop": "#D50000",
+   "estop_ink": "#FFFFFF",
+   "estop_frame": "#121214",
+   "btn": "#DCDCE0",
+   "btn_ink": "#121214"
+  }
+ },
+ "checks": {
+  "dark": [
+   {
+    "fg": "text",
+    "bg": "bg",
+    "fg_hex": "#F4F4F5",
+    "bg_hex": "#0A0A0B",
+    "ratio": 18.0,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Body text on page"
+   },
+   {
+    "fg": "text",
+    "bg": "panel",
+    "fg_hex": "#F4F4F5",
+    "bg_hex": "#151517",
+    "ratio": 16.59,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Body text on panel"
+   },
+   {
+    "fg": "muted",
+    "bg": "panel",
+    "fg_hex": "#A9A9B2",
+    "bg_hex": "#151517",
+    "ratio": 7.82,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Secondary text on panel"
+   },
+   {
+    "fg": "muted",
+    "bg": "bg",
+    "fg_hex": "#A9A9B2",
+    "bg_hex": "#0A0A0B",
+    "ratio": 8.49,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Secondary text on page"
+   },
+   {
+    "fg": "accent_ink",
+    "bg": "accent",
+    "fg_hex": "#FFFFFF",
+    "bg_hex": "#D32F2F",
+    "ratio": 4.98,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Primary button label (Continue)"
+   },
+   {
+    "fg": "accent_text",
+    "bg": "panel",
+    "fg_hex": "#FF7468",
+    "bg_hex": "#151517",
+    "ratio": 6.9,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Red accent text/links on panel"
+   },
+   {
+    "fg": "accent",
+    "bg": "panel",
+    "fg_hex": "#D32F2F",
+    "bg_hex": "#151517",
+    "ratio": 3.66,
+    "min": 3.0,
+    "ok": true,
+    "desc": "Red accent as UI part (active card border) on panel"
+   },
+   {
+    "fg": "btn_ink",
+    "bg": "btn",
+    "fg_hex": "#F4F4F5",
+    "bg_hex": "#2C2C32",
+    "ratio": 12.62,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Secondary button label"
+   },
+   {
+    "fg": "ctrl",
+    "bg": "panel",
+    "fg_hex": "#8A8A94",
+    "bg_hex": "#151517",
+    "ratio": 5.34,
+    "min": 3.0,
+    "ok": true,
+    "desc": "Input / control boundary on panel"
+   },
+   {
+    "fg": "ok",
+    "bg": "panel",
+    "fg_hex": "#4ADE80",
+    "bg_hex": "#151517",
+    "ratio": 10.47,
+    "min": 4.5,
+    "ok": true,
+    "desc": "OK status text on panel"
+   },
+   {
+    "fg": "warn",
+    "bg": "panel",
+    "fg_hex": "#FBBF24",
+    "bg_hex": "#151517",
+    "ratio": 10.92,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Warning text on panel"
+   },
+   {
+    "fg": "err",
+    "bg": "panel",
+    "fg_hex": "#FF8077",
+    "bg_hex": "#151517",
+    "ratio": 7.47,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Error text on panel"
+   },
+   {
+    "fg": "estop_ink",
+    "bg": "estop",
+    "fg_hex": "#FFFFFF",
+    "bg_hex": "#E10600",
+    "ratio": 4.97,
+    "min": 4.5,
+    "ok": true,
+    "desc": "E-STOP label on its red"
+   },
+   {
+    "fg": "estop_frame",
+    "bg": "bg",
+    "fg_hex": "#FFD400",
+    "bg_hex": "#0A0A0B",
+    "ratio": 13.82,
+    "min": 3.0,
+    "ok": true,
+    "desc": "E-STOP frame on page"
+   },
+   {
+    "fg": "estop",
+    "bg": "bg",
+    "fg_hex": "#E10600",
+    "bg_hex": "#0A0A0B",
+    "ratio": 3.98,
+    "min": 3.0,
+    "ok": true,
+    "desc": "E-STOP red on page"
+   }
+  ],
+  "light": [
+   {
+    "fg": "text",
+    "bg": "bg",
+    "fg_hex": "#121214",
+    "bg_hex": "#F1F1F3",
+    "ratio": 16.59,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Body text on page"
+   },
+   {
+    "fg": "text",
+    "bg": "panel",
+    "fg_hex": "#121214",
+    "bg_hex": "#FFFFFF",
+    "ratio": 18.71,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Body text on panel"
+   },
+   {
+    "fg": "muted",
+    "bg": "panel",
+    "fg_hex": "#53535B",
+    "bg_hex": "#FFFFFF",
+    "ratio": 7.62,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Secondary text on panel"
+   },
+   {
+    "fg": "muted",
+    "bg": "bg",
+    "fg_hex": "#53535B",
+    "bg_hex": "#F1F1F3",
+    "ratio": 6.75,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Secondary text on page"
+   },
+   {
+    "fg": "accent_ink",
+    "bg": "accent",
+    "fg_hex": "#FFFFFF",
+    "bg_hex": "#C62828",
+    "ratio": 5.62,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Primary button label (Continue)"
+   },
+   {
+    "fg": "accent_text",
+    "bg": "panel",
+    "fg_hex": "#B71C1C",
+    "bg_hex": "#FFFFFF",
+    "ratio": 6.57,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Red accent text/links on panel"
+   },
+   {
+    "fg": "accent",
+    "bg": "panel",
+    "fg_hex": "#C62828",
+    "bg_hex": "#FFFFFF",
+    "ratio": 5.62,
+    "min": 3.0,
+    "ok": true,
+    "desc": "Red accent as UI part (active card border) on panel"
+   },
+   {
+    "fg": "btn_ink",
+    "bg": "btn",
+    "fg_hex": "#121214",
+    "bg_hex": "#DCDCE0",
+    "ratio": 13.68,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Secondary button label"
+   },
+   {
+    "fg": "ctrl",
+    "bg": "panel",
+    "fg_hex": "#74747E",
+    "bg_hex": "#FFFFFF",
+    "ratio": 4.62,
+    "min": 3.0,
+    "ok": true,
+    "desc": "Input / control boundary on panel"
+   },
+   {
+    "fg": "ok",
+    "bg": "panel",
+    "fg_hex": "#17702F",
+    "bg_hex": "#FFFFFF",
+    "ratio": 6.19,
+    "min": 4.5,
+    "ok": true,
+    "desc": "OK status text on panel"
+   },
+   {
+    "fg": "warn",
+    "bg": "panel",
+    "fg_hex": "#7A5200",
+    "bg_hex": "#FFFFFF",
+    "ratio": 6.92,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Warning text on panel"
+   },
+   {
+    "fg": "err",
+    "bg": "panel",
+    "fg_hex": "#B3261E",
+    "bg_hex": "#FFFFFF",
+    "ratio": 6.54,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Error text on panel"
+   },
+   {
+    "fg": "estop_ink",
+    "bg": "estop",
+    "fg_hex": "#FFFFFF",
+    "bg_hex": "#D50000",
+    "ratio": 5.48,
+    "min": 4.5,
+    "ok": true,
+    "desc": "E-STOP label on its red"
+   },
+   {
+    "fg": "estop_frame",
+    "bg": "bg",
+    "fg_hex": "#121214",
+    "bg_hex": "#F1F1F3",
+    "ratio": 16.59,
+    "min": 3.0,
+    "ok": true,
+    "desc": "E-STOP frame on page"
+   },
+   {
+    "fg": "estop",
+    "bg": "bg",
+    "fg_hex": "#D50000",
+    "bg_hex": "#F1F1F3",
+    "ratio": 4.86,
+    "min": 3.0,
+    "ok": true,
+    "desc": "E-STOP red on page"
+   }
+  ]
+ }
+}

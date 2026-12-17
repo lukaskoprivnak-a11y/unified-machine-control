@@ -3,16 +3,23 @@
  * This file may be distributed under the terms of the GNU GPLv3 license.
  */
 :root, [data-theme="dark"] {
-  --bg: #0C0F14; --panel: #11151C; --line: #222A35; --field: #0F1318;
-  --raised: #1B2129; --btn: #26303B; --btn-text: #E8EDF4;
-  --text: #E8EDF4; --muted: #8A94A3; --dim: #5B6573;
-  --accent: #4FB3FF; --accent-ink: #06131F; --accent-soft: #163049;
-  --accent-soft-text: #8ACDFF;
-  --green: #2ECC8F; --green-ink: #06140E; --green-soft: #0F2E22;
-  --orange: #F0A030; --orange-ink: #1A1206; --orange-soft: #33240C;
-  --red: #C8322A; --red-ink: #FFFFFF; --red-soft: #3A1310;
-  --estop: #D92D20; --grid: #1A2028; --grid-bg: #0B0E12;
-  --path-done: #4FB3FF; --path-todo: #4A5462; --path-rapid: #2C3540;
+  /* Brand theme: black / dark grey, red only as accent (see
+   * docs/design/studio-redesign-faza1.md, contrast in contrast.py) */
+  --bg: #0A0A0B; --panel: #151517; --line: #34343A; --field: #0F0F11;
+  --raised: #202024; --btn: #2C2C32; --btn-text: #F4F4F5;
+  --text: #F4F4F5; --muted: #A9A9B2; --dim: #8A8A94; --ctrl: #8A8A94;
+  --accent: #D32F2F; --accent-ink: #FFFFFF; --accent-soft: #3A1A1B;
+  --accent-soft-text: #FF9A91; --accent-text: #FF7468;
+  --green: #4ADE80; --green-ink: #06140E; --green-soft: #0F2E22;
+  --orange: #FBBF24; --orange-ink: #1A1206; --orange-soft: #33240C;
+  --red: #C62828; --red-ink: #FFFFFF; --red-soft: #3A1310;
+  --ok: #4ADE80; --warn: #FBBF24; --err: #FF8077;
+  --estop: #E10600; --estop-ink: #FFFFFF; --estop-frame: #FFD400;
+  --grid: #1A1A1D; --grid-bg: #0B0B0C;
+  --path-done: #4FB3FF; --path-todo: #5A5A64; --path-rapid: #2C2C32;
+  --il-bg: #151517; --il-frame: #2C2C32; --il-line: #8A8A94;
+  --il-sheet: #3A3A42; --il-cut: #F4F4F5; --il-accent: #D32F2F;
+  --il-torch: #F4F4F5; --il-spark: #FBBF24; --il-arc: #7DB7FF;
   /* Chart series (fixed order) and diverging bed mesh scale */
   --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
   --series-4: #d28e05; --series-5: #e24d8b; --series-6: #0aac23;
@@ -20,16 +27,21 @@
   --div-low: #338ced; --div-mid: #383838; --div-high: #eb6263;
 }
 [data-theme="light"] {
-  --bg: #EEF1F5; --panel: #FFFFFF; --line: #D5DBE3; --field: #F7F9FB;
-  --raised: #F3F5F8; --btn: #E4E8EE; --btn-text: #141A21;
-  --text: #141A21; --muted: #556070; --dim: #7A8494;
-  --accent: #1F6FB2; --accent-ink: #FFFFFF; --accent-soft: #DCEBF8;
-  --accent-soft-text: #144E80;
-  --green: #1E9E6C; --green-ink: #FFFFFF; --green-soft: #DDF4EA;
-  --orange: #C77C0E; --orange-ink: #FFFFFF; --orange-soft: #FBEBD3;
-  --red: #B42318; --red-ink: #FFFFFF; --red-soft: #FBE3E1;
-  --estop: #C8322A; --grid: #E3E8EE; --grid-bg: #F7F9FB;
-  --path-done: #1F6FB2; --path-todo: #A9B2BF; --path-rapid: #C9D0D9;
+  --bg: #F1F1F3; --panel: #FFFFFF; --line: #D2D2D8; --field: #FFFFFF;
+  --raised: #E8E8EB; --btn: #DCDCE0; --btn-text: #121214;
+  --text: #121214; --muted: #53535B; --dim: #74747E; --ctrl: #74747E;
+  --accent: #C62828; --accent-ink: #FFFFFF; --accent-soft: #FBE3E1;
+  --accent-soft-text: #8E1B1B; --accent-text: #B71C1C;
+  --green: #17702F; --green-ink: #FFFFFF; --green-soft: #DDF4EA;
+  --orange: #7A5200; --orange-ink: #FFFFFF; --orange-soft: #FBEBD3;
+  --red: #B3261E; --red-ink: #FFFFFF; --red-soft: #FBE3E1;
+  --ok: #17702F; --warn: #7A5200; --err: #B3261E;
+  --estop: #D50000; --estop-ink: #FFFFFF; --estop-frame: #121214;
+  --grid: #E3E3E8; --grid-bg: #F7F7F8;
+  --path-done: #1F6FB2; --path-todo: #A9A9B2; --path-rapid: #D2D2D8;
+  --il-bg: #E8E8EB; --il-frame: #C9C9CF; --il-line: #53535B;
+  --il-sheet: #F7F7F8; --il-cut: #121214; --il-accent: #C62828;
+  --il-torch: #FFFFFF; --il-spark: #B26A00; --il-arc: #1F6FB2;
   --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
   --series-4: #f2a600; --series-5: #ee7fac; --series-6: #008a17;
   --series-7: #6a4ce2; --series-8: #ec4647;
@@ -476,8 +488,8 @@ button svg { flex-shrink: 0; }
 /* E-STOP: the most prominent element of the screen */
 .estop { height: calc(var(--bar-h) - 12px); min-width: 210px;
   padding: 0 28px; font-size: 26px; font-weight: 800; letter-spacing: .06em;
-  border-radius: 14px; border: 3px solid #FFD43B;
-  box-shadow: 0 0 0 3px #4A1410, 0 4px 18px #D92D2066; }
+  border-radius: 14px; border: 4px solid var(--estop-frame);
+  box-shadow: 0 0 0 3px var(--bg), 0 4px 18px #E1060066; }
 [data-size="compact"] .estop { min-width: 160px; font-size: 20px; }
 .estop:active { transform: scale(.97); }
 .pv-zoom { position: absolute; z-index: 2; left: 12px; top: 50%;

@@ -1,0 +1,104 @@
+/* Unimo Studio: first-run wizard and the brand theme (dark grey, black,
+ * red). Copyright (C) 2026  LuKo, GNU GPLv3. Contrast of every pair is
+ * checked by docs/design/redesign/contrast.py (WCAG 2.x AA). */
+.setup { position: fixed; z-index: 16; left: 0; right: 0; top: var(--bar-h);
+  bottom: 0; background: var(--bg); overflow: hidden; }
+.su { display: flex; flex-direction: column; height: 100%; max-width: 1180px;
+  margin: 0 auto; }
+.su-hdr { display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+  background: var(--panel); border-bottom: 1px solid var(--line); }
+.su-hdr button { min-height: 44px; }
+.su-lang { display: flex; gap: 4px; }
+.su-lang button[aria-pressed="true"] { background: var(--text);
+  color: var(--bg); }
+.su-bar { height: 8px; background: var(--raised); }
+.su-bar i { display: block; height: 100%; background: var(--accent); }
+.su-bar.thick { height: 14px; border-radius: 8px; overflow: hidden;
+  margin: 10px 0; }
+.su-body { flex: 1; overflow: auto; display: grid; gap: 16px; padding: 16px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  background: var(--panel); align-content: start; }
+@media (max-width: 800px) { .su-body { grid-template-columns: 1fr; } }
+.su-artbox { background: var(--raised); border-radius: 16px; padding: 12px;
+  position: sticky; top: 0; }
+.su-artbox svg, .su-artbox img { width: 100%; height: auto; display: block; }
+.su-usb { text-align: center; font-weight: 700; letter-spacing: 2px;
+  padding: 4px; color: var(--muted); }
+.su-ftr { display: flex; gap: 12px; padding: 12px 16px;
+  background: var(--panel); border-top: 1px solid var(--line); }
+.su-ftr button { min-height: 64px; font-size: 17px; border-radius: 16px;
+  padding: 0 26px; }
+.su-go { flex: 1; background: var(--accent); color: var(--accent-ink); }
+.su-go2 { background: var(--accent); color: var(--accent-ink); }
+.su h2 { font-size: 20px; margin: 0 0 10px; }
+.su h3 { font-size: 15px; margin: 14px 0 6px; }
+.su-f { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.su-f label { font-size: 13px; color: var(--muted); }
+.su input, .su select { min-height: 48px; border-width: 1.5px;
+  border-color: var(--ctrl); width: 100%; }
+.su-g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.su-g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+@media (max-width: 520px) { .su-g2, .su-g3 { grid-template-columns: 1fr; } }
+.su-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.su-chip { border: 2px solid var(--ctrl); background: transparent;
+  border-radius: 99px; min-height: 44px; padding: 0 16px; }
+.su-chip.sel { background: var(--accent); border-color: var(--accent);
+  color: var(--accent-ink); }
+.su-chip.used { border-style: dashed; }
+.su-cards { display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.su-cards3 { display: grid; gap: 10px; grid-template-columns: repeat(3, 1fr); }
+.su-card { background: var(--raised); border: 2px solid var(--line);
+  border-radius: 16px; padding: 14px; min-height: 84px; text-align: left;
+  display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.su-card.sel { border-color: var(--accent); background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--accent); }
+.su-card.dis { opacity: .78; }
+.su-badge { font-size: 12px; padding: 2px 8px; border-radius: 99px;
+  border: 1.5px solid var(--ctrl); color: var(--muted); font-weight: 600; }
+.su-badge.ok { border-color: var(--ok); color: var(--ok); }
+.su-list { display: flex; flex-direction: column; gap: 8px; }
+.su-item { display: flex; align-items: center; justify-content: space-between;
+  text-align: left; min-height: 56px; border: 2px solid transparent;
+  background: var(--raised); border-radius: 14px; padding: 8px 14px; }
+.su-item.sel { border-color: var(--accent); background: var(--panel); }
+.su-msg { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0;
+  padding: 10px 12px; border: 1.5px solid; border-radius: 12px; }
+.su-msg b { flex: none; width: 22px; text-align: center; }
+.su-msg span { color: var(--text); }
+.su-msg.err { border-color: var(--err); color: var(--err); }
+.su-msg.warn { border-color: var(--warn); color: var(--warn); }
+.su-msg.ok { border-color: var(--ok); color: var(--ok); }
+.su-calc { display: flex; justify-content: space-between; align-items: center;
+  gap: 8px; border: 1.5px dashed var(--ctrl); border-radius: 12px;
+  padding: 10px 12px; margin-bottom: 10px; }
+.su-calc b { font-size: 22px; }
+.su-tbl { width: 100%; border-collapse: collapse; }
+.su-tbl th { text-align: left; color: var(--muted); font-size: 12px; }
+.su-tbl td, .su-tbl th { padding: 6px; border-top: 1px solid var(--line); }
+.su-pre { background: var(--field); border: 1px solid var(--line);
+  border-radius: 12px; padding: 12px; overflow: auto; max-height: 300px;
+  font: 13px/1.45 'IBM Plex Mono', monospace; white-space: pre; }
+.su-pre.small { max-height: 120px; }
+.su-warnbig { background: var(--accent); color: var(--accent-ink);
+  border: 3px solid var(--estop-frame); border-radius: 16px; padding: 14px;
+  font-weight: 700; font-size: 17px; }
+/* Boot screen */
+.boot { position: fixed; inset: 0; z-index: 30; background: var(--bg);
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 16px; padding: 20px; text-align: center; }
+.boot .illu-box { max-width: 520px; width: 100%; }
+.boot .illu-box svg, .boot .illu-box img { width: 100%; height: auto; }
+.boot .su-bar { width: min(420px, 90%); border-radius: 8px; overflow: hidden; }
+.boot-steps { display: flex; flex-direction: column; gap: 8px;
+  align-items: flex-start; }
+.boot-steps div { display: flex; gap: 10px; align-items: center; }
+.boot-steps i { width: 24px; height: 24px; border-radius: 50%;
+  border: 2px solid var(--ctrl); display: grid; place-items: center;
+  font-style: normal; font-size: 13px; font-weight: 700; }
+.boot-steps .done i { background: var(--ok); border-color: var(--ok);
+  color: #06140E; }
+.boot-steps .now i { border-color: var(--accent-text);
+  color: var(--accent-text); }
+.illu-prev { width: min(360px, 100%); }
+.illu-prev svg, .illu-prev img { width: 100%; height: auto; }

@@ -1,0 +1,197 @@
+# Firmware build and USB DFU write for the setup wizard of Unimo Studio
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# No API server types here, so the module is unit tested without one
+# (test/studio/test_firmware.py). Safety rules:
+#   - building only compiles into a private output folder,
+#   - writing to a board needs confirm=True in the call (the interface
+#     asks the user first) and an existing build, and never runs a shell:
+#     arguments are checked and passed as a list,
+#   - nothing here moves a machine or touches a running MCU.
+import asyncio
+import os
+import re
+import shutil
+import tempfile
+from typing import Any, Dict, List, Optional
+
+USB_ID_RE = re.compile(r'^[0-9a-fA-F]{4}:[0-9a-fA-F]{4}$')
+CONFIG_RE = re.compile(r'^[\w.+-]+\.config$')
+ADDR_RE = re.compile(r'^CONFIG_FLASH_APPLICATION_ADDRESS=(0x[0-9a-fA-F]+)',
+                     re.M)
+DFU_RE = re.compile(r'Found (?:DFU|Runtime): \[([0-9a-fA-F]{4}:[0-9a-fA-F]{4})\]'
+                    r'.*?alt=(\d+).*?name="([^"]*)"(?:, serial="([^"]*)")?')
+DEFAULT_DFU_ID = '0483:df11'
+
+
+class FirmwareError(Exception):
+    pass
+
+
+def parse_dfu_list(text: str) -> List[Dict[str, Any]]:
+    # "Found DFU: [0483:df11] ver=2200, devnum=5, cfg=1, intf=0, path=..,
+    #  alt=0, name="@Internal Flash ...", serial="206A32..."
+    out: List[Dict[str, Any]] = []
+    seen = set()
+    for line in text.splitlines():
+        m = DFU_RE.search(line)
+        if not m:
+            continue
+        key = (m.group(1).lower(), m.group(4) or '')
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({'id': m.group(1).lower(), 'serial': m.group(4) or '',
+                    'name': (m.group(3) or '').strip()})
+    return out
+
+
+START_RE = re.compile(r'^CONFIG_STM32_FLASH_START_([0-9A-Fa-f]+)=y', re.M)
+
+
+def flash_address(config_text: str) -> str:
+    # A finished build has CONFIG_FLASH_APPLICATION_ADDRESS (kconfig adds
+    # it); a bare defconfig only has the STM32 start choice (offset from
+    # 0x08000000)
+    m = ADDR_RE.search(config_text)
+    if m:
+        return m.group(1)
+    m = START_RE.search(config_text)
+    if m:
+        return '0x%X' % (0x08000000 + int(m.group(1), 16))
+    if not m:
+        raise FirmwareError('CONFIG_FLASH_APPLICATION_ADDRESS not found in '
+                            'the firmware config')
+    return m.group(1)
+
+
+def resolve_config(repo: str, rel: str) -> str:
+    # Only files in <repo>/config with a *.config name
+    base = os.path.realpath(os.path.join(repo, 'config'))
+    path = os.path.realpath(os.path.join(base, os.path.basename(rel)))
+    if not CONFIG_RE.match(os.path.basename(rel)) \
+            or os.path.dirname(path) != base or not os.path.isfile(path):
+        raise FirmwareError('Unknown firmware config: %s' % (rel,))
+    return path
+
+
+def serial_ids(root: str = '/dev/serial/by-id') -> List[str]:
+    try:
+        return sorted(os.listdir(root))
+    except OSError:
+        return []
+
+
+def serial_path(name: str, root: str = '/dev/serial/by-id') -> str:
+    return os.path.join(root, name)
+
+
+class FirmwareJob:
+    def __init__(self, repo: str, workdir: Optional[str] = None) -> None:
+        self.repo = repo
+        self.workdir = workdir or os.path.join(tempfile.gettempdir(),
+                                               'unimo-fw-build')
+        self.state = 'idle'       # idle building built flashing done error
+        self.log = ''
+        self.progress = 0
+        self.config_path = ''
+        self.address = ''
+        self.task: Optional[asyncio.Task] = None
+
+    def status(self) -> Dict[str, Any]:
+        return {'state': self.state, 'log': self.log[-4000:],
+                'progress': self.progress, 'address': self.address}
+
+    def _busy(self) -> bool:
+        return self.state in ('building', 'flashing')
+
+    def _bin(self) -> str:
+        return os.path.join(self.workdir, 'out', 'klipper.bin')
+
+    async def _run(self, args: List[str], cwd: str) -> int:
+        proc = await asyncio.create_subprocess_exec(
+            *args, cwd=cwd, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT)
+        assert proc.stdout is not None
+        while True:
+            line = await proc.stdout.readline()
+            if not line:
+                break
+            self.log = (self.log + line.decode(errors='replace'))[-8000:]
+        return await proc.wait()
+
+    async def list_dfu(self) -> List[Dict[str, Any]]:
+        if not shutil.which('dfu-util'):
+            raise FirmwareError('dfu-util is not installed')
+        proc = await asyncio.create_subprocess_exec(
+            'dfu-util', '-l', stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT)
+        out, _ = await asyncio.wait_for(proc.communicate(), 15)
+        return parse_dfu_list(out.decode(errors='replace'))
+
+    def start_build(self, config_rel: str) -> None:
+        if self._busy():
+            raise FirmwareError('Another build or write is running')
+        self.config_path = resolve_config(self.repo, config_rel)
+        self.state = 'building'
+        self.log = ''
+        self.progress = 5
+        self.task = asyncio.ensure_future(self._build())
+
+    async def _build(self) -> None:
+        try:
+            os.makedirs(os.path.join(self.workdir, 'out'), exist_ok=True)
+            cfg = os.path.join(self.workdir, 'build.config')
+            shutil.copyfile(self.config_path, cfg)
+            self.log = 'make clean\n'
+            rc = await self._run(['make', 'clean', 'KCONFIG_CONFIG=' + cfg,
+                                  'OUT=' + os.path.join(self.workdir, 'out')
+                                  + '/'], self.repo)
+            self.progress = 15
+            rc = await self._run(['make', '-j2', 'KCONFIG_CONFIG=' + cfg,
+                                  'OUT=' + os.path.join(self.workdir, 'out')
+                                  + '/'], self.repo)
+            if rc != 0 or not os.path.isfile(self._bin()):
+                raise FirmwareError('Build failed (exit %s)' % (rc,))
+            with open(cfg, encoding='utf-8', errors='replace') as f:
+                self.address = flash_address(f.read())
+            self.progress = 100
+            self.state = 'built'
+        except Exception as e:  # noqa: BLE001 - reported to the user
+            self.state = 'error'
+            self.log += '\n' + str(e)
+
+    def start_flash(self, confirm: bool, usb_id: str) -> None:
+        if confirm is not True:
+            raise FirmwareError('Writing to the board needs an explicit '
+                                'confirmation')
+        if self._busy():
+            raise FirmwareError('Another build or write is running')
+        if self.state not in ('built', 'done', 'error') \
+                or not os.path.isfile(self._bin()) or not self.address:
+            raise FirmwareError('Compile the firmware first')
+        usb_id = usb_id or DEFAULT_DFU_ID
+        if not USB_ID_RE.match(usb_id):
+            raise FirmwareError('Invalid USB id: %s' % (usb_id,))
+        if not shutil.which('dfu-util'):
+            raise FirmwareError('dfu-util is not installed')
+        self.state = 'flashing'
+        self.log = ''
+        self.progress = 10
+        self.task = asyncio.ensure_future(self._flash(usb_id))
+
+    async def _flash(self, usb_id: str) -> None:
+        try:
+            rc = await self._run(
+                ['dfu-util', '-a', '0', '-d', usb_id, '-s',
+                 self.address + ':leave', '-D', self._bin()], self.workdir)
+            if rc != 0:
+                raise FirmwareError('dfu-util failed (exit %s)' % (rc,))
+            self.progress = 100
+            self.state = 'done'
+        except Exception as e:  # noqa: BLE001
+            self.state = 'error'
+            self.log += '\n' + str(e)

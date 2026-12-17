@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="sk" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unimo Studio – dizajn fáza 1</title>
+<meta name="claude:search" content="Static design mockups for a CNC plasma machine control app: dark grey, black and red colour scheme with contrast checks, a start screen and an 11 step setup wizard. Switch between dark and light mode and Slovak or English. Also known as a UI style guide or wizard prototype.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Unimo Studio redesign, phase 1 mockups. Copyright (C) 2026 LuKo, GNU GPLv3. */
+:root,[data-theme="dark"]{
+ --bg:#0A0A0B;--panel:#151517;--raised:#202024;--field:#0F0F11;--line:#34343A;
+ --text:#F4F4F5;--muted:#A9A9B2;--ctrl:#8A8A94;
+ --accent:#D32F2F;--accent-ink:#FFFFFF;--accent-text:#FF7468;
+ --ok:#4ADE80;--warn:#FBBF24;--err:#FF8077;
+ --estop:#E10600;--estop-ink:#FFFFFF;--estop-frame:#FFD400;
+ --btn:#2C2C32;--btn-ink:#F4F4F5;
+ --il-bg:#151517;--il-frame:#2C2C32;--il-line:#8A8A94;--il-sheet:#3A3A42;--il-cut:#F4F4F5;--il-accent:#D32F2F;--il-torch:#F4F4F5;--il-spark:#FBBF24;--il-arc:#7DB7FF}
+[data-theme="light"]{
+ --bg:#F1F1F3;--panel:#FFFFFF;--raised:#E8E8EB;--field:#FFFFFF;--line:#D2D2D8;
+ --text:#121214;--muted:#53535B;--ctrl:#74747E;
+ --accent:#C62828;--accent-ink:#FFFFFF;--accent-text:#B71C1C;
+ --ok:#17702F;--warn:#7A5200;--err:#B3261E;
+ --estop:#D50000;--estop-ink:#FFFFFF;--estop-frame:#121214;
+ --btn:#DCDCE0;--btn-ink:#121214;
+ --il-bg:#E8E8EB;--il-frame:#C9C9CF;--il-line:#53535B;--il-sheet:#F7F7F8;--il-cut:#121214;--il-accent:#C62828;--il-torch:#FFFFFF;--il-spark:#B26A00;--il-arc:#1F6FB2}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.45 Sora,system-ui,sans-serif}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace}
+h1{font-size:20px;margin:0}h2{font-size:18px;margin:0 0 8px}h3{font-size:15px;margin:0 0 6px}
+p{margin:0 0 8px}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px}
+.top .r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:thin}
+button{font:inherit;font-weight:600;color:var(--btn-ink);background:var(--btn);border:0;border-radius:12px;min-height:44px;min-width:44px;padding:0 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+.tab{white-space:nowrap;flex:none}
+.tab[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.seg{display:flex;gap:4px}.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+main{padding:14px;max-width:1100px;margin:0 auto}
+.note{color:var(--muted);font-size:13px;margin:8px 0 12px}
+/* ---- app screen frame (layout variant A: touch, large buttons) ---- */
+.scr{background:var(--bg);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;min-height:560px}
+.hdr{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.logo{width:36px;height:36px;border-radius:9px;background:var(--accent);display:grid;place-items:center}
+.logo svg{width:22px;height:22px}
+.brand{font-weight:700;letter-spacing:.2px}
+.sp{flex:1}
+.lang{display:flex;border:1px solid var(--ctrl);border-radius:10px;overflow:hidden}
+.lang span{padding:8px 11px;font-weight:600;font-size:13px;min-width:44px;text-align:center}
+.lang .on{background:var(--text);color:var(--bg)}
+.prog{padding:10px 16px 0;background:var(--panel)}
+.prog .lbl{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:6px}
+.bar{height:8px;border-radius:6px;background:var(--raised);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:6px}
+.pbody{background:var(--panel);padding:16px;flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px}
+@media(max-width:760px){.pbody{grid-template-columns:1fr}}
+.art{background:var(--raised);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px;align-items:stretch;justify-content:center}
+.art svg{width:100%;height:auto;display:block}
+.cap{font-size:13px;color:var(--muted)}
+.ftr{display:flex;gap:12px;padding:12px 16px;background:var(--panel);border-top:1px solid var(--line)}
+.ftr button{min-height:64px;font-size:17px;border-radius:16px;padding:0 26px}
+.ftr .go{background:var(--accent);color:var(--accent-ink);flex:1}
+.ftr .back{background:var(--btn)}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.field label{font-size:13px;color:var(--muted)}
+input,select{font:inherit;color:var(--text);background:var(--field);border:1.5px solid var(--ctrl);border-radius:12px;min-height:48px;padding:0 12px;width:100%}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media(max-width:520px){.g2,.g3{grid-template-columns:1fr}}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.card{background:var(--raised);border:2px solid var(--line);border-radius:16px;padding:14px;min-height:72px;display:flex;flex-direction:column;gap:6px;position:relative}
+.card.sel{border-color:var(--accent);background:var(--panel);box-shadow:inset 0 0 0 1px var(--accent)}
+.card.dis{opacity:.78}
+.card b{font-size:15px}.card small{color:var(--muted)}
+.badge{align-self:flex-start;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;border:1.5px solid var(--ctrl);color:var(--muted)}
+.badge.ok{border-color:var(--ok);color:var(--ok)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.chip{border:2px solid var(--ctrl);border-radius:99px;min-height:44px;padding:0 16px;display:flex;align-items:center;font-weight:600;background:transparent}
+.chip.sel{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 14px;border-radius:14px;background:var(--raised);border:2px solid transparent}
+.item.sel{border-color:var(--accent);background:var(--panel)}
+.item .sp{flex:1}
+.msg{display:flex;gap:10px;align-items:flex-start;border-radius:12px;padding:10px 12px;border:1.5px solid;margin:8px 0;font-size:14px}
+.msg svg{flex:none;width:22px;height:22px;margin-top:1px}
+.msg.err{border-color:var(--err);color:var(--err)}.msg.warn{border-color:var(--warn);color:var(--warn)}.msg.ok{border-color:var(--ok);color:var(--ok)}
+.msg span{color:var(--text)}.msg b{color:inherit}
+.calc{background:var(--field);border:1.5px dashed var(--ctrl);border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.calc b{font-size:22px}
+pre{background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px;overflow:auto;font:13px/1.45 'IBM Plex Mono',monospace;margin:0 0 10px;max-height:300px}
+.seg3{display:flex;gap:8px}.seg3 .chip{flex:1;justify-content:center}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;padding:4px 6px}
+.tbl td{padding:6px;border-top:1px solid var(--line)}
+.warnbig{background:var(--accent);color:var(--accent-ink);border-radius:16px;padding:14px;display:flex;gap:12px;align-items:center;font-weight:700;font-size:17px;border:3px solid var(--estop-frame)}
+.warnbig svg{width:34px;height:34px;flex:none}
+.steps{display:flex;flex-direction:column;gap:8px}
+.st{display:flex;gap:10px;align-items:center;min-height:44px}
+.st i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:13px;border:2px solid var(--ctrl)}
+.st.done i{background:var(--ok);border-color:var(--ok);color:#06140E}
+.st.now i{border-color:var(--accent-text);color:var(--accent-text)}
+/* E-STOP: bigger, framed, own shade and shape */
+.estop{display:inline-flex;align-items:center;gap:10px;min-height:64px;padding:0 22px;border-radius:14px;background:var(--estop);color:var(--estop-ink);font-weight:800;font-size:18px;letter-spacing:.5px;border:4px solid var(--estop-frame);outline:3px solid var(--bg);box-shadow:0 0 0 2px var(--estop)}
+.estop svg{width:30px;height:30px}
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.sw{border-radius:12px;padding:10px;font-size:12px;border:1px solid var(--line);min-height:76px;display:flex;flex-direction:column;justify-content:flex-end}
+.sw b{font-size:13px}
+.ctab{width:100%;border-collapse:collapse;font-size:13px}
+.ctab td,.ctab th{padding:6px 8px;border-top:1px solid var(--line);text-align:left}
+.pass{color:var(--ok);font-weight:700}.fail{color:var(--err);font-weight:700}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.splash{align-items:center;justify-content:center;text-align:center;padding:28px 16px;gap:16px;display:flex;flex-direction:column;flex:1;background:var(--panel)}
+.splash .art{max-width:520px;width:100%}
+.splash .bar{width:min(420px,90%);height:10px}
+.biglogo{display:flex;align-items:center;gap:12px;font-size:30px;font-weight:700}
+.biglogo .logo{width:56px;height:56px;border-radius:14px}.biglogo .logo svg{width:34px;height:34px}
+</style>
+</head>
+<body>
+<div class="top">
+ <div class="r">
+  <h1>Unimo Studio – dizajn, fáza 1</h1><span class="sp" style="flex:1"></span>
+  <div class="seg" role="group" aria-label="Vzhľad">
+   <button id="t-dark" aria-pressed="true">Tmavý</button><button id="t-light" aria-pressed="false">Svetlý</button>
+  </div>
+  <div class="seg" role="group" aria-label="Jazyk">
+   <button id="l-sk" aria-pressed="true">SK</button><button id="l-en" aria-pressed="false">EN</button>
+  </div>
+ </div>
+ <div class="tabs" role="tablist" id="tabs"></div>
+</div>
+<main id="main"></main>
+
+<template id="plasma-svg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 380" role="img" aria-label="CNC plasma table">
+  <style>
+    .pl-bg{fill:var(--il-bg,#151517)}
+    .pl-frame{fill:var(--il-frame,#2C2C32);stroke:var(--il-line,#8A8A94);stroke-width:2;stroke-linejoin:round}
+    .pl-slat{stroke:var(--il-line,#8A8A94);stroke-width:2;fill:none}
+    .pl-sheet{fill:var(--il-sheet,#3A3A42);stroke:var(--il-line,#8A8A94);stroke-width:2;stroke-linejoin:round}
+    .pl-cut{fill:none;stroke:var(--il-cut,#F4F4F5);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+    .pl-beam{fill:var(--il-frame,#2C2C32);stroke:var(--il-line,#8A8A94);stroke-width:2;stroke-linejoin:round}
+    .pl-accent{fill:var(--il-accent,#D32F2F)}
+    .pl-torch{fill:var(--il-torch,#F4F4F5);stroke:var(--il-line,#8A8A94);stroke-width:1.5}
+    .pl-spark{stroke:var(--il-spark,#FBBF24);stroke-width:2.5;stroke-linecap:round}
+    .pl-arc{fill:var(--il-arc,#7DB7FF)}
+  </style>
+  <rect class="pl-bg" width="640" height="380" rx="18"/>
+  <!-- table frame (isometric slab) -->
+  <path class="pl-frame" d="M70 250 L320 330 L590 235 L340 160 Z"/>
+  <path class="pl-frame" d="M70 250 L70 275 L320 355 L320 330 Z"/>
+  <path class="pl-frame" d="M320 330 L320 355 L590 260 L590 235 Z"/>
+  <!-- slats -->
+  <g class="pl-slat">
+    <path d="M110 245 L355 318"/><path d="M150 240 L385 308"/><path d="M190 234 L415 297"/>
+    <path d="M230 229 L445 286"/><path d="M270 223 L475 275"/><path d="M310 218 L505 264"/>
+    <path d="M350 212 L535 253"/><path d="M390 205 L560 243"/>
+  </g>
+  <!-- steel sheet with nested parts -->
+  <path class="pl-sheet" d="M120 247 L318 308 L545 227 L345 170 Z"/>
+  <g class="pl-cut">
+    <path d="M200 252 L250 267 L282 255 L232 240 Z"/>
+    <circle cx="232" cy="253" r="6"/>
+    <path d="M330 262 L400 283 L440 268 L370 247 Z"/>
+    <path d="M440 238 L480 250 L505 241 L465 229 Z"/>
+    <path d="M300 228 L335 238 L358 230 L323 220 Z"/>
+  </g>
+  <!-- gantry: rails, uprights, beam -->
+  <path class="pl-beam" d="M95 252 L120 247 L120 140 L95 145 Z"/>
+  <path class="pl-beam" d="M520 225 L548 227 L548 125 L520 122 Z"/>
+  <path class="pl-beam" d="M95 135 L548 112 L548 134 L95 157 Z"/>
+  <path class="pl-accent" d="M95 135 L548 112 L548 120 L95 143 Z"/>
+  <!-- carriage + torch at the cut -->
+  <rect class="pl-beam" x="300" y="106" width="64" height="62" rx="6"/>
+  <rect class="pl-accent" x="300" y="106" width="64" height="9" rx="4"/>
+  <rect class="pl-torch" x="324" y="168" width="16" height="42" rx="4"/>
+  <path class="pl-torch" d="M326 210 L338 210 L334 226 L330 226 Z"/>
+  <!-- arc and sparks -->
+  <path class="pl-arc" d="M329 226 L335 226 L338 252 L326 252 Z" opacity=".9"/>
+  <g class="pl-spark"><path d="M326 254 L304 262"/><path d="M338 254 L362 260"/><path d="M332 256 L336 276"/><path d="M328 255 L312 276"/><path d="M336 255 L352 274"/></g>
+  <!-- cable chain -->
+  <path d="M332 106 C332 80 410 70 470 70" fill="none" style="stroke:var(--il-line,#8A8A94);stroke-width:5;stroke-dasharray:10 4"/>
+</svg>
+</template>
+<script>
+const CHECKS = {
+ "palette": {
+  "dark": {
+   "bg": "#0A0A0B",
+   "panel": "#151517",
+   "raised": "#202024",
+   "field": "#0F0F11",
+   "text": "#F4F4F5",
+   "muted": "#A9A9B2",
+   "ctrl": "#8A8A94",
+   "accent": "#D32F2F",
+   "accent_ink": "#FFFFFF",
+   "accent_text": "#FF7468",
+   "ok": "#4ADE80",
+   "ok_ink": "#06140E",
+   "warn": "#FBBF24",
+   "err": "#FF8077",
+   "estop": "#E10600",
+   "estop_ink": "#FFFFFF",
+   "estop_frame": "#FFD400",
+   "btn": "#2C2C32",
+   "btn_ink": "#F4F4F5"
+  },
+  "light": {
+   "bg": "#F1F1F3",
+   "panel": "#FFFFFF",
+   "raised": "#E8E8EB",
+   "field": "#FFFFFF",
+   "text": "#121214",
+   "muted": "#53535B",
+   "ctrl": "#74747E",
+   "accent": "#C62828",
+   "accent_ink": "#FFFFFF",
+   "accent_text": "#B71C1C",
+   "ok": "#17702F",
+   "ok_ink": "#FFFFFF",
+   "warn": "#7A5200",
+   "err": "#B3261E",
+   "estop": "#D50000",
+   "estop_ink": "#FFFFFF",
+   "estop_frame": "#121214",
+   "btn": "#DCDCE0",
+   "btn_ink": "#121214"
+  }
+ },
+ "checks": {
+  "dark": [
+   {
+    "fg": "text",
+    "bg": "bg",
+    "fg_hex": "#F4F4F5",
+    "bg_hex": "#0A0A0B",
+    "ratio": 18.0,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Body text on page"
+   },
+   {
+    "fg": "text",
+    "bg": "panel",
+    "fg_hex": "#F4F4F5",
+    "bg_hex": "#151517",
+    "ratio": 16.59,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Body text on panel"
+   },
+   {
+    "fg": "muted",
+    "bg": "panel",
+    "fg_hex": "#A9A9B2",
+    "bg_hex": "#151517",
+    "ratio": 7.82,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Secondary text on panel"
+   },
+   {
+    "fg": "muted",
+    "bg": "bg",
+    "fg_hex": "#A9A9B2",
+    "bg_hex": "#0A0A0B",
+    "ratio": 8.49,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Secondary text on page"
+   },
+   {
+    "fg": "accent_ink",
+    "bg": "accent",
+    "fg_hex": "#FFFFFF",
+    "bg_hex": "#D32F2F",
+    "ratio": 4.98,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Primary button label (Continue)"
+   },
+   {
+    "fg": "accent_text",
+    "bg": "panel",
+    "fg_hex": "#FF7468",
+    "bg_hex": "#151517",
+    "ratio": 6.9,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Red accent text/links on panel"
+   },
+   {
+    "fg": "accent",
+    "bg": "panel",
+    "fg_hex": "#D32F2F",
+    "bg_hex": "#151517",
+    "ratio": 3.66,
+    "min": 3.0,
+    "ok": true,
+    "desc": "Red accent as UI part (active card border) on panel"
+   },
+   {
+    "fg": "btn_ink",
+    "bg": "btn",
+    "fg_hex": "#F4F4F5",
+    "bg_hex": "#2C2C32",
+    "ratio": 12.62,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Secondary button label"
+   },
+   {
+    "fg": "ctrl",
+    "bg": "panel",
+    "fg_hex": "#8A8A94",
+    "bg_hex": "#151517",
+    "ratio": 5.34,
+    "min": 3.0,
+    "ok": true,
+    "desc": "Input / control boundary on panel"
+   },
+   {
+    "fg": "ok",
+    "bg": "panel",
+    "fg_hex": "#4ADE80",
+    "bg_hex": "#151517",
+    "ratio": 10.47,
+    "min": 4.5,
+    "ok": true,
+    "desc": "OK status text on panel"
+   },
+   {
+    "fg": "warn",
+    "bg": "panel",
+    "fg_hex": "#FBBF24",
+    "bg_hex": "#151517",
+    "ratio": 10.92,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Warning text on panel"
+   },
+   {
+    "fg": "err",
+    "bg": "panel",
+    "fg_hex": "#FF8077",
+    "bg_hex": "#151517",
+    "ratio": 7.47,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Error text on panel"
+   },
+   {
+    "fg": "estop_ink",
+    "bg": "estop",
+    "fg_hex": "#FFFFFF",
+    "bg_hex": "#E10600",
+    "ratio": 4.97,
+    "min": 4.5,
+    "ok": true,
+    "desc": "E-STOP label on its red"
+   },
+   {
+    "fg": "estop_frame",
+    "bg": "bg",
+    "fg_hex": "#FFD400",
+    "bg_hex": "#0A0A0B",
+    "ratio": 13.82,
+    "min": 3.0,
+    "ok": true,
+    "desc": "E-STOP frame on page"
+   },
+   {
+    "fg": "estop",
+    "bg": "bg",
+    "fg_hex": "#E10600",
+    "bg_hex": "#0A0A0B",
+    "ratio": 3.98,
+    "min": 3.0,
+    "ok": true,
+    "desc": "E-STOP red on page"
+   }
+  ],
+  "light": [
+   {
+    "fg": "text",
+    "bg": "bg",
+    "fg_hex": "#121214",
+    "bg_hex": "#F1F1F3",
+    "ratio": 16.59,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Body text on page"
+   },
+   {
+    "fg": "text",
+    "bg": "panel",
+    "fg_hex": "#121214",
+    "bg_hex": "#FFFFFF",
+    "ratio": 18.71,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Body text on panel"
+   },
+   {
+    "fg": "muted",
+    "bg": "panel",
+    "fg_hex": "#53535B",
+    "bg_hex": "#FFFFFF",
+    "ratio": 7.62,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Secondary text on panel"
+   },
+   {
+    "fg": "muted",
+    "bg": "bg",
+    "fg_hex": "#53535B",
+    "bg_hex": "#F1F1F3",
+    "ratio": 6.75,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Secondary text on page"
+   },
+   {
+    "fg": "accent_ink",
+    "bg": "accent",
+    "fg_hex": "#FFFFFF",
+    "bg_hex": "#C62828",
+    "ratio": 5.62,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Primary button label (Continue)"
+   },
+   {
+    "fg": "accent_text",
+    "bg": "panel",
+    "fg_hex": "#B71C1C",
+    "bg_hex": "#FFFFFF",
+    "ratio": 6.57,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Red accent text/links on panel"
+   },
+   {
+    "fg": "accent",
+    "bg": "panel",
+    "fg_hex": "#C62828",
+    "bg_hex": "#FFFFFF",
+    "ratio": 5.62,
+    "min": 3.0,
+    "ok": true,
+    "desc": "Red accent as UI part (active card border) on panel"
+   },
+   {
+    "fg": "btn_ink",
+    "bg": "btn",
+    "fg_hex": "#121214",
+    "bg_hex": "#DCDCE0",
+    "ratio": 13.68,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Secondary button label"
+   },
+   {
+    "fg": "ctrl",
+    "bg": "panel",
+    "fg_hex": "#74747E",
+    "bg_hex": "#FFFFFF",
+    "ratio": 4.62,
+    "min": 3.0,
+    "ok": true,
+    "desc": "Input / control boundary on panel"
+   },
+   {
+    "fg": "ok",
+    "bg": "panel",
+    "fg_hex": "#17702F",
+    "bg_hex": "#FFFFFF",
+    "ratio": 6.19,
+    "min": 4.5,
+    "ok": true,
+    "desc": "OK status text on panel"
+   },
+   {
+    "fg": "warn",
+    "bg": "panel",
+    "fg_hex": "#7A5200",
+    "bg_hex": "#FFFFFF",
+    "ratio": 6.92,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Warning text on panel"
+   },
+   {
+    "fg": "err",
+    "bg": "panel",
+    "fg_hex": "#B3261E",
+    "bg_hex": "#FFFFFF",
+    "ratio": 6.54,
+    "min": 4.5,
+    "ok": true,
+    "desc": "Error text on panel"
+   },
+   {
+    "fg": "estop_ink",
+    "bg": "estop",
+    "fg_hex": "#FFFFFF",
+    "bg_hex": "#D50000",
+    "ratio": 5.48,
+    "min": 4.5,
+    "ok": true,
+    "desc": "E-STOP label on its red"
+   },
+   {
+    "fg": "estop_frame",
+    "bg": "bg",
+    "fg_hex": "#121214",
+    "bg_hex": "#F1F1F3",
+    "ratio": 16.59,
+    "min": 3.0,
+    "ok": true,
+    "desc": "E-STOP frame on page"
+   },
+   {
+    "fg": "estop",
+    "bg": "bg",
+    "fg_hex": "#D50000",
+    "bg_hex": "#F1F1F3",
+    "ratio": 4.86,
+    "min": 3.0,
+    "ok": true,
+    "desc": "E-STOP red on page"
+   }
+  ]
+ }
+};
+const PLASMA = document.getElementById('plasma-svg').innerHTML;
+let lang = 'sk';
+const LOGO = '<svg viewBox="0 0 64 64"><path d="M18 18v18a14 14 0 0 0 28 0V18" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/></svg>';
+const I = {
+ err:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.01"/></svg>',
+ warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></svg>',
+ ok:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/></svg>',
+ stop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/><path d="M8 8l8 8M16 8l-8 8"/></svg>',
+ usb:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v14M12 17a2.5 2.5 0 1 0 0 .01M12 9l4-3v3M12 12l-4-3"/></svg>'
+};
+const T = (sk,en)=> lang==='sk'?sk:en;
+const msg=(k,html)=>`<div class="msg ${k}" role="${k==='err'?'alert':'status'}">${I[k]}<span>${html}</span></div>`;
+const prog=(n,N=11)=>`<div class="prog"><div class="lbl"><span>${T('Krok','Step')} ${n}/${N}</span><span>${T('Uložené automaticky','Saved automatically')}</span></div><div class="bar"><i style="width:${n/N*100}%"></i></div></div>`;
+const hdr=()=>`<div class="hdr"><div class="logo">${LOGO}</div><span class="brand">Unimo Studio</span><span class="sp"></span><div class="lang" aria-label="Language"><span class="${lang==='sk'?'on':''}">SK</span><span class="${lang==='en'?'on':''}">EN</span></div></div>`;
+const ftr=(first,last)=>`<div class="ftr">${first?'':`<button class="back">← ${T('Späť','Back')}</button>`}<button class="go">${last||T('Pokračovať','Continue')} →</button></div>`;
+const art=(inner,cap)=>`<div class="art">${inner}<div class="cap">${cap||''}</div></div>`;
+const wiz=(n,left,right,o={})=>`<div class="scr">${hdr()}${prog(n)}<div class="pbody"><div>${right}</div>${left}</div>${ftr(n===1,o.last)}</div>`;
+const f=(l,v,u)=>`<div class="field"><label>${l}</label><input value="${v}" ${u?'aria-label="'+l+'"':''}></div>`;
+const sel=(l,opts,i=0)=>`<div class="field"><label>${l}</label><select>${opts.map((o,k)=>`<option ${k===i?'selected':''}>${o}</option>`).join('')}</select></div>`;
+const chips=(arr,i)=>`<div class="chips">${arr.map((a,k)=>`<span class="chip ${k===i?'sel':''}">${a}</span>`).join('')}</div>`;
+
+function boardSvg(hi=[],name='BTT Manta M8P v2'){
+ const P=(x,y,w,h,l,k)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${hi.includes(k)?'var(--accent)':'var(--panel)'}" stroke="${hi.includes(k)?'var(--estop-frame)':'var(--ctrl)'}" stroke-width="${hi.includes(k)?3:1.5}"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${hi.includes(k)?'var(--accent-ink)':'var(--text)'}">${l}</text>`;
+ return `<svg viewBox="0 0 400 270" role="img" aria-label="${name}"><rect x="6" y="6" width="388" height="240" rx="14" fill="var(--il-frame)" stroke="var(--il-line)" stroke-width="2"/>
+ ${P(20,18,52,40,'MOTOR0','m0')}${P(78,18,52,40,'MOTOR1','m1')}${P(136,18,52,40,'MOTOR2','m2')}${P(194,18,52,40,'MOTOR3','m3')}${P(252,18,52,40,'MOTOR4','m4')}
+ ${P(20,196,52,34,'DIAG0','d0')}${P(78,196,52,34,'DIAG1','d1')}${P(136,196,52,34,'DIAG2','d2')}${P(194,196,52,34,'DIAG3','d3')}
+ ${P(318,18,64,40,'POWER','pw')}${P(318,70,64,34,'RELAY','rl')}${P(318,116,64,34,'IO-1','i1')}${P(318,162,64,34,'IO-2','i2')}
+ <rect x="150" y="90" width="90" height="70" rx="6" fill="var(--il-bg)" stroke="var(--il-line)" stroke-width="2"/><text x="195" y="120" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text)">STM32</text><text x="195" y="138" text-anchor="middle" font-size="11" fill="var(--muted)">H723</text>
+ ${P(20,100,86,40,'USB / CAN','us')}
+ <text x="200" y="263" text-anchor="middle" font-size="10" fill="var(--muted)">${T('Ilustračná schéma, nie presná podoba dosky','Illustrative diagram, not an exact board layout')}</text></svg>`;
+}
+const axisCard=(ax)=>{
+ const L = T('Os','Axis')+' '+ax;
+ const left = art(boardSvg(['m0','d0'],'Manta M8P v2'),T(`Zvýraznený port: <b>MOTOR0</b> + koncák <b>DIAG0</b>. Port sa dá zvoliť ťuknutím na schému.`,`Highlighted: <b>MOTOR0</b> + endstop <b>DIAG0</b>. Tap the diagram to choose another port.`));
+ const right = `<h2>${L}</h2>
+ <div class="cards" style="grid-template-columns:repeat(2,1fr);margin-bottom:10px"><div class="card sel"><b>${T('Jeden motor','One motor')}</b></div><div class="card"><b>${T('Dva motory (portál)','Two motors (gantry)')}</b></div></div>
+ <div class="g2">${sel(T('Motor – krok','Motor – step angle'),['1,8°','0,9°'])}${f(T('Menovitý prúd (A)','Rated current (A)'),'2,8')}</div>
+ ${sel(T('Pomocný výber','Quick pick'),['NEMA 23 – 2,8 A','NEMA 17 – 1,5 A','NEMA 34 – 5,0 A'],0)}
+ <div class="g2">${sel('Driver',[T('Na doske: TMC5160 (SPI)','On board: TMC5160 (SPI)'),T('Externý: TB6600','External: TB6600')])}${sel(T('Mikrokrokovanie','Microstepping'),['16','32','64'])}</div>
+ <div class="field"><label>${T('Smer','Direction')}</label>${chips([T('Normálny','Normal'),T('Invertovaný','Inverted')],0)}</div>
+ <div class="field"><label>${T('Pohon','Drive')}</label>${chips([T('Remeň','Belt'),T('Hrebeň','Rack'),T('Skrutka','Screw')],1)}</div>
+ <div class="g2">${f(T('Modul hrebeňa','Rack module'),'1,5')}${f(T('Zuby pastorka','Pinion teeth'),'20')}</div>
+ <div class="calc"><span>${T('Kroky/mm (auto)','Steps/mm (auto)')}<br><small class="muted">200 × 16 ÷ (π × 1,5 × 20)</small></span><b class="mono">33,953</b><button>${T('Prepísať ručne','Override')}</button></div>
+ <div class="g3">${f(T('Dráha min','Travel min'),'0')}${f(T('Dráha max (mm)','Travel max (mm)'),'1500')}${f(T('Max. rýchlosť','Max speed'),'300')}</div>
+ ${f(T('Zrýchlenie (mm/s²)','Acceleration (mm/s²)'),'1200')}
+ ${msg('err',T('<b>Chyba:</b> port MOTOR1 už používa os Y. Vyber iný port.','<b>Error:</b> port MOTOR1 is already used by axis Y. Choose another port.'))}`;
+ return {left,right};
+};
+
+const SCREENS = {
+ colors(){
+  const rows = th => CHECKS.checks[th].map(c=>`<tr><td>${c.desc}</td><td class="mono"><span style="display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;background:${c.fg_hex};border:1px solid var(--ctrl)"></span> ${c.fg_hex} / <span style="display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;background:${c.bg_hex};border:1px solid var(--ctrl)"></span> ${c.bg_hex}</td><td class="mono">${c.ratio}:1</td><td>≥ ${c.min}</td><td class="${c.ok?'pass':'fail'}">${c.ok?'✓ AA':'✗'}</td></tr>`).join('');
+  const lumOf=h=>{const c=[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255).map(x=>x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4));return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+  const sw=Object.entries(CHECKS.palette[document.documentElement.dataset.theme]).map(([k,v])=>`<div class="sw" style="background:${v};color:${lumOf(v)>.18?'#000':'#fff'}"><b>${k}</b>${v}</div>`).join('');
+  return `<p class="note">${T('Tmavosivá a čierna sú základ, červená je iba akcent značky. E-STOP má vlastný odtieň, rám a tvar. Stavy majú vždy ikonu a text.','Dark grey and black are the base, red is only a brand accent. E-STOP has its own shade, frame and shape. States always carry an icon and text.')}</p>
+  <div class="panel"><h2>${T('Použitie červenej','Where red is used')}</h2><p>${T('Iba: logo, aktívna karta/výber, hlavné tlačidlo „Pokračovať“, ukazovateľ postupu. Nikdy pre bežné tlačidlá ani pre chyby.','Only: logo, active card/selection, the main “Continue” button, progress bar. Never for ordinary buttons or errors.')}</p>
+  <div class="row" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><button style="background:var(--accent);color:var(--accent-ink);min-height:64px;padding:0 26px;border-radius:16px;font-size:17px">${T('Pokračovať','Continue')} →</button><button style="min-height:64px;border-radius:16px;padding:0 26px">← ${T('Späť','Back')}</button><span class="chip sel">${T('Vybrané','Selected')}</span><span class="chip">${T('Nevybrané','Unselected')}</span></div></div>
+  <div class="panel"><h2>E-STOP</h2><p>${T('Väčší (výška 64 px), osemuholníkový symbol, hrubý žltý rám (v svetlom režime čierny) a vlastná červená #E10600/#D50000. Je to softvérový E-STOP; skutočný E-stop je vždy hardvérový okruh.','Larger (64 px high), octagon symbol, thick yellow frame (black in light mode) and its own red #E10600/#D50000. This is the software E-STOP; the real E-stop is always a hardware circuit.')}</p>
+  <button class="estop">${I.stop} E-STOP</button></div>
+  <div class="panel"><h2>${T('Stavy (ikona + text)','States (icon + text)')}</h2>${msg('err',T('<b>Chyba:</b> doska neodpovedá.','<b>Error:</b> board not responding.'))}${msg('warn',T('<b>Upozornenie:</b> senzorless sa pri ťažkom portáli neodporúča.','<b>Warning:</b> sensorless is not recommended on a heavy gantry.'))}${msg('ok',T('<b>V poriadku:</b> doska je online.','<b>OK:</b> board is online.'))}</div>
+  <div class="panel"><h2>${T('Paleta','Palette')} (${document.documentElement.dataset.theme})</h2><div class="swatches">${sw}</div></div>
+  <div class="panel"><h2>${T('Kontrast WCAG 2.x AA','WCAG 2.x AA contrast')} – ${T('tmavý režim','dark mode')}</h2><div style="overflow:auto"><table class="ctab"><tr><th>${T('Dvojica','Pair')}</th><th>${T('Farby','Colours')}</th><th>${T('Pomer','Ratio')}</th><th>${T('Min.','Min.')}</th><th></th></tr>${rows('dark')}</table></div></div>
+  <div class="panel"><h2>${T('Kontrast WCAG 2.x AA','WCAG 2.x AA contrast')} – ${T('svetlý režim','light mode')}</h2><div style="overflow:auto"><table class="ctab"><tr><th>${T('Dvojica','Pair')}</th><th>${T('Farby','Colours')}</th><th>${T('Pomer','Ratio')}</th><th>${T('Min.','Min.')}</th><th></th></tr>${rows('light')}</table></div>
+  <p class="note">${T('Text ≥ 4,5:1, prvky rozhrania a rámy ≥ 3:1. Vypočítané skriptom contrast.py (všetkých 30 kontrol prešlo).','Text ≥ 4.5:1, UI parts and frames ≥ 3:1. Computed by contrast.py (all 30 checks pass).')}</p></div>`;
+ },
+ start(){
+  const L=(c,t)=>`<div class="st ${c}"><i>${c==='done'?'✓':c==='now'?'…':''}</i><span>${t}</span></div>`;
+  return `<p class="note">${T('Úvodná obrazovka pri štarte: logo, ilustrácia stroja a priebeh štartu, kým sa nenačíta systém a nepripojí doska.','Start screen: logo, machine illustration and start-up progress until the system has loaded and the board is connected.')}</p>
+  <div class="scr"><div class="splash"><div class="biglogo"><div class="logo">${LOGO}</div>Unimo Studio</div>
+  <div class="art">${PLASMA}</div>
+  <div class="bar" role="progressbar" aria-valuenow="60" aria-valuemin="0" aria-valuemax="100"><i style="width:60%"></i></div>
+  <div class="steps" style="align-items:flex-start;min-width:260px">${L('done',T('Systém načítaný','System loaded'))}${L('done','Unimo Core')}${L('now',T('Pripájam dosku Manta M8P v2…','Connecting board Manta M8P v2…'))}${L('',T('Načítavam konfiguráciu','Loading configuration'))}</div>
+  <p class="cap">${T('Ak doska neodpovie do 30 s, zobrazí sa ikona + text s návodom (kábel, napájanie) a tlačidlo „Skúsiť znova“.','If the board does not answer within 30 s, an icon + text with advice (cable, power) and a “Retry” button appear.')}</p></div></div>`;
+ },
+ s1(){return wiz(1,art(PLASMA,T('Ilustrácia stroja (vymeniteľná v Nastaveniach)','Machine illustration (replaceable in Settings)')),`<h2>${T('Vitaj v Unimo','Welcome to Unimo')}</h2><p>${T('Sprievodca ťa prevedie nastavením stroja krok za krokom. Trvá približne 15 minút. Nič sa nezapíše na dosku bez tvojho potvrdenia.','The wizard guides you through machine setup step by step. It takes about 15 minutes. Nothing is written to the board without your confirmation.')}</p>
+ <h3 style="margin-top:14px">${T('Účet Správcu','Administrator account')}</h3>${f(T('Meno','Name'),'luko')}${f(T('Heslo','Password'),'••••••••••')}${f(T('Heslo znova','Repeat password'),'••••••••••')}
+ ${msg('warn',T('PIN Operátora sa nastavuje neskôr v Nastaveniach.','The Operator PIN is set later in Settings.'))}`,{last:T('Začať','Start')});},
+ s2(){const m=[['CNC plazma','ok'],[T('CNC laser','CNC laser')],[T('CNC sústruh','CNC lathe')],[T('3D tlačiareň','3D printer')],[T('CNC fréza','CNC mill')],[T('Robotické rameno','Robot arm')]];
+  return wiz(2,art(PLASMA,T('Teraz je plne funkčná len plazma. Ostatné typy pribudnú aktualizáciou.','Only plasma is fully working now. Other types will arrive with updates.')),`<h2>${T('Typ stroja','Machine type')}</h2><div class="cards">${m.map(([n,o],i)=>`<div class="card ${i===0?'sel':'dis'}"><b>${n}</b>${o?`<span class="badge ok">${T('Dostupné','Available')}</span>`:`<span class="badge">${T('Pripravujeme','Coming soon')}</span>`}</div>`).join('')}</div>`);},
+ s3(){const B=[['BTT Manta M8P v2','STM32H723',1,1],['BTT Octopus v1.1 / Pro','STM32F446 / H723',0,1],['BTT SKR 3','STM32H743',0,0],['BTT SKR Mini E3 v3','STM32G0B1',0,0]];
+  return wiz(3,art(boardSvg(['m0'],'Manta M8P v2'),T('Vlastná SVG schéma vybranej dosky. Podrobná mapa portov: Manta M8P v2, BTT Octopus, Doberman ESP32-S3; ostatné dosky = ručné zadanie pinov.','Own SVG diagram of the selected board. Detailed port map: Manta M8P v2, BTT Octopus, Doberman ESP32-S3; other boards = manual pin entry.')),`<h2>${T('Riadiaca doska','Control board')}</h2>
+  <div class="field"><label>${T('a) Procesor','a) Processor')}</label>${chips(['STM32','RP2040','LPC176x','ESP32 (FluidNC)'],0)}</div>
+  <div class="field"><label>${T('b) Doska','b) Board')}</label></div><div class="list">${B.map(([n,c,s,d])=>`<div class="item ${s?'sel':''}"><div><b>${n}</b><br><small class="muted">${c}</small></div><span class="sp"></span><span class="badge ${d?'ok':''}">${d?T('Mapa portov','Port map'):T('Ručné piny','Manual pins')}</span></div>`).join('')}</div>
+  <p class="note">${T('Zoznam dosiek je v dátovom súbore (z config/generic-*.cfg a z dosiek FluidNC), dá sa aktualizovať.','The board list lives in a data file (from config/generic-*.cfg and FluidNC boards) and can be updated.')}</p>`);},
+ s4(){const a=axisCard('X');return wiz(4,a.left,a.right);},
+ s5(){const a=axisCard('Y');return wiz(5,a.left,a.right);},
+ s6(){const a=axisCard('Z');return wiz(6,a.left,a.right);},
+ s7(){return wiz(7,art(PLASMA,T('Rotačná os A: stupne, prevod, priemer obrobku nepovinne.','Rotary axis A: degrees, ratio, workpiece diameter optional.')),`<h2>${T('Ďalšie osi','Additional axes')}</h2><p>${T('Má stroj ďalšiu os (napr. rotačnú A, druhý Z)?','Does the machine have another axis (e.g. rotary A, second Z)?')}</p>
+  <div class="cards" style="grid-template-columns:repeat(3,1fr)"><div class="card"><b>${T('Áno','Yes')}</b><small>${T('Rovnaká karta ako pri X/Y/Z','Same card as X/Y/Z')}</small></div><div class="card sel"><b>${T('Nie','No')}</b></div><div class="card"><b>${T('Preskočiť','Skip')}</b><small>${T('Doplním neskôr','Add later')}</small></div></div>`);},
+ s8(){return wiz(8,art(boardSvg(['d0','d1','d2'],'Manta M8P v2'),T('Porty koncákov zo schémy alebo ručne zadaný pin. Kontrola kolízií.','Endstop ports from the diagram or a manually entered pin. Collision check.')),`<h2>${T('Koncové spínače','Limit switches')}</h2>
+  <div class="field"><label>${T('Os','Axis')}</label>${chips(['X','Y','Z'],0)}</div>
+  <div class="g2">${sel(T('Typ','Type'),[T('Mechanický','Mechanical'),T('Indukčný NPN','Inductive NPN'),T('Indukčný PNP','Inductive PNP'),T('Optický','Optical'),T('Senzorless','Sensorless')],1)}${sel('NO / NC',[T('NC (odporúčané)','NC (recommended)'),'NO'])}</div>
+  <div class="g3">${sel(T('Smer referovania','Homing direction'),['−','+'])}${f(T('Rýchlosť (mm/s)','Speed (mm/s)'),'20')}${f(T('Odskok (mm)','Retract (mm)'),'5')}</div>
+  <div class="g2">${sel(T('Z nula','Z zero'),[T('Hore','Top'),T('Dole','Bottom')])}${sel(T('Z-sonda','Z probe'),[T('Plávajúca hlava','Floating head'),T('Ohmická','Ohmic'),T('Iná','Other')])}</div>
+  ${f(T('Posun sondy (mm)','Probe offset (mm)'),'0')}
+  ${msg('warn',T('<b>Senzorless sa pri ťažkom portáli (plazma) neodporúča.</b> Použi indukčný alebo mechanický koncák.','<b>Sensorless is not recommended on a heavy gantry (plasma).</b> Use an inductive or mechanical switch.'))}`);},
+ s9(){return wiz(9,art(boardSvg(['rl','i1','i2'],'Manta M8P v2'),T('Prvky pre plazmu: relé horáka, Arc OK, THC. Pripravené aj pre vreteno, ohrevy a laser.','Plasma items: torch relay, Arc OK, THC. Also prepared for spindle, heaters and laser.')),`<h2>${T('Periférie – plazma','Peripherals – plasma')}</h2>
+  <div class="list"><div class="item sel"><div><b>${T('Relé horáka','Torch relay')}</b><br><small class="muted">${T('výstup','output')} · RELAY</small></div><span class="sp"></span><button>${T('Zmeniť port','Change port')}</button></div>
+  <div class="item sel"><div><b>Arc OK</b><br><small class="muted">${T('vstup','input')} · IO-1</small></div><span class="sp"></span><button>${T('Zmeniť port','Change port')}</button></div>
+  <div class="item sel"><div><b>THC</b><br><small class="muted">${T('vstup / rozhranie','input / interface')} · IO-2</small></div><span class="sp"></span><button>${T('Zmeniť port','Change port')}</button></div>
+  <div class="item"><div><b>${T('Ventil / výťah (voliteľné)','Valve / lifter (optional)')}</b><br><small class="muted">${T('nenastavené','not set')}</small></div><span class="sp"></span><button>${T('Pridať','Add')}</button></div></div>
+  ${msg('ok',T('Žiadne kolízie portov.','No port conflicts.'))}`);},
+ s10a(){return wiz(10,art(boardSvg([],'Manta M8P v2')+`<div class="cap">${I.usb.replace('<svg','<svg style="width:20px;height:20px;vertical-align:-4px"')} ${T('Pripoj dosku k Raspberry Pi / PC cez USB.','Connect the board to the Raspberry Pi / PC via USB.')}</div>`),`<h2>${T('Súhrn a inštalácia na dosku','Summary and install to board')}</h2>
+  <table class="tbl"><tr><th>${T('Časť','Part')}</th><th>${T('Nastavenie','Setting')}</th><th></th></tr>
+  <tr><td>${T('Stroj','Machine')}</td><td>CNC plazma</td><td><button>${T('Upraviť','Edit')}</button></td></tr>
+  <tr><td>${T('Doska','Board')}</td><td>Manta M8P v2</td><td><button>${T('Upraviť','Edit')}</button></td></tr>
+  <tr><td>X / Y / Z</td><td>NEMA 23 · TMC5160 · 33,953 st/mm</td><td><button>${T('Upraviť','Edit')}</button></td></tr>
+  <tr><td>${T('Koncáky','Endstops')}</td><td>NC · indukčné</td><td><button>${T('Upraviť','Edit')}</button></td></tr>
+  <tr><td>${T('Periférie','Peripherals')}</td><td>Torch · Arc OK · THC</td><td><button>${T('Upraviť','Edit')}</button></td></tr></table>
+  <h3 style="margin-top:12px">printer.cfg</h3><pre>[machine]
+type: plasma
+kinematics: cartesian
+
+[stepper_x]
+step_pin: PE2
+dir_pin: PB4
+enable_pin: !PC11
+rotation_distance: 94.248
+microsteps: 16
+endstop_pin: ^PF3
+position_endstop: 0
+position_max: 1500</pre>
+  ${msg('warn',T('Pred zápisom sa zálohuje existujúci config a firmvér (ak sa dá). Zápis spustí až tvoje potvrdenie.','Before writing, the existing config and firmware are backed up (if possible). Writing starts only after your confirmation.'))}`,{last:T('Nahrať na dosku','Install to board')});},
+ s10b(){return wiz(10,art(boardSvg([],'Manta M8P v2'),T('Nahrávanie cez USB DFU. BOOT jumper a reset sú na schéme dosky.','Flashing via USB DFU. BOOT jumper and reset are marked on the board diagram.')),`<h2>${T('Nahrávanie firmvéru','Flashing firmware')}</h2>
+  <div class="warnbig" role="alert">${I.err}<span>${T('Neodpájaj dosku ani napájanie!','Do not unplug the board or power!')}</span></div>
+  <div class="bar" style="height:14px;margin:14px 0 6px"><i style="width:68%"></i></div><div class="row-between mono" style="display:flex;justify-content:space-between"><span>68 %</span><span>${T('zostáva ~25 s','~25 s left')}</span></div>
+  <div class="steps" style="margin-top:12px"><div class="st done"><i>✓</i><span>${T('Záloha configu vytvorená','Config backup created')}</span></div><div class="st done"><i>✓</i><span>${T('Firmvér skompilovaný','Firmware compiled')}</span></div><div class="st now"><i>…</i><span>${T('Zápis do dosky (DFU)','Writing to board (DFU)')}</span></div><div class="st"><i></i><span>${T('Overenie a zistenie adresy dosky','Verify and detect board address')}</span></div></div>`,{last:T('Nahrávam…','Flashing…')});},
+ s10c(){return wiz(10,art(boardSvg([],'Manta M8P v2'),T('Skontroluj BOOT jumper a USB kábel, potom to skús znova.','Check the BOOT jumper and USB cable, then try again.')),`<h2>${T('Nahrávanie zlyhalo','Flashing failed')}</h2>
+  ${msg('err',T('<b>Doska sa neprihlásila v režime DFU.</b> Pravdepodobne nie je nasadený BOOT jumper alebo je USB kábel iba nabíjací. Existujúci config sa nezmenil a záloha je uložená.','<b>The board did not appear in DFU mode.</b> The BOOT jumper is probably missing or the USB cable is charge-only. The existing config is unchanged and the backup is saved.'))}
+  <div class="list"><div class="item"><b>1.</b> ${T('Vypni napájanie dosky','Power the board off')}</div><div class="item"><b>2.</b> ${T('Nasaď BOOT jumper','Fit the BOOT jumper')}</div><div class="item"><b>3.</b> ${T('Zapni a stlač reset','Power on and press reset')}</div></div>`,{last:T('Zopakovať','Retry')});},
+ s11(){return wiz(11,art(PLASMA,T('Stroj je pripravený na ručný posun.','The machine is ready for manual jogging.')),`<h2>${T('Hotovo','All done')}</h2>
+  ${msg('ok',T('<b>Doska je online.</b> Unimo Core 0.1 · /dev/serial/by-id/usb-Klipper_stm32h723…','<b>Board is online.</b> Unimo Core 0.1 · /dev/serial/by-id/usb-Klipper_stm32h723…'))}
+  <table class="tbl"><tr><td>${T('Stroj','Machine')}</td><td>CNC plazma</td></tr><tr><td>${T('Doska','Board')}</td><td>Manta M8P v2</td></tr><tr><td>${T('Osi','Axes')}</td><td>X, Y, Z</td></tr><tr><td>${T('Referovanie','Homing')}</td><td>${T('dostupné (koncáky nastavené)','available (endstops set)')}</td></tr></table>
+  <p class="note">${T('Vygenerovaný config nájdeš v Nastaveniach. Použiteľný je ručný posun a nastavenie polohy.','Find the generated config in Settings. Manual jog and position setting are usable.')}</p>`,{last:T('Pokračovať na hlavnú obrazovku','Continue to main screen')});},
+ settings(){return `<p class="note">${T('Nastavenia → Vzhľad: výmena úvodnej ilustrácie za vlastnú fotku. Predvolená je vlastná SVG kresba.','Settings → Appearance: replace the start illustration with your own photo. The default is our own SVG drawing.')}</p>
+  <div class="scr">${hdr()}<div class="pbody"><div><h2>${T('Nastavenia → Vzhľad','Settings → Appearance')}</h2><h3>${T('Úvodná ilustrácia stroja','Machine illustration')}</h3>
+  <div class="list"><div class="item sel"><span>${T('Predvolená (SVG kresba plazmy)','Default (plasma SVG drawing)')}</span></div><div class="item"><span>${T('Vlastný obrázok (JPG, PNG, WebP, SVG)','Own image (JPG, PNG, WebP, SVG)')}</span></div></div>
+  <div class="row" style="display:flex;gap:10px;margin-top:10px"><button>${T('Vybrať súbor…','Choose file…')}</button><button>${T('Obnoviť predvolenú','Restore default')}</button></div>
+  <p class="note">${T('Obrázok sa uloží do úložiska stroja (bez nahrávania do cloudu). Odporúčané 16:9, do 2 MB; po výbere sa zobrazí náhľad pred uložením.','The image is stored on the machine (no cloud upload). 16:9 recommended, up to 2 MB; a preview is shown before saving.')}</p>
+  <h3>${T('Vzhľad','Theme')}</h3>${chips([T('Tmavý','Dark'),T('Svetlý','Light'),T('Podľa systému','System')],0)}</div>
+  ${art(PLASMA,T('Náhľad úvodnej obrazovky','Start screen preview'))}</div>${ftr(false,T('Uložiť','Save'))}</div>`;}
+};
+const TABS=[['colors',T=>T('Farby','Colours')],['start',T=>T('Štart','Start')],['s1','1 '],['s2','2'],['s3','3'],['s4','4 X'],['s5','5 Y'],['s6','6 Z'],['s7','7'],['s8','8'],['s9','9'],['s10a','10a'],['s10b','10b'],['s10c','10c'],['s11','11'],['settings',T=>T('Nastavenia','Settings')]];
+let cur=(location.hash||'#colors').slice(1);if(!SCREENS[cur])cur='colors';
+function render(){
+ document.documentElement.lang=lang;
+ const tb=document.getElementById('tabs');
+ tb.innerHTML=TABS.map(([k,l])=>`<button class="tab" role="tab" aria-selected="${k===cur}" data-k="${k}">${typeof l==='function'?l(T):l.trim()}</button>`).join('');
+ tb.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{cur=b.dataset.k;history.replaceState(null,'','#'+cur);render();scrollTo(0,0)});
+ document.getElementById('main').innerHTML=SCREENS[cur]();
+ document.getElementById('t-dark').setAttribute('aria-pressed',document.documentElement.dataset.theme==='dark');
+ document.getElementById('t-light').setAttribute('aria-pressed',document.documentElement.dataset.theme==='light');
+ document.getElementById('l-sk').setAttribute('aria-pressed',lang==='sk');
+ document.getElementById('l-en').setAttribute('aria-pressed',lang==='en');
+}
+const setTheme=t=>{document.documentElement.dataset.theme=t;render()};
+document.getElementById('t-dark').onclick=()=>setTheme('dark');
+document.getElementById('t-light').onclick=()=>setTheme('light');
+document.getElementById('l-sk').onclick=()=>{lang='sk';render()};
+document.getElementById('l-en').onclick=()=>{lang='en';render()};
+render();
+</script>
+</body></html>

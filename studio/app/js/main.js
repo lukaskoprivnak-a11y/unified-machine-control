@@ -19,7 +19,8 @@ import { ConfigEditor } from './config.js';
 import { SheetMap } from './sheetmap.js';
 import { PrinterPanel } from './printer.js';
 import { MillPanel } from './mill.js';
-import { Wizard } from './wizard.js';
+import { SetupWizard } from './setup.js';
+import { Boot } from './boot.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -37,6 +38,7 @@ let materials = null;
 let updates = null;
 let cfgEditor = null;
 let wizard = null;
+let plasmaMarkup = '';
 let sheetMap = null;
 let printer = null;
 let mill = null;
@@ -1041,7 +1043,14 @@ function renderSettings() {
       + setRow('sleep', seg('sleep', [['5', '5 min'], ['10', '10 min'],
                                       ['0', t('never')]]))
       + setRow('sound', toggleBtn('data-toggle', 'sound',
-                                  !!settings.get('sound'), t('set_sound')));
+                                  !!settings.get('sound'), t('set_sound')))
+      + '<div class="set-row"><div class="lbl"><b>' + esc(t('su_app_h'))
+      + '</b><span>' + esc(t('su_app_note')) + '</span></div><div class="row">'
+      + '<button data-act="ill-pick">' + esc(t('su_app_pick')) + '</button>'
+      + (store.get('illustration', '') ? '<button data-act="ill-reset">'
+        + esc(t('su_app_reset')) + '</button>' : '') + '</div></div>'
+      + '<div class="set-row"><div class="illu-prev">' + illustration()
+      + '</div></div>';
     break;
   case 'machine': {
     const type = machineType();
@@ -1053,6 +1062,7 @@ function renderSettings() {
     const ax = ['x', 'y', 'z'].map((a) => (cfg['stepper_' + a] || {})
       .position_max);
     html = '<p class="muted">' + esc(t('set_machine_note')) + '</p>'
+      + setupRow()
       + '<div class="row"><button class="b-accent" data-act="cfg-open"'
       + ' data-path="printer.cfg">' + esc(t('cfg_open_main'))
       + '</button></div>'
@@ -1170,7 +1180,12 @@ async function settingsAction(act, el) {
   }
   if (act === 'cfg-open') { cfgEditor.open(el.dataset.path); return; }
   if (act === 'cfg-open-fluidnc') { cfgEditor.openFluidnc(); return; }
-  if (act === 'wizard-open') { wizard.open(); return; }
+  if (act === 'ill-pick') { pickIllustration(); return; }
+  if (act === 'ill-reset') {
+    store.set('illustration', '').then(() => renderSettings());
+    return;
+  }
+  if (act === 'wizard-open') { wizard.open({ fresh: false }); return; }
   if (act === 'open-materials') { showTab('materials'); return; }
   if (act === 'login' || act === 'logout') { roleChipClick(); return; }
   if (act.startsWith('acc-')) { accessAction(act, el); return; }
@@ -1178,6 +1193,13 @@ async function settingsAction(act, el) {
 
 // Settings / Machine with the FluidNC backend: board, link and the
 // table of what works with FluidNC and what only with the Unimo core
+function setupRow() {
+  return access.can('settings') ? '<div class="set-row"><div class="lbl"><b>'
+    + esc(t('su_open')) + '</b><span>' + esc(t('su_open_h'))
+    + '</span></div><button class="b-accent" data-act="wizard-open" '
+    + 'id="btn-wizard">' + esc(t('su_open')) + '</button></div>' : '';
+}
+
 function renderFluidncMachine() {
   const st = api.status;
   const m = st.machine || {};
@@ -1190,10 +1212,7 @@ function renderFluidncMachine() {
     return a === undefined || Math.abs(a) > 1e5 ? '–' : fmtLen(b - a);
   }).join(' × ') + unit;
   return '<p class="muted">' + esc(t('fnc_note')) + '</p>'
-    + (access.can('settings') ? '<div class="set-row"><div class="lbl"><b>'
-      + esc(t('wz_open')) + '</b><span>' + esc(t('wz_open_h'))
-      + '</span></div><button class="b-accent" data-act="wizard-open" '
-      + 'id="btn-wizard">' + esc(t('wz_open')) + '</button></div>' : '')
+    + setupRow()
     + infoRow(t('sm_type'), t('type_' + machineType()))
     + infoRow(t('fnc_backend'), 'FluidNC ' + (fn.version || '?'))
     + infoRow(t('fnc_link'), (fn.link || '–') + ' · '
@@ -1562,9 +1581,9 @@ function bind() {
     requestAnimationFrame(drawPreview);
   });
   api.addEventListener('status', render);
-  api.addEventListener('status', () => wizard.onStatus());
   api.addEventListener('ready', () => {
     store.load();
+    maybeFirstRun();
     printer.tlChecked = false;
     if (machineType() === 'printer') {
       printer.loadHistory();
@@ -1642,6 +1661,52 @@ function showToast(text) {
   setTimeout(() => el.remove(), 3000);
 }
 
+// Machine illustration: the user's own image (Settings -> Appearance,
+// kept in the machine database) or the drawing in branding/plasma.svg
+function illustration() {
+  const own = store.get('illustration', '');
+  if (own) return '<img src="' + esc(own) + '" alt="" class="illu">';
+  return plasmaMarkup || '';
+}
+
+async function loadIllustration() {
+  try {
+    const r = await fetch('branding/plasma.svg');
+    plasmaMarkup = (await r.text()).replace(/<!--[\s\S]*?-->/, '');
+  } catch (e) { /* none */ }
+}
+
+// Own machine illustration: stored as a data URL in the machine database
+function pickIllustration() {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'image/jpeg,image/png,image/webp,image/svg+xml';
+  inp.onchange = () => {
+    const f = inp.files[0];
+    if (!f) return;
+    if (!/^image\/(jpeg|png|webp|svg\+xml)$/.test(f.type)) {
+      showToast(t('su_app_bad')); return;
+    }
+    if (f.size > 2 * 1024 * 1024) { showToast(t('su_app_big')); return; }
+    const rd = new FileReader();
+    rd.onload = () => store.set('illustration', String(rd.result))
+      .then(() => renderSettings()).catch((e) => showToast(e.message));
+    rd.readAsDataURL(f);
+  };
+  inp.click();
+}
+
+// First start: no administrator and no finished wizard -> wizard
+async function maybeFirstRun() {
+  if (ui.firstRunChecked) return;
+  await store.load();
+  await access.refresh();
+  ui.firstRunChecked = true;
+  if (wizard.needed() && access.state && access.state.setup_mode) {
+    wizard.open({ fresh: false });
+  }
+}
+
 async function loadBranding() {
   try {
     const r = await fetch('branding/branding.json');
@@ -1703,12 +1768,23 @@ printer = new PrinterPanel(Object.assign({}, ctx, { send,
   can: (a) => access.can(a) }));
 mill = new MillPanel(Object.assign({}, ctx, { send,
   can: (a) => access.can(a) }));
-wizard = new Wizard(Object.assign({}, ctx, {
-  can: (a) => access.can(a) }));
+wizard = new SetupWizard(Object.assign({}, ctx, {
+  store, access, cfg: () => cfgEditor, setLang: (l) => {
+    settings.set('lang', l); applyTo(document); render();
+    if (!wizard.el.hidden) wizard.render();
+  },
+  lang: () => settings.get('lang'),
+  plasmaSvg: () => illustration(),
+  onDone: () => { render(); } }));
 bind();
 render();
 wake();
 loadBranding();
+loadIllustration();
+// Start screen until the core is ready and the board is connected
+const boot = new Boot({ api, esc, name: () => (ui.branding || {}).name
+  || 'Unimo', illustration: () => illustration() });
+loadIllustration().then(() => boot.update());
 api.connect();
 // Expose for tests and debugging in the browser console
 window.studio = { api, ui, settings, preview, files, probe, materials,

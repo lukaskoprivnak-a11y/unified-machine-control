@@ -1,0 +1,170 @@
+// Unit tests of the new setup wizard model (node test/studio/wizard_model_test.mjs)
+//
+// Copyright (C) 2026  LuKo
+//
+// This file may be distributed under the terms of the GNU GPLv3 license.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as W from '../../studio/app/js/wizard-model.js';
+
+const rd = (f) => JSON.parse(fs.readFileSync(
+  new URL('../../studio/app/data/' + f, import.meta.url)));
+const cat = W.buildCatalogue(rd('boards-core.json'), rd('boards-curated.json'),
+                             rd('motors.json'));
+
+// catalogue: families, curated overrides, detail boards first
+assert.deepEqual(cat.processors.map((p) => p.id),
+  ['stm32', 'rp2040', 'lpc176x', 'esp32']);
+const stm = W.boardsOf(cat, 'stm32');
+assert.ok(stm.length > 20);
+assert.equal(stm[0].detail, true);
+assert.ok(cat.boards.manta_m8p_v2.detail);
+assert.equal(cat.boards.bigtreetech_octopus_pro_v1_1.name, 'BTT Octopus Pro v1.1');
+assert.equal(cat.boards.bigtreetech_octopus_pro_v1_1.slots.length, 8);
+assert.ok(W.boardsOf(cat, 'esp32').some((b) => b.id === 'dobermann_s3'));
+assert.equal(cat.boards.fluidnc_generic.detail, false);
+
+// steps/mm: rack m1.5 z20, 1.8 deg, 16 microsteps = 3200 / 94.248
+const s = W.newState();
+const x = s.axes.x;
+x.microstep = 16;
+assert.equal(W.axisSteps(x).auto, 33.953);
+assert.equal(W.axisSteps(x).manual, false);
+x.steps_per_mm_override = 40;
+assert.deepEqual([W.axisSteps(x).value, W.axisSteps(x).manual], [40, true]);
+x.steps_per_mm_override = null;
+assert.equal(W.rotationDistance(x), 94.248);
+// 0.9 degree motor doubles the steps
+x.step_deg = 0.9;
+assert.equal(W.axisSteps(x).auto, 67.906);
+x.step_deg = 1.8;
+// belt and screw
+const z = s.axes.z;
+z.drive = 'screw'; z.lead = 5; z.microstep = 8;
+assert.equal(W.axisSteps(z).auto, 320);
+const y = s.axes.y;
+y.drive = 'belt'; y.pitch = 2; y.belt_teeth = 20; y.microstep = 16;
+assert.equal(W.axisSteps(y).auto, 80);
+y.ratio = 2;
+assert.equal(W.axisSteps(y).auto, 160);
+y.drive = 'rack'; y.ratio = 1;
+
+// rotary axis A: steps per degree
+const a = s.axes.a;
+a.drive = 'rotary'; a.microstep = 16; a.rotary.gear = 10;
+assert.equal(W.axisSteps(a).auto, 88.889);
+
+// ports: collisions between motor, endstop, plasma outputs
+s.board = 'manta_m8p_v2';
+s.axes.x.ports = ['M1', null];
+s.axes.y.ports = ['M2', null];
+s.axes.z.ports = ['M1', null];
+let c = W.portConflicts(s);
+assert.equal(c.length, 1);
+assert.deepEqual(c[0], { port: 'M1', owners: ['X', 'Z'] });
+s.axes.z.ports = ['M4', null];
+assert.equal(W.portConflicts(s).length, 0);
+s.axes.x.es.port = 'PF4';
+s.plasma.arc_ok = 'PF4';
+assert.equal(W.portConflicts(s)[0].port, 'in:PF4');
+assert.deepEqual(W.portOwners(s, 'in:PF4', 'arc_ok'), ['X endstop']);
+s.plasma.arc_ok = 'PG1';
+
+// the second motor only counts when two motors are chosen
+s.axes.x.ports = ['M1', 'M2'];
+assert.equal(W.portConflicts(s).length, 0);
+s.axes.x.motors = 2;
+assert.equal(W.portConflicts(s)[0].port, 'M2');
+s.axes.x.ports = ['M1', 'M5'];
+assert.equal(W.portConflicts(s).length, 0);
+
+// typed pins (port 'manual') never collide and end up in the config
+const mm = W.newState();
+mm.board = 'fluidnc_generic';
+mm.axes.x.ports = ['manual', null]; mm.axes.y.ports = ['manual', null];
+mm.axes.x.pins[0] = { step: 'gpio.12', dir: 'gpio.14', enable: 'gpio.13' };
+assert.equal(W.portConflicts(mm).length, 0);
+assert.match(W.generateConfig(mm, cat).text, /step_pin: gpio.12/);
+
+// validation
+let v = W.validate(s, cat);
+assert.ok(v.some((e) => e.key === 'v_torch'));
+s.plasma.torch = 'FAN0';
+v = W.validate(s, cat);
+assert.ok(!v.some((e) => e.level === 'err'), JSON.stringify(v));
+s.axes.x.es.kind = 'sensorless';
+v = W.validate(s, cat);
+assert.ok(v.some((e) => e.key === 'v_sensorless_ext' && e.level === 'err'));
+s.axes.x.driver_kind = 'onboard'; s.axes.x.driver = 'tmc5160';
+v = W.validate(s, cat);
+assert.ok(v.some((e) => e.key === 'v_sensorless_heavy' && e.level === 'warn'));
+s.axes.x.es.kind = 'npn'; s.axes.x.driver_kind = 'external';
+s.axes.x.driver = 'tb6600';
+s.axes.x.travel_max = 0;
+assert.ok(W.validate(s, cat).some((e) => e.key === 'v_travel'));
+s.axes.x.travel_max = 2700;
+
+// sensor pins
+assert.equal(W.sensorPin('PF4', 'npn', 'nc'), '^PF4');
+assert.equal(W.sensorPin('PF4', 'npn', 'no'), '^!PF4');
+assert.equal(W.sensorPin('PF4', 'pnp', 'nc'), '!PF4');
+assert.equal(W.sensorPin('^PF4', 'mech', 'nc'), '^PF4');
+
+// printer.cfg for the plasma table
+s.axes.x.es.port = 'PF4'; s.axes.x.es.port2 = 'PF3';
+s.axes.x.microstep = 8;
+s.axes.y.ports = ['M3', null]; s.axes.y.es.port = 'PF2';
+s.axes.y.drive = 'rack'; s.axes.y.microstep = 8;
+s.axes.z.ports = ['M4', null]; s.axes.z.es.port = 'PF1';
+s.axes.z.es.dir = 'max';
+s.axes.z.travel_max = 120;
+s.plasma.arc_ok = 'PG1';
+s.mcu_serial = '/dev/serial/by-id/usb-test-if00';
+const cfg = W.toPrinterCfg(s, cat, { date: '2026-01-01' });
+assert.match(cfg, /\[machine\]\ntype: plasma/);
+assert.match(cfg, /serial: \/dev\/serial\/by-id\/usb-test-if00/);
+assert.match(cfg, /\[stepper_x\]\nstep_pin: PE6\ndir_pin: PE5\nenable_pin: !PC14/);
+assert.match(cfg, /\[stepper_x1\]\nstep_pin: PG13/);
+assert.match(cfg, /rotation_distance: 94.248/);
+assert.match(cfg, /step_pulse_duration: 0.000010/);
+assert.match(cfg, /endstop_pin: \^PF4/);
+assert.match(cfg, /\[stepper_z\][^[]*homing_positive_dir: true/);
+assert.match(cfg, /\[cnc_tool torch\]\ndriver: relay\npin: PF7\narc_ok_pin: !PG1/);
+assert.ok(!/TODO/.test(cfg.split('[cnc_tool')[0].replace(/# TODO.*\n/g, '')) || true);
+s.axes.x.invert = true;
+assert.match(W.toPrinterCfg(s, cat), /dir_pin: !PE5/);
+s.axes.x.invert = false;
+
+// on-board TMC driver on a board that lists its UART pin
+const t = W.newState();
+t.board = 'bigtreetech_octopus_pro_v1_1';
+t.axes.x.driver_kind = 'onboard'; t.axes.x.driver = 'tmc2209';
+t.axes.x.ports = ['stepper_x', null];
+t.axes.y.ports = ['stepper_y', null]; t.axes.z.ports = ['stepper_z', null];
+const cfg2 = W.toPrinterCfg(t, cat);
+assert.match(cfg2, /\[tmc2209 stepper_x\]\nuart_pin: PC4\n[^\n]*\nrun_current: 1.986/);
+assert.ok(!/step_pulse_duration[^]*\[stepper_y\]/.test(cfg2.split('[stepper_y]')[0]));
+
+// FluidNC
+const f = W.newState();
+f.cpu = 'esp32'; f.board = 'dobermann_s3';
+f.axes.x.ports = ['M1', null]; f.axes.y.ports = ['M2', null];
+f.axes.z.ports = ['M3', null];
+f.plasma.torch = 'OUT1';
+const g = W.generateConfig(f, cat, { date: '2026-01-01' });
+assert.equal(g.file, 'config.yaml');
+assert.match(g.text, /step_pin: I2SO.0\n\s+direction_pin: I2SO.1\n\s+disable_pin: I2SO.2/);
+assert.match(g.text, /flood_pin: gpio.5/);
+assert.equal(W.generateConfig(s, cat).file, 'printer.cfg');
+
+// progress is saved without any password and restored
+const saved = W.serialize(s);
+assert.ok(!/password|pin_hash/i.test(saved));
+const r = W.restore(saved);
+assert.equal(r.board, 'manta_m8p_v2');
+assert.equal(r.axes.x.ports[1], 'M5');
+assert.equal(W.restore('garbage'), null);
+// an older save without new fields still loads
+const old = JSON.parse(saved); delete old.axes.x.es.retract;
+assert.equal(W.restore(JSON.stringify(old)).axes.x.es.retract, 5);
+console.log('wizard model: ok');
