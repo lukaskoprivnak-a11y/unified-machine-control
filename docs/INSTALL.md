@@ -90,13 +90,14 @@ ssh pi@unimo.local
 Spusti inštaláciu (jeden príkaz):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.0-rc/scripts/get-unimo.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.1-rc/scripts/get-unimo.sh | bash
 ```
 
 Skript skontroluje systém, stiahne Unimo a nainštaluje jadro (Unimo Core),
 API server (Link) aj webové rozhranie (Studio) a nastaví systemd služby,
-ktoré sa spustia samy po každom zapnutí. Na 1 GB RAM zapne komprimovaný
-swap (zram) a vypne nepotrebné služby. Režim celej obrazovky (kiosk) sa
+ktoré sa spustia samy po každom zapnutí. Skript sa dá bezpečne spustiť
+opakovane (pokračuje a upratuje po prerušenom behu). Na 1 GB RAM zapne
+komprimovaný swap (zram; ak ho systém už má, ako Pi OS Trixie, nechá ho) a vypne nepotrebné služby. Režim celej obrazovky (kiosk) sa
 zapne len keď je pripojený monitor a systém má desktop. Trvá to 10 až 30
 minút. Na konci vypíše adresu, napr. `http://192.168.1.50/`.
 
@@ -229,13 +230,15 @@ ssh pi@unimo.local
 Run the installation (one command):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.0-rc/scripts/get-unimo.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.1-rc/scripts/get-unimo.sh | bash
 ```
 
 The script checks the system, downloads Unimo and installs the core
 (Unimo Core), the API server (Link) and the web interface (Studio), and
-sets up systemd services that start by themselves at every power on. With
-1 GB of RAM it enables compressed swap (zram) and turns off services you
+sets up systemd services that start by themselves at every power on. It is
+safe to run again (it resumes and cleans up after an interrupted run). With
+1 GB of RAM it enables compressed swap (zram; it keeps the one the system
+already has, as Pi OS Trixie does) and turns off services you
 do not need. Full screen (kiosk) mode is set up only when a monitor is
 connected and the system has a desktop. It takes 10 to 30 minutes. At the
 end it prints the address, for example `http://192.168.1.50/`.

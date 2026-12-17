@@ -191,6 +191,8 @@ else
 fi
 PKGS="${PKGS} nginx curl"
 [ "${KIOSK}" = y ] && PKGS="${PKGS} chromium"
+# Resume after an interrupted run: finish half configured packages
+run sudo dpkg --configure -a || true
 run sudo apt-get update
 # shellcheck disable=SC2086
 run sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ${PKGS}
@@ -198,24 +200,56 @@ run sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ${PKGS}
 run sudo usermod -aG dialout,tty "${USER_NAME}"
 
 # --- 1b. low memory (1 GB boards) -----------------------------------------
+# Compressed swap in RAM. Raspberry Pi OS Trixie already ships its own
+# (rpi-swap, /dev/zram0): then zram-tools must not be installed, it would
+# fight over the device. An earlier run of this script may have left
+# zram-tools behind: it is removed here.
+own_zram() {
+    systemctl list-unit-files 2> /dev/null | grep -q '^rpi-swap' && return 0
+    dpkg -s rpi-swap > /dev/null 2>&1 && return 0
+    # an active zram swap that is not managed by zram-tools
+    grep -q '^/dev/zram' /proc/swaps 2> /dev/null \
+        && ! systemctl is-active --quiet zramswap.service 2> /dev/null \
+        && return 0
+    return 1
+}
 if [ "${LOWMEM}" = y ]; then
     say "Low memory settings (${MEM_MB} MB RAM): zram, lean services"
-    run sudo DEBIAN_FRONTEND=noninteractive apt-get install -y zram-tools
-    write_root /etc/default/zramswap <<EOF
+    if own_zram; then
+        echo "  system already has zram swap (rpi-swap): kept as it is"
+        if dpkg -s zram-tools > /dev/null 2>&1; then
+            echo "  removing zram-tools left by an earlier run"
+            run sudo systemctl disable --now zramswap.service || true
+            run sudo DEBIAN_FRONTEND=noninteractive apt-get purge -y \
+                zram-tools || true
+            run sudo rm -f /etc/default/zramswap
+            run sudo dpkg --configure -a || true
+        fi
+    elif systemctl is-active --quiet zramswap.service 2> /dev/null; then
+        echo "  zramswap.service already active"
+    else
+        # a failure here must not stop the installation (swap is only an
+        # optimisation)
+        run sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            zram-tools || true
+        write_root /etc/default/zramswap <<EOF
 # written by scripts/install-unimo.sh: compressed swap in RAM
 ALGO=zstd
 PERCENT=60
 PRIORITY=100
 EOF
+        run sudo systemctl enable zramswap.service || true
+        run sudo systemctl restart zramswap.service || \
+            echo "  zramswap failed to start (continuing without it)"
+    fi
     write_root "/etc/sysctl.d/90-${NAME}-lowmem.conf" <<EOF
 # written by scripts/install-unimo.sh
 vm.swappiness=100
 vm.vfs_cache_pressure=200
 EOF
-    run sudo systemctl enable zramswap.service
-    run sudo systemctl restart zramswap.service
+    run sudo sysctl --system > /dev/null || true
     # Services a machine controller does not need
-    for svc in bluetooth hciuart ModemManager triggerhappy avahi-daemon; do
+    for svc in bluetooth hciuart ModemManager triggerhappy; do
         if systemctl list-unit-files "${svc}.service" 2> /dev/null \
                 | grep -q "${svc}"; then
             run sudo systemctl disable --now "${svc}.service" || true
