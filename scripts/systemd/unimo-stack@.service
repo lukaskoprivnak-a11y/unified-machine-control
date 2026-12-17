@@ -1,0 +1,27 @@
+# User service: one machine stack of scripts/sim-machine-stack.sh
+# (board, fluidnc, printer, mill) started at boot.
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# Install (user luko, no root; linger keeps user services running
+# without a login):
+#   scripts/install-user-services.sh
+# Instance "board" reads FLUIDNC_HOST=<ip of the board> from
+# ~/.config/unimo/board.env.
+[Unit]
+Description=Unimo machine stack %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=-%h/.config/unimo/%i.env
+ExecStart=%h/projekty/unified-machine-control/scripts/sim-machine-stack.sh %i start
+ExecStop=%h/projekty/unified-machine-control/scripts/sim-machine-stack.sh %i stop
+TimeoutStartSec=90
+
+[Install]
+WantedBy=default.target

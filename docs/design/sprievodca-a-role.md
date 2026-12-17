@@ -74,8 +74,8 @@ bajt po bajte – výpis cez telnet stráca prázdne riadky a CRLF.
 
 Model je v `studio/app/js/setup-model.js` (bez DOM, testy
 `node --test test/studio/setup_model_test.mjs`, v CI), rozhranie v
-`studio/app/js/wizard.js`, texty v `studio/app/js/i18n-wizard.js`.
-Prehliadačový test proti emulátoru: `scripts/studio_wizard_test.js`.
+(nahradený v decembri 2026 novým sprievodcom `studio/app/js/setup.js`, texty `i18n-setup.js`, model `wizard-model.js`).
+Starý prehliadačový test bol odstránený spolu so starým sprievodcom.
 
 ## Kroky sprievodcu (pôvodný návrh pre obe dosky)
 

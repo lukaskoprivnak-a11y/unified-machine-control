@@ -1,0 +1,16 @@
+# User service: after boot write the state of the Unimo services to
+# ~/unimo-boot-check.log (proof that everything came up by itself).
+#
+# Copyright (C) 2026  LuKo
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+[Unit]
+Description=Unimo boot check
+After=unimo-stack@board.service claude-rc.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c 'sleep 40; { date; for s in klipper-mcu klipper moonraker nginx; do echo "$s $(systemctl is-active $s)"; done; echo "board-stack $(systemctl --user is-active unimo-stack@board)"; echo "claude-rc $(systemctl --user is-active claude-rc) tmux:$(tmux has-session -t claude 2>/dev/null && echo yes || echo no)"; for p in 80 7125 7129 8084; do echo "port $p $(ss -ltn | grep -c ":$p ")"; done; echo "studio8084 $(curl -s -m5 -o /dev/null -w %{http_code} localhost:8084/studio/)"; } >> %h/unimo-boot-check.log 2>&1'
+
+[Install]
+WantedBy=default.target

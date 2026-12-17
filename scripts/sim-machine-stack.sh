@@ -83,6 +83,16 @@ SIM_PY_ENV="${SIM_PY_ENV:-$HOME/klippy-env}"
 MCU_PTY=/tmp/klipper_host_mcu_${MACHINE}_sim
 PIDS="$SIM_DIR/pids"
 
+# The pid file survives a reboot, but the pids do not: after a boot it
+# only holds stale (maybe reused) numbers, so it is emptied, never killed
+drop_stale_pids() {
+    [ -s "$PIDS" ] || return 0
+    local boot
+    boot=$(date -d "$(uptime -s)" +%s)
+    if [ "$(stat -c %Y "$PIDS")" -lt "$boot" ]; then : > "$PIDS"; fi
+}
+drop_stale_pids 2> /dev/null || true
+
 start_bg() {
     # name, log, command...
     local name="$1" log="$2"
