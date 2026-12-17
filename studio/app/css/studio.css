@@ -831,3 +831,24 @@ button svg { flex-shrink: 0; }
   .wz-steps button { padding: 0 8px; }
   .wz-row select, .wz-row input[type=text] { min-width: 180px; }
 }
+
+/* ---- Prepare (CAM) tab ---- */
+.cam-panel { gap: var(--gap-s); }
+.cam-tabs { margin-bottom: var(--gap-s); }
+.cam-nav { margin-top: var(--gap); }
+.cam-grid { display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.cam-f { display: grid; gap: 4px; color: var(--muted); }
+.cam-f input, .cam-f select { height: var(--btn-h-s); padding: 0 10px; }
+.cam-f input[type=checkbox] { width: 28px; height: 28px; }
+.cam-table { width: 100%; border-collapse: collapse; }
+.cam-table th, .cam-table td { text-align: left; padding: 8px 6px;
+  border-bottom: 1px solid var(--line); }
+.cam-qty { width: 84px; height: var(--btn-h-s); padding: 0 8px; }
+.cam-canvas { width: 100%; border: 1px solid var(--line);
+  border-radius: var(--radius-s); margin-top: var(--gap-s); }
+.cam-extra { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+.cam-extra input { flex: 1; min-width: 140px; height: var(--btn-h-s);
+  padding: 0 10px; }
+.cam-warn { color: var(--warn); margin: 6px 0; padding-left: 20px; }
+.cam-err { color: var(--err); }

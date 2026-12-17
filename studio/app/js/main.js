@@ -13,6 +13,7 @@ import { Probe } from './probe.js';
 import { Store } from './store.js';
 import { Access } from './access.js';
 import { Materials } from './materials.js';
+import { Prepare } from './prepare.js';
 import { isEdgeStartProgram } from './speed-test.js';
 import { Updates } from './updates.js';
 import { ConfigEditor } from './config.js';
@@ -35,6 +36,7 @@ const ok = () => ready();
 let files = null;
 let probe = null;
 let materials = null;
+let prepare = null;
 let updates = null;
 let cfgEditor = null;
 let wizard = null;
@@ -910,7 +912,8 @@ function stopJog() {
 const VIEWS = { run: 'view-run', console: 'view-console',
                 settings: 'view-settings', files: 'view-files',
                 probe: 'view-probe', materials: 'view-materials',
-                print: 'view-print', tools: 'view-tools' };
+                print: 'view-print', tools: 'view-tools',
+                prepare: 'view-prepare' };
 
 // Tabs that only make sense for some machine types
 function tabAllowed(tab) {
@@ -918,6 +921,7 @@ function tabAllowed(tab) {
   if (tab === 'print') return type === 'printer';
   if (tab === 'tools') return type === 'mill';
   if (tab === 'materials') return type === 'plasma';
+  if (tab === 'prepare') return type === 'plasma';
   if (tab === 'probe') return type !== 'printer';
   return true;
 }
@@ -953,6 +957,7 @@ function showTab(tab) {
   if (tab === 'probe') { probe.render(); sheetMap.render(); }
   if (tab === 'materials') { materials.render(); store.load(); }
   if (tab === 'tools') mill.render();
+  if (tab === 'prepare') { prepare.open(); store.load(); }
   if (tab === 'settings') store.load();
   if (tab === 'print') {
     printer.render();
@@ -1767,6 +1772,8 @@ async function edgeStartOk(file) {
 
 materials = new Materials(Object.assign({}, ctx, { store,
   can: (a) => access.can(a) }));
+prepare = new Prepare(Object.assign({}, ctx, { store,
+  goRun: () => showTab('run'), can: (a) => access.can(a) }));
 printer = new PrinterPanel(Object.assign({}, ctx, { send,
   can: (a) => access.can(a) }));
 mill = new MillPanel(Object.assign({}, ctx, { send,
@@ -1794,4 +1801,5 @@ loadIllustration().then(() => boot.update());
 api.connect();
 // Expose for tests and debugging in the browser console
 window.studio = { api, ui, settings, preview, files, probe, materials,
-  store, access, updates, cfgEditor, sheetMap, printer, mill, wizard };
+  store, access, updates, cfgEditor, sheetMap, printer, mill, wizard,
+  prepare };

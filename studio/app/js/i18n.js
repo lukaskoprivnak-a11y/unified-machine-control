@@ -9,6 +9,7 @@
 import * as settings from './settings.js';
 import { SETUP } from './i18n-setup.js';
 import { CUT } from './i18n-cut.js';
+import { CAM } from './i18n-cam.js';
 
 const T = {
   // Header and states
@@ -811,7 +812,7 @@ const T = {
               'Select a program in the Files tab first.'],
 };
 
-Object.assign(T, CUT, SETUP);
+Object.assign(T, CUT, SETUP, CAM);
 
 export function t(key) {
   const v = T[key];
