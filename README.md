@@ -1,3 +1,18 @@
+# Unimo (working name)
+
+Unimo (UNIfied MOtion) is a universal machine control system for 3D
+printers, CNC mills, plasma tables and lasers, later robot arms. It is an
+independent project **based on Klipper**
+(<https://github.com/Klipper3d/klipper>) and is licensed under the
+**GNU GPL v3**, like Klipper. It is not an official product of the
+Klipper authors and is not endorsed by them. The name is temporary.
+
+- Install on a Raspberry Pi or Debian: [docs/INSTALL.md](docs/INSTALL.md)
+  (Slovak and English)
+- Design notes: [docs/design/](docs/design/)
+
+---
+
 Welcome to the Klipper project!
 
 [![Klipper](docs/img/klipper-logo-small.png)](https://www.klipper3d.org/)

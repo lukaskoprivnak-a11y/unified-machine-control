@@ -236,6 +236,7 @@ export class SetupWizard {
       this.persist(); this.render();
     } else if (act === 'save-cfg') await this.saveConfig();
     else if (act === 'copy') this.copyCfg();
+    else if (act === 'restart') await this.restartCore();
     else if (act === 'fw-scan') await this.fwScan();
     else if (act === 'fw-build') await this.fwBuild();
     else if (act === 'fw-flash') await this.fwFlash();
@@ -327,8 +328,22 @@ export class SetupWizard {
       let backup = '';
       try { backup = await cfg.backup(g.file); } catch (e) { /* new file */ }
       await cfg.upload(g.file, g.text);
-      this.saved = { file: g.file, backup };
+      this.saved = { file: g.file, backup, restarted: false };
       c.log(t('su10_save_ok') + ' ' + (backup || '–'));
+    } catch (e) {
+      this.err = e.message;
+    }
+    this.busy = ''; this.render();
+  }
+
+  // The config is read at the start of the core: restart its service
+  async restartCore() {
+    const c = this.ctx;
+    this.busy = 'restart'; this.render();
+    try {
+      await c.api.call('machine.services.restart', {
+        service: c.coreService() });
+      this.saved.restarted = true;
     } catch (e) {
       this.err = e.message;
     }
@@ -829,7 +844,9 @@ export class SetupWizard {
       + t('su10_save') + '</button></div>';
     if (this.saved) {
       form += this.msg('ok', t('su10_save_ok') + ' ' + (this.saved.backup
-        || '–'));
+        || '–')) + (this.saved.restarted ? this.msg('ok', t('su10_restarted'))
+        : '<button data-act="restart"' + (this.busy === 'restart'
+          ? ' disabled' : '') + '>' + t('su10_restart') + '</button>');
     }
     if (g.file !== 'printer.cfg') form += this.msg('warn', t('su10_no_core'));
     // firmware (Unimo Core boards)

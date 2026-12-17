@@ -31,6 +31,12 @@ export class Boot {
     this.update();
   }
 
+  dismiss() {
+    this.skipped = true;
+    clearInterval(this.timer);
+    this.el.remove();
+  }
+
   steps() {
     const api = this.ctx.api;
     const sys = api.connected;

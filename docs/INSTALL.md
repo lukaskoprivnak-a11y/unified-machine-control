@@ -1,0 +1,288 @@
+<!--
+Copyright (C) 2026  LuKo
+This file may be distributed under the terms of the GNU GPLv3 license.
+-->
+# Inštalácia Unimo / Installing Unimo
+
+Slovensky: [nižšie](#slovensky) · English: [below](#english)
+
+Unimo is an independent project based on Klipper (GPL v3). The name is
+temporary. / Unimo je nezávislý projekt založený na Klipperi (GPL v3).
+Názov je dočasný.
+
+---
+
+## Slovensky
+
+Návod pre **Raspberry Pi 4 (aj s 1 GB RAM)** alebo 5. Počítač (Debian)
+nájdeš v časti [Debian / PC](#debian--pc). Obrázky sú vlastné schémy,
+okná programov sa môžu v novších verziách mierne líšiť.
+
+### Čo potrebuješ
+
+- Raspberry Pi 4 (1 GB stačí) so zdrojom 5 V / 3 A,
+- microSD kartu 16 GB alebo väčšiu a čítačku kariet,
+- sieťový kábel alebo WiFi,
+- počítač na zápis karty (Windows, macOS alebo Linux).
+
+Dosku (napr. Manta M8P v2) netreba mať pripojenú: sprievodca sa spustí aj
+bez nej a dosku pripojíš neskôr cez USB.
+
+### 1. Stiahni Raspberry Pi Imager
+
+![Stiahnutie Imagera](img/install/01-download.svg)
+
+Na <https://www.raspberrypi.com/software/> stiahni Imager pre svoj systém
+(Windows, macOS, Linux), nainštaluj ho a spusti.
+
+### 2. Vyber zariadenie, systém a kartu
+
+![Výber systému](img/install/02-choose-os.svg)
+
+- Zariadenie: **Raspberry Pi 4** (alebo 5).
+- Systém: **Raspberry Pi OS (other)** → **Raspberry Pi OS Lite (64-bit)**
+  (Bookworm). Nevyberaj verziu s desktopom.
+- Úložisko: tvoja microSD karta. Skontroluj veľkosť, karta sa vymaže.
+
+### 3. Nastav systém pred zápisom (WiFi, SSH, používateľ)
+
+![Nastavenia](img/install/03-settings.svg)
+
+V Imageri stlač **Edit settings** (v novších verziách sú to kroky
+prispôsobenia) a nastav:
+
+- názov počítača (hostname): `unimo`,
+- používateľa a heslo (napr. `pi` a tvoje heslo, **zapamätaj si ich**),
+- WiFi: názov siete, heslo a krajinu `SK` (pri kábli netreba),
+- časové pásmo a klávesnicu,
+- v časti Services zapni **Enable SSH** s prihlásením heslom.
+
+Ulož a potvrď **Yes** (použiť nastavenia) a **Yes** (vymazať kartu).
+
+### 4. Zapíš kartu
+
+![Zápis](img/install/04-write.svg)
+
+Počkaj na „Write successful“ a kartu vyber.
+
+### 5. Prvé spustenie
+
+![Prvé spustenie](img/install/05-first-boot.svg)
+
+Vlož kartu do Raspberry Pi, pripoj sieťový kábel (ak nepoužívaš WiFi) a
+zapni napájanie. Počkaj **2 až 3 minúty**: pri prvom štarte sa systém
+nastaví a raz sa reštartuje.
+
+Adresu zariadenia zistíš v zozname klientov routera, alebo skús
+`ping unimo.local`.
+
+### 6. Spusti inštaláciu jedným príkazom
+
+![Inštalácia](img/install/06-install.svg)
+
+Z počítača sa prihlás cez SSH (Windows 10/11, macOS aj Linux majú príkaz
+`ssh` v termináli):
+
+```
+ssh pi@unimo.local
+```
+
+Spusti inštaláciu (jeden príkaz):
+
+```
+curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.0-rc/scripts/get-unimo.sh | bash
+```
+
+Skript skontroluje systém, stiahne Unimo a nainštaluje jadro (Unimo Core),
+API server (Link) aj webové rozhranie (Studio) a nastaví systemd služby,
+ktoré sa spustia samy po každom zapnutí. Na 1 GB RAM zapne komprimovaný
+swap (zram) a vypne nepotrebné služby. Režim celej obrazovky (kiosk) sa
+zapne len keď je pripojený monitor a systém má desktop. Trvá to 10 až 30
+minút. Na konci vypíše adresu, napr. `http://192.168.1.50/`.
+
+Po inštalácii sa raz odhlás a prihlás (skupina `dialout` pre USB dosku),
+alebo reštartuj: `sudo reboot`.
+
+### 7. Otvor adresu a prejdi sprievodcom
+
+![Otvorenie](img/install/07-open.svg)
+
+V prehliadači na počítači alebo telefóne v tej istej sieti otvor vypísanú
+adresu. Pri prvom otvorení sa spustí sprievodca (11 krokov): vytvoríš účet
+Správcu, vyberieš typ stroja, dosku, osi, koncáky a periférie a dostaneš
+hotový `printer.cfg`. Nič sa nezapíše na dosku bez tvojho potvrdenia.
+
+### Možnosti inštalácie
+
+Za príkaz pridaj `-s -- <voľby>`:
+
+```
+curl -fsSL <adresa>/get-unimo.sh | bash -s -- --static-ip 192.168.1.50/24 --gateway 192.168.1.1
+```
+
+Voľby (`scripts/install-unimo.sh --help`): `--cm4` (CM4 priamo na Mante),
+`--static-ip`, `--backend fluidnc --fluidnc-host <ip>` (doska FluidNC),
+`--kiosk` / `--no-kiosk`, `--low-memory` / `--no-low-memory`, `--dry-run`
+(len vypíše, čo by urobil).
+
+### Aktualizácia a odinštalovanie
+
+Aktualizácia Studia ide cez Nastavenia → Aktualizácie. Skript môžeš
+spustiť znova, je bezpečné ho opakovať a nikdy neprepíše existujúci
+`printer.cfg`.
+
+### Ak niečo nejde
+
+- **Nenájdem adresu:** pozri zoznam zariadení v routeri; názov `unimo`.
+- **SSH odmieta heslo:** v Imageri si skontroluj meno a heslo (krok 3).
+- **Stránka sa neotvára:** `systemctl status nginx moonraker unimo-core`
+  a logy v `~/printer_data/logs/`.
+- **Jadro hlási chybu spojenia s MCU:** to je normálne, kým nie je doska
+  pripojená a nastavená; sprievodca funguje aj tak.
+
+### Debian / PC
+
+Na Debiane 12 alebo 13 (64-bit) spusti ten istý príkaz v termináli.
+Potrebuješ používateľa so `sudo`. Obraz ISO pre PC je naplánovaný neskôr.
+
+---
+
+## English
+
+This guide is for a **Raspberry Pi 4 (1 GB is enough)** or 5. For a PC
+(Debian) see [Debian / PC](#debian--pc-1). The pictures are our own
+diagrams; the windows of the programs may differ a little in newer
+versions.
+
+### What you need
+
+- Raspberry Pi 4 (1 GB is enough) with a 5 V / 3 A power supply,
+- a microSD card of 16 GB or more and a card reader,
+- a network cable or Wi-Fi,
+- a computer to write the card (Windows, macOS or Linux).
+
+The control board (for example Manta M8P v2) does not have to be
+connected: the wizard starts without it and you connect the board later
+over USB.
+
+### 1. Download Raspberry Pi Imager
+
+![Download](img/install/01-download.svg)
+
+Get Imager for your system from <https://www.raspberrypi.com/software/>,
+install and start it.
+
+### 2. Choose device, system and card
+
+![Choose system](img/install/02-choose-os.svg)
+
+- Device: **Raspberry Pi 4** (or 5).
+- System: **Raspberry Pi OS (other)** → **Raspberry Pi OS Lite (64-bit)**
+  (Bookworm). Do not choose the desktop version.
+- Storage: your microSD card. Check the size, the card is erased.
+
+### 3. Customise before writing (Wi-Fi, SSH, user)
+
+![Settings](img/install/03-settings.svg)
+
+In Imager press **Edit settings** (newer versions show customisation
+steps) and set:
+
+- hostname: `unimo`,
+- user name and password (for example `pi` and your password,
+  **remember them**),
+- Wi-Fi: network name, password and country `SK` (not needed with a
+  cable),
+- time zone and keyboard,
+- under Services turn on **Enable SSH** with password authentication.
+
+Save, then confirm **Yes** (use settings) and **Yes** (erase the card).
+
+### 4. Write the card
+
+![Write](img/install/04-write.svg)
+
+Wait for "Write successful" and remove the card.
+
+### 5. First start
+
+![First start](img/install/05-first-boot.svg)
+
+Put the card in the Raspberry Pi, plug in the network cable (unless you
+use Wi-Fi) and power it on. Wait **2 to 3 minutes**: on the first start
+the system sets itself up and reboots once.
+
+Find the address in the client list of your router, or try
+`ping unimo.local`.
+
+### 6. Run the install command
+
+![Install](img/install/06-install.svg)
+
+From your computer log in over SSH (Windows 10/11, macOS and Linux have
+`ssh` in the terminal):
+
+```
+ssh pi@unimo.local
+```
+
+Run the installation (one command):
+
+```
+curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.0-rc/scripts/get-unimo.sh | bash
+```
+
+The script checks the system, downloads Unimo and installs the core
+(Unimo Core), the API server (Link) and the web interface (Studio), and
+sets up systemd services that start by themselves at every power on. With
+1 GB of RAM it enables compressed swap (zram) and turns off services you
+do not need. Full screen (kiosk) mode is set up only when a monitor is
+connected and the system has a desktop. It takes 10 to 30 minutes. At the
+end it prints the address, for example `http://192.168.1.50/`.
+
+After the installation log out and in once (group `dialout` for the USB
+board), or reboot: `sudo reboot`.
+
+### 7. Open the address and use the wizard
+
+![Open](img/install/07-open.svg)
+
+Open the printed address in a browser on a computer or phone in the same
+network. The first visit starts the wizard (11 steps): you create the
+administrator account, choose machine type, board, axes, limit switches
+and peripherals and get a ready `printer.cfg`. Nothing is written to the
+board without your confirmation.
+
+### Install options
+
+Add `bash -s -- <options>` after the pipe:
+
+```
+curl -fsSL <address>/get-unimo.sh | bash -s -- --static-ip 192.168.1.50/24 --gateway 192.168.1.1
+```
+
+Options (`scripts/install-unimo.sh --help`): `--cm4` (CM4 directly on the
+Manta), `--static-ip`, `--backend fluidnc --fluidnc-host <ip>` (FluidNC
+board), `--kiosk` / `--no-kiosk`, `--low-memory` / `--no-low-memory`,
+`--dry-run` (only prints what it would do).
+
+### Updating
+
+Update Studio under Settings → Updates. You can run the script again, it
+is safe to repeat and never overwrites an existing `printer.cfg`.
+
+### Troubleshooting
+
+- **Cannot find the address:** look at the device list of the router; the
+  name is `unimo`.
+- **SSH refuses the password:** check user name and password in Imager
+  (step 3).
+- **The page does not open:** `systemctl status nginx moonraker
+  unimo-core` and the logs in `~/printer_data/logs/`.
+- **The core reports no connection to the MCU:** that is normal until a
+  board is connected and set up; the wizard works anyway.
+
+### Debian / PC
+
+On Debian 12 or 13 (64-bit) run the same command in a terminal. You need
+a user with `sudo`. A bootable PC image (ISO) is planned for later.

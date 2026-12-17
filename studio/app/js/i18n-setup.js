@@ -171,6 +171,8 @@ export const SETUP = {
     + 'nahráš ho cez Nastavenia → Stroj.', 'Saving to the machine is '
     + 'ready for Unimo Core (printer.cfg). The FluidNC config is shown '
     + 'as a file you can copy and upload under Settings → Machine.'],
+  su10_restart: ['Reštartovať jadro (načíta nový config)', 'Restart the core (reads the new config)'],
+  su10_restarted: ['Jadro sa reštartuje, počkaj chvíľu.', 'The core is restarting, wait a moment.'],
   su10_copy: ['Kopírovať', 'Copy'],
   su10_fw: ['Firmvér dosky', 'Board firmware'],
   su10_fw_p: ['Pre podporované dosky (STM32 / RP2040) sa firmvér skompiluje '

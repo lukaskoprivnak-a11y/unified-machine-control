@@ -34,7 +34,13 @@
 #                       (default), laser or mill
 #   --kiosk             Raspberry Pi OS with desktop: log in on its own
 #                       and open Studio full screen on the local monitor
-#                       (touch screen), no screen blanking
+#                       (touch screen), no screen blanking. Default is
+#                       "auto": only when a monitor is connected and the
+#                       desktop (labwc) is installed
+#   --no-kiosk          never set up the kiosk
+#   --low-memory        zram swap and a lean system for 1 GB of RAM; on by
+#                       default when the machine has less than 1.5 GB
+#   --no-low-memory     never apply the low memory settings
 #   --no-start          install, but do not start the services
 #   --dry-run           print what would be done, change nothing
 #
@@ -62,7 +68,8 @@ MOONRAKER_DIR="${HOME}/moonraker"
 MOONRAKER_URL="https://github.com/Arksine/moonraker.git"
 SAMPLE="sample-plasma-table-manta-m8p-v2.cfg"
 CM4=n; STATIC_IP=""; GATEWAY=""; DNS=""; FIRMWARE=n; START=y; DRY=n
-BACKEND=core; FNC_HOST=""; FNC_SERIAL=""; FNC_MACHINE=plasma; KIOSK=n
+BACKEND=core; FNC_HOST=""; FNC_SERIAL=""; FNC_MACHINE=plasma; KIOSK=auto
+LOWMEM=auto
 
 usage() { sed -n '/^# Options:/,/^# What it does/p' "$0" | sed 's/^# \?//'; }
 
@@ -79,6 +86,9 @@ while [ $# -gt 0 ]; do
         --fluidnc-serial) FNC_SERIAL="$2"; shift;;
         --machine) FNC_MACHINE="$2"; shift;;
         --kiosk) KIOSK=y;;
+        --no-kiosk) KIOSK=n;;
+        --low-memory) LOWMEM=y;;
+        --no-low-memory) LOWMEM=n;;
         --no-start) START=n;;
         --dry-run) DRY=y;;
         -h|--help) usage; exit 0;;
@@ -150,6 +160,21 @@ fi
 CORE_SERVICE="${NAME}-core"
 [ "${BACKEND}" = fluidnc ] && CORE_SERVICE="${NAME}-fluidnc"
 USER_NAME=$(id -un)
+MEM_MB=$(awk '/^MemTotal:/ {print int($2 / 1024)}' /proc/meminfo)
+if [ "${LOWMEM}" = auto ]; then
+    if [ "${MEM_MB:-0}" -lt 1500 ]; then LOWMEM=y; else LOWMEM=n; fi
+fi
+# Monitor on the HDMI/DSI port (kernel DRM state)
+monitor_connected() {
+    grep -qx connected /sys/class/drm/card*-*/status 2> /dev/null
+}
+if [ "${KIOSK}" = auto ]; then
+    if monitor_connected && command -v labwc > /dev/null; then
+        KIOSK=y
+    else
+        KIOSK=n
+    fi
+fi
 echo "Installing ${NAME} from ${REPO} for user ${USER_NAME}"
 [ "${DRY}" = y ] && echo "(dry run: nothing is changed)"
 
@@ -171,6 +196,32 @@ run sudo apt-get update
 run sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ${PKGS}
 # Serial access to the MCU (USB) for the service user
 run sudo usermod -aG dialout,tty "${USER_NAME}"
+
+# --- 1b. low memory (1 GB boards) -----------------------------------------
+if [ "${LOWMEM}" = y ]; then
+    say "Low memory settings (${MEM_MB} MB RAM): zram, lean services"
+    run sudo DEBIAN_FRONTEND=noninteractive apt-get install -y zram-tools
+    write_root /etc/default/zramswap <<EOF
+# written by scripts/install-unimo.sh: compressed swap in RAM
+ALGO=zstd
+PERCENT=60
+PRIORITY=100
+EOF
+    write_root "/etc/sysctl.d/90-${NAME}-lowmem.conf" <<EOF
+# written by scripts/install-unimo.sh
+vm.swappiness=100
+vm.vfs_cache_pressure=200
+EOF
+    run sudo systemctl enable zramswap.service
+    run sudo systemctl restart zramswap.service
+    # Services a machine controller does not need
+    for svc in bluetooth hciuart ModemManager triggerhappy avahi-daemon; do
+        if systemctl list-unit-files "${svc}.service" 2> /dev/null \
+                | grep -q "${svc}"; then
+            run sudo systemctl disable --now "${svc}.service" || true
+        fi
+    done
+fi
 
 # --- 2. python environment ------------------------------------------------
 if [ "${BACKEND}" = core ]; then
@@ -435,6 +486,9 @@ if [ "${FIRMWARE}" = y ]; then
          "explicit confirmation)"
 fi
 
+if [ "${KIOSK}" = n ]; then
+    echo "  kiosk: not set up (no monitor or desktop, or --no-kiosk)"
+fi
 if [ "${KIOSK}" = y ]; then
     say "Kiosk: Studio full screen on the local monitor"
     if ! command -v labwc > /dev/null && [ "${DRY}" = n ]; then

@@ -1581,9 +1581,11 @@ function bind() {
     requestAnimationFrame(drawPreview);
   });
   api.addEventListener('status', render);
+  // The first-run wizard must not wait for the core: without a board
+  // the core never gets ready
+  api.addEventListener('wsid', () => maybeFirstRun());
   api.addEventListener('ready', () => {
     store.load();
-    maybeFirstRun();
     printer.tlChecked = false;
     if (machineType() === 'printer') {
       printer.loadHistory();
@@ -1703,6 +1705,7 @@ async function maybeFirstRun() {
   await access.refresh();
   ui.firstRunChecked = true;
   if (wizard.needed() && access.state && access.state.setup_mode) {
+    boot.dismiss();
     wizard.open({ fresh: false });
   }
 }
@@ -1769,7 +1772,10 @@ printer = new PrinterPanel(Object.assign({}, ctx, { send,
 mill = new MillPanel(Object.assign({}, ctx, { send,
   can: (a) => access.can(a) }));
 wizard = new SetupWizard(Object.assign({}, ctx, {
-  store, access, cfg: () => cfgEditor, setLang: (l) => {
+  store, access, cfg: () => cfgEditor,
+  coreService: () => ((ui.branding || {}).name || 'unimo').toLowerCase()
+    + '-core',
+  setLang: (l) => {
     settings.set('lang', l); applyTo(document); render();
     if (!wizard.el.hidden) wizard.render();
   },
