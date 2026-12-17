@@ -55,7 +55,9 @@ def uncomment_spare(text):
     # blocks of the known section kinds and the pin keys in them.
     out, inside, spare = [], False, 0
     for line in text.split('\n'):
-        m = re.match(r'^#\s*\[((?:stepper|extruder|tmc\d+)\S*(?:\s+\S+)?)\]\s*$', line)
+        m = re.match(
+            r'^#\s*\[((?:stepper|extruder|tmc\d+)\S*(?:\s+\S+)?)\]\s*$',
+            line)
         if m:
             name = m.group(1)
             if name in ('stepper_', 'stepper'):
@@ -78,7 +80,8 @@ def uncomment_spare(text):
 def parse(path):
     text = open(path, encoding='utf-8', errors='replace').read()
     text = uncomment_spare(text)
-    cp = configparser.RawConfigParser(strict=False, inline_comment_prefixes=('#',))
+    cp = configparser.RawConfigParser(strict=False,
+                                      inline_comment_prefixes=('#',))
     cp.optionxform = str
     try:
         cp.read_string(text)
@@ -123,12 +126,14 @@ def parse(path):
 
 def main():
     out = {}
-    for path in sorted(glob.glob(os.path.join(ROOT, 'config', 'generic-*.cfg'))):
+    pattern = os.path.join(ROOT, 'config', 'generic-*.cfg')
+    for path in sorted(glob.glob(pattern)):
         fname = os.path.basename(path)
         info = parse(path)
         if not info:
             continue
-        bid = re.sub(r'^generic-|\.cfg$', '', fname).replace('-', '_').replace('.', '_')
+        bid = re.sub(r'^generic-|\.cfg$', '', fname)
+        bid = bid.replace('-', '_').replace('.', '_')
         info.update(name=pretty(fname), file=fname, backend='core')
         out[bid] = info
     dest = os.path.join(ROOT, 'studio', 'app', 'data', 'boards-core.json')

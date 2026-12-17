@@ -12,11 +12,13 @@ REPO = os.path.join(HERE, '..', '..')
 sys.path.insert(0, os.path.join(REPO, 'link', 'studio'))
 import firmware as F  # noqa: E402
 
-DFU = '''dfu-util 0.11
-Found DFU: [0483:df11] ver=2200, devnum=5, cfg=1, intf=0, path="1-1.2", alt=1, name="@Option Bytes   /0x1FF00000/01*128 e", serial="206A32AA5030"
-Found DFU: [0483:df11] ver=2200, devnum=5, cfg=1, intf=0, path="1-1.2", alt=0, name="@Internal Flash   /0x08000000/16*128Kg", serial="206A32AA5030"
-Found Runtime: [1d6b:0002] ver=0000, devnum=1, cfg=1, intf=0, path="1", alt=0, name="UNKNOWN", serial="UNKNOWN"
-'''
+_FOUND = ('Found DFU: [0483:df11] ver=2200, devnum=5, cfg=1, intf=0, '
+          'path="1-1.2", alt=%d, name="%s", serial="206A32AA5030"\n')
+DFU = ('dfu-util 0.11\n'
+       + _FOUND % (1, '@Option Bytes   /0x1FF00000/01*128 e')
+       + _FOUND % (0, '@Internal Flash   /0x08000000/16*128Kg')
+       + 'Found Runtime: [1d6b:0002] ver=0000, devnum=1, cfg=1, intf=0, '
+       'path="1", alt=0, name="UNKNOWN", serial="UNKNOWN"\n')
 
 
 class FirmwareTest(unittest.TestCase):
@@ -32,7 +34,8 @@ class FirmwareTest(unittest.TestCase):
             open(os.path.join(REPO, 'config',
                               'firmware-manta-m8p-v2-usb.config')).read()),
             '0x8020000')
-        self.assertEqual(F.flash_address('CONFIG_FLASH_APPLICATION_ADDRESS=0x8008000\n'), '0x8008000')
+        self.assertEqual(F.flash_address(
+            'CONFIG_FLASH_APPLICATION_ADDRESS=0x8008000\n'), '0x8008000')
         with self.assertRaises(F.FirmwareError):
             F.flash_address('CONFIG_X=y')
 
@@ -57,7 +60,9 @@ class FirmwareTest(unittest.TestCase):
             with self.assertRaises(F.FirmwareError):
                 job.start_flash('yes', '')           # only True counts
             os.makedirs(os.path.join(job.workdir, 'out'))
-            open(os.path.join(job.workdir, 'out', 'klipper.bin'), 'w').write('x')
+            binf = os.path.join(job.workdir, 'out', 'klipper.bin')
+            with open(binf, 'w') as f:
+                f.write('x')
             job.address = '0x8020000'
             with self.assertRaises(F.FirmwareError):
                 job.start_flash(True, '0483:df11; rm -rf /')   # bad id
