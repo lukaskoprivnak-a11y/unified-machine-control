@@ -21,6 +21,13 @@ export const CAM = {
     + '(ASCII DXF). STEP and pipes come later.'],
   cam_imp_loaded: ['Načítané: {file} ({units}), {n} kusov',
     'Loaded: {file} ({units}), {n} parts'],
+  cam_step_h: ['Import modelu STEP (pripravujeme)',
+    'Import a STEP model (coming soon)'],
+  cam_step_pick: ['Vybrať súbor STEP', 'Choose a STEP file'],
+  cam_step_note: ['Import 3D modelov STEP/STP (rozvinutie plechu, výber '
+    + 'rovinnej plochy) pripravujeme. Zatiaľ použi DXF.', 'Importing 3D '
+    + 'STEP/STP models (sheet unfolding, picking a flat face) is planned. '
+    + 'Use DXF for now.'],
   cam_imp_none: ['Zatiaľ nič nenačítané.', 'Nothing loaded yet.'],
   cam_imp_fail: ['Súbor sa nepodarilo prečítať: {err}',
     'Could not read the file: {err}'],

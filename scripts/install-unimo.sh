@@ -364,7 +364,29 @@ provider: systemd_dbus
 validate_service: False
 EOF
 else
-    echo "  moonraker.conf exists, left unchanged"
+    echo "  moonraker.conf exists, existing sections left unchanged"
+fi
+# Updates of Studio through the API server (update manager, web type).
+# Only Studio is listed; the core and the API server are updated with
+# scripts/get-unimo.sh. Appended once (also to an older moonraker.conf).
+STUDIO="${HOME}/${NAME}-studio"
+if [ "${DRY}" = y ]; then
+    echo "  [dry-run] [update_manager ${NAME}-studio] -> moonraker.conf"
+elif ! grep -q '^\[update_manager' "${DATA}/config/moonraker.conf"; then
+    cat >> "${DATA}/config/moonraker.conf" <<EOF
+
+# Updates of the web interface (written by scripts/install-unimo.sh)
+[update_manager]
+enable_auto_refresh: False
+enable_system_updates: False
+
+[update_manager ${NAME}-studio]
+type: web
+channel: beta
+repo: lukaskoprivnak-a11y/unified-machine-control
+path: ${STUDIO}
+EOF
+    echo "  update_manager added to moonraker.conf"
 fi
 
 # --- 4. core service ------------------------------------------------------
@@ -443,6 +465,27 @@ fi
 
 # --- 6. web interface -----------------------------------------------------
 say "Web interface (nginx)"
+# Studio is served from its own folder, which the update manager of the
+# API server replaces with each release (same layout as the release zip)
+VER=$(git -C "${REPO}" describe --tags --abbrev=0 2>/dev/null || true)
+[ -n "${VER}" ] || VER=v0.0.0
+if [ "${DRY}" = y ]; then
+    echo "  [dry-run] ${STUDIO} <- studio/app, branding (${VER})"
+else
+    mkdir -p "${STUDIO}"
+    rm -rf "${STUDIO}/branding"
+    cp -r "${REPO}/studio/app/." "${STUDIO}/"
+    cp -r "${REPO}/branding" "${STUDIO}/branding"
+    cp "${REPO}/COPYING" "${STUDIO}/COPYING"
+    cat > "${STUDIO}/release_info.json" <<EOF
+{
+  "project_name": "unified-machine-control",
+  "project_owner": "lukaskoprivnak-a11y",
+  "version": "${VER}",
+  "asset_name": "unimo-studio.zip"
+}
+EOF
+fi
 write_root "/etc/nginx/sites-available/${NAME}" <<EOF
 # ${NAME} Studio and API proxy (written by scripts/install-unimo.sh)
 upstream ${NAME}_api { server 127.0.0.1:7125; }
@@ -453,10 +496,10 @@ server {
     server_name _;
     client_max_body_size 0;
     proxy_request_buffering off;
-    root ${REPO}/studio/app;
+    root ${STUDIO};
     index index.html;
-    location /branding/ { alias ${REPO}/branding/; }
-    location /studio/branding/ { alias ${REPO}/branding/; }
+    location /branding/ { alias ${STUDIO}/branding/; }
+    location /studio/branding/ { alias ${STUDIO}/branding/; }
     location = /studio { return 301 /; }
     location /studio/ { return 301 /; }
     # Compressed and revalidated (304) instead of "no-store": Studio is
@@ -491,7 +534,7 @@ EOF
 run sudo ln -sf "/etc/nginx/sites-available/${NAME}" \
     "/etc/nginx/sites-enabled/${NAME}"
 run sudo rm -f /etc/nginx/sites-enabled/default
-# nginx (www-data) must be able to read the repository below $HOME
+# nginx (www-data) must be able to read Studio below $HOME
 run chmod o+x "${HOME}"
 if [ "${DRY}" = y ]; then
     echo "  [dry-run] sudo nginx -t"
@@ -586,3 +629,5 @@ fi
 echo "  logs:     ${DATA}/logs/"
 echo "  services: ${CORE_SERVICE}, moonraker, nginx"
 echo "  Log out and in again (group dialout) before using a USB MCU."
+echo "  Board + firmware: wizard, last step (docs/INSTALL.md, step 8);"
+echo "  nothing is written to a board without your confirmation."

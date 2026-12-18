@@ -328,7 +328,11 @@ export class Prepare {
       + '<p>' + e(status) + '</p>'
       + (this.err ? '<p class="cam-err">' + e(this.err) + '</p>' : '')
       + this.warnList(this.warnings)
-      + '<p class="muted">' + e(t('cam_imp_note')) + '</p>';
+      + '<p class="muted">' + e(t('cam_imp_note')) + '</p>'
+      + '<h3>' + e(t('cam_step_h')) + '</h3>'
+      + '<button class="b-dim" disabled>' + e(t('cam_step_pick'))
+      + '</button>'
+      + '<p class="muted">' + e(t('cam_step_note')) + '</p>';
   }
 
   r_parts() {

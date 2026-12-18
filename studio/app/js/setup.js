@@ -329,6 +329,7 @@ export class SetupWizard {
       try { backup = await cfg.backup(g.file); } catch (e) { /* new file */ }
       await cfg.upload(g.file, g.text);
       this.saved = { file: g.file, backup, restarted: false };
+      await c.store.set('machine_type', this.s.machine).catch(() => {});
       c.log(t('su10_save_ok') + ' ' + (backup || '–'));
     } catch (e) {
       this.err = e.message;

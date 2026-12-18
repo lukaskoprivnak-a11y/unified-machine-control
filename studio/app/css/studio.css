@@ -852,3 +852,6 @@ button svg { flex-shrink: 0; }
   padding: 0 10px; }
 .cam-warn { color: var(--warn); margin: 6px 0; padding-left: 20px; }
 .cam-err { color: var(--err); }
+
+/* Kiosk touch screen: no pointer until a real mouse moves */
+html.no-cursor, html.no-cursor * { cursor: none !important; }

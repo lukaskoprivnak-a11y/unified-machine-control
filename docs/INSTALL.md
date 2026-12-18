@@ -113,6 +113,27 @@ adresu. Pri prvom otvorení sa spustí sprievodca (11 krokov): vytvoríš účet
 Správcu, vyberieš typ stroja, dosku, osi, koncáky a periférie a dostaneš
 hotový `printer.cfg`. Nič sa nezapíše na dosku bez tvojho potvrdenia.
 
+### 8. Pripoj dosku BTT a nahraj firmvér
+
+Robí sa to v sprievodcovi, v poslednom kroku „Súhrn a inštalácia na
+dosku“. Nič sa nenahrá samo, každý zápis potvrdzuješ ty.
+
+1. Dosku (napr. Manta M8P v2) pripoj USB-C káblom (dátovým, nie iba
+   nabíjacím) k Raspberry Pi. Stroj nechaj bez pohonu a bez
+   nebezpečného zapojenia (vreteno, plazma, ohrev vypnuté).
+2. V kroku „Súhrn a inštalácia“ ulož config a stlač „Skompilovať firmvér“.
+   Kompilácia na malom Pi trvá niekoľko minút.
+3. Uveď dosku do režimu DFU (BOOT jumper alebo tlačidlo podľa návodu
+   dosky) a stlač „Hľadať dosku“. Doska sa zobrazí ako zariadenie
+   `0483:df11` (overíš aj príkazom `lsusb`).
+4. Stlač „Nahrať na dosku“ a potvrď okno. Počas zápisu neodpájaj USB ani
+   napájanie. Potom vyber BOOT jumper, dosku reštartuj a v kroku „Zistiť
+   adresu dosky“ ju nájdi (`/dev/serial/by-id/…`).
+
+Vrátenie: doska sa dá vždy znova uviesť do DFU a nahrať iný firmvér.
+Skompilovať firmvér vopred môžeš aj z príkazového riadka:
+`scripts/install-unimo.sh --build-firmware` (iba kompiluje, nenahráva).
+
 ### Možnosti inštalácie
 
 Za príkaz pridaj `-s -- <voľby>`:
@@ -156,7 +177,10 @@ citeľne rýchlejšia.
 
 ### Aktualizácia a odinštalovanie
 
-Aktualizácia Studia ide cez Nastavenia → Aktualizácie. Skript môžeš
+Aktualizácia Studia ide cez Nastavenia → Aktualizácie (inštalátor ju
+nastaví do `moonraker.conf`; staršiu inštaláciu doplníš tak, že
+inštalátor spustíš znova). Jadro a API server sa aktualizujú skriptom
+`scripts/get-unimo.sh`. Skript môžeš
 spustiť znova, je bezpečné ho opakovať a nikdy neprepíše existujúci
 `printer.cfg`.
 
@@ -284,6 +308,27 @@ administrator account, choose machine type, board, axes, limit switches
 and peripherals and get a ready `printer.cfg`. Nothing is written to the
 board without your confirmation.
 
+### 8. Connect the BTT board and write the firmware
+
+Done in the wizard, in its last step "Summary and install to board".
+Nothing is written by itself, you confirm every write.
+
+1. Connect the board (e.g. Manta M8P v2) with a USB-C data cable (not
+   charge only) to the Raspberry Pi. Keep the machine unpowered and
+   nothing dangerous connected (spindle, plasma, heaters off).
+2. In the step "Summary and install" save the config and press
+   "Compile firmware". Compiling on a small Pi takes several minutes.
+3. Put the board in DFU mode (BOOT jumper or button, see the board
+   manual) and press "Find board". It shows up as device `0483:df11`
+   (also visible with `lsusb`).
+4. Press "Write to board" and confirm. Do not unplug USB or power while
+   writing. Then remove the BOOT jumper, restart the board and use
+   "Detect board address" to find it (`/dev/serial/by-id/…`).
+
+Way back: the board can always be put into DFU again to write another
+firmware. You can compile ahead from the command line:
+`scripts/install-unimo.sh --build-firmware` (compiles only, never writes).
+
 ### Install options
 
 Add `bash -s -- <options>` after the pipe:
@@ -326,7 +371,10 @@ SSD or a good SD card (A1/A2) is clearly faster.
 
 ### Updating
 
-Update Studio under Settings → Updates. You can run the script again, it
+Update Studio under Settings → Updates (the installer sets it up in
+`moonraker.conf`; for an older install run the installer again). The
+core and API server are updated with `scripts/get-unimo.sh`. You can run
+the script again, it
 is safe to repeat and never overwrites an existing `printer.cfg`.
 
 ### Troubleshooting

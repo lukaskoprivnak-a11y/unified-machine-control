@@ -22,6 +22,7 @@ import { PrinterPanel } from './printer.js';
 import { MillPanel } from './mill.js';
 import { SetupWizard } from './setup.js';
 import { Boot } from './boot.js';
+import { initKiosk } from './kiosk.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -84,8 +85,21 @@ function setHtml(el, html) {
   return true;
 }
 
+// The type reported by the core wins; while the core is not running
+// (no board yet) the type remembered from the setup wizard is used
 function machineType() {
-  return (api.status.machine || {}).type || 'printer';
+  return (api.status.machine || {}).type
+    || store.get('machine_type', '') || 'printer';
+}
+
+// Remember the type the core reports (guarded: one write per change)
+function rememberMachineType() {
+  const ty = (api.status.machine || {}).type;
+  if (ty && ty !== store.get('machine_type', '')
+      && ty !== rememberMachineType.sent) {
+    rememberMachineType.sent = ty;
+    store.set('machine_type', ty).catch(() => {});
+  }
 }
 
 // Backend of the machine: the Unimo core, or a FluidNC board through
@@ -234,6 +248,7 @@ function render() {
   if (ui.tab === 'print') printer.render();
   if (ui.tab === 'tools') mill.render();
   mill.renderBanner();
+  rememberMachineType();
   renderTabs();
   drawPreview();
 }
@@ -928,7 +943,7 @@ function tabAllowed(tab) {
 
 function renderTabs() {
   // Machine type unknown yet (connecting): keep the tabs as they are
-  if (!api.status.machine) return;
+  if (!api.status.machine && !store.get('machine_type', '')) return;
   document.querySelectorAll('#tabs [data-tab]').forEach((b) => {
     b.hidden = !tabAllowed(b.dataset.tab);
   });
@@ -1706,6 +1721,7 @@ function pickIllustration() {
 // First start: no administrator and no finished wizard -> wizard
 async function maybeFirstRun() {
   if (ui.firstRunChecked) return;
+  initKiosk();
   await store.load();
   await access.refresh();
   ui.firstRunChecked = true;

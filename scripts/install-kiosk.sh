@@ -39,7 +39,7 @@
 #                       of its three input nodes only one reports touch)
 #   --gpu               let chromium use the GPU (default: software
 #                       rendering, which is reliable on a Pi 4 with 1 GB)
-#   --url <url>         page to open (default http://localhost/)
+#   --url <url>         page to open (default http://localhost/?kiosk=1)
 #   --remove            remove the kiosk (service, wrapper, touch rule)
 #   --force             also when a desktop display manager is enabled
 #   --dry-run           print what would be done, change nothing
@@ -55,7 +55,7 @@ if [ -f "${HERE}/../branding/branding.json" ]; then
         "${HERE}/../branding/branding.json" | head -n1 | tr '[:upper:]' '[:lower:]')
     [ -n "${N}" ] && NAME="${N}"
 fi
-MODE=""; HDMI=HDMI-A-1; ROT=""; MATRIX=""; URL="http://localhost/"
+MODE=""; HDMI=HDMI-A-1; ROT=""; MATRIX=""; URL="http://localhost/?kiosk=1"
 REMOVE=n; FORCE=n; DRY=n; GPU=n; KEEPOTHER=n; FORCEEDID=n; EDID=y; TFIX=auto
 usage() { sed -n '/^# Options:/,/^# Safe/p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
