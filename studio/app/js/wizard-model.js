@@ -1,4 +1,4 @@
-// Unimo Studio: model of the first-run setup wizard (new, 11 steps)
+// Unimo Studio: model of the first-run setup wizard (new, 12 steps)
 //
 // Copyright (C) 2026  LuKo
 //
@@ -12,7 +12,7 @@
 // setup-model.js.
 import { stepsPerMm, travelPerRev, round3 } from './setup-model.js';
 
-export const STEP_COUNT = 11;
+export const STEP_COUNT = 12;
 export const MACHINE_TYPES = [
   { id: 'plasma', ready: true }, { id: 'laser', ready: false },
   { id: 'lathe', ready: false }, { id: 'printer', ready: false },

@@ -90,7 +90,7 @@ ssh pi@unimo.local
 Spusti inštaláciu (jeden príkaz):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.5-rc/scripts/get-unimo.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.6-rc/scripts/get-unimo.sh | bash
 ```
 
 Skript skontroluje systém, stiahne Unimo a nainštaluje jadro (Unimo Core),
@@ -109,7 +109,7 @@ alebo reštartuj: `sudo reboot`.
 ![Otvorenie](img/install/07-open.svg)
 
 V prehliadači na počítači alebo telefóne v tej istej sieti otvor vypísanú
-adresu. Pri prvom otvorení sa spustí sprievodca (11 krokov): vytvoríš účet
+adresu. Pri prvom otvorení sa spustí sprievodca (12 krokov): vytvoríš účet
 Správcu, vyberieš typ stroja, dosku, osi, koncáky a periférie a dostaneš
 hotový `printer.cfg`. Nič sa nezapíše na dosku bez tvojho potvrdenia.
 Heslo Správcu má **iba číslice (8 až 12)**, lebo prihlasovacie pole má
@@ -119,13 +119,13 @@ záloha sa ukladá, návrat `--restore`); sprievodca sa spustí znova.
 
 ### 8. Pripoj dosku BTT a nahraj firmvér
 
-Robí sa to v sprievodcovi, v poslednom kroku „Súhrn a inštalácia na
-dosku“. Nič sa nenahrá samo, každý zápis potvrdzuješ ty.
+Robí sa to v sprievodcovi, v kroku 11 „Pripojenie dosky a nahratie
+firmvéru“ (config uložíš v kroku 10). Nič sa nenahrá samo, každý zápis potvrdzuješ ty.
 
 1. Dosku (napr. Manta M8P v2) pripoj USB-C káblom (dátovým, nie iba
    nabíjacím) k Raspberry Pi. Stroj nechaj bez pohonu a bez
    nebezpečného zapojenia (vreteno, plazma, ohrev vypnuté).
-2. V kroku „Súhrn a inštalácia“ ulož config a stlač „Skompilovať firmvér“.
+2. V kroku 10 ulož config, v kroku 11 stlač „Skompilovať firmvér“.
    Kompilácia na malom Pi trvá niekoľko minút.
 3. Uveď dosku do režimu DFU (BOOT jumper alebo tlačidlo podľa návodu
    dosky) a stlač „Hľadať dosku“. Doska sa zobrazí ako zariadenie
@@ -286,7 +286,7 @@ ssh pi@unimo.local
 Run the installation (one command):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.5-rc/scripts/get-unimo.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.6-rc/scripts/get-unimo.sh | bash
 ```
 
 The script checks the system, downloads Unimo and installs the core
@@ -307,7 +307,7 @@ board), or reboot: `sudo reboot`.
 ![Open](img/install/07-open.svg)
 
 Open the printed address in a browser on a computer or phone in the same
-network. The first visit starts the wizard (11 steps): you create the
+network. The first visit starts the wizard (12 steps): you create the
 administrator account, choose machine type, board, axes, limit switches
 and peripherals and get a ready `printer.cfg`. Nothing is written to the
 board without your confirmation. The administrator password is **digits
@@ -318,14 +318,14 @@ only, a backup is kept, undo with `--restore`); the wizard starts again.
 
 ### 8. Connect the BTT board and write the firmware
 
-Done in the wizard, in its last step "Summary and install to board".
+Done in the wizard, in step 11 "Connect the board and write the
+firmware" (you save the config in step 10).
 Nothing is written by itself, you confirm every write.
 
 1. Connect the board (e.g. Manta M8P v2) with a USB-C data cable (not
    charge only) to the Raspberry Pi. Keep the machine unpowered and
    nothing dangerous connected (spindle, plasma, heaters off).
-2. In the step "Summary and install" save the config and press
-   "Compile firmware". Compiling on a small Pi takes several minutes.
+2. In step 10 save the config, in step 11 press "Compile firmware". Compiling on a small Pi takes several minutes.
 3. Put the board in DFU mode (BOOT jumper or button, see the board
    manual) and press "Find board". It shows up as device `0483:df11`
    (also visible with `lsusb`).

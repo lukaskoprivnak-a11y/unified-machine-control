@@ -89,7 +89,17 @@ function setHtml(el, html) {
 // (no board yet) the type remembered from the setup wizard is used
 function machineType() {
   return (api.status.machine || {}).type
-    || store.get('machine_type', '') || 'printer';
+    || store.get('machine_type', '') || wizardMachine() || 'printer';
+}
+
+// Machine type chosen in an unfinished setup wizard
+function wizardMachine() {
+  try {
+    const p = store.get('setup_progress_v2', null);
+    const o = typeof p === 'string' ? JSON.parse(p) : p;
+    return o && ['printer', 'mill', 'plasma', 'laser', 'arm']
+      .includes(o.machine) && o.step >= 3 ? o.machine : '';
+  } catch (e) { return ''; }
 }
 
 // Remember the type the core reports (guarded: one write per change)
@@ -943,7 +953,8 @@ function tabAllowed(tab) {
 
 function renderTabs() {
   // Machine type unknown yet (connecting): keep the tabs as they are
-  if (!api.status.machine && !store.get('machine_type', '')) return;
+  if (!api.status.machine && !store.get('machine_type', '')
+      && !wizardMachine()) return;
   document.querySelectorAll('#tabs [data-tab]').forEach((b) => {
     b.hidden = !tabAllowed(b.dataset.tab);
   });

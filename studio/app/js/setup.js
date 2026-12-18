@@ -1,4 +1,4 @@
-// Unimo Studio: first-run setup wizard (11 steps)
+// Unimo Studio: first-run setup wizard (12 steps)
 //
 // Copyright (C) 2026  LuKo
 //
@@ -7,7 +7,7 @@
 // Replaces the older wizard.js. Steps: 1 welcome + administrator,
 // 2 machine type, 3 board, 4-6 axes X Y Z, 7 more axes, 8 limit
 // switches, 9 peripherals, 10 summary + install to the board,
-// 11 done. The state (wizard-model.js) is saved after every change in
+// 11 connect the board + firmware, 12 done. The state (wizard-model.js) is saved after every change in
 // the machine database, so a power cut continues where it stopped; the
 // administrator password is never saved, it goes to the API server once.
 // Nothing is written to the machine or the board without a click on the
@@ -138,6 +138,11 @@ export class SetupWizard {
     const text = W.serialize(this.s);
     try { localStorage.setItem(LOCAL_KEY, text); } catch (e) { /* none */ }
     this.ctx.store.set(PROGRESS_KEY, text).catch(() => {});
+    // The chosen machine type decides the tabs before any core runs
+    if (this.s.step >= 3
+        && this.ctx.store.get('machine_type', '') !== this.s.machine) {
+      this.ctx.store.set('machine_type', this.s.machine).catch(() => {});
+    }
   }
 
   // ---------------------------------------------------------- state edit
@@ -852,6 +857,18 @@ export class SetupWizard {
           ? ' disabled' : '') + '>' + t('su10_restart') + '</button>');
     }
     if (g.file !== 'printer.cfg') form += this.msg('warn', t('su10_no_core'));
+    return { form, art: this.art('<div class="su-usb">USB</div>'
+      + boardSvg(b, [], false), t('su10_conn')), label: t('su_next') };
+  }
+
+  // Connect the control board (e.g. BTT Manta M8P v2) and write firmware
+  step11() {
+    const s = this.s;
+    const b = this.cat.boards[s.board];
+    let form = '<h2>' + t('su11b_h') + '</h2><ol class="su-list">'
+      + '<li>' + t('su11b_1') + '</li><li>' + t('su11b_2') + '</li>'
+      + '<li>' + t('su11b_3') + '</li><li>' + t('su11b_4') + '</li></ol>'
+      + this.msg('warn', t('su11b_safe'));
     // firmware (Unimo Core boards)
     if (b && b.backend === 'core' && ['stm32', 'rp2040'].includes(b.family)) {
       const fw = this.fw;
@@ -886,11 +903,14 @@ export class SetupWizard {
         + this.esc(s.mcu_serial || (fw.serial.length ? t('su10_serial_none')
           : '–')) + '</span></div>';
     }
+    else {
+      form += this.msg('warn', t('su11b_nofw'));
+    }
     return { form, art: this.art('<div class="su-usb">USB</div>'
       + boardSvg(b, [], false), t('su10_conn')), label: t('su_next') };
   }
 
-  step11() {
+  step12() {
     const s = this.s;
     const homing = W.activeAxes(s).every((a) => s.axes[a].es.port
       || s.axes[a].es.pin || s.axes[a].es.kind === 'sensorless');

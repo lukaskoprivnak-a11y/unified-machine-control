@@ -4,12 +4,15 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //
-// Active only when the page is opened with ?kiosk=1 (the kiosk wrapper
-// does that). The pointer is hidden at start and while the screen is
+// Active when the page is opened with ?kiosk=1 or on localhost (the
+// kiosk does both). The pointer is hidden at start and while the screen is
 // touched; it shows again when a real mouse moves.
 const FLAG = 'unimo_kiosk';
 
-export function isKiosk(search, storage) {
+// host: the page is opened on the machine itself (the kiosk uses
+// http://localhost/), so no flag in the URL is needed
+export function isKiosk(search, storage, host) {
+  if (host === 'localhost' || host === '127.0.0.1') return true;
   if (/(^|[?&])kiosk=1(&|$)/.test(search || '')) {
     try { storage.setItem(FLAG, '1'); } catch (e) { /* private mode */ }
     return true;
@@ -18,7 +21,7 @@ export function isKiosk(search, storage) {
 }
 
 export function initKiosk() {
-  if (!isKiosk(location.search, sessionStorage)) return false;
+  if (!isKiosk(location.search, sessionStorage, location.hostname)) return false;
   const root = document.documentElement;
   const hide = () => root.classList.add('no-cursor');
   hide();

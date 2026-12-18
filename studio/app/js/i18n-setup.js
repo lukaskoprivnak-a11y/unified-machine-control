@@ -212,6 +212,28 @@ export const SETUP = {
     + 'copy out/klipper.bin as firmware.bin to the SD card and restart '
     + 'the board.'],
   // step 11
+  su11b_h: ['Pripojenie dosky a nahratie firmvéru',
+    'Connect the board and write the firmware'],
+  su11b_1: ['Dosku (napr. BTT Manta M8P v2) pripoj USB-C káblom k '
+    + 'Raspberry Pi (dátový kábel, nie iba nabíjací).', 'Connect the board '
+    + '(e.g. BTT Manta M8P v2) with a USB-C cable to the Raspberry Pi (data '
+    + 'cable, not charge only).'],
+  su11b_2: ['Stlač „Skompilovať firmvér“ (na malom Pi trvá niekoľko minút).',
+    'Press "Compile firmware" (takes several minutes on a small Pi).'],
+  su11b_3: ['Uveď dosku do režimu DFU (BOOT jumper alebo tlačidlo) a stlač '
+    + '„Hľadať dosku“.', 'Put the board in DFU mode (BOOT jumper or button) '
+    + 'and press "Find board".'],
+  su11b_4: ['Stlač „Nahrať na dosku“ a potvrď. Potom vyber BOOT jumper a '
+    + 'nájdi adresu dosky.', 'Press "Write to board" and confirm. Then '
+    + 'remove the BOOT jumper and find the board address.'],
+  su11b_safe: ['Nič sa nenahrá samo, každý zápis potvrdzuješ ty. Stroj '
+    + 'nechaj bez pohonu a vreteno, plazmu a ohrev vypnuté.', 'Nothing is '
+    + 'written by itself, you confirm every write. Keep the machine '
+    + 'unpowered and spindle, plasma and heaters off.'],
+  su11b_nofw: ['Pre vybranú dosku sa firmvér tu nenahráva (nevybraná doska, '
+    + 'iná rodina čipov alebo FluidNC). Tento krok môžeš preskočiť.', 'No '
+    + 'firmware is written here for the chosen board (none chosen, another '
+    + 'chip family or FluidNC). You can skip this step.'],
   su11_h: ['Hotovo', 'All done'],
   su11_online: ['Doska je online.', 'Board is online.'],
   su11_offline: ['Doska zatiaľ nie je online. Skontroluj USB a adresu dosky.',

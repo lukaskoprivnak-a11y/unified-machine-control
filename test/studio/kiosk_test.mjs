@@ -24,3 +24,9 @@ test('other queries do not enable the kiosk', () => {
   assert.equal(isKiosk('?x=kiosk=1', mem()), false);
   assert.equal(isKiosk('?kiosk=0', mem()), false);
 });
+
+test('localhost is the kiosk, a remote address is not', () => {
+  assert.equal(isKiosk('', mem(), 'localhost'), true);
+  assert.equal(isKiosk('', mem(), '127.0.0.1'), true);
+  assert.equal(isKiosk('', mem(), '192.168.1.188'), false);
+});
