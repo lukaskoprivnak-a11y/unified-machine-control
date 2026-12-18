@@ -172,6 +172,7 @@ exec chromium ${GPUFLAG} --ozone-platform=wayland --kiosk --noerrdialogs \\
     --disable-features=Translate --overscroll-history-navigation=0 \\
     --password-store=basic --touch-events=enabled \\
     --user-data-dir=\${HOME}/.cache/${SVC} --disk-cache-size=33554432 \\
+    --disk-cache-dir=/dev/shm/${SVC}-cache \\
     --renderer-process-limit=1 --disable-pinch \\
     --force-device-scale-factor=1 "\$URL"
 EOF

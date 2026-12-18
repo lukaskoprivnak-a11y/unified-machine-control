@@ -144,6 +144,16 @@ Ak je dotyk otočený, použi `--touch-rotate 90` (alebo 180, 270).
 Odstránenie: `./scripts/install-kiosk.sh --remove`. Záznam:
 `journalctl -u unimo-kiosk -b`.
 
+### Rýchlejší štart malého Pi
+
+Na Pi 4 s 1 GB a pomalým USB diskom pomôže `./scripts/tune-pi.sh`: vypne
+čakanie na sieť pri štarte (asi 6 s), cloud-init po prvom spustení (asi 8 s,
+len ak sú sieťové nastavenia uložené natrvalo), upower a nastaví výkonový
+režim procesora. Všetko sa vráti príkazom `./scripts/tune-pi.sh --undo`.
+Najväčší vplyv na odozvu má samotný disk: USB 2.0 kľúč je veľmi pomalý
+na náhodné zápisy, SSD na USB 3 alebo kvalitná SD karta (A1/A2) je
+citeľne rýchlejšia.
+
 ### Aktualizácia a odinštalovanie
 
 Aktualizácia Studia ide cez Nastavenia → Aktualizácie. Skript môžeš
@@ -303,6 +313,16 @@ sudo reboot
 (`video=HDMI-A-1:…D`, turns the connector on even without a monitor). If the monitor is in the second micro HDMI port (farther from USB-C), add `--hdmi HDMI-A-2`; the other port is switched off, otherwise cage stretches the page over two outputs and you only see half of it. If the touch is rotated, use
 `--touch-rotate 90` (or 180, 270). Remove with
 `./scripts/install-kiosk.sh --remove`. Log: `journalctl -u unimo-kiosk -b`.
+
+### Faster start of a small Pi
+
+On a Pi 4 with 1 GB and a slow USB disk `./scripts/tune-pi.sh` helps: it
+turns off the wait for the network at start (about 6 s), cloud-init after
+the first start (about 8 s, only when the network settings are stored
+permanently), upower, and sets the CPU governor to performance. Everything
+is reverted by `./scripts/tune-pi.sh --undo`. The disk itself matters most
+for responsiveness: a USB 2.0 stick is very slow at random writes, a USB 3
+SSD or a good SD card (A1/A2) is clearly faster.
 
 ### Updating
 
