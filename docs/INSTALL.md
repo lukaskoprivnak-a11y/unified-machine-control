@@ -134,11 +134,16 @@ firmvéru“ (config uložíš v kroku 10). Nič sa nenahrá samo, každý zápi
    napájanie. Potom vyber BOOT jumper, dosku reštartuj a v kroku „Zistiť
    adresu dosky“ ju nájdi (`/dev/serial/by-id/…`).
 
-Manta M8P v2: USB-C vedie na USB hub dosky, nie priamo na STM32. Zariadenie
-`1a86:7523` (CH340) je konzola Raspberry Pi, nie STM32. STM32 sa ukáže ako
-`0483:df11` až po podržaní BOOT a stlačení RESET; ak vidíš len CH340, doska
-do DFU nevstúpila (skontroluj `lsusb -t`). Náhrada: SD karta (`klipper.bin`
-premenuj na `firmware.bin`, vyžaduje bootloader dosky).
+Manta M8P v2: USB-C **nevedie** na STM32. Podľa schémy BTT ide cez prepínač
+„UART to USB“ na mostík CH340E (konzola CM4, v `lsusb` `1a86:7523`) alebo
+(prepínač USB-OTG) na CM4. USB STM32 ide len na USB hub dosky, ktorého výstup
+vedie iba do pätice CM4/CB1. Bez CM4 sa preto `0483:df11` ani Klipper cez USB-C
+nezobrazí. Možnosti: osaď CM4/CB1 (zamýšľaný spôsob), alebo UART (USART1,
+PA10/PA9 na hlavičke TFT, GPIO14/15 externého Pi, firmvér
+`config/firmware-manta-m8p-v2-uart.config`, v `printer.cfg` `serial:
+/dev/ttyAMA0`, `baud: 250000`), alebo CAN. Bootloader/firmvér do STM32 bez CM4:
+SD karta (`klipper.bin` premenuj na `firmware.bin`, doska musí mať bootloader
+BTT) alebo SWD.
 
 Vrátenie: doska sa dá vždy znova uviesť do DFU a nahrať iný firmvér.
 Skompilovať firmvér vopred môžeš aj z príkazového riadka:
@@ -342,12 +347,17 @@ Nothing is written by itself, you confirm every write.
    writing. Then remove the BOOT jumper, restart the board and use
    "Detect board address" to find it (`/dev/serial/by-id/…`).
 
-Manta M8P v2: the USB-C goes to the board's USB hub, not straight to the
-STM32. The `1a86:7523` (CH340) device is the Raspberry Pi console, not the
-STM32. The STM32 shows up as `0483:df11` only after holding BOOT and
-pressing RESET; if you see only the CH340 the board did not enter DFU
-(check `lsusb -t`). Fallback: SD card (rename `klipper.bin` to
-`firmware.bin`, needs the board's bootloader).
+Manta M8P v2: the USB-C does **not** reach the STM32. By the BTT schematic
+it goes through the "UART to USB" switch to the CH340E bridge (CM4 console,
+`1a86:7523` in `lsusb`) or (USB-OTG switch) to the CM4. The STM32 USB goes
+only to the on-board USB hub whose upstream port leads only to the CM4/CB1
+socket. Without a CM4, `0483:df11` and Klipper therefore never show up over
+the USB-C. Options: fit the CM4/CB1 (the intended way), or UART (USART1,
+PA10/PA9 on the TFT header, GPIO14/15 of an external Pi, firmware
+`config/firmware-manta-m8p-v2-uart.config`, `serial: /dev/ttyAMA0` and
+`baud: 250000` in `printer.cfg`), or CAN. Bootloader/firmware into the STM32
+without a CM4: SD card (rename `klipper.bin` to `firmware.bin`, the board
+needs the BTT bootloader) or SWD.
 
 Way back: the board can always be put into DFU again to write another
 firmware. You can compile ahead from the command line:
