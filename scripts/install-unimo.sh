@@ -32,11 +32,16 @@
 #                       telnet, e.g. /dev/ttyUSB0 (files still need WiFi)
 #   --machine <type>    machine type for the FluidNC bridge: plasma
 #                       (default), laser or mill
-#   --kiosk             Raspberry Pi OS with desktop: log in on its own
-#                       and open Studio full screen on the local monitor
-#                       (touch screen), no screen blanking. Default is
-#                       "auto": only when a monitor is connected and the
-#                       desktop (labwc) is installed
+#   --kiosk             Studio full screen on the local monitor (touch
+#                       screen) of Raspberry Pi OS Lite: cage + chromium,
+#                       see scripts/install-kiosk.sh. Default is "auto":
+#                       when a monitor is connected or a USB touch screen
+#                       is found (a HDMI to VGA adapter without EDID does
+#                       not report a monitor)
+#   --kiosk-mode <WxH>  fixed video mode for the kiosk, e.g. 1280x1024
+#                       (forces the connector on; for VGA adapters)
+#   --kiosk-hdmi <port> HDMI-A-1 (default) or HDMI-A-2
+#   --touch-rotate <d>  rotate the touch axes: 90, 180 or 270
 #   --no-kiosk          never set up the kiosk
 #   --low-memory        zram swap and a lean system for 1 GB of RAM; on by
 #                       default when the machine has less than 1.5 GB
@@ -69,6 +74,7 @@ MOONRAKER_URL="https://github.com/Arksine/moonraker.git"
 SAMPLE="sample-plasma-table-manta-m8p-v2.cfg"
 CM4=n; STATIC_IP=""; GATEWAY=""; DNS=""; FIRMWARE=n; START=y; DRY=n
 BACKEND=core; FNC_HOST=""; FNC_SERIAL=""; FNC_MACHINE=plasma; KIOSK=auto
+KIOSK_ARGS=""
 LOWMEM=auto
 
 usage() { sed -n '/^# Options:/,/^# What it does/p' "$0" | sed 's/^# \?//'; }
@@ -87,6 +93,9 @@ while [ $# -gt 0 ]; do
         --machine) FNC_MACHINE="$2"; shift;;
         --kiosk) KIOSK=y;;
         --no-kiosk) KIOSK=n;;
+        --kiosk-mode) KIOSK_ARGS="${KIOSK_ARGS} --mode $2"; shift;;
+        --kiosk-hdmi) KIOSK_ARGS="${KIOSK_ARGS} --hdmi $2"; shift;;
+        --touch-rotate) KIOSK_ARGS="${KIOSK_ARGS} --touch-rotate $2"; shift;;
         --low-memory) LOWMEM=y;;
         --no-low-memory) LOWMEM=n;;
         --no-start) START=n;;
@@ -168,8 +177,18 @@ fi
 monitor_connected() {
     grep -qx connected /sys/class/drm/card*-*/status 2> /dev/null
 }
+# USB touch screen (a VGA adapter without EDID reports no monitor)
+touchscreen_present() {
+    command -v udevadm > /dev/null && udevadm info --export-db 2> /dev/null \
+        | grep -q '^E: ID_INPUT_TOUCHSCREEN=1'
+}
+desktop_installed() {
+    systemctl is-enabled lightdm.service greetd.service gdm3.service \
+        sddm.service > /dev/null 2>&1
+}
 if [ "${KIOSK}" = auto ]; then
-    if monitor_connected && command -v labwc > /dev/null; then
+    if { monitor_connected || touchscreen_present; } \
+            && ! desktop_installed; then
         KIOSK=y
     else
         KIOSK=n
@@ -190,7 +209,6 @@ else
     PKGS="${PKGS} python3-serial"
 fi
 PKGS="${PKGS} nginx curl"
-[ "${KIOSK}" = y ] && PKGS="${PKGS} chromium"
 # Resume after an interrupted run: finish half configured packages
 run sudo dpkg --configure -a || true
 run sudo apt-get update
@@ -521,40 +539,13 @@ if [ "${FIRMWARE}" = y ]; then
 fi
 
 if [ "${KIOSK}" = n ]; then
-    echo "  kiosk: not set up (no monitor or desktop, or --no-kiosk)"
+    echo "  kiosk: not set up (no monitor or touch screen found, a desktop"\
+         "is installed, or --no-kiosk). Force it with --kiosk"
 fi
 if [ "${KIOSK}" = y ]; then
     say "Kiosk: Studio full screen on the local monitor"
-    if ! command -v labwc > /dev/null && [ "${DRY}" = n ]; then
-        echo "  labwc not found: needs Raspberry Pi OS with desktop"; exit 1
-    fi
-    # Desktop with automatic login, no screen blanking
-    run sudo raspi-config nonint do_boot_behaviour B4
-    run sudo raspi-config nonint do_blanking 1
-    run mkdir -p "${HOME}/.config/labwc" "${HOME}/.local/bin"
-    KIOSK_BIN="${HOME}/.local/bin/${NAME}-kiosk"
-    write_user "${KIOSK_BIN}" <<'EOF'
-#!/bin/sh
-# Studio in kiosk mode (written by scripts/install-unimo.sh)
-# Wait for the web server, then open Studio full screen
-i=0
-while [ $i -lt 60 ] && ! curl -fs -o /dev/null http://localhost/; do
-    i=$((i + 1)); sleep 1
-done
-exec chromium --kiosk --noerrdialogs --disable-infobars \
-    --no-first-run --disable-session-crashed-bubble \
-    --disable-features=Translate --overscroll-history-navigation=0 \
-    --disable-pinch --password-store=basic http://localhost/
-EOF
-    run chmod +x "${KIOSK_BIN}"
-    AUTO="${HOME}/.config/labwc/autostart"
-    if [ "${DRY}" = y ]; then
-        echo "  [dry-run] add ${KIOSK_BIN} to ${AUTO}"
-    elif ! grep -q "${NAME}-kiosk" "${AUTO}" 2>/dev/null; then
-        echo "${KIOSK_BIN} &" >> "${AUTO}"
-    fi
-    echo "  active after a reboot; touch mapping and resolution:"\
-         "docs/design/fluidnc-rpi4-instalacia.md"
+    # shellcheck disable=SC2086
+    run "${REPO}/scripts/install-kiosk.sh" ${KIOSK_ARGS}
 fi
 
 # --- start ----------------------------------------------------------------

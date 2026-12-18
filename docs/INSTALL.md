@@ -126,6 +126,24 @@ Voľby (`scripts/install-unimo.sh --help`): `--cm4` (CM4 priamo na Mante),
 `--kiosk` / `--no-kiosk`, `--low-memory` / `--no-low-memory`, `--dry-run`
 (len vypíše, čo by urobil).
 
+### Kiosk: Studio na lokálnom monitore s dotykom
+
+Na Raspberry Pi OS Lite (bez desktopu) sa Studio dá zobraziť na celú
+obrazovku pripojeného monitora (cage + chromium, odľahčené pre 1 GB RAM).
+Inštalátor to zapne sám, keď nájde monitor alebo USB dotykovú obrazovku.
+Redukcia HDMI na VGA bez EDID monitor nehlási, preto ho vynútiš:
+
+```
+cd ~/unified-machine-control && ./scripts/install-kiosk.sh --mode 1280x1024
+sudo reboot
+```
+
+`--mode` zapíše pevné rozlíšenie do `cmdline.txt` (`video=HDMI-A-1:…D`,
+zapne konektor aj bez monitora). Druhý micro HDMI port je `--hdmi HDMI-A-2`.
+Ak je dotyk otočený, použi `--touch-rotate 90` (alebo 180, 270).
+Odstránenie: `./scripts/install-kiosk.sh --remove`. Záznam:
+`journalctl -u unimo-kiosk -b`.
+
 ### Aktualizácia a odinštalovanie
 
 Aktualizácia Studia ide cez Nastavenia → Aktualizácie. Skript môžeš
@@ -268,6 +286,24 @@ Options (`scripts/install-unimo.sh --help`): `--cm4` (CM4 directly on the
 Manta), `--static-ip`, `--backend fluidnc --fluidnc-host <ip>` (FluidNC
 board), `--kiosk` / `--no-kiosk`, `--low-memory` / `--no-low-memory`,
 `--dry-run` (only prints what it would do).
+
+### Kiosk: Studio on the local monitor with touch
+
+On Raspberry Pi OS Lite (no desktop) Studio can fill the screen of a
+connected monitor (cage + chromium, lean for 1 GB of RAM). The installer
+sets it up by itself when it finds a monitor or a USB touch screen. A
+HDMI to VGA adapter without EDID reports no monitor, so force it:
+
+```
+cd ~/unified-machine-control && ./scripts/install-kiosk.sh --mode 1280x1024
+sudo reboot
+```
+
+`--mode` writes a fixed resolution into `cmdline.txt`
+(`video=HDMI-A-1:…D`, turns the connector on even without a monitor). The
+second micro HDMI port is `--hdmi HDMI-A-2`. If the touch is rotated, use
+`--touch-rotate 90` (or 180, 270). Remove with
+`./scripts/install-kiosk.sh --remove`. Log: `journalctl -u unimo-kiosk -b`.
 
 ### Updating
 
