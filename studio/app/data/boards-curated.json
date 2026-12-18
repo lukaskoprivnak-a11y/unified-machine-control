@@ -69,6 +69,25 @@
      "dir": "PG12",
      "enable": "!PG15",
      "stop": "PF0"
+    },
+    {
+     "id": "M6",
+     "step": "PG9",
+     "dir": "PD7",
+     "enable": "!PG11",
+     "stop": "PC15"
+    },
+    {
+     "id": "M7",
+     "step": "PD4",
+     "dir": "PD3",
+     "enable": "!PD6"
+    },
+    {
+     "id": "M8",
+     "step": "PC7",
+     "dir": "PC8",
+     "enable": "!PD2"
     }
    ],
    "inputs": [

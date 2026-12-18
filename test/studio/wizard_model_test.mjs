@@ -19,6 +19,9 @@ const stm = W.boardsOf(cat, 'stm32');
 assert.ok(stm.length > 20);
 assert.equal(stm[0].detail, true);
 assert.ok(cat.boards.manta_m8p_v2.detail);
+// the Manta M8P v2 has eight motor ports M1-M8 (stop switches M1-M6 only)
+assert.deepEqual(cat.boards.manta_m8p_v2.slots.map((x) => x.id),
+  ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8']);
 assert.equal(cat.boards.bigtreetech_octopus_pro_v1_1.name, 'BTT Octopus Pro v1.1');
 assert.equal(cat.boards.bigtreetech_octopus_pro_v1_1.slots.length, 8);
 assert.ok(W.boardsOf(cat, 'esp32').some((b) => b.id === 'dobermann_s3'));

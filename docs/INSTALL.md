@@ -134,6 +134,12 @@ firmvéru“ (config uložíš v kroku 10). Nič sa nenahrá samo, každý zápi
    napájanie. Potom vyber BOOT jumper, dosku reštartuj a v kroku „Zistiť
    adresu dosky“ ju nájdi (`/dev/serial/by-id/…`).
 
+Manta M8P v2: USB-C vedie na USB hub dosky, nie priamo na STM32. Zariadenie
+`1a86:7523` (CH340) je konzola Raspberry Pi, nie STM32. STM32 sa ukáže ako
+`0483:df11` až po podržaní BOOT a stlačení RESET; ak vidíš len CH340, doska
+do DFU nevstúpila (skontroluj `lsusb -t`). Náhrada: SD karta (`klipper.bin`
+premenuj na `firmware.bin`, vyžaduje bootloader dosky).
+
 Vrátenie: doska sa dá vždy znova uviesť do DFU a nahrať iný firmvér.
 Skompilovať firmvér vopred môžeš aj z príkazového riadka:
 `scripts/install-unimo.sh --build-firmware` (iba kompiluje, nenahráva).
@@ -335,6 +341,13 @@ Nothing is written by itself, you confirm every write.
 4. Press "Write to board" and confirm. Do not unplug USB or power while
    writing. Then remove the BOOT jumper, restart the board and use
    "Detect board address" to find it (`/dev/serial/by-id/…`).
+
+Manta M8P v2: the USB-C goes to the board's USB hub, not straight to the
+STM32. The `1a86:7523` (CH340) device is the Raspberry Pi console, not the
+STM32. The STM32 shows up as `0483:df11` only after holding BOOT and
+pressing RESET; if you see only the CH340 the board did not enter DFU
+(check `lsusb -t`). Fallback: SD card (rename `klipper.bin` to
+`firmware.bin`, needs the board's bootloader).
 
 Way back: the board can always be put into DFU again to write another
 firmware. You can compile ahead from the command line:

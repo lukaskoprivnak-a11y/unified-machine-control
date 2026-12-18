@@ -868,7 +868,9 @@ export class SetupWizard {
     let form = '<h2>' + t('su11b_h') + '</h2><ol class="su-list">'
       + '<li>' + t('su11b_1') + '</li><li>' + t('su11b_2') + '</li>'
       + '<li>' + t('su11b_3') + '</li><li>' + t('su11b_4') + '</li></ol>'
-      + this.msg('warn', t('su11b_safe'));
+      + this.msg('warn', t('su11b_safe'))
+      + (s.board === 'manta_m8p_v2' ? this.msg('warn', t('su11b_m8p'))
+        : '');
     // firmware (Unimo Core boards)
     if (b && b.backend === 'core' && ['stm32', 'rp2040'].includes(b.family)) {
       const fw = this.fw;
