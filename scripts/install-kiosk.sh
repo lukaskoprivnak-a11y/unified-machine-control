@@ -39,6 +39,10 @@
 #                       of its three input nodes only one reports touch)
 #   --gpu               let chromium use the GPU (default: software
 #                       rendering, which is reliable on a Pi 4 with 1 GB)
+#   --no-hide-cursor    keep the compositor pointer (by default it is made
+#                       invisible: cage draws it in the middle of the screen
+#                       as long as a mouse is plugged in; the browser draws
+#                       its own pointer when the mouse moves)
 #   --url <url>         page to open (default http://localhost/?kiosk=1)
 #   --remove            remove the kiosk (service, wrapper, touch rule)
 #   --force             also when a desktop display manager is enabled
@@ -56,7 +60,7 @@ if [ -f "${HERE}/../branding/branding.json" ]; then
     [ -n "${N}" ] && NAME="${N}"
 fi
 MODE=""; HDMI=HDMI-A-1; ROT=""; MATRIX=""; URL="http://localhost/?kiosk=1"
-REMOVE=n; FORCE=n; DRY=n; GPU=n; KEEPOTHER=n; FORCEEDID=n; EDID=y; TFIX=auto
+REMOVE=n; FORCE=n; DRY=n; GPU=n; KEEPOTHER=n; FORCEEDID=n; EDID=y; TFIX=auto; HIDECUR=y
 usage() { sed -n '/^# Options:/,/^# Safe/p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -70,6 +74,7 @@ while [ $# -gt 0 ]; do
         --force-edid) FORCEEDID=y;;
         --touch-fix) TFIX=y;;
         --no-touch-fix) TFIX=n;;
+        --no-hide-cursor) HIDECUR=n;;
         --url) URL="$2"; shift;;
         --remove) REMOVE=y;;
         --force) FORCE=y;;
@@ -98,6 +103,7 @@ fi
 USER_NAME=$(id -un)
 SVC="${NAME}-kiosk"
 BIN="${HOME}/.local/bin/${SVC}"
+CURDIR="${HOME}/.local/share/icons/${NAME}-blank"
 RULE="/etc/udev/rules.d/99-${NAME}-touch.rules"
 UNIT="/etc/systemd/system/${SVC}.service"
 
@@ -106,6 +112,7 @@ if [ "${REMOVE}" = y ]; then
     run sudo systemctl disable --now "${SVC}.service" || true
     run sudo rm -f "${UNIT}" "${RULE}" "/lib/firmware/edid/${NAME}"-*.bin
     run rm -f "${BIN}"
+    run rm -rf "${CURDIR}"
     run sudo systemctl daemon-reload
     run sudo systemctl enable --now getty@tty1.service || true
     echo "  video= and drm.edid_firmware= in cmdline.txt are left (edit by hand,"
@@ -166,6 +173,8 @@ i=0
 while [ \$i -lt 90 ] && ! curl -fs -o /dev/null "\$URL"; do
     i=\$((i + 1)); sleep 1
 done
+# cage got the invisible pointer theme; the browser draws its own
+unset XCURSOR_THEME
 # 1 GB of RAM: one renderer, small cache
 exec chromium ${GPUFLAG} --ozone-platform=wayland --kiosk --noerrdialogs \\
     --disable-infobars --no-first-run --disable-session-crashed-bubble \\
@@ -177,6 +186,13 @@ exec chromium ${GPUFLAG} --ozone-platform=wayland --kiosk --noerrdialogs \\
     --force-device-scale-factor=1 "\$URL"
 EOF
     chmod +x "${BIN}"
+fi
+CURENV=""
+if [ "${HIDECUR}" = y ]; then
+    run python3 "$(dirname "$0")/make-blank-cursor.py" "${CURDIR}"
+    CURENV="Environment=XCURSOR_THEME=${NAME}-blank
+Environment=XCURSOR_PATH=${HOME}/.local/share/icons:/usr/share/icons
+Environment=XCURSOR_SIZE=24"
 fi
 write_root "${UNIT}" <<EOF
 [Unit]
@@ -198,6 +214,7 @@ StandardError=journal
 UtmpIdentifier=tty1
 UtmpMode=user
 Environment=XDG_SESSION_TYPE=wayland
+${CURENV}
 ExecStart=/usr/bin/cage -s -d -- ${BIN}
 Restart=always
 RestartSec=3

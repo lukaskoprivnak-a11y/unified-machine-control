@@ -166,6 +166,9 @@ sudo reboot
 `--mode` zapíše pevné rozlíšenie do `cmdline.txt` (`video=HDMI-A-1:…D`,
 zapne konektor aj bez monitora). Ak je monitor v druhom micro HDMI porte (ďalej od USB-C), pridaj `--hdmi HDMI-A-2`; druhý port sa vypne, inak by cage rozťahoval stránku cez dva výstupy a videl by si len polovicu.
 Ak je dotyk otočený, použi `--touch-rotate 90` (alebo 180, 270).
+Kurzor: cage kreslí šípku do stredu, kým je zapojená myš. Kiosk preto používa
+neviditeľnú tému kurzora; šípka sa zobrazí, až keď pohneš myšou
+(`--no-hide-cursor` to vypne).
 Odstránenie: `./scripts/install-kiosk.sh --remove`. Záznam:
 `journalctl -u unimo-kiosk -b`.
 
