@@ -20,6 +20,8 @@
 #   --touch-rotate <d>  rotate the touch screen axes by 0, 90, 180 or 270
 #                       degrees (libinput calibration matrix)
 #   --touch-matrix "<six numbers>"  own libinput calibration matrix
+#   --gpu               let chromium use the GPU (default: software
+#                       rendering, which is reliable on a Pi 4 with 1 GB)
 #   --url <url>         page to open (default http://localhost/)
 #   --remove            remove the kiosk (service, wrapper, touch rule)
 #   --force             also when a desktop display manager is enabled
@@ -37,7 +39,7 @@ if [ -f "${HERE}/../branding/branding.json" ]; then
     [ -n "${N}" ] && NAME="${N}"
 fi
 MODE=""; HDMI=HDMI-A-1; ROT=""; MATRIX=""; URL="http://localhost/"
-REMOVE=n; FORCE=n; DRY=n
+REMOVE=n; FORCE=n; DRY=n; GPU=n
 usage() { sed -n '/^# Options:/,/^# Safe/p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -45,6 +47,7 @@ while [ $# -gt 0 ]; do
         --hdmi) HDMI="$2"; shift;;
         --touch-rotate) ROT="$2"; shift;;
         --touch-matrix) MATRIX="$2"; shift;;
+        --gpu) GPU=y;;
         --url) URL="$2"; shift;;
         --remove) REMOVE=y;;
         --force) FORCE=y;;
@@ -122,6 +125,8 @@ run sudo usermod -aG video,render,input "${USER_NAME}"
 
 # --- 2. wrapper and service -----------------------------------------------
 say "Service ${SVC}.service"
+GPUFLAG="--disable-gpu"
+[ "${GPU}" = y ] && GPUFLAG=""
 run mkdir -p "${HOME}/.local/bin"
 if [ "${DRY}" = y ]; then
     echo "  [dry-run] write ${BIN}"
@@ -135,7 +140,7 @@ while [ \$i -lt 90 ] && ! curl -fs -o /dev/null ${URL}; do
     i=\$((i + 1)); sleep 1
 done
 # 1 GB of RAM: one renderer, small cache
-exec chromium --ozone-platform=wayland --kiosk --noerrdialogs \\
+exec chromium ${GPUFLAG} --ozone-platform=wayland --kiosk --noerrdialogs \\
     --disable-infobars --no-first-run --disable-session-crashed-bubble \\
     --disable-features=Translate --overscroll-history-navigation=0 \\
     --password-store=basic --touch-events=enabled \\
@@ -173,6 +178,10 @@ WantedBy=multi-user.target
 EOF
 run sudo systemctl daemon-reload
 run sudo systemctl enable "${SVC}.service"
+# Already running (a repeated run): apply the new wrapper now
+if systemctl is-active --quiet "${SVC}.service" 2> /dev/null; then
+    run sudo systemctl restart "${SVC}.service"
+fi
 
 # --- 3. touch calibration -------------------------------------------------
 if [ -n "${MATRIX}" ]; then
