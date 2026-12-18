@@ -57,6 +57,9 @@ say "Fetching ${REF}"
 if [ -d "${DIR}/.git" ]; then
     git -C "${DIR}" fetch --depth 1 origin "${REF}"
     git -C "${DIR}" checkout -q FETCH_HEAD
+    # keep the tag name (the installer writes it into Studio's version)
+    git -C "${DIR}" fetch --depth 1 origin \
+        "refs/tags/${REF}:refs/tags/${REF}" 2>/dev/null || true
 else
     git clone --depth 1 --branch "${REF}" "${REPO_URL}" "${DIR}"
 fi
