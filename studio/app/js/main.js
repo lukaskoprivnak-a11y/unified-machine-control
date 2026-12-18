@@ -867,7 +867,7 @@ function keypadInput(key) {
     if (!k.text.includes('.')) k.text = (k.text.replace('-', '') ? k.text
       : k.text + '0') + '.';
   } else if (/^[0-9]$/.test(key) && k.text.replace(/[-.]/g, '').length
-             < 9) {
+             < (k.raw ? 12 : 9)) {
     k.text += key;
   }
   updateKeypad();

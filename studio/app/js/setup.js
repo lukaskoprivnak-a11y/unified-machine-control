@@ -15,8 +15,8 @@
 import { t } from './i18n.js';
 import * as W from './wizard-model.js';
 
-const PROGRESS_KEY = 'setup_progress';
-const DONE_KEY = 'setup_done';
+const PROGRESS_KEY = 'setup_progress_v2';
+const DONE_KEY = 'setup_done_v2';
 const LOCAL_KEY = 'unimo-setup-progress';
 const AXIS_STEP = { 4: 'x', 5: 'y', 6: 'z', 7: 'a' };
 const $ = (id) => document.getElementById(id);
@@ -287,7 +287,7 @@ export class SetupWizard {
       return true;
     }
     if (!name.trim()) { this.err = t('su1_name_empty'); return false; }
-    if (a.length < 8) { this.err = t('su1_pw_short'); return false; }
+    if (!/^\d{8,12}$/.test(a)) { this.err = t('su1_pw_short'); return false; }
     if (a !== b) { this.err = t('su1_pw_diff'); return false; }
     try {
       await this.ctx.api.call('server.studio_access.post_users', {
@@ -521,8 +521,10 @@ export class SetupWizard {
           + 'data-pw="name" value="' + this.esc(this.pw.name) + '" '
           + 'autocomplete="username"></div><div class="su-f"><label>'
           + t('su1_pw') + '</label><input type="password" data-pw="a" '
+          + 'inputmode="numeric" pattern="[0-9]*" maxlength="12" '
           + 'autocomplete="new-password"></div><div class="su-f"><label>'
           + t('su1_pw2') + '</label><input type="password" data-pw="b" '
+          + 'inputmode="numeric" pattern="[0-9]*" maxlength="12" '
           + 'autocomplete="new-password"></div>')
         + this.msg('warn', t('su1_pin')) };
   }

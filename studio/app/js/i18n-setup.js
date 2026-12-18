@@ -28,15 +28,17 @@ export const SETUP = {
   'The wizard guides you through the machine setup step by step, about 15 '
     + 'minutes. Nothing is written to the board without your confirmation.'],
   su1_admin: ['Účet Správcu', 'Administrator account'],
-  su1_name: ['Meno', 'Name'], su1_pw: ['Heslo (min. 8 znakov)',
-                                       'Password (min. 8 characters)'],
+  su1_name: ['Meno', 'Name'], su1_pw: ['Heslo (iba číslice, 8 až 12)',
+                                       'Password (digits only, 8 to 12)'],
   su1_pw2: ['Heslo znova', 'Repeat password'],
   su1_pin: ['PIN Operátora sa nastavuje neskôr v Nastaveniach.',
             'The Operator PIN is set later in Settings.'],
   su1_exists: ['Účet Správcu už existuje, prihlás sa v Nastaveniach.',
                'An administrator already exists, log in under Settings.'],
-  su1_pw_short: ['Heslo musí mať aspoň 8 znakov.',
-                 'The password needs at least 8 characters.'],
+  su1_pw_short: ['Heslo smie obsahovať iba číslice (8 až 12), lebo '
+                 + 'prihlasovacie pole má iba číselnú klávesnicu.',
+                 'The password may only contain digits (8 to 12), because '
+                 + 'the login field has a numeric keypad only.'],
   su1_pw_diff: ['Heslá sa nezhodujú.', 'The passwords do not match.'],
   su1_name_empty: ['Zadaj meno Správcu.', 'Enter the administrator name.'],
   su1_failed: ['Účet sa nepodarilo vytvoriť', 'Could not create the account'],
