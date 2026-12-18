@@ -290,7 +290,7 @@ export class SetupWizard {
     if (a.length < 8) { this.err = t('su1_pw_short'); return false; }
     if (a !== b) { this.err = t('su1_pw_diff'); return false; }
     try {
-      await this.ctx.api.call('server.studio_access.users', {
+      await this.ctx.api.call('server.studio_access.post_users', {
         name: name.trim(), role: 'admin', password: a });
       // Setup mode ends with the first administrator: log in at once so
       // the rest of the wizard (database, config files) still has rights
@@ -302,7 +302,7 @@ export class SetupWizard {
       this.ctx.access.refresh();
       return true;
     } catch (e) {
-      // POST via JSON-RPC is "server.studio_access.users" for the API
+      // POST via JSON-RPC is "server.studio_access.post_users" for the API
       // server; its error text says what is wrong
       this.err = t('su1_failed') + ': ' + e.message;
       return false;

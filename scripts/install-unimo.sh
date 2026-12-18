@@ -459,8 +459,16 @@ server {
     location /studio/branding/ { alias ${REPO}/branding/; }
     location = /studio { return 301 /; }
     location /studio/ { return 301 /; }
+    # Compressed and revalidated (304) instead of "no-store": Studio is
+    # about 40 small modules; reloading them all on every start is slow on
+    # a Pi with 1 GB of RAM
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 512;
+    gzip_types text/css application/javascript text/javascript
+               application/json image/svg+xml text/plain;
     location / { try_files \$uri \$uri/ /index.html;
-                 add_header Cache-Control "no-store"; }
+                 add_header Cache-Control "no-cache"; }
     location /websocket {
         proxy_pass http://${NAME}_api/websocket;
         proxy_http_version 1.1;
