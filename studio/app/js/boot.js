@@ -12,6 +12,9 @@
 import { t } from './i18n.js';
 
 const TIMEOUT_MS = 30000;
+// The API server answers but the core / board does not: do not hold the
+// interface behind the splash screen, continue after this time
+const NO_BOARD_MS = 10000;
 
 export class Boot {
   // ctx: api, esc, illustration() -> html, logo (svg markup)
@@ -57,7 +60,12 @@ export class Boot {
       this.el.remove();
       return;
     }
-    const failed = Date.now() - this.t0 > TIMEOUT_MS;
+    const age = Date.now() - this.t0;
+    if (this.ctx.api.connected && age > NO_BOARD_MS) {
+      this.dismiss();
+      return;
+    }
+    const failed = age > TIMEOUT_MS;
     const steps = this.steps();
     const done = steps.filter((s) => s[0] === 'done').length;
     const esc = this.ctx.esc;
