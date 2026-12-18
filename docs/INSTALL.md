@@ -90,7 +90,7 @@ ssh pi@unimo.local
 Spusti inštaláciu (jeden príkaz):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.7-rc/scripts/get-unimo.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.8-rc/scripts/get-unimo.sh | bash
 ```
 
 Skript skontroluje systém, stiahne Unimo a nainštaluje jadro (Unimo Core),
@@ -295,7 +295,7 @@ ssh pi@unimo.local
 Run the installation (one command):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.7-rc/scripts/get-unimo.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.8-rc/scripts/get-unimo.sh | bash
 ```
 
 The script checks the system, downloads Unimo and installs the core
