@@ -19,6 +19,10 @@
 #                       Other modes fall back to video=<port>:<mode>D
 #                       (timing computed by the kernel). Reboot needed
 #   --no-edid           use only video=<port>:<mode>D, no EDID file
+#   --force-edid        force the mode even when a monitor with its own
+#                       EDID is found. Without it the script leaves such a
+#                       monitor alone (nothing forced) and only removes
+#                       the forced words of an earlier run
 #   --hdmi <port>       kernel connector name of the port the monitor is on:
 #                       HDMI-A-1 (micro HDMI next to the USB-C power,
 #                       default) or HDMI-A-2. The other HDMI port is
@@ -52,7 +56,7 @@ if [ -f "${HERE}/../branding/branding.json" ]; then
     [ -n "${N}" ] && NAME="${N}"
 fi
 MODE=""; HDMI=HDMI-A-1; ROT=""; MATRIX=""; URL="http://localhost/"
-REMOVE=n; FORCE=n; DRY=n; GPU=n; KEEPOTHER=n; EDID=y; TFIX=auto
+REMOVE=n; FORCE=n; DRY=n; GPU=n; KEEPOTHER=n; FORCEEDID=n; EDID=y; TFIX=auto
 usage() { sed -n '/^# Options:/,/^# Safe/p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -63,6 +67,7 @@ while [ $# -gt 0 ]; do
         --gpu) GPU=y;;
         --keep-other-hdmi) KEEPOTHER=y;;
         --no-edid) EDID=n;;
+        --force-edid) FORCEEDID=y;;
         --touch-fix) TFIX=y;;
         --no-touch-fix) TFIX=n;;
         --url) URL="$2"; shift;;
@@ -245,10 +250,43 @@ if [ "${TFIX}" = n ] && [ -z "${MATRIX}" ] && [ -f "${RULE}" ]; then
 fi
 
 # --- 4. fixed video mode (HDMI to VGA adapters without EDID) --------------
+# A port with a monitor that reports its own EDID (not one we forced
+# ourselves: those are named in the running kernel command line)
+DRM_SYS="${DRM_SYS:-/sys/class/drm}"
+real_edid_port() {
+    for P in HDMI-A-1 HDMI-A-2; do
+        grep -q "=${P}:" "${PROC_CMDLINE:-/proc/cmdline}" 2> /dev/null && continue
+        for C in "${DRM_SYS}"/card*-"${P}"; do
+            [ -d "${C}" ] || continue
+            [ "$(cat "${C}/status" 2> /dev/null)" = connected ] || continue
+            [ "$(wc -c < "${C}/edid" 2> /dev/null || echo 0)" -gt 0 ] \
+                && { echo "${P}"; return 0; }
+        done
+    done
+    return 1
+}
 if [ -n "${MODE}" ]; then
-    say "Video mode ${HDMI}:${MODE} (forced on, digital)"
     CMD=/boot/firmware/cmdline.txt
     [ -f "${CMD}" ] || CMD=/boot/cmdline.txt
+    if [ "${FORCEEDID}" = n ] && RP=$(real_edid_port); then
+        say "Monitor with its own EDID on ${RP}: nothing is forced"
+        if [ -f "${CMD}" ] && grep -q 'HDMI-A-[12][:=]' "${CMD}"; then
+            if [ "${DRY}" = y ]; then
+                echo "  [dry-run] remove forced video= / drm.edid_firmware="
+            else
+                sudo cp -n "${CMD}" "${CMD}.bak-${NAME}"
+                NEW=$(tr '\n' ' ' < "${CMD}" \
+                      | sed "s# *video=HDMI-A-[12]:[^ ]*##g; s# *drm.edid_firmware=HDMI-A-[12]:[^ ]*##g" \
+                      | sed 's/ *$//')
+                printf '%s\n' "${NEW}" | sudo tee "${CMD}" > /dev/null
+                echo "  forced words removed from ${CMD}; reboot needed"
+            fi
+        fi
+        MODE=""
+    fi
+fi
+if [ -n "${MODE}" ]; then
+    say "Video mode ${HDMI}:${MODE} (forced on, digital)"
     ARGS="video=${HDMI}:${MODE}D"
     if [ "${EDID}" = y ] && printf '%s' "${MODE}" | grep -Eq '^[0-9]+x[0-9]+$' \
             && python3 "${HERE}/make-edid.py" "${MODE}" /dev/null; then
