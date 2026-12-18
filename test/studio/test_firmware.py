@@ -29,6 +29,32 @@ class FirmwareTest(unittest.TestCase):
         self.assertEqual(ids.count('0483:df11'), 1)   # one device, 2 alt
         self.assertEqual(F.parse_dfu_list('nothing here'), [])
 
+    def test_uart_helpers(self):
+        self.assertEqual(
+            F.uart_flash_args('/t/k.bin', '/dev/ttyAMA0', '0x8000000'),
+            ['stm32flash', '-b', '115200', '-w', '/t/k.bin', '-v',
+             '-S', '0x8000000', '-g', '0x8000000', '/dev/ttyAMA0'])
+        self.assertEqual(F.uart_probe_args(''),
+                         ['stm32flash', '-b', '115200', '/dev/ttyAMA0'])
+        for bad in ('/etc/passwd', '/dev/ttyAMA0; rm -rf /', 'ttyAMA0',
+                    '/dev/sda'):
+            with self.assertRaises(F.FirmwareError):
+                F.check_uart(bad)
+        with self.assertRaises(F.FirmwareError):
+            F.uart_flash_args('/t/k.bin', '/dev/ttyAMA0', '0x8000000; x')
+
+    def test_uart_config_has_no_bootloader(self):
+        text = open(os.path.join(REPO, 'config',
+                                 'firmware-manta-m8p-v2-uart.config')).read()
+        self.assertEqual(F.flash_address(text), '0x8000000')
+        self.assertIn('CONFIG_STM32_SERIAL_USART1=y', text)
+        self.assertNotIn('USB_PA11_PA12=y', text)
+
+    def test_uart_flash_needs_confirmation(self):
+        job = F.FirmwareJob(REPO, tempfile.mkdtemp())
+        with self.assertRaises(F.FirmwareError):
+            job.start_flash(False, '', 'uart', '/dev/ttyAMA0')
+
     def test_flash_address(self):
         self.assertEqual(F.flash_address(
             open(os.path.join(REPO, 'config',

@@ -51,7 +51,7 @@
 #
 # What it does (idempotent, safe to run again):
 #   1. system packages (python venv, build tools, ARM toolchain,
-#      dfu-util, nginx, git)
+#      dfu-util, stm32flash, nginx, git)
 #   2. python environment ~/klippy-env for the core
 #   3. ~/printer_data (config, logs, gcodes, comms), printer.cfg from a
 #      sample, moonraker.conf
@@ -203,7 +203,7 @@ PKGS="git python3 python3-venv python3-dev libffi-dev build-essential"
 if [ "${BACKEND}" = core ]; then
     PKGS="${PKGS} libncurses-dev libusb-1.0-0 pkg-config"
     PKGS="${PKGS} gcc-arm-none-eabi binutils-arm-none-eabi"
-    PKGS="${PKGS} libnewlib-arm-none-eabi dfu-util"
+    PKGS="${PKGS} libnewlib-arm-none-eabi dfu-util stm32flash"
 else
     # The bridge needs only the standard library (pyserial for USB)
     PKGS="${PKGS} python3-serial"

@@ -25,6 +25,11 @@ ADDR_RE = re.compile(r'^CONFIG_FLASH_APPLICATION_ADDRESS=(0x[0-9a-fA-F]+)',
 DFU_RE = re.compile(r'Found (?:DFU|Runtime): \[([0-9a-fA-F]{4}:[0-9a-fA-F]{4})\]'
                     r'.*?alt=(\d+).*?name="([^"]*)"(?:, serial="([^"]*)")?')
 DEFAULT_DFU_ID = '0483:df11'
+# Serial port of the STM32 ROM bootloader (stm32flash), checked before use
+UART_RE = re.compile(r'^/dev/(?:tty(?:AMA|S|USB|ACM)\d+'
+                     r'|serial/by-id/[\w.:+-]+)$')
+DEFAULT_UART = '/dev/ttyAMA0'
+UART_BAUD = 115200       # the ROM bootloader link, not the Klipper baud
 
 
 class FirmwareError(Exception):
@@ -66,6 +71,26 @@ def flash_address(config_text: str) -> str:
         raise FirmwareError('CONFIG_FLASH_APPLICATION_ADDRESS not found in '
                             'the firmware config')
     return m.group(1)
+
+
+def check_uart(port: str) -> str:
+    port = port or DEFAULT_UART
+    if not UART_RE.match(port):
+        raise FirmwareError('Invalid serial port: %s' % (port,))
+    return port
+
+
+def uart_flash_args(binary: str, port: str, address: str) -> List[str]:
+    # stm32flash: write + verify from <address>, then start the program
+    if not re.match(r'^0x[0-9a-fA-F]+$', address):
+        raise FirmwareError('Invalid flash address: %s' % (address,))
+    return ['stm32flash', '-b', str(UART_BAUD), '-w', binary, '-v',
+            '-S', address, '-g', address, check_uart(port)]
+
+
+def uart_probe_args(port: str) -> List[str]:
+    # No -w / -r: only asks the ROM bootloader for its chip id
+    return ['stm32flash', '-b', str(UART_BAUD), check_uart(port)]
 
 
 def resolve_config(repo: str, rel: str) -> str:
@@ -132,6 +157,24 @@ class FirmwareJob:
         out, _ = await asyncio.wait_for(proc.communicate(), 15)
         return parse_dfu_list(out.decode(errors='replace'))
 
+    async def probe_uart(self, port: str) -> str:
+        # Read only: the chip answers with its id when BOOT0 was high at
+        # the reset
+        if not shutil.which('stm32flash'):
+            raise FirmwareError('stm32flash is not installed')
+        proc = await asyncio.create_subprocess_exec(
+            *uart_probe_args(port), stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT)
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), 20)
+        except asyncio.TimeoutError:
+            proc.kill()
+            raise FirmwareError('stm32flash did not answer in 20 s')
+        text = out.decode(errors='replace')
+        if proc.returncode != 0:
+            raise FirmwareError(text.strip()[-400:] or 'stm32flash failed')
+        return text
+
     def start_build(self, config_rel: str) -> None:
         if self._busy():
             raise FirmwareError('Another build or write is running')
@@ -164,7 +207,8 @@ class FirmwareJob:
             self.state = 'error'
             self.log += '\n' + str(e)
 
-    def start_flash(self, confirm: bool, usb_id: str) -> None:
+    def start_flash(self, confirm: bool, usb_id: str,
+                    method: str = 'dfu', port: str = '') -> None:
         if confirm is not True:
             raise FirmwareError('Writing to the board needs an explicit '
                                 'confirmation')
@@ -173,6 +217,17 @@ class FirmwareJob:
         if self.state not in ('built', 'done', 'error') \
                 or not os.path.isfile(self._bin()) or not self.address:
             raise FirmwareError('Compile the firmware first')
+        if method == 'uart':
+            args = uart_flash_args(self._bin(), port, self.address)
+            if not shutil.which('stm32flash'):
+                raise FirmwareError('stm32flash is not installed')
+            self.state = 'flashing'
+            self.log = ''
+            self.progress = 10
+            self.task = asyncio.ensure_future(self._flash_args(args))
+            return
+        if method != 'dfu':
+            raise FirmwareError('Unknown write method: %s' % (method,))
         usb_id = usb_id or DEFAULT_DFU_ID
         if not USB_ID_RE.match(usb_id):
             raise FirmwareError('Invalid USB id: %s' % (usb_id,))
@@ -182,6 +237,17 @@ class FirmwareJob:
         self.log = ''
         self.progress = 10
         self.task = asyncio.ensure_future(self._flash(usb_id))
+
+    async def _flash_args(self, args: List[str]) -> None:
+        try:
+            rc = await self._run(args, self.workdir)
+            if rc != 0:
+                raise FirmwareError('%s failed (exit %s)' % (args[0], rc))
+            self.progress = 100
+            self.state = 'done'
+        except Exception as e:  # noqa: BLE001
+            self.state = 'error'
+            self.log += '\n' + str(e)
 
     async def _flash(self, usb_id: str) -> None:
         try:

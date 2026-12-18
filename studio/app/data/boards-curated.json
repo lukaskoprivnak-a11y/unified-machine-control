@@ -32,7 +32,12 @@
    "firmware": {
     "config": "config/firmware-manta-m8p-v2-usb.config",
     "dfu": true,
-    "boot_note": "BOOT"
+    "boot_note": "BOOT",
+    "uart": {
+     "config": "config/firmware-manta-m8p-v2-uart.config",
+     "device": "/dev/ttyAMA0",
+     "baud": 250000
+    }
    },
    "slots": [
     {

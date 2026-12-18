@@ -171,3 +171,10 @@ assert.equal(W.restore('garbage'), null);
 const old = JSON.parse(saved); delete old.axes.x.es.retract;
 assert.equal(W.restore(JSON.stringify(old)).axes.x.es.retract, 5);
 console.log('wizard model: ok');
+
+// Manta M8P v2 without a CM4: the MCU is reached over the Pi UART
+const u = W.newState();
+u.board = 'manta_m8p_v2';
+u.fw_link = 'uart';
+const cfgU = W.toPrinterCfg(u, cat);
+assert.match(cfgU, /\[mcu\]\nserial: \/dev\/ttyAMA0\nbaud: 250000/);

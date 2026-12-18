@@ -16,6 +16,7 @@
 #   GET /server/studio_setup/dfu_list     boards in USB DFU mode (dfu-util -l)
 #   POST .../fw_build                     compile the firmware (board, config)
 #   GET  .../fw_status                    state and log of build / write
+#   GET  .../uart_probe                   read-only chip id over UART
 #   POST .../fw_flash                     write it over USB DFU; only with
 #                                         confirm=true (the interface asks)
 #
@@ -62,6 +63,7 @@ class StudioSetup:
                 ('dfu_list', RequestType.GET, self._handle_dfu),
                 ('fw_build', RequestType.POST, self._handle_fw_build),
                 ('fw_status', RequestType.GET, self._handle_fw_status),
+                ('uart_probe', RequestType.GET, self._handle_uart_probe),
                 ('fw_flash', RequestType.POST, self._handle_fw_flash)]:
             self.server.register_endpoint(PREFIX + ep, rtype, cb)
 
@@ -100,6 +102,15 @@ class StudioSetup:
             raise self.server.error(str(e), 400)
         return self.fw.status()
 
+    async def _handle_uart_probe(self, web_request: WebRequest
+                                 ) -> Dict[str, Any]:
+        # Read only: asks the chip bootloader for its id (no write)
+        try:
+            return {'text': await self.fw.probe_uart(
+                web_request.get_str('port', ''))}
+        except firmware.FirmwareError as e:
+            raise self.server.error(str(e), 400)
+
     async def _handle_fw_status(self, web_request: WebRequest
                                 ) -> Dict[str, Any]:
         return self.fw.status()
@@ -108,7 +119,9 @@ class StudioSetup:
                                ) -> Dict[str, Any]:
         try:
             self.fw.start_flash(web_request.get_boolean('confirm', False),
-                                web_request.get_str('device', ''))
+                                web_request.get_str('device', ''),
+                                web_request.get_str('method', 'dfu'),
+                                web_request.get_str('port', ''))
         except firmware.FirmwareError as e:
             raise self.server.error(str(e), 400)
         return self.fw.status()

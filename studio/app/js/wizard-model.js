@@ -75,6 +75,7 @@ export function newState() {
               torch_pin: '', arc_ok_pin: '', thc_pin: '', lifter_pin: '',
               arc_ok_invert: true },
     mcu_serial: '',
+    fw_link: 'usb',               // usb | uart (board without CM4)
   };
 }
 
@@ -254,8 +255,14 @@ export function toPrinterCfg(s, cat, opts) {
   L.push('[machine]', 'type: ' + (s.machine === 'plasma' ? 'plasma'
     : s.machine === 'mill' ? 'mill' : s.machine === 'laser' ? 'laser'
       : 'printer'), '');
-  L.push('[mcu]', 'serial: ' + (s.mcu_serial
-    || '/dev/serial/by-id/TODO-after-flashing'), '');
+  const ub = b && b.firmware && b.firmware.uart;
+  if (s.fw_link === 'uart' && ub) {
+    L.push('[mcu]', 'serial: ' + (ub.device || '/dev/ttyAMA0'),
+      'baud: ' + (ub.baud || 250000), '');
+  } else {
+    L.push('[mcu]', 'serial: ' + (s.mcu_serial
+      || '/dev/serial/by-id/TODO-after-flashing'), '');
+  }
   const ax3 = ['x', 'y', 'z'].filter((a) => s.axes[a].enabled);
   const xy = ax3.filter((a) => a !== 'z').map((a) => s.axes[a]);
   const vel = Math.min(...xy.map((x) => x.max_rate / 60));

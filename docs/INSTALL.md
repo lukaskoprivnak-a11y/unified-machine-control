@@ -145,6 +145,24 @@ PA10/PA9 na hlavičke TFT, GPIO14/15 externého Pi, firmvér
 SD karta (`klipper.bin` premenuj na `firmware.bin`, doska musí mať bootloader
 BTT) alebo SWD.
 
+**Manta M8P v2 bez CM4 cez UART (stm32flash).** V sprievodcovi (krok 11)
+zvoľ „UART“. Postup:
+1. Vypni 24 V aj Pi. Prepoj Pi pin 8 (GPIO14, TX) → PA10, pin 10 (GPIO15,
+   RX) → PA9, pin 6 (GND) → GND hlavičky TFT. +5V nezapájaj (logika 3,3 V).
+2. Na Pi spusti `scripts/enable-pi-uart.sh` (zálohuje `config.txt` a
+   `cmdline.txt`, pridá `enable_uart=1`, `dtoverlay=disable-bt`, vypne
+   sériovú konzolu) a `sudo reboot`. Kontrola: `ls -l /dev/serial0
+   /dev/ttyAMA0`. Návrat: `scripts/enable-pi-uart.sh --undo` a reštart.
+   `--dry-run` iba ukáže zmeny.
+3. Skompiluj firmvér (USART1, bez bootloadera, adresa 0x08000000).
+4. Podrž BOOT, stlač a pusť RESET, pusti BOOT a stlač „Skontrolovať
+   spojenie“ (iba čítanie). Až potom sa odomkne „Nahrať na dosku“, ktoré
+   pred zápisom žiada potvrdenie.
+Upozornenie: zápis na 0x08000000 zmaže bootloader BTT, SD aktualizácia
+potom nejde. Pri neskoršom prechode na CM4/CB1 nahraj bootloader
+(`M8P_V2_H723_bootloader.bin`) cez DFU a potom USB firmvér s offsetom
+128 KiB. Podpora ROM bootloadera STM32H723 v `stm32flash` nie je overená.
+
 Vrátenie: doska sa dá vždy znova uviesť do DFU a nahrať iný firmvér.
 Skompilovať firmvér vopred môžeš aj z príkazového riadka:
 `scripts/install-unimo.sh --build-firmware` (iba kompiluje, nenahráva).
@@ -358,6 +376,26 @@ PA10/PA9 on the TFT header, GPIO14/15 of an external Pi, firmware
 `baud: 250000` in `printer.cfg`), or CAN. Bootloader/firmware into the STM32
 without a CM4: SD card (rename `klipper.bin` to `firmware.bin`, the board
 needs the BTT bootloader) or SWD.
+
+**Manta M8P v2 without a CM4 over UART (stm32flash).** Choose "UART" in
+wizard step 11. Procedure:
+1. Power off 24 V and the Pi. Connect Pi pin 8 (GPIO14, TX) to PA10, pin 10
+   (GPIO15, RX) to PA9, pin 6 (GND) to GND of the TFT header. Do not connect
+   +5V (3.3 V logic).
+2. On the Pi run `scripts/enable-pi-uart.sh` (backs up `config.txt` and
+   `cmdline.txt`, adds `enable_uart=1`, `dtoverlay=disable-bt`, turns off the
+   serial console) and `sudo reboot`. Check: `ls -l /dev/serial0
+   /dev/ttyAMA0`. Undo: `scripts/enable-pi-uart.sh --undo` and reboot.
+   `--dry-run` only shows the changes.
+3. Build the firmware (USART1, no bootloader, address 0x08000000).
+4. Hold BOOT, press and release RESET, release BOOT and press "Check the
+   link" (read only). Only then "Write to board" unlocks, and it asks for
+   confirmation before writing.
+Warning: writing at 0x08000000 erases the BTT bootloader, so SD updates stop
+working. When moving to a CM4/CB1 later, write the bootloader
+(`M8P_V2_H723_bootloader.bin`) over DFU, then the USB firmware with the
+128 KiB offset. Support of the STM32H723 ROM bootloader in `stm32flash` is
+not verified.
 
 Way back: the board can always be put into DFU again to write another
 firmware. You can compile ahead from the command line:

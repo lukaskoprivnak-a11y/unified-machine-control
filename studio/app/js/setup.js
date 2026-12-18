@@ -245,6 +245,7 @@ export class SetupWizard {
     else if (act === 'fw-scan') await this.fwScan();
     else if (act === 'fw-build') await this.fwBuild();
     else if (act === 'fw-flash') await this.fwFlash();
+    else if (act === 'fw-probe') await this.fwProbe();
     else if (act === 'serial') await this.findSerial();
     else if (act === 'check') await this.checkOnline();
     else if (act === 'tab') { this.cfgTab = a; this.render(); }
@@ -373,12 +374,31 @@ export class SetupWizard {
     this.busy = ''; this.render();
   }
 
+  // Build config of the chosen connection (USB, or UART without CM4)
+  fwConfig(b) {
+    const f = b.firmware || {};
+    if (this.s.fw_link === 'uart' && f.uart) return f.uart.config;
+    return f.config || '';
+  }
+
+  async fwProbe() {
+    const b = this.cat.boards[this.s.board];
+    const dev = ((b.firmware || {}).uart || {}).device || '/dev/ttyAMA0';
+    this.busy = 'probe'; this.fw.probe = {}; this.render();
+    try {
+      const r = await this.ctx.api.call('server.studio_setup.uart_probe',
+                                        { port: dev });
+      this.fw.probe = { ok: true, text: r.text || '' };
+    } catch (e) { this.fw.probe = { err: e.message }; }
+    this.busy = ''; this.render();
+  }
+
   async fwBuild() {
     const b = this.cat.boards[this.s.board];
     this.fw.state = 'building'; this.fw.log = ''; this.render();
     try {
       await this.ctx.api.call('server.studio_setup.fw_build', {
-        board: b.id, config: (b.firmware && b.firmware.config) || '' });
+        board: b.id, config: this.fwConfig(b) });
       this.pollFw();
     } catch (e) {
       this.fw.state = 'error'; this.fw.log = e.message; this.render();
@@ -402,10 +422,15 @@ export class SetupWizard {
   }
 
   async fwFlash() {
-    if (!(await this.ctx.confirmBox(t('su10_fw_confirm')))) return;
+    const uart = this.s.fw_link === 'uart';
+    if (!(await this.ctx.confirmBox(t(uart ? 'su11u_confirm'
+      : 'su10_fw_confirm')))) return;
     this.fw.state = 'flashing'; this.render();
     try {
-      await this.ctx.api.call('server.studio_setup.fw_flash', {
+      const b = this.cat.boards[this.s.board];
+      const dev = ((b.firmware || {}).uart || {}).device || '/dev/ttyAMA0';
+      await this.ctx.api.call('server.studio_setup.fw_flash', uart ? {
+        confirm: true, method: 'uart', port: dev } : {
         confirm: true, device: (this.fw.dfu[0] || {}).id || '' });
       this.pollFw();
     } catch (e) {
@@ -865,7 +890,18 @@ export class SetupWizard {
   step11() {
     const s = this.s;
     const b = this.cat.boards[s.board];
-    let form = '<h2>' + t('su11b_h') + '</h2><ol class="su-list">'
+    const uart = !!(b && b.firmware && b.firmware.uart);
+    const mode = uart && s.fw_link === 'uart' ? 'uart' : 'usb';
+    let form = '<h2>' + t('su11b_h') + '</h2>';
+    if (uart) {
+      form += this.chips(t('su11u_link'), 'fw_link', [
+        ['usb', t('su11u_usb')], ['uart', t('su11u_uart')]]);
+    }
+    if (mode === 'uart') {
+      return { form: form + this.fwUartHtml(b), art: this.art(
+        this.wiringSvg(), t('su11u_art')), label: t('su_next') };
+    }
+    form += '<ol class="su-list">'
       + '<li>' + t('su11b_1') + '</li><li>' + t('su11b_2') + '</li>'
       + '<li>' + t('su11b_3') + '</li><li>' + t('su11b_4') + '</li></ol>'
       + this.msg('warn', t('su11b_safe'))
@@ -873,43 +909,126 @@ export class SetupWizard {
         : '');
     // firmware (Unimo Core boards)
     if (b && b.backend === 'core' && ['stm32', 'rp2040'].includes(b.family)) {
-      const fw = this.fw;
-      form += '<h3>' + t('su10_fw') + '</h3><p>' + t('su10_fw_p') + '</p>'
-        + this.msg('warn', t('su10_fw_dfu'))
-        + '<div class="row"><button data-act="fw-build"' + (fw.state
-          === 'building' ? ' disabled' : '') + '>' + t('su10_fw_build')
-        + '</button><button data-act="fw-scan">' + t('su10_fw_scan')
-        + '</button><button class="su-go2" data-act="fw-flash"'
-        + (fw.state === 'built' && fw.dfu.length ? '' : ' disabled') + '>'
-        + t('su10_fw_flash') + '</button></div><p class="muted">'
-        + t('su10_fw_dev') + ' ' + (fw.dfu.length ? fw.dfu.map((d) => this
-          .esc(d.name || d.id)).join(', ') : t('su10_fw_nodev')) + '</p>';
-      if (fw.state === 'flashing') {
-        form += '<div class="su-warnbig" role="alert"><b>▲</b> '
-          + t('su10_fw_warn') + '</div><div class="su-bar thick"><i style="'
-          + 'width:' + (fw.progress || 5) + '%"></i></div>';
-      }
-      if (fw.state === 'error') {
-        form += this.msg('err', t('su10_fw_fail') + ': ' + fw.log)
-          + '<p>' + t('su10_fw_hint') + '</p><button data-act="fw-flash">'
-          + t('su10_fw_retry') + '</button>';
-      }
-      if (fw.state === 'done') form += this.msg('ok', t('su10_fw_done'));
-      if (fw.log && fw.state !== 'error') {
-        form += '<pre class="su-pre small">' + this.esc(fw.log.slice(-600))
-          + '</pre>';
-      }
-      form += '<p class="muted">' + t('su10_sd') + '</p>'
-        + '<div class="row"><button data-act="serial">'
-        + t('su10_serial_find') + '</button><span class="mono">'
-        + this.esc(s.mcu_serial || (fw.serial.length ? t('su10_serial_none')
-          : '–')) + '</span></div>';
-    }
-    else {
+      form += this.fwUsbHtml(b);
+    } else {
       form += this.msg('warn', t('su11b_nofw'));
     }
     return { form, art: this.art('<div class="su-usb">USB</div>'
       + boardSvg(b, [], false), t('su10_conn')), label: t('su_next') };
+  }
+
+  // Common: build state, write progress, log
+  fwStateHtml() {
+    const fw = this.fw;
+    let form = '';
+    if (fw.state === 'flashing') {
+      form += '<div class="su-warnbig" role="alert"><b>▲</b> '
+        + t('su10_fw_warn') + '</div><div class="su-bar thick"><i style="'
+        + 'width:' + (fw.progress || 5) + '%"></i></div>';
+    }
+    if (fw.state === 'error') {
+      form += this.msg('err', t('su10_fw_fail') + ': ' + fw.log);
+    }
+    if (fw.state === 'done') form += this.msg('ok', t('su10_fw_done'));
+    if (fw.log && fw.state !== 'error') {
+      form += '<pre class="su-pre small">' + this.esc(fw.log.slice(-600))
+        + '</pre>';
+    }
+    return form;
+  }
+
+  fwUsbHtml(b) {
+    const fw = this.fw;
+    const s = this.s;
+    let form = '<h3>' + t('su10_fw') + '</h3><p>' + t('su10_fw_p') + '</p>'
+      + this.msg('warn', t('su10_fw_dfu'))
+      + '<div class="row"><button data-act="fw-build"' + (fw.state
+        === 'building' ? ' disabled' : '') + '>' + t('su10_fw_build')
+      + '</button><button data-act="fw-scan">' + t('su10_fw_scan')
+      + '</button><button class="su-go2" data-act="fw-flash"'
+      + (fw.state === 'built' && fw.dfu.length ? '' : ' disabled') + '>'
+      + t('su10_fw_flash') + '</button></div><p class="muted">'
+      + t('su10_fw_dev') + ' ' + (fw.dfu.length ? fw.dfu.map((d) => this
+        .esc(d.name || d.id)).join(', ') : t('su10_fw_nodev')) + '</p>'
+      + this.fwStateHtml();
+    if (fw.state === 'error') {
+      form += '<p>' + t('su10_fw_hint') + '</p><button data-act="fw-flash">'
+        + t('su10_fw_retry') + '</button>';
+    }
+    form += '<p class="muted">' + t('su10_sd') + '</p>'
+      + '<div class="row"><button data-act="serial">'
+      + t('su10_serial_find') + '</button><span class="mono">'
+      + this.esc(s.mcu_serial || (fw.serial.length ? t('su10_serial_none')
+        : '–')) + '</span></div>';
+    return form;
+  }
+
+  // Board without CM4 on an external Raspberry Pi: UART + stm32flash
+  fwUartHtml(b) {
+    const fw = this.fw;
+    const u = b.firmware.uart;
+    const probe = fw.probe || {};
+    const built = fw.state === 'built' || fw.state === 'done';
+    const ol = (keys) => '<ol class="su-list">' + keys.map((k) => '<li>'
+      + t(k) + '</li>').join('') + '</ol>';
+    let form = this.msg('warn', t('su11u_erase'))
+      + '<h3>' + t('su11u_h1') + '</h3>' + ol(['su11u_w1', 'su11u_w2',
+        'su11u_w3']) + this.msg('warn', t('su11u_w4'))
+      + '<h3>' + t('su11u_h2') + '</h3><p>' + t('su11u_p2') + '</p>'
+      + '<pre class="su-pre small">~/unified-machine-control/scripts/'
+      + 'enable-pi-uart.sh &amp;&amp; sudo reboot</pre><p class="muted">'
+      + t('su11u_p2b') + '</p>'
+      + '<h3>' + t('su11u_h3') + '</h3><div class="row"><button '
+      + 'data-act="fw-build"' + (fw.state === 'building' ? ' disabled' : '')
+      + '>' + t('su10_fw_build') + '</button></div>'
+      + '<h3>' + t('su11u_h4') + '</h3>' + ol(['su11u_b1', 'su11u_b2',
+        'su11u_b3', 'su11u_b4']) + '<div class="row"><button '
+      + 'data-act="fw-probe"' + (this.busy === 'probe' ? ' disabled' : '')
+      + '>' + t('su11u_probe') + '</button></div>';
+    if (probe.ok) form += this.msg('ok', t('su11u_probe_ok'))
+      + '<pre class="su-pre small">' + this.esc(probe.text || '') + '</pre>';
+    else if (probe.err) form += this.msg('err', t('su11u_probe_fail') + ': '
+      + this.esc(probe.err));
+    form += '<h3>' + t('su11u_h5') + '</h3><div class="row">'
+      + '<button class="su-go2" data-act="fw-flash"'
+      + (built && probe.ok ? '' : ' disabled') + '>' + t('su10_fw_flash')
+      + '</button></div><p class="muted">' + t('su11u_flash_hint') + '</p>'
+      + this.fwStateHtml();
+    if (fw.state === 'error') {
+      form += '<p>' + t('su11u_retry') + '</p>';
+    }
+    form += this.msg('ok', t('su11u_cfg').replace('%dev%', u.device
+      || '/dev/ttyAMA0').replace('%baud%', u.baud || 250000))
+      + '<h3>' + t('su11u_h6') + '</h3><p>' + t('su11u_cm4') + '</p>';
+    return form;
+  }
+
+  // Own drawing: Pi header pins 6, 8, 10 to the TFT header of the board
+  wiringSvg() {
+    const L = (x, y, text, cls) => '<text x="' + x + '" y="' + y
+      + '" class="' + (cls || 'ts') + '" font-size="11" fill="currentColor">'
+      + text + '</text>';
+    const pin = (y, label) => '<circle cx="118" cy="' + y + '" r="5" fill='
+      + '"var(--accent)"/>' + L(20, y + 4, label);
+    const tft = (y, label, on) => '<circle cx="232" cy="' + y + '" r="5" '
+      + 'fill="' + (on ? 'var(--accent)' : 'var(--ctrl)') + '"/>' + L(246,
+      y + 4, label);
+    return '<svg viewBox="0 0 330 190" role="img" aria-label="'
+      + t('su11u_art') + '" style="color:var(--text)">'
+      + '<rect x="6" y="22" width="124" height="130" rx="8" fill="none" '
+      + 'stroke="var(--ctrl)" stroke-width="1.5"/>'
+      + '<rect x="220" y="22" width="106" height="150" rx="8" fill="none" '
+      + 'stroke="var(--ctrl)" stroke-width="1.5"/>'
+      + L(10, 15, 'Raspberry Pi 4') + L(224, 15, 'Manta M8P v2 – TFT')
+      + pin(52, 'pin 6 GND') + pin(88, 'pin 8 GPIO14 TX')
+      + pin(124, 'pin 10 GPIO15 RX')
+      + tft(40, '+5V ✗', false) + tft(70, 'GND', true)
+      + tft(100, 'PA9 (TX)', true) + tft(130, 'PA10 (RX)', true)
+      + tft(160, 'Reset', false)
+      + '<path d="M123 52 L227 70" stroke="var(--accent)" stroke-width="2" '
+      + 'fill="none"/><path d="M123 88 L227 130" stroke="var(--accent)" '
+      + 'stroke-width="2" fill="none"/><path d="M123 124 L227 100" '
+      + 'stroke="var(--accent)" stroke-width="2" fill="none"/></svg>';
   }
 
   step12() {
