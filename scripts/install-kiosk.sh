@@ -103,7 +103,7 @@ fi
 USER_NAME=$(id -un)
 SVC="${NAME}-kiosk"
 BIN="${HOME}/.local/bin/${SVC}"
-CURDIR="${HOME}/.local/share/icons/${NAME}-blank"
+CURDIR="${HOME}/.local/share/${NAME}-cursor"
 RULE="/etc/udev/rules.d/99-${NAME}-touch.rules"
 UNIT="/etc/systemd/system/${SVC}.service"
 
@@ -174,7 +174,7 @@ while [ \$i -lt 90 ] && ! curl -fs -o /dev/null "\$URL"; do
     i=\$((i + 1)); sleep 1
 done
 # cage got the invisible pointer theme; the browser draws its own
-unset XCURSOR_THEME
+unset XCURSOR_PATH XCURSOR_THEME
 # 1 GB of RAM: one renderer, small cache
 exec chromium ${GPUFLAG} --ozone-platform=wayland --kiosk --noerrdialogs \\
     --disable-infobars --no-first-run --disable-session-crashed-bubble \\
@@ -189,10 +189,8 @@ EOF
 fi
 CURENV=""
 if [ "${HIDECUR}" = y ]; then
-    run python3 "$(dirname "$0")/make-blank-cursor.py" "${CURDIR}"
-    CURENV="Environment=XCURSOR_THEME=${NAME}-blank
-Environment=XCURSOR_PATH=${HOME}/.local/share/icons:/usr/share/icons
-Environment=XCURSOR_SIZE=24"
+    run python3 "$(dirname "$0")/make-blank-cursor.py" "${CURDIR}/default"
+    CURENV="Environment=XCURSOR_PATH=${CURDIR}:/usr/share/icons"
 fi
 write_root "${UNIT}" <<EOF
 [Unit]

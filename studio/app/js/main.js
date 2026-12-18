@@ -46,6 +46,7 @@ let sheetMap = null;
 let printer = null;
 let mill = null;
 const store = new Store(api);
+initKiosk();       // kiosk: no pointer until a real mouse moves
 const access = new Access(store, api);
 const ui = {
   tab: 'run', jogStep: 1, jogFast: false, jogTimer: null,
@@ -1732,7 +1733,6 @@ function pickIllustration() {
 // First start: no administrator and no finished wizard -> wizard
 async function maybeFirstRun() {
   if (ui.firstRunChecked) return;
-  initKiosk();
   await store.load();
   await access.refresh();
   ui.firstRunChecked = true;
