@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<!--
+  Touch screen test: targets in the corners and the centre; a touch draws
+  a dot and shows how far (in pixels) it landed from the nearest target.
+  Copyright (C) 2026  LuKo
+  This file may be distributed under the terms of the GNU GPLv3 license.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Touch test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0a0a0b;
+    color: #f4f4f5; font: 18px sans-serif; overflow: hidden;
+    touch-action: none; user-select: none; }
+  #info { position: fixed; left: 50%; top: 50%;
+    transform: translate(-50%, -50%); text-align: center;
+    pointer-events: none; line-height: 1.5; }
+  .t { position: fixed; width: 60px; height: 60px; margin: -30px;
+    border: 2px solid #d32f2f; border-radius: 50%; }
+  .t::before, .t::after { content: ""; position: absolute;
+    background: #d32f2f; }
+  .t::before { left: 50%; top: -8px; bottom: -8px; width: 2px; }
+  .t::after { top: 50%; left: -8px; right: -8px; height: 2px; }
+  .d { position: fixed; width: 14px; height: 14px; margin: -7px;
+    border-radius: 50%; background: #4ade80; }
+  button { position: fixed; right: 80px; bottom: 80px; font: inherit;
+    padding: 12px 20px; }
+</style>
+</head>
+<body>
+<div id="info"></div>
+<button id="clear">Clear</button>
+<script>
+(function () {
+  const info = document.getElementById('info');
+  const targets = [];
+  const pts = [[0.04, 0.06], [0.5, 0.06], [0.96, 0.06], [0.04, 0.5],
+    [0.5, 0.5], [0.96, 0.5], [0.04, 0.94], [0.5, 0.94], [0.96, 0.94]];
+  function layout() {
+    document.querySelectorAll('.t').forEach((e) => e.remove());
+    targets.length = 0;
+    for (const [fx, fy] of pts) {
+      const x = Math.round(innerWidth * fx);
+      const y = Math.round(innerHeight * fy);
+      targets.push([x, y]);
+      const e = document.createElement('div');
+      e.className = 't';
+      e.style.left = x + 'px';
+      e.style.top = y + 'px';
+      document.body.appendChild(e);
+    }
+    show('Touch the red targets');
+  }
+  function show(msg) {
+    info.innerHTML = innerWidth + ' x ' + innerHeight + ' px, scale '
+      + devicePixelRatio + '<br>' + msg;
+  }
+  addEventListener('pointerdown', (ev) => {
+    if (ev.target.id === 'clear') return;
+    const d = document.createElement('div');
+    d.className = 'd';
+    d.style.left = ev.clientX + 'px';
+    d.style.top = ev.clientY + 'px';
+    document.body.appendChild(d);
+    let best = null;
+    for (const t of targets) {
+      const dist = Math.hypot(t[0] - ev.clientX, t[1] - ev.clientY);
+      if (!best || dist < best.dist) {
+        best = { dist, dx: ev.clientX - t[0], dy: ev.clientY - t[1] };
+      }
+    }
+    show('touch at ' + Math.round(ev.clientX) + ', '
+      + Math.round(ev.clientY) + ' (' + ev.pointerType + ')<br>offset '
+      + 'from the nearest target: ' + Math.round(best.dx) + ', '
+      + Math.round(best.dy) + ' px');
+  });
+  document.getElementById('clear').onclick = () => {
+    document.querySelectorAll('.d').forEach((e) => e.remove());
+    show('Touch the red targets');
+  };
+  addEventListener('resize', layout);
+  layout();
+})();
+</script>
+</body>
+</html>

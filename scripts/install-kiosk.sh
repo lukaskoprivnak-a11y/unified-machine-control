@@ -10,16 +10,24 @@
 #   scripts/install-kiosk.sh [--mode 1280x1024] [--hdmi HDMI-A-1] [options]
 #
 # Options:
-#   --mode <WxH>        fixed video mode written to the kernel command line
-#                       (video=<port>:<mode>D). Needed for a HDMI to VGA
-#                       adapter or a monitor without EDID: it also forces
-#                       the connector on, so no monitor detection is
-#                       needed. Takes effect after a reboot
+#   --mode <WxH>        fixed video mode for a HDMI to VGA adapter or a
+#                       monitor without EDID. Installs an EDID file with
+#                       the standard VESA timing of that mode (800x600,
+#                       1024x768, 1280x720, 1280x1024, 1600x1200,
+#                       1920x1080; scripts/make-edid.py) and forces the
+#                       connector on, so no monitor detection is needed.
+#                       Other modes fall back to video=<port>:<mode>D
+#                       (timing computed by the kernel). Reboot needed
+#   --no-edid           use only video=<port>:<mode>D, no EDID file
 #   --hdmi <port>       kernel connector name: HDMI-A-1 (micro HDMI next to
 #                       the USB-C power, default) or HDMI-A-2
 #   --touch-rotate <d>  rotate the touch screen axes by 0, 90, 180 or 270
 #                       degrees (libinput calibration matrix)
 #   --touch-matrix "<six numbers>"  own libinput calibration matrix
+#   --touch-fix         write the eGalax rule even if no such screen is seen
+#   --no-touch-fix      do not write the eGalax / D-WAV rule (a touch
+#                       screen with vendor id 0eef is fixed automatically:
+#                       of its three input nodes only one reports touch)
 #   --gpu               let chromium use the GPU (default: software
 #                       rendering, which is reliable on a Pi 4 with 1 GB)
 #   --url <url>         page to open (default http://localhost/)
@@ -39,7 +47,7 @@ if [ -f "${HERE}/../branding/branding.json" ]; then
     [ -n "${N}" ] && NAME="${N}"
 fi
 MODE=""; HDMI=HDMI-A-1; ROT=""; MATRIX=""; URL="http://localhost/"
-REMOVE=n; FORCE=n; DRY=n; GPU=n
+REMOVE=n; FORCE=n; DRY=n; GPU=n; EDID=y; TFIX=auto
 usage() { sed -n '/^# Options:/,/^# Safe/p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -48,6 +56,9 @@ while [ $# -gt 0 ]; do
         --touch-rotate) ROT="$2"; shift;;
         --touch-matrix) MATRIX="$2"; shift;;
         --gpu) GPU=y;;
+        --no-edid) EDID=n;;
+        --touch-fix) TFIX=y;;
+        --no-touch-fix) TFIX=n;;
         --url) URL="$2"; shift;;
         --remove) REMOVE=y;;
         --force) FORCE=y;;
@@ -82,11 +93,12 @@ UNIT="/etc/systemd/system/${SVC}.service"
 if [ "${REMOVE}" = y ]; then
     say "Removing the kiosk"
     run sudo systemctl disable --now "${SVC}.service" || true
-    run sudo rm -f "${UNIT}" "${RULE}"
+    run sudo rm -f "${UNIT}" "${RULE}" "/lib/firmware/edid/${NAME}"-*.bin
     run rm -f "${BIN}"
     run sudo systemctl daemon-reload
     run sudo systemctl enable --now getty@tty1.service || true
-    echo "  video= in the kernel command line is left (edit it by hand)"
+    echo "  video= and drm.edid_firmware= in cmdline.txt are left (edit by hand,"
+    echo "  the backup is cmdline.txt.bak-${NAME})"
     exit 0
 fi
 
@@ -134,9 +146,13 @@ else
     cat > "${BIN}" <<EOF
 #!/bin/sh
 # Studio in kiosk mode (written by scripts/install-kiosk.sh)
-# Wait for the web server, then open Studio full screen
+# Wait for the web server, then open Studio full screen. A one line file
+# ~/.config/${NAME}/kiosk-url replaces the address (e.g. touch-test.html)
+URL=${URL}
+[ -s "\${HOME}/.config/${NAME}/kiosk-url" ] && \\
+    URL=\$(head -n1 "\${HOME}/.config/${NAME}/kiosk-url")
 i=0
-while [ \$i -lt 90 ] && ! curl -fs -o /dev/null ${URL}; do
+while [ \$i -lt 90 ] && ! curl -fs -o /dev/null "\$URL"; do
     i=\$((i + 1)); sleep 1
 done
 # 1 GB of RAM: one renderer, small cache
@@ -145,7 +161,8 @@ exec chromium ${GPUFLAG} --ozone-platform=wayland --kiosk --noerrdialogs \\
     --disable-features=Translate --overscroll-history-navigation=0 \\
     --password-store=basic --touch-events=enabled \\
     --user-data-dir=\${HOME}/.cache/${SVC} --disk-cache-size=33554432 \\
-    --renderer-process-limit=1 --disable-pinch ${URL}
+    --renderer-process-limit=1 --disable-pinch \\
+    --force-device-scale-factor=1 "\$URL"
 EOF
     chmod +x "${BIN}"
 fi
@@ -183,14 +200,42 @@ if systemctl is-active --quiet "${SVC}.service" 2> /dev/null; then
     run sudo systemctl restart "${SVC}.service"
 fi
 
-# --- 3. touch calibration -------------------------------------------------
-if [ -n "${MATRIX}" ]; then
-    say "Touch calibration matrix: ${MATRIX}"
-    write_root "${RULE}" <<EOF
-# written by scripts/install-kiosk.sh
-ENV{ID_INPUT_TOUCHSCREEN}=="1", ENV{LIBINPUT_CALIBRATION_MATRIX}="${MATRIX}"
-EOF
+# --- 3. touch: eGalax fix and calibration ---------------------------------
+# A touch screen of vendor 0eef (eGalax, D-WAV) shows up as three input
+# nodes; only the one named exactly "eGalax Inc. USB TouchController"
+# reports the touches. The other two are ignored, that one is tagged as a
+# touch screen (not a mouse), so libinput hands it to the compositor.
+egalax_present() {
+    grep -qs '^0eef$' /sys/bus/usb/devices/*/idVendor
+}
+if [ "${TFIX}" = auto ]; then
+    if egalax_present; then TFIX=y; else TFIX=n; fi
+fi
+if [ "${TFIX}" = y ] || [ -n "${MATRIX}" ]; then
+    say "Touch rules ${RULE}"
+    {
+        echo "# written by scripts/install-kiosk.sh"
+        if [ "${TFIX}" = y ]; then
+            P='SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}'
+            echo "${P}==\"eGalax Inc. USB TouchController Touchscreen\", \\"
+            echo "  ENV{LIBINPUT_IGNORE_DEVICE}=\"1\""
+            echo "${P}==\"eGalax Inc. USB TouchController UNKNOWN\", \\"
+            echo "  ENV{LIBINPUT_IGNORE_DEVICE}=\"1\""
+            echo "${P}==\"eGalax Inc. USB TouchController\", \\"
+            echo "  ENV{ID_INPUT}=\"1\", ENV{ID_INPUT_TOUCHSCREEN}=\"1\", \\"
+            echo "  ENV{ID_INPUT_MOUSE}=\"\", ENV{ID_INPUT_TABLET}=\"\", \\"
+            echo "  ENV{ID_INPUT_TOUCHPAD}=\"\""
+        fi
+        if [ -n "${MATRIX}" ]; then
+            echo "ENV{ID_INPUT_TOUCHSCREEN}==\"1\", \\"
+            echo "  ENV{LIBINPUT_CALIBRATION_MATRIX}=\"${MATRIX}\""
+        fi
+    } | write_root "${RULE}"
     run sudo udevadm control --reload
+    run sudo udevadm trigger --subsystem-match=input --action=change
+fi
+if [ "${TFIX}" = n ] && [ -z "${MATRIX}" ] && [ -f "${RULE}" ]; then
+    echo "  (existing ${RULE} kept; --remove deletes it)"
 fi
 
 # --- 4. fixed video mode (HDMI to VGA adapters without EDID) --------------
@@ -198,24 +243,40 @@ if [ -n "${MODE}" ]; then
     say "Video mode ${HDMI}:${MODE} (forced on, digital)"
     CMD=/boot/firmware/cmdline.txt
     [ -f "${CMD}" ] || CMD=/boot/cmdline.txt
+    ARGS="video=${HDMI}:${MODE}D"
+    if [ "${EDID}" = y ] && printf '%s' "${MODE}" | grep -Eq '^[0-9]+x[0-9]+$' \
+            && python3 "${HERE}/make-edid.py" "${MODE}" /dev/null; then
+        EF="edid/${NAME}-${MODE}.bin"
+        run sudo mkdir -p /lib/firmware/edid
+        if [ "${DRY}" = y ]; then
+            echo "  [dry-run] write /lib/firmware/${EF}"
+        else
+            python3 "${HERE}/make-edid.py" "${MODE}" "/tmp/${NAME}-edid.bin"
+            sudo install -m 644 "/tmp/${NAME}-edid.bin" "/lib/firmware/${EF}"
+            rm -f "/tmp/${NAME}-edid.bin"
+        fi
+        ARGS="drm.edid_firmware=${HDMI}:${EF} video=${HDMI}:D"
+    fi
     if [ ! -f "${CMD}" ]; then
         echo "  cmdline.txt not found - is this a Raspberry Pi?"
         [ "${DRY}" = y ] || exit 1
     elif [ "${DRY}" = y ]; then
-        echo "  [dry-run] set video=${HDMI}:${MODE}D in ${CMD}"
+        echo "  [dry-run] set ${ARGS} in ${CMD}"
     else
         sudo cp -n "${CMD}" "${CMD}.bak-${NAME}"
-        # one line file: drop an old video= word of this port, add ours
-        NEW=$(tr '\n' ' ' < "${CMD}" | sed "s# *video=${HDMI}:[^ ]*##g" \
+        # one line file: drop old words of this port, add ours
+        NEW=$(tr '\n' ' ' < "${CMD}" \
+              | sed "s# *video=${HDMI}:[^ ]*##g; s# *drm.edid_firmware=${HDMI}:[^ ]*##g" \
               | sed 's/ *$//')
-        printf '%s video=%s:%sD\n' "${NEW}" "${HDMI}" "${MODE}" \
-            | sudo tee "${CMD}" > /dev/null
-        echo "  ${CMD} updated (backup ${CMD}.bak-${NAME})"
+        printf '%s %s\n' "${NEW}" "${ARGS}" | sudo tee "${CMD}" > /dev/null
+        echo "  ${CMD}: ${ARGS} (backup ${CMD}.bak-${NAME})"
     fi
 fi
 
 say "Done"
-echo "  Reboot to start the kiosk: sudo reboot"
+echo "  Reboot to apply: sudo reboot"
+echo "  Touch test page: echo http://localhost/touch-test.html >"\
+     "~/.config/${NAME}/kiosk-url, restart ${SVC}, delete the file after"
 echo "  Logs: journalctl -u ${SVC} -b"
 echo "  Remove: scripts/install-kiosk.sh --remove"
 echo "  (Ctrl+Alt+F2 on a keyboard gives a text console)"
