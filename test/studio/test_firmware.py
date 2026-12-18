@@ -32,16 +32,46 @@ class FirmwareTest(unittest.TestCase):
     def test_uart_helpers(self):
         self.assertEqual(
             F.uart_flash_args('/t/k.bin', '/dev/ttyAMA0', '0x8000000'),
-            ['stm32flash', '-b', '115200', '-w', '/t/k.bin', '-v',
-             '-S', '0x8000000', '-g', '0x8000000', '/dev/ttyAMA0'])
-        self.assertEqual(F.uart_probe_args(''),
-                         ['stm32flash', '-b', '115200', '/dev/ttyAMA0'])
+            F.uart_flash_args('/t/k.bin', '/dev/ttyAMA0', '0x8000000')[:1]
+            + ['-b', '115200', '-w', '/t/k.bin', '-v',
+               '-S', '0x8000000', '-g', '0x8000000', '/dev/ttyAMA0'])
+        self.assertEqual(F.uart_probe_args('')[1:],
+                         ['-b', '115200', '/dev/ttyAMA0'])
+        self.assertTrue(os.path.basename(F.uart_probe_args('')[0])
+                        .startswith('stm32flash'))
         for bad in ('/etc/passwd', '/dev/ttyAMA0; rm -rf /', 'ttyAMA0',
                     '/dev/sda'):
             with self.assertRaises(F.FirmwareError):
                 F.check_uart(bad)
         with self.assertRaises(F.FirmwareError):
             F.uart_flash_args('/t/k.bin', '/dev/ttyAMA0', '0x8000000; x')
+
+    def test_probe_output(self):
+        old = ('stm32flash 0.7\n\nUnknown/unsupported device (Device ID: '
+               '0x483)\n')
+        with self.assertRaises(F.FirmwareError) as c:
+            F.check_probe_output(old, 1)
+        self.assertIn('install-stm32flash', str(c.exception))
+        self.assertEqual(F.parse_chip_id(old), '0x483')
+        new = ('stm32flash 0.8\n\nVersion      : 0x31\n'
+               'Device ID    : 0x0483 (STM32H72xxx/73xxx)\n')
+        self.assertEqual(F.parse_chip_id(new), '0x483')
+        self.assertEqual(F.check_probe_output(new, 0), new)
+        with self.assertRaises(F.FirmwareError):
+            F.check_probe_output('Failed to init device.\n', 1)
+
+    def test_minimal_config_builds(self):
+        # The wizard configs are minimal: needs olddefconfig before make
+        if not any(os.access(os.path.join(d, 'arm-none-eabi-gcc'), os.X_OK)
+                   for d in os.environ.get('PATH', '').split(os.pathsep)):
+            self.skipTest('no arm-none-eabi-gcc')
+        with tempfile.TemporaryDirectory() as wd:
+            job = F.FirmwareJob(os.path.abspath(REPO), wd)
+            job.config_path = F.resolve_config(
+                job.repo, 'firmware-manta-m8p-v2-uart.config')
+            asyncio.run(job._build())
+            self.assertEqual(job.state, 'built', job.log[-600:])
+            self.assertEqual(job.address, '0x8000000')
 
     def test_uart_config_has_no_bootloader(self):
         text = open(os.path.join(REPO, 'config',

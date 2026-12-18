@@ -80,17 +80,50 @@ def check_uart(port: str) -> str:
     return port
 
 
+def stm32flash_path() -> str:
+    # The distribution package (0.7) does not know the STM32H72x (0x483);
+    # scripts/install-stm32flash.sh puts a newer build into /usr/local/bin
+    for cand in ('/usr/local/bin/stm32flash',
+                 os.path.expanduser('~/.local/bin/stm32flash')):
+        if os.access(cand, os.X_OK):
+            return cand
+    return shutil.which('stm32flash') or ''
+
+
+def parse_chip_id(text: str) -> str:
+    # 'Device ID : 0x0483 (STM32H72xxx/73xxx)' or, with an old stm32flash,
+    # 'Unknown/unsupported device (Device ID: 0x483)'
+    m = re.search(r'Device ID\s*:?\s*(0x[0-9a-fA-F]+)', text)
+    return m.group(1).lower().replace('0x0', '0x', 1) if m else ''
+
+
+def check_probe_output(text: str, returncode: int) -> str:
+    # Success = the chip answered and this stm32flash knows the chip
+    cid = parse_chip_id(text)
+    if 'unsupported device' in text.lower() or 'unknown/unsupp' in \
+            text.lower():
+        raise FirmwareError(
+            'The chip answers (id %s) but this stm32flash does not know '
+            'it. Run scripts/install-stm32flash.sh (newer build).' % (
+                cid or '?'))
+    if returncode != 0 or not cid:
+        raise FirmwareError(text.strip()[-400:] or 'stm32flash failed')
+    return text
+
+
 def uart_flash_args(binary: str, port: str, address: str) -> List[str]:
     # stm32flash: write + verify from <address>, then start the program
     if not re.match(r'^0x[0-9a-fA-F]+$', address):
         raise FirmwareError('Invalid flash address: %s' % (address,))
-    return ['stm32flash', '-b', str(UART_BAUD), '-w', binary, '-v',
+    return [stm32flash_path() or 'stm32flash', '-b', str(UART_BAUD),
+            '-w', binary, '-v',
             '-S', address, '-g', address, check_uart(port)]
 
 
 def uart_probe_args(port: str) -> List[str]:
     # No -w / -r: only asks the ROM bootloader for its chip id
-    return ['stm32flash', '-b', str(UART_BAUD), check_uart(port)]
+    return [stm32flash_path() or 'stm32flash', '-b', str(UART_BAUD),
+            check_uart(port)]
 
 
 def resolve_config(repo: str, rel: str) -> str:
@@ -160,7 +193,7 @@ class FirmwareJob:
     async def probe_uart(self, port: str) -> str:
         # Read only: the chip answers with its id when BOOT0 was high at
         # the reset
-        if not shutil.which('stm32flash'):
+        if not stm32flash_path():
             raise FirmwareError('stm32flash is not installed')
         proc = await asyncio.create_subprocess_exec(
             *uart_probe_args(port), stdout=asyncio.subprocess.PIPE,
@@ -170,10 +203,8 @@ class FirmwareJob:
         except asyncio.TimeoutError:
             proc.kill()
             raise FirmwareError('stm32flash did not answer in 20 s')
-        text = out.decode(errors='replace')
-        if proc.returncode != 0:
-            raise FirmwareError(text.strip()[-400:] or 'stm32flash failed')
-        return text
+        return check_probe_output(out.decode(errors='replace'),
+                                  proc.returncode)
 
     def start_build(self, config_rel: str) -> None:
         if self._busy():
@@ -189,7 +220,15 @@ class FirmwareJob:
             os.makedirs(os.path.join(self.workdir, 'out'), exist_ok=True)
             cfg = os.path.join(self.workdir, 'build.config')
             shutil.copyfile(self.config_path, cfg)
-            self.log = 'make clean\n'
+            # The wizard configs are minimal: expand them first (adds
+            # CONFIG_BOARD_DIRECTORY etc., else src/Makefile is read twice)
+            rc = await self._run(['make', 'olddefconfig',
+                                  'KCONFIG_CONFIG=' + cfg,
+                                  'OUT=' + os.path.join(self.workdir, 'out')
+                                  + '/'], self.repo)
+            if rc != 0:
+                raise FirmwareError('olddefconfig failed (exit %s)' % (rc,))
+            self.log += 'make clean\n'
             rc = await self._run(['make', 'clean', 'KCONFIG_CONFIG=' + cfg,
                                   'OUT=' + os.path.join(self.workdir, 'out')
                                   + '/'], self.repo)
@@ -219,7 +258,7 @@ class FirmwareJob:
             raise FirmwareError('Compile the firmware first')
         if method == 'uart':
             args = uart_flash_args(self._bin(), port, self.address)
-            if not shutil.which('stm32flash'):
+            if not stm32flash_path():
                 raise FirmwareError('stm32flash is not installed')
             self.state = 'flashing'
             self.log = ''

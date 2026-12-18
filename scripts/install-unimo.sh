@@ -216,6 +216,12 @@ run sudo apt-get update
 run sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ${PKGS}
 # Serial access to the MCU (USB) for the service user
 run sudo usermod -aG dialout,tty "${USER_NAME}"
+if [ "${BACKEND}" = core ]; then
+    # Newer stm32flash (the package does not know the STM32H72x); the
+    # wizard uses it for the UART path. Not fatal: DFU/USB works without.
+    run "${REPO}/scripts/install-stm32flash.sh" \
+        || echo "WARNING: newer stm32flash not installed (UART path only)"
+fi
 
 # --- 1b. low memory (1 GB boards) -----------------------------------------
 # Compressed swap in RAM. Raspberry Pi OS Trixie already ships its own

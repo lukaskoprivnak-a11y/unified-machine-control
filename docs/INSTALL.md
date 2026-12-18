@@ -90,7 +90,7 @@ ssh pi@unimo.local
 Spusti inštaláciu (jeden príkaz):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.8-rc/scripts/get-unimo.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.9-rc/scripts/get-unimo.sh | bash
 ```
 
 Skript skontroluje systém, stiahne Unimo a nainštaluje jadro (Unimo Core),
@@ -161,7 +161,10 @@ zvoľ „UART“. Postup:
 Upozornenie: zápis na 0x08000000 zmaže bootloader BTT, SD aktualizácia
 potom nejde. Pri neskoršom prechode na CM4/CB1 nahraj bootloader
 (`M8P_V2_H723_bootloader.bin`) cez DFU a potom USB firmvér s offsetom
-128 KiB. Podpora ROM bootloadera STM32H723 v `stm32flash` nie je overená.
+128 KiB. `stm32flash` 0.7 z Debianu STM32H723 (id 0x483) nepozná:
+inštalátor preto zostaví novší upstream (pripnutý commit) cez
+`scripts/install-stm32flash.sh` (`--user`, `--remove`). Zápis na dosku cez
+UART zatiaľ nie je overený na hardvéri (kontrola spojenia áno).
 
 Vrátenie: doska sa dá vždy znova uviesť do DFU a nahrať iný firmvér.
 Skompilovať firmvér vopred môžeš aj z príkazového riadka:
@@ -318,7 +321,7 @@ ssh pi@unimo.local
 Run the installation (one command):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.8-rc/scripts/get-unimo.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.9-rc/scripts/get-unimo.sh | bash
 ```
 
 The script checks the system, downloads Unimo and installs the core
@@ -394,8 +397,10 @@ wizard step 11. Procedure:
 Warning: writing at 0x08000000 erases the BTT bootloader, so SD updates stop
 working. When moving to a CM4/CB1 later, write the bootloader
 (`M8P_V2_H723_bootloader.bin`) over DFU, then the USB firmware with the
-128 KiB offset. Support of the STM32H723 ROM bootloader in `stm32flash` is
-not verified.
+128 KiB offset. `stm32flash` 0.7 from Debian does not know the STM32H723
+(id 0x483): the installer therefore builds a newer upstream (pinned commit)
+with `scripts/install-stm32flash.sh` (`--user`, `--remove`). Writing over
+UART is not yet verified on hardware (the link check is).
 
 Way back: the board can always be put into DFU again to write another
 firmware. You can compile ahead from the command line:
