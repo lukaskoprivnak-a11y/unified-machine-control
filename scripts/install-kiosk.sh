@@ -19,8 +19,13 @@
 #                       Other modes fall back to video=<port>:<mode>D
 #                       (timing computed by the kernel). Reboot needed
 #   --no-edid           use only video=<port>:<mode>D, no EDID file
-#   --hdmi <port>       kernel connector name: HDMI-A-1 (micro HDMI next to
-#                       the USB-C power, default) or HDMI-A-2
+#   --hdmi <port>       kernel connector name of the port the monitor is on:
+#                       HDMI-A-1 (micro HDMI next to the USB-C power,
+#                       default) or HDMI-A-2. The other HDMI port is
+#                       switched off (video=<other>:d): cage would put a
+#                       second output beside the monitor and stretch the
+#                       page over both (only half of it would be visible)
+#   --keep-other-hdmi   do not switch the other HDMI port off
 #   --touch-rotate <d>  rotate the touch screen axes by 0, 90, 180 or 270
 #                       degrees (libinput calibration matrix)
 #   --touch-matrix "<six numbers>"  own libinput calibration matrix
@@ -47,7 +52,7 @@ if [ -f "${HERE}/../branding/branding.json" ]; then
     [ -n "${N}" ] && NAME="${N}"
 fi
 MODE=""; HDMI=HDMI-A-1; ROT=""; MATRIX=""; URL="http://localhost/"
-REMOVE=n; FORCE=n; DRY=n; GPU=n; EDID=y; TFIX=auto
+REMOVE=n; FORCE=n; DRY=n; GPU=n; KEEPOTHER=n; EDID=y; TFIX=auto
 usage() { sed -n '/^# Options:/,/^# Safe/p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -56,6 +61,7 @@ while [ $# -gt 0 ]; do
         --touch-rotate) ROT="$2"; shift;;
         --touch-matrix) MATRIX="$2"; shift;;
         --gpu) GPU=y;;
+        --keep-other-hdmi) KEEPOTHER=y;;
         --no-edid) EDID=n;;
         --touch-fix) TFIX=y;;
         --no-touch-fix) TFIX=n;;
@@ -257,6 +263,14 @@ if [ -n "${MODE}" ]; then
         fi
         ARGS="drm.edid_firmware=${HDMI}:${EF} video=${HDMI}:D"
     fi
+    OTHER=""
+    case "${HDMI}" in
+        HDMI-A-1) OTHER=HDMI-A-2;;
+        HDMI-A-2) OTHER=HDMI-A-1;;
+    esac
+    if [ -n "${OTHER}" ] && [ "${KEEPOTHER}" = n ]; then
+        ARGS="${ARGS} video=${OTHER}:d"
+    fi
     if [ ! -f "${CMD}" ]; then
         echo "  cmdline.txt not found - is this a Raspberry Pi?"
         [ "${DRY}" = y ] || exit 1
@@ -264,9 +278,9 @@ if [ -n "${MODE}" ]; then
         echo "  [dry-run] set ${ARGS} in ${CMD}"
     else
         sudo cp -n "${CMD}" "${CMD}.bak-${NAME}"
-        # one line file: drop old words of this port, add ours
+        # one line file: drop old words of both HDMI ports, add ours
         NEW=$(tr '\n' ' ' < "${CMD}" \
-              | sed "s# *video=${HDMI}:[^ ]*##g; s# *drm.edid_firmware=${HDMI}:[^ ]*##g" \
+              | sed "s# *video=HDMI-A-[12]:[^ ]*##g; s# *drm.edid_firmware=HDMI-A-[12]:[^ ]*##g" \
               | sed 's/ *$//')
         printf '%s %s\n' "${NEW}" "${ARGS}" | sudo tee "${CMD}" > /dev/null
         echo "  ${CMD}: ${ARGS} (backup ${CMD}.bak-${NAME})"

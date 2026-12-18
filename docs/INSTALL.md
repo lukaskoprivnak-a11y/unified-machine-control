@@ -139,7 +139,7 @@ sudo reboot
 ```
 
 `--mode` zapíše pevné rozlíšenie do `cmdline.txt` (`video=HDMI-A-1:…D`,
-zapne konektor aj bez monitora). Druhý micro HDMI port je `--hdmi HDMI-A-2`.
+zapne konektor aj bez monitora). Ak je monitor v druhom micro HDMI porte (ďalej od USB-C), pridaj `--hdmi HDMI-A-2`; druhý port sa vypne, inak by cage rozťahoval stránku cez dva výstupy a videl by si len polovicu.
 Ak je dotyk otočený, použi `--touch-rotate 90` (alebo 180, 270).
 Odstránenie: `./scripts/install-kiosk.sh --remove`. Záznam:
 `journalctl -u unimo-kiosk -b`.
@@ -300,8 +300,7 @@ sudo reboot
 ```
 
 `--mode` writes a fixed resolution into `cmdline.txt`
-(`video=HDMI-A-1:…D`, turns the connector on even without a monitor). The
-second micro HDMI port is `--hdmi HDMI-A-2`. If the touch is rotated, use
+(`video=HDMI-A-1:…D`, turns the connector on even without a monitor). If the monitor is in the second micro HDMI port (farther from USB-C), add `--hdmi HDMI-A-2`; the other port is switched off, otherwise cage stretches the page over two outputs and you only see half of it. If the touch is rotated, use
 `--touch-rotate 90` (or 180, 270). Remove with
 `./scripts/install-kiosk.sh --remove`. Log: `journalctl -u unimo-kiosk -b`.
 
