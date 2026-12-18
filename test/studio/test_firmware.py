@@ -30,21 +30,78 @@ class FirmwareTest(unittest.TestCase):
         self.assertEqual(F.parse_dfu_list('nothing here'), [])
 
     def test_uart_helpers(self):
-        self.assertEqual(
-            F.uart_flash_args('/t/k.bin', '/dev/ttyAMA0', '0x8000000'),
-            F.uart_flash_args('/t/k.bin', '/dev/ttyAMA0', '0x8000000')[:1]
-            + ['-b', '115200', '-w', '/t/k.bin', '-v',
-               '-S', '0x8000000', '-g', '0x8000000', '/dev/ttyAMA0'])
+        w = F.uart_write_args('/t/k.bin', '/dev/ttyAMA0', '0x8000000')
+        self.assertEqual(w[1:], ['-b', '115200', '-w', '/t/k.bin', '-S',
+                                 '0x8000000', '/dev/ttyAMA0'])
+        self.assertNotIn('-v', w)     # a read between writes breaks H7
+        self.assertNotIn('-g', w)
+        r = F.uart_read_args('/t/r.bin', '/dev/ttyAMA0', '0x8000000', 43464)
+        self.assertEqual(r[1:], ['-b', '115200', '-r', '/t/r.bin', '-S',
+                                 '0x8000000:43464', '/dev/ttyAMA0'])
+        g = F.uart_go_args('/dev/ttyAMA0', '0x8000000')
+        self.assertEqual(g[1:], ['-b', '115200', '-g', '0x8000000',
+                                 '/dev/ttyAMA0'])
         self.assertEqual(F.uart_probe_args('')[1:],
                          ['-b', '115200', '/dev/ttyAMA0'])
-        self.assertTrue(os.path.basename(F.uart_probe_args('')[0])
-                        .startswith('stm32flash'))
         for bad in ('/etc/passwd', '/dev/ttyAMA0; rm -rf /', 'ttyAMA0',
                     '/dev/sda'):
             with self.assertRaises(F.FirmwareError):
                 F.check_uart(bad)
         with self.assertRaises(F.FirmwareError):
-            F.uart_flash_args('/t/k.bin', '/dev/ttyAMA0', '0x8000000; x')
+            F.uart_write_args('/t/k.bin', '/dev/ttyAMA0', '0x8000000; x')
+
+    def _fake_flash(self, wd, corrupt):
+        # A stand-in for stm32flash: keeps a "chip" in a file, logs calls
+        chip = os.path.join(wd, 'chip.bin')
+        calls = os.path.join(wd, 'calls.txt')
+        script = os.path.join(wd, 'stm32flash')
+        with open(script, 'w') as f:
+            f.write("""#!/usr/bin/env python3
+import sys
+a = sys.argv[1:]
+open(%r, 'a').write(' '.join(a) + '\\n')
+chip = %r
+if '-w' in a:
+    d = open(a[a.index('-w') + 1], 'rb').read()
+    if %r:
+        d = d[:256] + b'\\xff' * 32 + d[288:]
+    open(chip, 'wb').write(d)
+elif '-r' in a:
+    open(a[a.index('-r') + 1], 'wb').write(open(chip, 'rb').read())
+""" % (calls, chip, corrupt))
+        os.chmod(script, 0o755)
+        return script, calls
+
+    def _run_uart(self, corrupt):
+        with tempfile.TemporaryDirectory() as wd:
+            script, calls = self._fake_flash(wd, corrupt)
+            job = F.FirmwareJob(os.path.abspath(REPO), wd)
+            os.makedirs(os.path.join(wd, 'out'))
+            with open(job._bin(), 'wb') as f:
+                f.write(bytes(range(256)) * 3)
+            old = F.stm32flash_path
+            F.stm32flash_path = lambda: script
+            try:
+                asyncio.run(job._flash_uart('/dev/ttyAMA0', '0x8000000'))
+            finally:
+                F.stm32flash_path = old
+            with open(calls) as f:
+                return job, f.read().splitlines()
+
+    def test_uart_write_then_read_then_go(self):
+        job, calls = self._run_uart(False)
+        self.assertEqual(job.state, 'done', job.log)
+        self.assertEqual(len(calls), 3)
+        self.assertIn('-w', calls[0])
+        self.assertNotIn('-v', calls[0])
+        self.assertIn('-r', calls[1])
+        self.assertIn('-g', calls[2])
+
+    def test_uart_verify_failure_is_reported_and_not_started(self):
+        job, calls = self._run_uart(True)
+        self.assertEqual(job.state, 'error')
+        self.assertIn('Verify failed at offset 0x100', job.log)
+        self.assertEqual(len(calls), 2)       # no -g after a failed verify
 
     def test_probe_output(self):
         old = ('stm32flash 0.7\n\nUnknown/unsupported device (Device ID: '

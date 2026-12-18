@@ -111,13 +111,31 @@ def check_probe_output(text: str, returncode: int) -> str:
     return text
 
 
-def uart_flash_args(binary: str, port: str, address: str) -> List[str]:
-    # stm32flash: write + verify from <address>, then start the program
+def _check_addr(address: str) -> str:
     if not re.match(r'^0x[0-9a-fA-F]+$', address):
         raise FirmwareError('Invalid flash address: %s' % (address,))
+    return address
+
+
+def uart_write_args(binary: str, port: str, address: str) -> List[str]:
+    # Erase + write only. No -v and no -g: the ROM bootloader of the
+    # STM32H7 loses the first 32 bytes of the next 256 B block after a
+    # read (confirmed by ST), so nothing may be read between the writes.
     return [stm32flash_path() or 'stm32flash', '-b', str(UART_BAUD),
-            '-w', binary, '-v',
-            '-S', address, '-g', address, check_uart(port)]
+            '-w', binary, '-S', _check_addr(address), check_uart(port)]
+
+
+def uart_read_args(out_file: str, port: str, address: str,
+                   length: int) -> List[str]:
+    # Read back after ALL blocks are written (verified separately)
+    return [stm32flash_path() or 'stm32flash', '-b', str(UART_BAUD),
+            '-r', out_file, '-S', '%s:%d' % (_check_addr(address), length),
+            check_uart(port)]
+
+
+def uart_go_args(port: str, address: str) -> List[str]:
+    return [stm32flash_path() or 'stm32flash', '-b', str(UART_BAUD),
+            '-g', _check_addr(address), check_uart(port)]
 
 
 def uart_probe_args(port: str) -> List[str]:
@@ -257,13 +275,15 @@ class FirmwareJob:
                 or not os.path.isfile(self._bin()) or not self.address:
             raise FirmwareError('Compile the firmware first')
         if method == 'uart':
-            args = uart_flash_args(self._bin(), port, self.address)
+            check_uart(port)
+            _check_addr(self.address)
             if not stm32flash_path():
                 raise FirmwareError('stm32flash is not installed')
             self.state = 'flashing'
             self.log = ''
             self.progress = 10
-            self.task = asyncio.ensure_future(self._flash_args(args))
+            self.task = asyncio.ensure_future(
+                self._flash_uart(port, self.address))
             return
         if method != 'dfu':
             raise FirmwareError('Unknown write method: %s' % (method,))
@@ -276,6 +296,46 @@ class FirmwareJob:
         self.log = ''
         self.progress = 10
         self.task = asyncio.ensure_future(self._flash(usb_id))
+
+    async def _flash_uart(self, port: str, address: str) -> None:
+        # write all -> read all back and compare -> start
+        try:
+            binary = self._bin()
+            rb = os.path.join(self.workdir, 'readback.bin')
+            if os.path.exists(rb):
+                os.remove(rb)
+            self.log = '== write ==\n'
+            rc = await self._run(uart_write_args(binary, port, address),
+                                 self.workdir)
+            if rc != 0:
+                raise FirmwareError('Write failed (exit %s)' % (rc,))
+            self.progress = 60
+            self.log += '== read back and compare ==\n'
+            with open(binary, 'rb') as f:
+                want = f.read()
+            rc = await self._run(uart_read_args(rb, port, address,
+                                                len(want)), self.workdir)
+            if rc != 0 or not os.path.isfile(rb):
+                raise FirmwareError('Read back failed (exit %s)' % (rc,))
+            with open(rb, 'rb') as f:
+                got = f.read()
+            if got[:len(want)] != want:
+                bad = next(i for i in range(len(want))
+                           if i >= len(got) or got[i] != want[i])
+                raise FirmwareError(
+                    'Verify failed at offset 0x%x: wrote 0x%02x, read '
+                    '%s' % (bad, want[bad], 'nothing' if bad >= len(got)
+                            else '0x%02x' % got[bad]))
+            self.log += 'Verified %d bytes\n== start ==\n' % (len(want),)
+            self.progress = 90
+            rc = await self._run(uart_go_args(port, address), self.workdir)
+            if rc != 0:
+                raise FirmwareError('Start failed (exit %s)' % (rc,))
+            self.progress = 100
+            self.state = 'done'
+        except Exception as e:  # noqa: BLE001
+            self.state = 'error'
+            self.log += '\n' + str(e)
 
     async def _flash_args(self, args: List[str]) -> None:
         try:

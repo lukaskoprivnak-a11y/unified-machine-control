@@ -90,7 +90,7 @@ ssh pi@unimo.local
 Spusti inštaláciu (jeden príkaz):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.9-rc/scripts/get-unimo.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.10-rc/scripts/get-unimo.sh | bash
 ```
 
 Skript skontroluje systém, stiahne Unimo a nainštaluje jadro (Unimo Core),
@@ -164,7 +164,10 @@ potom nejde. Pri neskoršom prechode na CM4/CB1 nahraj bootloader
 128 KiB. `stm32flash` 0.7 z Debianu STM32H723 (id 0x483) nepozná:
 inštalátor preto zostaví novší upstream (pripnutý commit) cez
 `scripts/install-stm32flash.sh` (`--user`, `--remove`). Zápis na dosku cez
-UART zatiaľ nie je overený na hardvéri (kontrola spojenia áno).
+UART zatiaľ nie je overený na hardvéri (kontrola spojenia áno). ROM
+bootloader STM32H7 po čítaní „zje“ prvých 32 B ďalšieho 256 B bloku (chyba
+potvrdená ST), preto sprievodca zapíše všetky bloky bez `-v`, potom prečíta
+celý obraz späť, porovná ho a až potom spustí program.
 
 Vrátenie: doska sa dá vždy znova uviesť do DFU a nahrať iný firmvér.
 Skompilovať firmvér vopred môžeš aj z príkazového riadka:
@@ -321,7 +324,7 @@ ssh pi@unimo.local
 Run the installation (one command):
 
 ```
-curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.9-rc/scripts/get-unimo.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/v0.2.10-rc/scripts/get-unimo.sh | bash
 ```
 
 The script checks the system, downloads Unimo and installs the core
@@ -400,7 +403,10 @@ working. When moving to a CM4/CB1 later, write the bootloader
 128 KiB offset. `stm32flash` 0.7 from Debian does not know the STM32H723
 (id 0x483): the installer therefore builds a newer upstream (pinned commit)
 with `scripts/install-stm32flash.sh` (`--user`, `--remove`). Writing over
-UART is not yet verified on hardware (the link check is).
+UART is not yet verified on hardware (the link check is). The STM32H7 ROM
+bootloader loses the first 32 bytes of the next 256 B block after a read (bug
+confirmed by ST), so the wizard writes all blocks without `-v`, then reads the
+whole image back, compares it and only then starts the program.
 
 Way back: the board can always be put into DFU again to write another
 firmware. You can compile ahead from the command line:
