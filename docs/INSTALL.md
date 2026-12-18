@@ -112,6 +112,10 @@ V prehliadači na počítači alebo telefóne v tej istej sieti otvor vypísanú
 adresu. Pri prvom otvorení sa spustí sprievodca (11 krokov): vytvoríš účet
 Správcu, vyberieš typ stroja, dosku, osi, koncáky a periférie a dostaneš
 hotový `printer.cfg`. Nič sa nezapíše na dosku bez tvojho potvrdenia.
+Heslo Správcu má **iba číslice (8 až 12)**, lebo prihlasovacie pole má
+číselnú klávesnicu. Zabudnuté heslo alebo účty zo staršej verzie:
+`~/unified-machine-control/scripts/reset-access.sh` (zmaže iba účty,
+záloha sa ukladá, návrat `--restore`); sprievodca sa spustí znova.
 
 ### 8. Pripoj dosku BTT a nahraj firmvér
 
@@ -306,7 +310,11 @@ Open the printed address in a browser on a computer or phone in the same
 network. The first visit starts the wizard (11 steps): you create the
 administrator account, choose machine type, board, axes, limit switches
 and peripherals and get a ready `printer.cfg`. Nothing is written to the
-board without your confirmation.
+board without your confirmation. The administrator password is **digits
+only (8 to 12)**, because the login field has a numeric keypad. Forgotten
+password or accounts from an older version:
+`~/unified-machine-control/scripts/reset-access.sh` (removes accounts
+only, a backup is kept, undo with `--restore`); the wizard starts again.
 
 ### 8. Connect the BTT board and write the firmware
 
