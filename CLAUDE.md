@@ -70,7 +70,7 @@ Projekt je odvodený od Klippera, ktorý je pod licenciou **GNU GPL v3 (alebo no
 - Nové funkcie dávaj prednostne do **samostatných modulov** (`klippy/extras/…`, nové triedy, napr. `CncToolHead`) namiesto prepisovania jadra Klippera – kvôli zlučovaniu zmien z upstreamu.
 - Keď je zásah do jadra nevyhnutný, drž ho malý a zdokumentuj v `docs/` prečo.
 - Ku každej novej funkcii pridaj testy (`test/`) a ukážkový konfig (`config/`).
-- Pravidelne synchronizuj s upstreamom: `git fetch upstream && git merge upstream/master` (len na vyžiadanie).
+- Pravidelne synchronizuj s upstreamom: `git fetch --no-tags upstream && git merge upstream/master` (len na vyžiadanie). **Vždy `--no-tags`**: upstream tagy Klippera (v0.x.0) by kolidovali s verziami Unimo; zdedené boli zmazané 2026-12-19 (zoznam v `fluidnc-zaloha/klipper-tags-deleted-20261219.txt`). Tiež `git remote set-url --push upstream no_push` a `git config remote.upstream.tagOpt --no-tags`.
 
 ## Git
 - Predvolená vetva GitHubu je `main` (Unimo, vydania sa značkujú z nej). Vetva `master` = zrkadlo upstreamu Klippera, nemazať. **Vývoj na vlastných vetvách** (napr. `feature/cnc-mode`), zlučovanie cez pull request.
