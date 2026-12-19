@@ -1,7 +1,7 @@
 /* Unimo Studio: look "Hmla" (mist). Only the appearance changes here, the
  * layout and the functions stay as they are. Loaded after studio.css and
  * setup.css, so it overrides their colours, cards and fonts.
- * Copyright (C) 2026  LuKo, GNU GPLv3.
+ * Copyright (C) 2026  Lukáš Koprivňák, GNU GPLv3.
  *
  * Background #0B0B0E with blurred coloured spots, glass cards, Inter and
  * JetBrains Mono (local files, the kiosk may be offline). The E-STOP stays
@@ -241,9 +241,11 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 .fw-det .su-pre { max-height: 90px; }
 
 .su-form.dense { column-count: 2; column-gap: 28px; }
-.su-form.dense > h2 { column-span: all; }
-.su-form.dense .su-f, .su-form.dense .su-g2, .su-form.dense .su-g3,
-  .su-form.dense .su-msg, .su-form.dense .su-calc { break-inside: avoid; }
+.su-form.dense > h2, .su-form.dense > h3, .su-form.dense > p,
+  .su-form.dense > .su-cards, .su-form.dense > .su-cards3,
+  .su-form.dense > details { column-span: all; }
+.su-form.dense > * { break-inside: avoid; }
+.su-cards3 .su-card { min-width: 0; overflow-wrap: anywhere; }
 .su-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .su-tile { display: flex; flex-direction: column; align-items: center; gap: 4px;
   padding: 10px; height: auto; text-align: center; border-radius: 16px;
@@ -268,3 +270,20 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 .su-probs button { min-height: 32px; height: 32px; font-size: 13px; padding: 0 10px; }
 .su-save { margin-top: 8px; }
 .su-art .su-pre { max-height: 280px; }
+
+/* short screens (iPad landscape 820 px): tighter form so no step scrolls */
+@media (max-height: 860px) {
+  .su-form { padding: 14px 18px; }
+  .su-form h2 { font-size: 20px; margin: 0 0 6px; }
+  .su-form .su-f { margin-bottom: 6px; gap: 2px; }
+  .su-form input, .su-form select { padding: 7px 10px; min-height: 36px; }
+  .su-form .su-chip, .su-form .su-card { padding-top: 6px; padding-bottom: 6px; }
+  .su-form p { margin: 4px 0; }
+}
+
+/* DXF import list */
+.cam-files { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
+.cam-files li { display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; padding: 8px 12px; border-radius: 14px;
+  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); }
+.cam-drop { border: 1px dashed rgba(255,255,255,.18); border-radius: 16px; padding: 12px; }

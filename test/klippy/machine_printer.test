@@ -1,6 +1,6 @@
 # Tests that [machine] type: printer keeps print mode (no CNC objects)
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 DICTIONARY linuxprocess-gpiosim.dict

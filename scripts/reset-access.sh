@@ -1,7 +1,7 @@
 #!/bin/bash
 # Reset the Studio accounts so the setup wizard runs again
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #

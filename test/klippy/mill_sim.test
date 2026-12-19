@@ -2,7 +2,7 @@
 # M3/M4/M5 with S, speed override, coolant, tool table, M6 with the tool
 # setter, G43 (batch mode: no waiting, no probing)
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 DICTIONARY linuxprocess-gpiosim.dict

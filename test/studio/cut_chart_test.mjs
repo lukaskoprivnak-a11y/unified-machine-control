@@ -1,6 +1,6 @@
 // Tests of the orientation cut chart and the speed test program
 //
-// Copyright (C) 2026  LuKo
+// Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test from 'node:test';

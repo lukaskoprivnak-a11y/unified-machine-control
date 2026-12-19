@@ -29,12 +29,12 @@ Projekt je odvodený od Klippera, ktorý je pod licenciou **GNU GPL v3 (alebo no
 
 - **Nikdy nemaž ani neupravuj** súbor `COPYING` ani pôvodné copyright hlavičky v súboroch Klippera (autori Klippera musia zostať uvedení).
 - **Pri úprave existujúceho súboru** Klippera ponechaj pôvodnú hlavičku a pridaj pod ňu riadok, napr.:
-  `# Modified 2026 by LuKo – <stručne čo sa zmenilo>`
+  `# Modified 2026 by Lukáš Koprivňák – <stručne čo sa zmenilo>`
 - **Každý nový súbor** začni hlavičkou s copyrightom a licenciou, napr. (Python):
   ```
   # <stručný popis modulu>
   #
-  # Copyright (C) 2026  LuKo
+  # Copyright (C) 2026  Lukáš Koprivňák
   #
   # This file may be distributed under the terms of the GNU GPLv3 license.
   ```

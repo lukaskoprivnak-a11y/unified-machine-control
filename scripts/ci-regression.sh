@@ -12,7 +12,7 @@
 #   UPSTREAM_URL  upstream repository (default: Klipper3d/klipper)
 #   SKIP_MISSING_DICT=1  skip tests without a dictionary (local runs)
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 

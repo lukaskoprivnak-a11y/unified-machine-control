@@ -3,7 +3,8 @@
 // Copyright (C) 2016-2025  Kevin O'Connor <kevin@koconnor.net>
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
-// Modified 2026 by LuKo - larger "too far in past" tolerance with simulated
+// Modified 2026 by Lukáš Koprivňák
+// - larger "too far in past" tolerance with simulated
 //   GPIO (CONFIG_LINUX_GPIO_SIM), where no real motor is driven
 
 #include "autoconf.h" // CONFIG_*

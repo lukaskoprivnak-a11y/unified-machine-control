@@ -1,7 +1,7 @@
 # Simulated Voron Tridex: PRINT_START (Z tilt, adaptive mesh), a short
 # print with exclude_object, filament change, PAUSE/RESUME and PRINT_END
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 DICTIONARY linuxprocess-gpiosim.dict

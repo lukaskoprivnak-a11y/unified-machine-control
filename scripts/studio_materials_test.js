@@ -8,7 +8,7 @@
 // Usage: node scripts/studio_materials_test.js [url] [screenshot-dir] [PIN]
 // Simulation only - never run it against a real machine.
 //
-// Copyright (C) 2026  LuKo
+// Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 'use strict';

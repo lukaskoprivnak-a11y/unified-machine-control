@@ -1,6 +1,6 @@
 # Tests CNC step jog (continuous jog needs real time: cnc_live_test.py)
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 DICTIONARY linuxprocess-gpiosim.dict

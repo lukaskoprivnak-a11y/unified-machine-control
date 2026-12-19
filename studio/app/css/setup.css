@@ -1,5 +1,5 @@
 /* Unimo Studio: first-run wizard and the brand theme (dark grey, black,
- * red). Copyright (C) 2026  LuKo, GNU GPLv3. Contrast of every pair is
+ * red). Copyright (C) 2026  Lukáš Koprivňák, GNU GPLv3. Contrast of every pair is
  * checked by docs/design/redesign/contrast.py (WCAG 2.x AA). */
 .setup { position: fixed; z-index: 16; left: 0; right: 0; top: var(--bar-h);
   bottom: 0; background: var(--bg); overflow: hidden; }

@@ -1,6 +1,6 @@
 # Sheet map: load a kept map, cut with Z compensation, on / off, limit
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 DICTIONARY linuxprocess-gpiosim.dict

@@ -1,6 +1,6 @@
 // Unimo Studio: start screen (logo, machine illustration, start progress)
 //
-// Copyright (C) 2026  LuKo
+// Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //

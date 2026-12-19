@@ -1,6 +1,6 @@
 # Tests CNC feed override (M220, clamped) and rapid override (G0)
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 DICTIONARY linuxprocess-gpiosim.dict

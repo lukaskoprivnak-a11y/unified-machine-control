@@ -1,6 +1,6 @@
 // Unimo Studio: texts of the "Príprava" (CAM) tab (SK / EN)
 //
-// Copyright (C) 2026  LuKo
+// Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
@@ -14,7 +14,12 @@ export const CAM = {
   cam_s_torch: ['Horák / tryska', 'Torch / nozzle'],
   cam_s_export: ['Export / Páliť', 'Export / Cut'],
   cam_imp_h: ['Import výkresu', 'Import a drawing'],
-  cam_imp_pick: ['Vybrať súbor DXF', 'Choose a DXF file'],
+  cam_imp_pick: ['Vybrať súbory DXF', 'Choose DXF files'],
+  cam_imp_clear: ['Vyčistiť', 'Clear'],
+  cam_imp_drop: ['Môžeš vybrať aj viac súborov naraz alebo ich pretiahnuť sem. Do Rozloženia idú všetky diely spolu.',
+    'You can select several files at once or drop them here. All parts go to the Layout together.'],
+  cam_imp_pieces: ['{n} kusov', '{n} pieces'],
+  cam_imp_total: ['Spolu {files} súborov, {n} kusov.', 'Total {files} files, {n} pieces.'],
   cam_imp_note: ['Podporované: čiary, kružnice, oblúky, polyčiary, '
     + 'splajny, elipsy (ASCII DXF). STEP a rúry pribudnú neskôr.',
     'Supported: lines, circles, arcs, polylines, splines, ellipses '

@@ -2,7 +2,7 @@
 # Kiosk: Studio full screen on the local monitor of a Raspberry Pi OS
 # Lite (no desktop): cage (a tiny Wayland kiosk compositor) + chromium.
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #

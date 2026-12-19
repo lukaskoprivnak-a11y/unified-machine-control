@@ -1,6 +1,6 @@
 // Unimo Studio: main screen logic
 //
-// Copyright (C) 2026  LuKo
+// Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import { Api } from './api.js';
@@ -1303,7 +1303,7 @@ function setupRow() {
   return access.can('settings') ? '<div class="set-row"><div class="lbl"><b>'
     + esc(t('su_open')) + '</b><span>' + esc(t('su_open_h'))
     + '</span></div><button class="b-accent" data-act="wizard-open" '
-    + 'id="btn-wizard">' + esc(t('su_open')) + '</button></div>' : '';
+    + 'id="btn-wizard">' + esc(t('su_open_btn')) + '</button></div>' : '';
 }
 
 function renderFluidncMachine() {

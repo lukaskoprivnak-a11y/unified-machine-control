@@ -3,7 +3,8 @@
 # Copyright (C) 2016-2025  Kevin O'Connor <kevin@koconnor.net>
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-# Modified 2026 by LuKo - buffer/lookahead times as instance attributes
+# Modified 2026 by Lukáš Koprivňák
+# - buffer/lookahead times as instance attributes
 #   (defaults unchanged) so CNC mode can use a short commit horizon
 import math, logging, importlib
 import mcu, chelper, kinematics.extruder

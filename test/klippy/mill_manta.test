@@ -1,7 +1,7 @@
 # The mill config for the Manta M8P v2 (STM32H723) must load and run the
 # basic mill commands (batch mode, no hardware, no VFD I/O)
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 DICTIONARY stm32h723.dict

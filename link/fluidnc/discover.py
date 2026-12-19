@@ -1,6 +1,6 @@
 # Finding FluidNC boards in the local network and on USB (setup wizard)
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #

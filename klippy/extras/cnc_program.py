@@ -1,6 +1,6 @@
 # CNC mode G-code interpreter (CAM dialect) and pre-start program check
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #

@@ -1,6 +1,6 @@
 # Tests of the firmware helper of the setup wizard (no board, no build)
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #

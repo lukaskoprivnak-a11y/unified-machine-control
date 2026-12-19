@@ -9,7 +9,7 @@
 // with the admin PIN (default 1234).
 // Moves the SIMULATED machine only - never run against a real machine.
 //
-// Copyright (C) 2026  LuKo
+// Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 'use strict';

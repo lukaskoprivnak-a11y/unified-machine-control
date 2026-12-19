@@ -3,7 +3,8 @@
 # Copyright (C) 2025  Kevin O'Connor <kevin@koconnor.net>
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-# Modified 2026 by LuKo - background flush times as instance attributes
+# Modified 2026 by Lukáš Koprivňák
+# - background flush times as instance attributes
 #   (defaults unchanged) so CNC mode can use a short commit horizon
 import logging
 import chelper

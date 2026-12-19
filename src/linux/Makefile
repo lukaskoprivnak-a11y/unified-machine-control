@@ -1,5 +1,5 @@
 # Additional linux build rules
-# Modified 2026 by LuKo - select simulated GPIO via CONFIG_LINUX_GPIO_SIM
+# Modified 2026 by Lukáš Koprivňák - select simulated GPIO via CONFIG_LINUX_GPIO_SIM
 
 dirs-y += src/linux src/generic
 

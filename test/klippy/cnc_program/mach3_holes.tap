@@ -1,7 +1,7 @@
 (SYNTHETIC TEST PROGRAM - NOT A REAL FUSION 360 OUTPUT)
 (Written in the format of the Autodesk Mach3 Plasma post rev 44253)
 (To be verified against real Fusion output later)
-(Copyright 2026 LuKo - GNU GPLv3)
+(Copyright 2026 Lukáš Koprivňák - GNU GPLv3)
 (Part: flange 150x100, 4 holes D12 and D40 centre)
 (Inner holes first, outer contour last)
 N10 G90

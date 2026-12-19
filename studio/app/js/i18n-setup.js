@@ -1,13 +1,14 @@
 // Unimo Studio: texts of the first-run setup wizard (SK / EN)
 //
-// Copyright (C) 2026  LuKo
+// Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //
 // Merged into the table of i18n.js; kept apart only for its size.
 
 export const SETUP = {
-  su_open: ['Sprievodca nastavením (nový)', 'Setup wizard (new)'],
+  su_open: ['Sprievodca nastavením', 'Setup wizard'],
+  su_open_btn: ['Spustiť sprievodcu', 'Start the wizard'],
   su_open_h: ['Prevedie nastavením stroja od typu po config a dosku. '
     + 'Nič sa nezapíše bez potvrdenia.', 'Guides you from the machine type '
     + 'to the config and the board. Nothing is written without a '

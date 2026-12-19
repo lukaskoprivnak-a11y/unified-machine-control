@@ -7,7 +7,7 @@
 // bias: pull-up reads 1, pull-down or no bias reads 0. The host can
 // change an input level with the gpio_sim_set command (sim_io module).
 //
-// Copyright (C) 2026  LuKo
+// Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 

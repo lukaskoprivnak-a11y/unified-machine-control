@@ -1,7 +1,7 @@
 (SYNTHETIC TEST PROGRAM - NOT A REAL FUSION 360 OUTPUT)
 (Written in the format of the Autodesk Mach3 Plasma post rev 44253)
 (To be verified against real Fusion output later)
-(Copyright 2026 LuKo - GNU GPLv3)
+(Copyright 2026 Lukáš Koprivňák - GNU GPLv3)
 (Part: plate 200x120 R10, one outer contour)
 (Post settings: defaults useZAxis no, probe no)
 N10 G90

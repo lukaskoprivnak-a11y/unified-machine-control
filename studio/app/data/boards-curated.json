@@ -1,5 +1,5 @@
 {
- "_comment": "Curated boards (override boards-core.json by id) and FluidNC boards. Copyright (C) 2026 LuKo, GNU GPLv3. Pins marked detail=true come from files in this repository (config/sample-plasma-table-manta-m8p-v2.cfg, config/generic-*.cfg, docs/design/fluidnc-backend.md); boards without detail are entered by hand in the wizard.",
+ "_comment": "Curated boards (override boards-core.json by id) and FluidNC boards. Copyright (C) 2026  Lukáš Koprivňák, GNU GPLv3. Pins marked detail=true come from files in this repository (config/sample-plasma-table-manta-m8p-v2.cfg, config/generic-*.cfg, docs/design/fluidnc-backend.md); boards without detail are entered by hand in the wizard.",
  "processors": [
   {
    "id": "stm32",

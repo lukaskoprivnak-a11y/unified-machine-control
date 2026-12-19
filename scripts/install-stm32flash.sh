@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build a newer stm32flash (knows the STM32H72x/H73x, id 0x483)
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #

@@ -1,5 +1,5 @@
 {
- "_comment": "Helper presets for motor choice (NEMA frame size). Defaults only; the user can overwrite. Copyright (C) 2026 LuKo, GNU GPLv3.",
+ "_comment": "Helper presets for motor choice (NEMA frame size). Defaults only; the user can overwrite. Copyright (C) 2026  Lukáš Koprivňák, GNU GPLv3.",
  "presets": [
   {
    "id": "nema17",

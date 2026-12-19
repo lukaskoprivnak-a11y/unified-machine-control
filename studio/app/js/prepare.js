@@ -1,6 +1,6 @@
 // Unimo Studio: "Príprava" tab (drawing -> nested sheet -> G-code)
 //
-// Copyright (C) 2026  LuKo
+// Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //
@@ -35,7 +35,7 @@ export class Prepare {
   constructor(ctx) {
     this.ctx = ctx;
     this.sub = 'import';
-    this.file = '';
+    this.files = [];
     this.units = 'mm';
     this.parts = [];
     this.warnings = [];
@@ -49,6 +49,15 @@ export class Prepare {
     const root = $('view-prepare');
     root.addEventListener('click', (ev) => this.click(ev));
     root.addEventListener('change', (ev) => this.change(ev));
+    root.addEventListener('dragover', (ev) => {
+      if (this.sub === 'import') { ev.preventDefault(); }
+    });
+    root.addEventListener('drop', (ev) => {
+      if (this.sub !== 'import') return;
+      ev.preventDefault();
+      const fl = ev.dataTransfer && ev.dataTransfer.files;
+      if (fl && fl.length) this.loadMany(Array.from(fl));
+    });
     ctx.store.addEventListener('change', () => {
       if (!root.hidden && this.sub !== 'torch') this.render();
     });
@@ -58,7 +67,7 @@ export class Prepare {
   save() {
     try {
       localStorage.setItem(PROJECT_KEY, JSON.stringify({
-        file: this.file, units: this.units, parts: this.parts,
+        units: this.units,
         sheet: this.sheet, material: this.material, nozzle: this.nozzle,
         torch: this.torch, fname: this.fname }));
     } catch (e) { /* storage full or blocked: the project stays in memory */ }
@@ -68,8 +77,9 @@ export class Prepare {
     try {
       const s = JSON.parse(localStorage.getItem(PROJECT_KEY) || 'null');
       if (!s) return;
-      Object.assign(this, { file: s.file || '', units: s.units || 'mm',
-        parts: s.parts || [], material: s.material || '',
+      // drawings are never restored: the import starts empty
+      Object.assign(this, { units: s.units || 'mm',
+        material: s.material || '',
         nozzle: s.nozzle || '', fname: s.fname || 'unimo-cam' });
       Object.assign(this.sheet, s.sheet || {});
       Object.assign(this.torch, s.torch || {});
@@ -124,7 +134,8 @@ export class Prepare {
     else if (a === 'rm') {
       this.parts.splice(Number(b.dataset.i), 1);
       this.dirty();
-    } else if (a === 'nozzle-add') this.addNozzle();
+    } else if (a === 'rm-file') this.removeFile(Number(b.dataset.i));
+    else if (a === 'clear') this.clearAll(); else if (a === 'nozzle-add') this.addNozzle();
     else if (a === 'extra-add') this.addExtra();
     else if (a === 'extra-rm') this.rmExtra(Number(b.dataset.i));
     else if (a === 'download') this.download();
@@ -135,7 +146,7 @@ export class Prepare {
   change(ev) {
     const el = ev.target;
     if (el.id === 'cam-file') {
-      if (el.files[0]) this.load(el.files[0]);
+      if (el.files.length) this.loadMany(Array.from(el.files));
       el.value = '';
       return;
     }
@@ -168,24 +179,57 @@ export class Prepare {
     this.render();
   }
 
-  async load(file) {
+  clearAll() {
+    this.files = [];
+    this.parts = [];
     this.warnings = [];
     this.err = '';
-    try {
-      const text = await file.text();
-      const r = parseDxf(text);
-      this.units = r.units;
-      this.warnings = r.warnings;
-      const prefix = file.name.replace(/\.[^.]*$/, '').replace(/\W+/g, '_');
-      this.parts = buildParts(r.contours, prefix);
-      this.file = file.name;
-      this.fname = prefix || 'unimo-cam';
-      if (!this.parts.length) this.err = t('cam_imp_empty');
-    } catch (e) {
-      this.err = f('cam_imp_fail', {
-        err: /binary/.test(e.message) ? t('cam_imp_binary') : e.message });
-      this.parts = [];
+    this.fname = 'unimo-cam';
+    this.dirty();
+  }
+
+  removeFile(i) {
+    const fl = this.files[i];
+    if (!fl) return;
+    this.parts = this.parts.filter((p) => p.fid !== fl.id);
+    this.files.splice(i, 1);
+    this.fname = this.files.length === 1 ? this.files[0].prefix
+      : (this.files.length ? 'unimo-cam' : 'unimo-cam');
+    this.dirty();
+  }
+
+  async loadMany(list) {
+    this.warnings = [];
+    this.err = '';
+    const errs = [];
+    for (const file of list) {
+      try {
+        const r = parseDxf(await file.text());
+        const base = file.name.replace(/\.[^.]*$/, '').replace(/\W+/g, '_')
+          || 'dxf';
+        let prefix = base;
+        for (let k = 2; this.files.some((x) => x.prefix === prefix); k++) {
+          prefix = base + '_' + k;
+        }
+        const parts = buildParts(r.contours, prefix);
+        if (!parts.length) {
+          errs.push(file.name + ': ' + t('cam_imp_empty'));
+          continue;
+        }
+        const id = 'f' + Date.now() + '_' + this.files.length;
+        parts.forEach((p) => { p.fid = id; });
+        this.parts.push(...parts);
+        this.files.push({ id, name: file.name, prefix, units: r.units,
+          n: parts.length });
+        this.units = r.units;
+        this.warnings.push(...r.warnings);
+      } catch (e) {
+        errs.push(file.name + ': ' + f('cam_imp_fail', {
+          err: /binary/.test(e.message) ? t('cam_imp_binary') : e.message }));
+      }
     }
+    this.err = errs.join(' | ');
+    this.fname = this.files.length === 1 ? this.files[0].prefix : 'unimo-cam';
     this.dirty();
   }
 
@@ -242,7 +286,7 @@ export class Prepare {
     if (!r || !r.cuts.length || !mat) return '';
     const p = this.profile();
     const info = { date: new Date().toISOString().slice(0, 10),
-      title: this.file };
+      title: this.files.map((x) => x.name).join(', ') };
     let g = toGcode(r.cuts, mat, this.torch, info);
     const extra = [];
     if (this.nozzle) extra.push('(nozzle: ' + this.nozzle.replace(/[()]/g, '') + ')');
@@ -318,14 +362,23 @@ export class Prepare {
 
   r_import() {
     const e = this.ctx.esc;
-    const status = this.file
-      ? f('cam_imp_loaded', { file: this.file, units: this.units,
-        n: this.parts.length }) : t('cam_imp_none');
+    const list = this.files.length ? '<ul class="cam-files">'
+      + this.files.map((x, i) => '<li><span>' + e(x.name) + ' <span '
+        + 'class="muted">(' + e(x.units) + ', ' + e(f('cam_imp_pieces',
+          { n: x.n })) + ')</span></span><button class="b-dim" '
+        + 'data-cam="rm-file" data-i="' + i + '">' + e(t('cam_remove'))
+        + '</button></li>').join('') + '</ul>'
+      : '<p class="muted">' + e(t('cam_imp_none')) + '</p>';
     return '<h3>' + e(t('cam_imp_h')) + '</h3>'
-      + '<input id="cam-file" type="file" accept=".dxf,.DXF" hidden>'
-      + '<button class="b-accent" data-cam="pick">'
-      + e(t('cam_imp_pick')) + '</button>'
-      + '<p>' + e(status) + '</p>'
+      + '<input id="cam-file" type="file" accept=".dxf,.DXF" multiple hidden>'
+      + '<div class="cam-drop"><button class="b-accent" data-cam="pick">'
+      + e(t('cam_imp_pick')) + '</button> '
+      + (this.files.length ? '<button class="b-dim" data-cam="clear">'
+        + e(t('cam_imp_clear')) + '</button>' : '')
+      + '<p class="muted">' + e(t('cam_imp_drop')) + '</p></div>'
+      + list
+      + (this.files.length ? '<p>' + e(f('cam_imp_total', {
+        files: this.files.length, n: this.parts.length })) + '</p>' : '')
       + (this.err ? '<p class="cam-err">' + e(this.err) + '</p>' : '')
       + this.warnList(this.warnings)
       + '<p class="muted">' + e(t('cam_imp_note')) + '</p>'

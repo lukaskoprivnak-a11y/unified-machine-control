@@ -1,5 +1,5 @@
 # Main Kconfig settings
-# Modified 2026 by LuKo – optional CNC safety inputs (WANT_CNC_SAFETY)
+# Modified 2026 by Lukáš Koprivňák – optional CNC safety inputs (WANT_CNC_SAFETY)
 
 mainmenu "Klipper Firmware Configuration"
 

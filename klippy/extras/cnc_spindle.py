@@ -1,6 +1,6 @@
 # CNC mode spindle: relay, PWM, 0-10 V (via PWM) or VFD over Modbus RTU
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #

@@ -6,7 +6,7 @@
 #
 # Usage: scripts/package-studio.sh <version, e.g. v0.1.0>
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 set -eu

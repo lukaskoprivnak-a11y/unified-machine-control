@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Live tests of CNC mode on the running simulated machine (via Moonraker)
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #

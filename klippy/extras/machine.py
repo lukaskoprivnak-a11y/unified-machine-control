@@ -1,6 +1,6 @@
 # [machine] section: selects print mode or CNC mode
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #
@@ -13,7 +13,7 @@
 # switches are fitted yet: the Home button then explains it and offers to
 # set the current position (SET_KINEMATIC_POSITION) instead of homing.
 # Kinematics stay in the [printer] section for now.
-# Modified 2026 by LuKo - endstops option and status
+# Modified 2026 by Lukáš Koprivňák - endstops option and status
 
 MACHINE_TYPES = ['printer', 'mill', 'plasma', 'laser']
 

@@ -17,7 +17,7 @@
 # stepper/pin/sensor must be identical, while the interleaving of
 # different command queues may vary from run to run.
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 import sys, os, optparse, subprocess, shutil, tempfile

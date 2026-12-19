@@ -6,7 +6,7 @@
 // Uses torch_job.gcode uploaded by "scripts/cnc_live_test.py torch".
 // Moves the SIMULATED machine only - never run against a real machine.
 //
-// Copyright (C) 2026  LuKo
+// Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 'use strict';

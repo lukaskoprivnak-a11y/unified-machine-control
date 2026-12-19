@@ -1,7 +1,7 @@
 #!/bin/bash
 # Extra simulated machines next to the main one (printer, mill)
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #
@@ -159,10 +159,24 @@ backup_dir: $SIM_DIR/config/fluidnc_backups
 socket: $SIM_DIR/comms/klippy.sock
 CONF
     else
-    # Printer config: the sample with the pty and data paths of this stack
-    sed -e "s#^serial: /tmp/klipper_host_mcu\$#serial: $MCU_PTY#" \
-        -e "s#^path: ~/printer_data/gcodes#path: $SIM_DIR/gcodes#" \
-        "$SRC/config/$SAMPLE" > "$SIM_DIR/config/printer.cfg"
+    # Machine config: the sample with the pty and data paths of this stack.
+    # An existing machine.cfg (or an old printer.cfg, migrated by
+    # scripts/migrate-unimo.sh) is kept; SIM_RESET_CONFIG=1 rewrites it.
+    if [ ! -f "$SIM_DIR/config/machine.cfg" ] && [ -f "$SIM_DIR/config/printer.cfg" ] \
+            && [ ! -L "$SIM_DIR/config/printer.cfg" ]; then
+        cp -p "$SIM_DIR/config/printer.cfg" "$SIM_DIR/config/machine.cfg"
+    fi
+    if [ ! -f "$SIM_DIR/config/machine.cfg" ] || [ "${SIM_RESET_CONFIG:-0}" = 1 ]; then
+        sed -e "s#^serial: /tmp/klipper_host_mcu\$#serial: $MCU_PTY#" \
+            -e "s#^path: ~/printer_data/gcodes#path: $SIM_DIR/gcodes#" \
+            "$SRC/config/$SAMPLE" > "$SIM_DIR/config/machine.cfg"
+    fi
+    # old name kept as a link for tools that still look for it
+    if [ ! -L "$SIM_DIR/config/printer.cfg" ]; then
+        [ -f "$SIM_DIR/config/printer.cfg" ] && mv "$SIM_DIR/config/printer.cfg" \
+            "$SIM_DIR/config/printer.cfg.old"
+        ln -s machine.cfg "$SIM_DIR/config/printer.cfg"
+    fi
     if [ -n "$EXTRA_CFG" ]; then
         cp "$SRC/config/$EXTRA_CFG" "$SIM_DIR/config/"
     fi
@@ -258,7 +272,7 @@ CONF
     start_bg mcu "$SIM_DIR/logs/mcu.log" "$SIM_MCU_ELF" $rt -I "$MCU_PTY"
     for i in $(seq 20); do [ -e "$MCU_PTY" ] && break; sleep 0.2; done
     start_bg klippy "$SIM_DIR/logs/klippy.out" "$SIM_PY_ENV/bin/python" \
-        "$SRC/klippy/klippy.py" "$SIM_DIR/config/printer.cfg" \
+        "$SRC/klippy/klippy.py" "$SIM_DIR/config/machine.cfg" \
         -l "$SIM_DIR/logs/klippy.log" -a "$SIM_DIR/comms/klippy.sock"
     fi
     start_bg api "$SIM_DIR/logs/api.out" "$SIM_API_ENV/bin/python" \

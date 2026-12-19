@@ -1,7 +1,7 @@
 # CNC spindle on a 0-10 V converter: M3/M4/M5 with S, S alone, override,
 # direction change, coolant, program translation of S and M8/M9
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 DICTIONARY linuxprocess-gpiosim.dict

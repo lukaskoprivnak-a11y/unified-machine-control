@@ -1,6 +1,6 @@
 # Kconfig settings for compiling and running the micro-controller code
 # in a Linux process
-# Modified 2026 by LuKo - add LINUX_GPIO_SIM option (simulated GPIO)
+# Modified 2026 by Lukáš Koprivňák - add LINUX_GPIO_SIM option (simulated GPIO)
 
 if MACH_LINUX
 

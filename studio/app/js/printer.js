@@ -1,7 +1,7 @@
 // Unimo Studio: 3D printer tab (temperatures, filament, fans, flow,
 // bed mesh, timelapse)
 //
-// Copyright (C) 2026  LuKo
+// Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //

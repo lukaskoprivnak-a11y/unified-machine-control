@@ -1,5 +1,5 @@
 # Main code build rules
-# Modified 2026 by LuKo – cnc_safety.c (MCU side E-stop / limit inputs)
+# Modified 2026 by Lukáš Koprivňák – cnc_safety.c (MCU side E-stop / limit inputs)
 
 src-y += sched.c command.c basecmd.c debugcmds.c
 src-$(CONFIG_HAVE_GPIO) += initial_pins.c gpiocmds.c stepper.c endstop.c \

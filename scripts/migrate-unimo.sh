@@ -1,7 +1,7 @@
 #!/bin/bash
 # Migrate an existing install to the Unimo file names (reversible)
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #
@@ -13,17 +13,18 @@
 # first copied to <data>/migration-backup-<time>/ together with an UNDO.sh
 # that restores the previous state.
 #
-# Usage: scripts/migrate-unimo.sh [--dry-run] [--data DIR] [--no-systemd]
+# Usage: scripts/migrate-unimo.sh [--dry-run] [--data DIR] [--no-systemd] [--no-env]
 #        <data>/migration-backup-<time>/UNDO.sh      (to go back)
 # It never touches a board, never flashes and never moves a machine.
 set -eu
 
-DATA="${HOME}/printer_data"; DRY=n; SYSTEMD=y
+DATA="${HOME}/printer_data"; DRY=n; SYSTEMD=y; ENVMOVE=y
 while [ $# -gt 0 ]; do
     case "$1" in
         --dry-run) DRY=y;;
         --data) DATA="$2"; shift;;
         --no-systemd) SYSTEMD=n;;
+        --no-env) ENVMOVE=n;;
         -h|--help) sed -n '/^# Renames/,/^# It never/p' "$0" | sed 's/^# \?//'
                    exit 0;;
         *) echo "Unknown option: $1" >&2; exit 2;;
@@ -65,7 +66,7 @@ else
 fi
 
 # 2. python environment
-if [ -d "${ENV_OLD}" ] && [ ! -L "${ENV_OLD}" ] && [ ! -e "${ENV_NEW}" ]; then
+if [ "${ENVMOVE}" = y ] && [ -d "${ENV_OLD}" ] && [ ! -L "${ENV_OLD}" ] && [ ! -e "${ENV_NEW}" ]; then
     say "~/klippy-env -> ~/unimo-core-env (symlink left behind)"
     act "mv '${ENV_OLD}' '${ENV_NEW}'"
     act "ln -s '${ENV_NEW}' '${ENV_OLD}'"

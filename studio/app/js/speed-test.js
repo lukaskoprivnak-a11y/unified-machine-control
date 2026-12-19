@@ -1,6 +1,6 @@
 // Unimo Studio: speed test program for a plasma material row
 //
-// Copyright (C) 2026  LuKo
+// Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //

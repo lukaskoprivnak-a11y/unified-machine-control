@@ -1,6 +1,6 @@
 # CNC mode probing: G38.2 / G38.3 / G38.4 / G38.5
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #

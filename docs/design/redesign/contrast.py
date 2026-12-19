@@ -1,6 +1,6 @@
 # Verify WCAG 2.x contrast of the Unimo Studio palette (design phase tool).
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 import json, sys

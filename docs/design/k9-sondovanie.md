@@ -1,5 +1,5 @@
 <!--
-Copyright (C) 2026  LuKo
+Copyright (C) 2026  Lukáš Koprivňák
 This file may be distributed under the terms of the GNU GPLv3 license.
 -->
 # K9: Sondovanie G38.2–G38.5

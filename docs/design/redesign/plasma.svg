@@ -1,5 +1,5 @@
 <!-- Unimo: original illustration of a CNC plasma table (own drawing, no third-party images).
-     Copyright (C) 2026  LuKo, GNU GPLv3. Colors come from CSS variables with dark-theme fallbacks,
+     Copyright (C) 2026  Lukáš Koprivňák, GNU GPLv3. Colors come from CSS variables with dark-theme fallbacks,
      so it follows the Studio theme; the whole file can be replaced in Settings. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 380" role="img" aria-label="CNC plasma table">
   <style>

@@ -3,7 +3,7 @@
 # stack of Studio (port 8084) and linger, so everything starts at boot
 # without a login. Usage: scripts/install-user-services.sh [instance...]
 #
-# Copyright (C) 2026  LuKo
+# Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 set -eu
