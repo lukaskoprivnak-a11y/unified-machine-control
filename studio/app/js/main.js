@@ -1383,8 +1383,11 @@ function renderAbout() {
   const b = ui.branding;
   const name = b.studio_name || 'Studio';
   const src = b.source_url || '';
+  const core = (api.info || {}).software_version || '';
   return '<div class="about"><p><b>' + esc(name) + '</b> – '
     + esc(t('about_text')) + '</p>'
+    + '<p id="about-version"><b>' + esc(t('about_version')) + ':</b> Studio '
+    + esc(ui.release || '–') + (core ? ' · Core ' + esc(core) : '') + '</p>'
     + '<p><b>' + esc(t('about_license')) + ':</b> GNU General Public '
     + 'License v3 (<a href="https://www.gnu.org/licenses/gpl-3.0.html" '
     + 'target="_blank" rel="noopener">gnu.org/licenses/gpl-3.0</a>)</p>'
@@ -1749,6 +1752,11 @@ async function loadBranding() {
     $('brand-name').textContent = (ui.branding.name || '').toUpperCase();
     document.title = ui.branding.studio_name || document.title;
   } catch (e) { /* keep defaults */ }
+  // Release of this Studio (release_info.json of the release zip)
+  try {
+    const r = await fetch('release_info.json');
+    if (r.ok) ui.release = (await r.json()).version || '';
+  } catch (e) { /* not an installed release */ }
 }
 
 settings.apply();

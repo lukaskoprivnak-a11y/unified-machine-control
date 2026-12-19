@@ -15,7 +15,11 @@
 #            (link/fluidnc, no klippy)                            7128 8083
 #   board    a REAL FluidNC board over the network: only the bridge,
 #            no emulator; FLUIDNC_HOST=<ip of the board> is required 7129 8084
-#   scripts/sim-machine-stack.sh printer|mill|fluidnc|board start|stop|status
+#   vm       the plasma table (Manta M8P v2 twin, sample-plasma-table-
+#            sim.cfg) with a simulated MCU as the always current test
+#            instance of the VM, run from a checkout of a release tag
+#            (SIM_SRC), 7129 8084; see scripts/update-vm-studio.sh
+#   scripts/sim-machine-stack.sh printer|mill|fluidnc|board|vm start|stop|status
 # Then open http://<host>:<web port>/studio/ . printer, mill and fluidnc
 # are SIMULATION ONLY: the MCU is the simulated Linux process or the
 # emulator, never a real board. "board" talks to real hardware: the
@@ -23,6 +27,8 @@
 # every motion or output command comes from a user action in Studio.
 #
 # Environment (defaults for the development VM):
+#   SIM_SRC      checkout the stack runs from (this one); the vm profile
+#                runs from a checkout of a release tag
 #   SIM_DIR      data directory           (/tmp/unimo-<machine>-sim)
 #   SIM_MCU_ELF  Linux MCU built with CONFIG_LINUX_GPIO_SIM
 #                (~/printer_data/build/out-linux/klipper.elf)
@@ -37,8 +43,10 @@
 #                      manager of the API server keeps it (updates and
 #                      rollback from the GitHub releases, pre-releases
 #                      included); otherwise Studio of this checkout
+# "vm" only:
+#   STUDIO_DIR         unpacked Studio release to serve (optional)
 set -e
-SRC="$(cd "$(dirname "$0")/.." && pwd)"
+SRC="${SIM_SRC:-$(cd "$(dirname "$0")/.." && pwd)}"
 MACHINE="$1"
 shift || true
 case "$MACHINE" in
@@ -66,13 +74,21 @@ case "$MACHINE" in
         API_PORT=7129
         WEB_PORT=8084
         ;;
+    vm)
+        SAMPLE=sample-plasma-table-sim.cfg
+        EXTRA_CFG=
+        API_PORT=7129
+        WEB_PORT=8084
+        ;;
     *)
-        echo "Usage: $0 printer|mill|fluidnc|board start|stop|status"
+        echo "Usage: $0 printer|mill|fluidnc|board|vm start|stop|status"
         exit 2 ;;
 esac
 if [ "$MACHINE" = board ]; then
     # Real board: keep its data (users, history, programs) between starts
     SIM_DIR="${SIM_DIR:-$HOME/unimo-board}"
+elif [ "$MACHINE" = vm ]; then
+    SIM_DIR="${SIM_DIR:-$HOME/unimo-vm-data}"
 else
     SIM_DIR="${SIM_DIR:-/tmp/unimo-$MACHINE-sim}"
 fi
@@ -175,6 +191,11 @@ validate_service: False
 CONF
     STUDIO_APP="$SRC/studio/app"
     STUDIO_BRAND="$SRC/branding"
+    if [ "$MACHINE" = vm ] && [ -f "${STUDIO_DIR:-}/release_info.json" ]; then
+        # Studio of the release (scripts/build-studio-release.sh)
+        STUDIO_APP="$STUDIO_DIR"
+        STUDIO_BRAND="$STUDIO_DIR/branding"
+    fi
     if [ "$MACHINE" = board ]; then
         STUDIO_DIR="${STUDIO_DIR:-$HOME/unimo-studio}"
         if [ -f "$STUDIO_DIR/release_info.json" ]; then
@@ -266,6 +287,6 @@ case "$1" in
     start) do_start ;;
     stop) do_stop ;;
     status) do_status ;;
-    *) echo "Usage: $0 printer|mill|fluidnc|board start|stop|status"
+    *) echo "Usage: $0 printer|mill|fluidnc|board|vm start|stop|status"
        exit 2 ;;
 esac

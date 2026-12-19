@@ -314,6 +314,7 @@ const T = {
     + 'Mainsailu.', 'an independent open-source machine control system. It '
     + 'is not an official product or project of the authors of Klipper, '
     + 'Moonraker or Mainsail.'],
+  about_version: ['Verzia', 'Version'],
   about_license: ['Licencia', 'License'],
   about_source: ['Zdrojový kód', 'Source code'],
   about_warranty: ['Bez záruky. Program je šírený v nádeji, že bude užitočný, '
