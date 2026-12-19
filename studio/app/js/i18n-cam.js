@@ -18,8 +18,8 @@ export const CAM = {
   cam_imp_clear: ['Vyčistiť', 'Clear'],
   cam_imp_drop: ['Môžeš vybrať aj viac súborov naraz alebo ich pretiahnuť sem. Do Rozloženia idú všetky diely spolu.',
     'You can select several files at once or drop them here. All parts go to the Layout together.'],
-  cam_imp_pieces: ['{n} kusov', '{n} pieces'],
-  cam_imp_total: ['Spolu {files} súborov, {n} kusov.', 'Total {files} files, {n} pieces.'],
+  cam_imp_pieces: ['{n} ks', '{n} pcs'],
+  cam_imp_total: ['Súborov: {files}, kusov spolu: {n}.', 'Files: {files}, pieces in total: {n}.'],
   cam_imp_note: ['Podporované: čiary, kružnice, oblúky, polyčiary, '
     + 'splajny, elipsy (ASCII DXF). STEP a rúry pribudnú neskôr.',
     'Supported: lines, circles, arcs, polylines, splines, ellipses '

@@ -287,3 +287,8 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   gap: 12px; padding: 8px 12px; border-radius: 14px;
   background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); }
 .cam-drop { border: 1px dashed rgba(255,255,255,.18); border-radius: 16px; padding: 12px; }
+@media (max-height: 860px) {
+  .su-art { padding: 12px; }
+  .su-art > svg, .su-art .su-artbox > svg { max-height: 150px; }
+  .su-tile svg, .su-tile img { max-height: 44px; }
+}
