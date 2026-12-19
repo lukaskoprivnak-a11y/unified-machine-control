@@ -111,7 +111,7 @@ alebo reštartuj: `sudo reboot`.
 V prehliadači na počítači alebo telefóne v tej istej sieti otvor vypísanú
 adresu. Pri prvom otvorení sa spustí sprievodca (12 krokov): vytvoríš účet
 Správcu, vyberieš typ stroja, dosku, osi, koncáky a periférie a dostaneš
-hotový `printer.cfg`. Nič sa nezapíše na dosku bez tvojho potvrdenia.
+hotový `machine.cfg`. Nič sa nezapíše na dosku bez tvojho potvrdenia.
 Heslo Správcu má **iba číslice (8 až 12)**, lebo prihlasovacie pole má
 číselnú klávesnicu. Zabudnuté heslo alebo účty zo staršej verzie:
 `~/unified-machine-control/scripts/reset-access.sh` (zmaže iba účty,
@@ -140,7 +140,7 @@ Manta M8P v2: USB-C **nevedie** na STM32. Podľa schémy BTT ide cez prepínač
 vedie iba do pätice CM4/CB1. Bez CM4 sa preto `0483:df11` ani Klipper cez USB-C
 nezobrazí. Možnosti: osaď CM4/CB1 (zamýšľaný spôsob), alebo UART (USART1,
 PA10/PA9 na hlavičke TFT, GPIO14/15 externého Pi, firmvér
-`config/firmware-manta-m8p-v2-uart.config`, v `printer.cfg` `serial:
+`config/firmware-manta-m8p-v2-uart.config`, v `machine.cfg` `serial:
 /dev/ttyAMA0`, `baud: 250000`), alebo CAN. Bootloader/firmvér do STM32 bez CM4:
 SD karta (`klipper.bin` premenuj na `firmware.bin`, doska musí mať bootloader
 BTT) alebo SWD.
@@ -224,7 +224,7 @@ nastaví do `moonraker.conf`; staršiu inštaláciu doplníš tak, že
 inštalátor spustíš znova). Jadro a API server sa aktualizujú skriptom
 `scripts/get-unimo.sh`. Skript môžeš
 spustiť znova, je bezpečné ho opakovať a nikdy neprepíše existujúci
-`printer.cfg`.
+`machine.cfg`.
 
 ### Ak niečo nejde
 
@@ -347,7 +347,7 @@ board), or reboot: `sudo reboot`.
 Open the printed address in a browser on a computer or phone in the same
 network. The first visit starts the wizard (12 steps): you create the
 administrator account, choose machine type, board, axes, limit switches
-and peripherals and get a ready `printer.cfg`. Nothing is written to the
+and peripherals and get a ready `machine.cfg`. Nothing is written to the
 board without your confirmation. The administrator password is **digits
 only (8 to 12)**, because the login field has a numeric keypad. Forgotten
 password or accounts from an older version:
@@ -379,7 +379,7 @@ socket. Without a CM4, `0483:df11` and Klipper therefore never show up over
 the USB-C. Options: fit the CM4/CB1 (the intended way), or UART (USART1,
 PA10/PA9 on the TFT header, GPIO14/15 of an external Pi, firmware
 `config/firmware-manta-m8p-v2-uart.config`, `serial: /dev/ttyAMA0` and
-`baud: 250000` in `printer.cfg`), or CAN. Bootloader/firmware into the STM32
+`baud: 250000` in `machine.cfg`), or CAN. Bootloader/firmware into the STM32
 without a CM4: SD card (rename `klipper.bin` to `firmware.bin`, the board
 needs the BTT bootloader) or SWD.
 
@@ -458,7 +458,7 @@ Update Studio under Settings → Updates (the installer sets it up in
 `moonraker.conf`; for an older install run the installer again). The
 core and API server are updated with `scripts/get-unimo.sh`. You can run
 the script again, it
-is safe to repeat and never overwrites an existing `printer.cfg`.
+is safe to repeat and never overwrites an existing `machine.cfg`.
 
 ### Troubleshooting
 

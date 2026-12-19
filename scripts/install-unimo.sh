@@ -12,9 +12,11 @@
 #   ~/unified-machine-control/scripts/install-unimo.sh [options]
 #
 # Options:
-#   --config <file>     sample config for a new printer.cfg (default:
+#   --config <file>     sample config for a new machine.cfg (default:
 #                       sample-plasma-table-manta-m8p-v2.cfg); an existing
-#                       printer.cfg is never overwritten
+#                       an existing machine.cfg/printer.cfg is never
+#                       overwritten (old names are migrated, see
+#                       scripts/migrate-unimo.sh)
 #   --cm4               Raspberry Pi CM4 on a Manta board: enable the USB
 #                       host port (dtoverlay=dwc2,dr_mode=host), needed to
 #                       reach the board's MCU
@@ -55,8 +57,8 @@
 # What it does (idempotent, safe to run again):
 #   1. system packages (python venv, build tools, ARM toolchain,
 #      dfu-util, stm32flash, nginx, git)
-#   2. python environment ~/klippy-env for the core
-#   3. ~/printer_data (config, logs, gcodes, comms), printer.cfg from a
+#   2. python environment ~/unimo-core-env for the core
+#   3. ~/printer_data (config, logs, gcodes, comms), machine.cfg from a
 #      sample, moonraker.conf
 #   4. core service <name>-core.service (name from branding/branding.json)
 #   5. API server (Moonraker, upstream) with its own installer, plus the
@@ -71,7 +73,7 @@ set -eu
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 DATA="${HOME}/printer_data"
-PYENV="${HOME}/klippy-env"
+PYENV="${HOME}/unimo-core-env"
 MOONRAKER_DIR="${HOME}/moonraker"
 MOONRAKER_URL="https://github.com/Arksine/moonraker.git"
 SAMPLE="sample-plasma-table-manta-m8p-v2.cfg"
@@ -291,6 +293,14 @@ EOF
     done
 fi
 
+# --- 1c. old file names -> Unimo names (reversible, nothing deleted) -------
+say "Migration of old names"
+if [ "${DRY}" = y ]; then
+    "${REPO}/scripts/migrate-unimo.sh" --dry-run --data "${DATA}"
+else
+    "${REPO}/scripts/migrate-unimo.sh" --data "${DATA}"
+fi
+
 # --- 2. python environment ------------------------------------------------
 if [ "${BACKEND}" = core ]; then
 say "Python environment ${PYENV}"
@@ -342,11 +352,12 @@ EOF
     else
         echo "  fluidnc.cfg exists, left unchanged"
     fi
-elif [ ! -f "${DATA}/config/printer.cfg" ]; then
-    run cp "${REPO}/config/${SAMPLE}" "${DATA}/config/printer.cfg"
-    echo "  printer.cfg from config/${SAMPLE} (edit [mcu] serial)"
+elif [ ! -f "${DATA}/config/machine.cfg" ] \
+        && [ ! -e "${DATA}/config/printer.cfg" ]; then
+    run cp "${REPO}/config/${SAMPLE}" "${DATA}/config/machine.cfg"
+    echo "  machine.cfg from config/${SAMPLE} (edit [mcu] serial)"
 else
-    echo "  printer.cfg exists, left unchanged"
+    echo "  machine configuration exists, left unchanged"
 fi
 if [ ! -f "${DATA}/config/moonraker.conf" ]; then
     write_user "${DATA}/config/moonraker.conf" <<EOF
@@ -444,7 +455,7 @@ User=${USER_NAME}
 SupplementaryGroups=dialout tty
 WorkingDirectory=${REPO}
 ExecStart=${PYENV}/bin/python ${REPO}/klippy/klippy.py \
- ${DATA}/config/printer.cfg -l ${DATA}/logs/klippy.log \
+ ${DATA}/config/machine.cfg -l ${DATA}/logs/core.log \
  -I ${DATA}/comms/klippy.serial -a ${DATA}/comms/klippy.sock
 Restart=always
 RestartSec=10
@@ -640,7 +651,7 @@ echo "  Studio:   http://${IP:-<ip>}/"
 if [ "${BACKEND}" = fluidnc ]; then
     echo "  config:   ${DATA}/config/fluidnc.cfg"
 else
-    echo "  config:   ${DATA}/config/printer.cfg"
+    echo "  config:   ${DATA}/config/machine.cfg"
 fi
 echo "  logs:     ${DATA}/logs/"
 echo "  services: ${CORE_SERVICE}, moonraker, nginx"
