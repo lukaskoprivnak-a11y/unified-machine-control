@@ -5,7 +5,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isKiosk } from '../../studio/app/js/kiosk.js';
+import { isKiosk, cursorGuard, GUARD } from '../../studio/app/js/kiosk.js';
 
 function mem() {
   const d = {};
@@ -29,4 +29,23 @@ test('localhost is the kiosk, a remote address is not', () => {
   assert.equal(isKiosk('', mem(), 'localhost'), true);
   assert.equal(isKiosk('', mem(), '127.0.0.1'), true);
   assert.equal(isKiosk('', mem(), '192.168.1.188'), false);
+});
+
+test('dongle jitter does not show the pointer, a real mouse does', () => {
+  const g = cursorGuard();
+  // small moves of the touch dongle right after a touch
+  g.other(1000);
+  assert.equal(g.mouse(1100, 30, 30), false);
+  assert.equal(g.mouse(2000, 1, 1), false);
+  // a key press hides again
+  g.other(3000);
+  assert.equal(g.mouse(3200, 50, 50), false);
+  // later a deliberate mouse move: several events adding up to the limit
+  assert.equal(g.mouse(5000, 5, 0), false);
+  assert.equal(g.mouse(5050, 10, 0), false);
+  assert.equal(g.mouse(5100, 12, 0), true);
+  // a single tiny jitter without any touch is not enough
+  const h = cursorGuard();
+  assert.equal(h.mouse(9000, 1, 1), false);
+  assert.ok(GUARD.MIN_DIST > 2);
 });

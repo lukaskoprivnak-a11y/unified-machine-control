@@ -188,6 +188,22 @@ elif '-r' in a:
         self.assertEqual(F.serial_ids(d), ['usb-Klipper_stm32h723xx_X-if00'])
         self.assertEqual(F.serial_ids(d + '/none'), [])
 
+    def test_progress_from_output(self):
+        # compile: counts compiler lines, never reaches 100 by itself
+        self.assertEqual(F.progress_from_line('compile', 'make: x', 3), None)
+        a = F.progress_from_line('compile', '  Compiling out/src/a.o', 10)
+        b = F.progress_from_line('compile', '  Linking out/klipper.elf', 500)
+        self.assertTrue(12 < a < b <= 98)
+        # write: stm32flash and dfu-util percentages map to 10..60
+        self.assertEqual(F.progress_from_line(
+            'write', 'Wrote address 0x08020000 (50.00%)', 1), 35)
+        self.assertEqual(F.progress_from_line(
+            'write', 'Download   [====]  100%   43000 bytes', 1), 60)
+        self.assertEqual(F.progress_from_line(
+            'verify', 'Read address 0x08020000 (100.00%)', 1), 85)
+        self.assertEqual(F.progress_from_line('write', 'no percent', 1), None)
+        self.assertEqual(F.progress_from_line('', 'Wrote (50.00%)', 1), None)
+
 
 if __name__ == '__main__':
     unittest.main()

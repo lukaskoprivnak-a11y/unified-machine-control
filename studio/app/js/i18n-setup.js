@@ -14,6 +14,21 @@ export const SETUP = {
     + 'confirmation.'],
   su_back: ['Späť', 'Back'], su_next: ['Pokračovať', 'Continue'],
   su_start: ['Začať', 'Start'], su_step: ['Krok', 'Step'],
+  fwp_s_compile: ['Skompilovať firmvér', 'Compile the firmware'],
+  fwp_s_link_uart: ['BOOT0 + RESET a kontrola spojenia', 'BOOT0 + RESET and connection check'],
+  fwp_s_link_dfu: ['BOOT0 / DFU a kontrola spojenia', 'BOOT0 / DFU and connection check'],
+  fwp_s_write: ['Zápis firmvéru', 'Write the firmware'],
+  fwp_s_verify: ['Overenie a reset dosky', 'Verify and reset the board'],
+  fwp_done: ['hotovo', 'done'], fwp_linked: ['čip odpovedá', 'chip answers'],
+  fwp_ph_prepare: ['Príprava…', 'Preparing…'],
+  fwp_ph_compile: ['Kompilácia…', 'Compiling…'],
+  fwp_ph_write: ['Zápis do pamäte…', 'Writing to memory…'],
+  fwp_ph_verify: ['Overenie…', 'Verifying…'],
+  fwp_ph_start: ['Štart dosky…', 'Starting the board…'],
+  fwp_ph_done: ['Hotovo', 'Done'],
+  fwp_details: ['Podrobnosti (výpis)', 'Details (output)'],
+  su3_other: ['Iná doska', 'Other board'],
+  su_title: ['Nastavenie stroja', 'Machine setup'], su_of: ['z', 'of'],
   su_saved: ['Priebežne uložené', 'Saved as you go'],
   su_resume: ['Pokračujem tam, kde si skončil.',
               'Continuing where you left off.'],
@@ -137,6 +152,22 @@ export const SETUP = {
   su8_port: ['Port koncáka', 'Endstop port'],
   su8_port2: ['Port koncáka 2. motora', 'Endstop port of motor 2'],
   su8_pin: ['alebo pin ručne', 'or pin by hand'],
+  su4w_h: ['Pracovná plocha', 'Work area'],
+  su4w_p: ['Rozsah pohybu v mm (minimum a maximum každej osi). Zapíše sa ako position_min, position_max a position_endstop.',
+    'Travel range in mm (minimum and maximum of every axis). Written as position_min, position_max and position_endstop.'],
+  su4w_min: ['Minimum (mm)', 'Minimum (mm)'], su4w_max: ['Maximum (mm)', 'Maximum (mm)'],
+  su4w_zzero: ['Nula osi Z', 'Z zero'],
+  su4w_zinfo: ['Z sa referuje na %dir% koncovku, position_endstop = %pos% mm.',
+    'Z homes on the %dir% end, position_endstop = %pos% mm.'],
+  su4w_preset: ['Predvoľba: môj plazmový stôl (X 0–2700, Y 0–1300, Z −280–0)',
+    'Preset: my plasma table (X 0–2700, Y 0–1300, Z −280–0)'],
+  su4w_art: ['Ilustrácia stroja (vymeniteľná v Nastaveniach)', 'Machine illustration (changeable in Settings)'],
+  v_travel_all: ['Maximum musí byť väčšie ako minimum pri každej osi.', 'The maximum must be greater than the minimum on every axis.'],
+  su12_stale: ['Spojenie dosky sa zmenilo po uložení konfigurácie. Prepíš v nej iba sekciu [mcu].',
+    'The board connection changed after the config was saved. Rewrite only its [mcu] section.'],
+  su12_patch: ['Opraviť [mcu] v konfigurácii', 'Fix [mcu] in the config'],
+  su12_patch_confirm: ['Prepísať iba sekciu [mcu] v %file%? Záloha sa urobí pred zápisom.',
+    'Rewrite only the [mcu] section in %file%? A backup is made first.'],
   su8_zzero: ['Nula Z', 'Z zero'], su8_top: ['Hore', 'Top'], su8_bottom: ['Dole', 'Bottom'],
   su8_probe: ['Z-sonda', 'Z probe'], su8_float: ['Plávajúca hlava', 'Floating head'],
   su8_ohmic: ['Ohmická', 'Ohmic'], su8_other: ['Iná', 'Other'],
@@ -169,9 +200,9 @@ export const SETUP = {
     + 'zálohuje. Pokračovať?', 'I will write %s to the machine. The '
     + 'existing file is backed up first. Continue?'],
   su10_no_core: ['Ukladanie na stroj je pripravené pre Unimo Core '
-    + '(printer.cfg). Config FluidNC nájdeš ako súbor na stiahnutie a '
+    + '(machine.cfg). Config FluidNC nájdeš ako súbor na stiahnutie a '
     + 'nahráš ho cez Nastavenia → Stroj.', 'Saving to the machine is '
-    + 'ready for Unimo Core (printer.cfg). The FluidNC config is shown '
+    + 'ready for Unimo Core (machine.cfg). The FluidNC config is shown '
     + 'as a file you can copy and upload under Settings → Machine.'],
   su10_restart: ['Reštartovať jadro (načíta nový config)', 'Restart the core (reads the new config)'],
   su10_restarted: ['Jadro sa reštartuje, počkaj chvíľu.', 'The core is restarting, wait a moment.'],
@@ -295,12 +326,12 @@ export const SETUP = {
     'I will write the firmware at 0x08000000 over UART. The BTT bootloader is erased (SD updates will not work afterwards). Do not remove power while writing. Continue?'],
   su11u_retry: ['Zopakuj BOOT0 + RESET, stlač „Skontrolovať spojenie“ a potom „Nahrať na dosku“.',
     'Repeat BOOT0 + RESET, press "Check the link" and then "Write to board".'],
-  su11u_cfg: ['printer.cfg dostane serial: %dev% a baud: %baud%.',
-    'printer.cfg gets serial: %dev% and baud: %baud%.'],
+  su11u_cfg: ['machine.cfg dostane serial: %dev% a baud: %baud%.',
+    'machine.cfg gets serial: %dev% and baud: %baud%.'],
   su11u_h6: ['Neskorší prechod na CM4/CB1',
     'Later move to a CM4/CB1'],
-  su11u_cm4: ['Po osadení CM4/CB1 nahraj bootloader BTT (M8P_V2_H723_bootloader.bin na 0x08000000) cez DFU a potom USB firmvér s offsetom 128 KiB (voľba USB). V printer.cfg zmeň serial na zariadenie /dev/serial/by-id/…',
-    'After fitting a CM4/CB1 write the BTT bootloader (M8P_V2_H723_bootloader.bin at 0x08000000) over DFU and then the USB firmware with the 128 KiB offset (USB choice). Change serial in printer.cfg to the /dev/serial/by-id/… device.'],
+  su11u_cm4: ['Po osadení CM4/CB1 nahraj bootloader BTT (M8P_V2_H723_bootloader.bin na 0x08000000) cez DFU a potom USB firmvér s offsetom 128 KiB (voľba USB). V machine.cfg zmeň serial na zariadenie /dev/serial/by-id/…',
+    'After fitting a CM4/CB1 write the BTT bootloader (M8P_V2_H723_bootloader.bin at 0x08000000) over DFU and then the USB firmware with the 128 KiB offset (USB choice). Change serial in machine.cfg to the /dev/serial/by-id/… device.'],
   su11b_nofw: ['Pre vybranú dosku sa firmvér tu nenahráva (nevybraná doska, '
     + 'iná rodina čipov alebo FluidNC). Tento krok môžeš preskočiť.', 'No '
     + 'firmware is written here for the chosen board (none chosen, another '

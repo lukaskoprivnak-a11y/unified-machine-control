@@ -9,7 +9,7 @@
 //   - FluidNC: the board's config.yaml is changed IN PLACE, only in the
 //     values the wizard asks about (comments, order and unknown keys
 //     stay), see docs/design/fluidnc-backend.md "jeden zdroj pravdy",
-//   - Unimo core: printer.cfg sections for the axes, probe and torch.
+//   - Unimo core: machine.cfg sections for the axes, probe and torch.
 // No DOM and no translations here: the module is shared by the browser
 // and the unit tests (node test/studio/setup_model_test.mjs).
 
@@ -649,7 +649,7 @@ export function applyToFluidnc(text, m) {
 }
 
 // ------------------------------------------------------------ core
-// printer.cfg sections for the Unimo core from the same answers
+// machine.cfg sections for the Unimo core from the same answers
 // (same questions, other output). Pins from the board table.
 export function toPrinterCfg(m) {
   const b = BOARDS[m.board] || BOARDS.manta_m8p_v2;

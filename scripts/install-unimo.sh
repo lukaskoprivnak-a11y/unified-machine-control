@@ -42,6 +42,9 @@
 #                       (forces the connector on; for VGA adapters)
 #   --kiosk-hdmi <port> HDMI-A-1 (default) or HDMI-A-2
 #   --touch-rotate <d>  rotate the touch axes: 90, 180 or 270
+#   Every other option of scripts/install-kiosk.sh (--mode, --hdmi,
+#                       --touch-matrix, --gpu, --force-edid, --url, ...) is
+#                       accepted here too and switches the kiosk on
 #   --no-kiosk          never set up the kiosk
 #   --low-memory        zram swap and a lean system for 1 GB of RAM; on by
 #                       default when the machine has less than 1.5 GB
@@ -92,10 +95,17 @@ while [ $# -gt 0 ]; do
         --fluidnc-serial) FNC_SERIAL="$2"; shift;;
         --machine) FNC_MACHINE="$2"; shift;;
         --kiosk) KIOSK=y;;
+        --kiosk=*) KIOSK=y; KIOSK_ARGS="${KIOSK_ARGS} --mode ${1#--kiosk=}";;
         --no-kiosk) KIOSK=n;;
         --kiosk-mode) KIOSK_ARGS="${KIOSK_ARGS} --mode $2"; shift;;
         --kiosk-hdmi) KIOSK_ARGS="${KIOSK_ARGS} --hdmi $2"; shift;;
         --touch-rotate) KIOSK_ARGS="${KIOSK_ARGS} --touch-rotate $2"; shift;;
+        # options of scripts/install-kiosk.sh, handed over as they are
+        --mode|--hdmi|--touch-matrix|--url)
+            KIOSK=y; KIOSK_ARGS="${KIOSK_ARGS} $1 $2"; shift;;
+        --gpu|--keep-other-hdmi|--no-edid|--force-edid|--touch-fix|\
+        --no-touch-fix|--no-hide-cursor)
+            KIOSK=y; KIOSK_ARGS="${KIOSK_ARGS} $1";;
         --low-memory) LOWMEM=y;;
         --no-low-memory) LOWMEM=n;;
         --no-start) START=n;;

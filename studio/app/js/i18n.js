@@ -314,6 +314,16 @@ const T = {
     + 'Mainsailu.', 'an independent open-source machine control system. It '
     + 'is not an official product or project of the authors of Klipper, '
     + 'Moonraker or Mainsail.'],
+  home_none_h: ['Domov nie je možný bez koncových spínačov', 'Homing needs limit switches'],
+  home_none_cfg: ['V konfigurácii stroja sú koncové spínače vypnuté (endstops: no), lebo ešte nie sú namontované. Stroj preto nevie nájsť svoju nulu sám.',
+    'Limit switches are switched off in the machine configuration (endstops: no) because they are not fitted yet. The machine cannot find its zero by itself.'],
+  home_none_fail: ['Domov sa nepodaril: koncový spínač neodpovedal. Skontroluj, či je spínač namontovaný, zapojený a či sedí jeho pin a polarita v konfigurácii.',
+    'Homing failed: the limit switch did not respond. Check that the switch is fitted, wired and that its pin and polarity in the configuration are right.'],
+  home_none_set: ['Nastaviť aktuálnu pozíciu (SET_KINEMATIC_POSITION)', 'Set the current position (SET_KINEMATIC_POSITION)'],
+  home_none_warn: ['Pozor: stroj bude veriť zadanej polohe, aj keď nie je pravdivá. Bez skutočnej referencie nemusia platiť limity stola a stroj môže naraziť na koniec dráhy. Použi iba pri ručnom nastavení.',
+    'Warning: the machine will trust the position you enter even if it is wrong. Without a real reference the table limits may not hold and the machine can hit the end of travel. Use it only for manual setup.'],
+  home_none_btn: ['Nastaviť pozíciu', 'Set position'],
+  details: ['Podrobnosti', 'Details'],
   about_version: ['Verzia', 'Version'],
   about_license: ['Licencia', 'License'],
   about_source: ['Zdrojový kód', 'Source code'],
@@ -326,8 +336,8 @@ const T = {
     + 'MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE (GNU GPL v3). '
     + 'Machine safety (E-stop) must be provided in hardware.'],
   about_based: ['Postavené na', 'Built on'],
-  about_fonts: ['Písma Sora a IBM Plex Mono: SIL Open Font License 1.1',
-                'Fonts Sora and IBM Plex Mono: SIL Open Font License 1.1'],
+  about_fonts: ['Písma Inter a JetBrains Mono: SIL Open Font License 1.1',
+                'Fonts Inter and JetBrains Mono: SIL Open Font License 1.1'],
   about_authors_k: ['Kevin O\'Connor a prispievatelia',
                     'Kevin O\'Connor and contributors'],
   about_authors_m: ['Eric Callahan a prispievatelia',
@@ -430,9 +440,9 @@ const T = {
   save: ['Uložiť', 'Save'],
   saved: ['Uložené', 'Saved'],
   // Settings: machine, plasma, network, access
-  set_machine_note: ['Hodnoty sú z konfigurácie stroja (printer.cfg). '
+  set_machine_note: ['Hodnoty sú z konfigurácie stroja (machine.cfg). '
     + 'Upraviť ju môže Správca tu alebo v Nastavenie → Konfigurácia.',
-  'Values come from the machine configuration (printer.cfg). The Admin '
+  'Values come from the machine configuration (machine.cfg). The Admin '
     + 'can edit it here or in Settings → Configuration.'],
   sm_type: ['Typ stroja', 'Machine type'],
   sm_kin: ['Kinematika', 'Kinematics'],
@@ -706,15 +716,15 @@ const T = {
   hdr_map_s: ['MAPA', 'MAP'],
   sim_sheet: ['Simulovaný prehnutý plech', 'Simulated warped sheet'],
   set_config: ['Konfigurácia', 'Configuration'],
-  cfg_note: ['Textová konfigurácia stroja: printer.cfg a súbory, ktoré '
+  cfg_note: ['Textová konfigurácia stroja: machine.cfg a súbory, ktoré '
     + 'vkladá. Pred každým uložením sa urobí záloha (unimo_cfg_backups). '
     + 'Zmena platí po reštarte jadra.',
-  'Text configuration of the machine: printer.cfg and the files it '
+  'Text configuration of the machine: machine.cfg and the files it '
     + 'includes. Every save makes a backup first (unimo_cfg_backups). '
     + 'Changes apply after a restart of the core.'],
   cfg_open: ['Upraviť', 'Edit'],
-  cfg_open_main: ['Upraviť konfiguráciu (printer.cfg)',
-    'Edit configuration (printer.cfg)'],
+  cfg_open_main: ['Upraviť konfiguráciu (machine.cfg)',
+    'Edit configuration (machine.cfg)'],
   cfg_check: ['Skontrolovať', 'Check'],
   cfg_save: ['Uložiť', 'Save'],
   cfg_save_restart: ['Uložiť a reštartovať', 'Save and restart'],

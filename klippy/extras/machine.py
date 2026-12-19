@@ -9,7 +9,11 @@
 # The sample configs (config/sample-*.cfg) carry a comment with every
 # type and a short description - keep it in step with MACHINE_TYPES.
 #
+# endstops: False (CNC types only) tells the user interface that no limit
+# switches are fitted yet: the Home button then explains it and offers to
+# set the current position (SET_KINEMATIC_POSITION) instead of homing.
 # Kinematics stay in the [printer] section for now.
+# Modified 2026 by LuKo - endstops option and status
 
 MACHINE_TYPES = ['printer', 'mill', 'plasma', 'laser']
 
@@ -19,7 +23,9 @@ class Machine:
         self.machine_type = config.getchoice(
             'type', {t: t for t in MACHINE_TYPES}, 'printer')
         self.cnc = self.motion = None
+        self.endstops = True
         if self.machine_type != 'printer':
+            self.endstops = config.getboolean('endstops', True)
             from . import cnc_toolhead
             self.cnc = cnc_toolhead.CncToolHead(config, self.machine_type)
             self.printer.add_object('cnc_toolhead', self.cnc)
@@ -41,7 +47,7 @@ class Machine:
             for opt in ['commit_horizon', 'segment_ratio',
                         'min_segment_length', 'min_feed_override',
                         'max_feed_override', 'jog_speed', 'jog_timeout',
-                        'offsets_file', 'check_on_start']:
+                        'offsets_file', 'check_on_start', 'endstops']:
                 if config.get(opt, None) is not None:
                     raise config.error(
                         "Option '%s' in section [machine] requires a CNC"
@@ -49,7 +55,8 @@ class Machine:
     def is_cnc(self):
         return self.cnc is not None
     def get_status(self, eventtime=None):
-        return {'type': self.machine_type, 'cnc_mode': self.is_cnc()}
+        return {'type': self.machine_type, 'cnc_mode': self.is_cnc(),
+                'endstops': self.endstops}
 
 def load_config(config):
     return Machine(config)

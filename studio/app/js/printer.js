@@ -364,7 +364,7 @@ export class PrinterPanel {
     const span = Math.max(...flat.map((x) => Math.abs(x - avg)), 0.01);
     const cw = w / cols;
     const ch = h / rows;
-    g.font = '600 12px "IBM Plex Mono", monospace';
+    g.font = '600 12px "JetBrains Mono", monospace';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     for (let r = 0; r < rows; r++) {
@@ -415,7 +415,7 @@ export class PrinterPanel {
     const X = (ts) => L + pw * (1 - (now - ts) / HISTORY_S);
     const Y = (v) => T + ph * (1 - v / max);
     // Recessive grid and axis labels
-    g.font = '12px Sora, sans-serif';
+    g.font = '12px Inter, sans-serif';
     g.fillStyle = col('--muted');
     g.strokeStyle = col('--grid');
     g.lineWidth = 1;

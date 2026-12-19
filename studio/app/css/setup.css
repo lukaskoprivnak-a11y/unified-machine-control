@@ -78,7 +78,7 @@
 .su-tbl td, .su-tbl th { padding: 6px; border-top: 1px solid var(--line); }
 .su-pre { background: var(--field); border: 1px solid var(--line);
   border-radius: 12px; padding: 12px; overflow: auto; max-height: 300px;
-  font: 13px/1.45 'IBM Plex Mono', monospace; white-space: pre; }
+  font: 13px/1.45 'JetBrains Mono', monospace; white-space: pre; }
 .su-pre.small { max-height: 120px; }
 .su-warnbig { background: var(--accent); color: var(--accent-ink);
   border: 3px solid var(--estop-frame); border-radius: 16px; padding: 14px;

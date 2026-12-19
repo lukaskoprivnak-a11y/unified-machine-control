@@ -177,6 +177,80 @@ function confirmBox(text) {
   });
 }
 
+// Name of the main config file the core loads (machine.cfg; an install
+// from before v0.3.0 may still run printer.cfg until it is migrated)
+function mainConfig() {
+  const f = String((api.info || {}).config_file || '').split('/').pop();
+  return f || 'machine.cfg';
+}
+
+// ------------------------------------------------------------ homing
+// A machine without fitted limit switches cannot home: instead of the raw
+// firmware error the user gets the reason and the offer to declare the
+// current position (SET_KINEMATIC_POSITION) with a warning.
+const HOME_FAIL = /no trigger on|still triggered|endstop|homing failed/i;
+
+function modalHtml(inner) {
+  return new Promise((resolve) => {
+    const box = document.createElement('div');
+    box.className = 'modal-back';
+    box.innerHTML = '<div class="modal" role="dialog" aria-modal="true">'
+      + inner + '</div>';
+    box.addEventListener('click', (ev) => {
+      const a = ev.target.dataset && ev.target.dataset.a;
+      if (a === undefined && ev.target !== box) return;
+      const vals = {};
+      box.querySelectorAll('input').forEach((i) => { vals[i.name] = i.value; });
+      box.remove();
+      resolve(a === '1' ? vals : null);
+    });
+    document.body.appendChild(box);
+    const b = box.querySelector('[data-a="1"]');
+    if (b) b.focus();
+  });
+}
+
+async function noEndstopsDialog(why, detail) {
+  const th = api.status.toolhead || {};
+  const lo = th.axis_minimum || [0, 0, 0];
+  const hi = th.axis_maximum || [0, 0, 0];
+  const cur = (th.position || [0, 0, 0]);
+  const inp = (n, v) => '<label>' + n + '<input name="' + n.toLowerCase()
+    + '" inputmode="decimal" value="' + esc(String(Math.round(v * 1000)
+      / 1000)) + '"></label>';
+  const vals = await modalHtml('<h3>' + esc(t('home_none_h')) + '</h3><p>'
+    + esc(t(why === 'config' ? 'home_none_cfg' : 'home_none_fail')) + '</p>'
+    + (detail ? '<details><summary>' + esc(t('details')) + '</summary><pre'
+      + ' class="mono">' + esc(detail) + '</pre></details>' : '')
+    + '<p><b>' + esc(t('home_none_set')) + '</b></p><div class="row">'
+    + inp('X', cur[0]) + inp('Y', cur[1]) + inp('Z', cur[2]) + '</div>'
+    + '<p class="warn-box">' + esc(t('home_none_warn')) + '</p>'
+    + '<div class="row"><button class="grow" data-a="0">' + esc(t('cancel'))
+    + '</button><button class="grow b-accent" data-a="1">'
+    + esc(t('home_none_btn')) + '</button></div>');
+  if (!vals) return;
+  const n = (k, d) => { const v = Number(String(vals[k]).replace(',', '.'));
+    return isFinite(v) ? v : d; };
+  const pos = [n('x', cur[0]), n('y', cur[1]), n('z', cur[2])];
+  const clamp = (v, i) => Math.min(hi[i] > lo[i] ? hi[i] : v,
+    Math.max(lo[i] < hi[i] ? lo[i] : v, v));
+  const c = pos.map(clamp);
+  await api.gcode('SET_KINEMATIC_POSITION X=' + c[0] + ' Y=' + c[1]
+    + ' Z=' + c[2]).catch((e) => showToast(e.message));
+}
+
+async function homeAll() {
+  const m = api.status.machine || {};
+  if (m.endstops === false) { await noEndstopsDialog('config'); return; }
+  try {
+    await api.gcode('G28', true);
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    if (HOME_FAIL.test(msg)) await noEndstopsDialog('failed', msg);
+    else showToast(msg);
+  }
+}
+
 // ------------------------------------------------------------ state
 function machineState() {
   const st = api.status;
@@ -1096,7 +1170,7 @@ function renderSettings() {
     html = '<p class="muted">' + esc(t('set_machine_note')) + '</p>'
       + setupRow()
       + '<div class="row"><button class="b-accent" data-act="cfg-open"'
-      + ' data-path="printer.cfg">' + esc(t('cfg_open_main'))
+      + ' data-path="' + esc(mainConfig()) + '">' + esc(t('cfg_open_main'))
       + '</button></div>'
       + infoRow(t('sm_type'), t('type_' + type))
       + infoRow(t('sm_kin'), pr.kinematics || '–')
@@ -1440,8 +1514,8 @@ function bind() {
     api.call('printer.firmware_restart').catch((e) =>
       showToast(t('alarm_restart') + ': ' + e.message));
   $('btn-alarm-retry').onclick = () => api.reconnectNow();
-  $('btn-alarm-home').onclick = () => send('G28');
-  $('btn-home').onclick = () => send('G28');
+  $('btn-alarm-home').onclick = () => homeAll();
+  $('btn-home').onclick = () => homeAll();
   $('btn-alarm-setpos').onclick = (ev) => {
     ev.stopPropagation();
     openAxisKeypad('X', ev.currentTarget, 'set');
@@ -1703,7 +1777,8 @@ function showToast(text) {
 function illustration() {
   const own = store.get('illustration', '');
   if (own) return '<img src="' + esc(own) + '" alt="" class="illu">';
-  return plasmaMarkup || '';
+  // default: the render of the machine (branding/machine.jpg)
+  return '<img src="branding/machine.jpg" alt="" class="illu">';
 }
 
 async function loadIllustration() {
@@ -1814,7 +1889,7 @@ printer = new PrinterPanel(Object.assign({}, ctx, { send,
 mill = new MillPanel(Object.assign({}, ctx, { send,
   can: (a) => access.can(a) }));
 wizard = new SetupWizard(Object.assign({}, ctx, {
-  store, access, cfg: () => cfgEditor,
+  store, access, cfg: () => cfgEditor, mainConfig,
   coreService: () => ((ui.branding || {}).name || 'unimo').toLowerCase()
     + '-core',
   setLang: (l) => {

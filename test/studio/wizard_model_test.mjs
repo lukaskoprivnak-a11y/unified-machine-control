@@ -158,7 +158,7 @@ const g = W.generateConfig(f, cat, { date: '2026-01-01' });
 assert.equal(g.file, 'config.yaml');
 assert.match(g.text, /step_pin: I2SO.0\n\s+direction_pin: I2SO.1\n\s+disable_pin: I2SO.2/);
 assert.match(g.text, /flood_pin: gpio.5/);
-assert.equal(W.generateConfig(s, cat).file, 'printer.cfg');
+assert.equal(W.generateConfig(s, cat).file, 'machine.cfg');
 
 // progress is saved without any password and restored
 const saved = W.serialize(s);
@@ -178,3 +178,35 @@ u.board = 'manta_m8p_v2';
 u.fw_link = 'uart';
 const cfgU = W.toPrinterCfg(u, cat);
 assert.match(cfgU, /\[mcu\]\nserial: \/dev\/ttyAMA0\nbaud: 250000/);
+assert.match(cfgU, /\[mcu\]\nserial: \/dev\/ttyAMA0\nbaud: 250000\nrestart_method: command\n/);
+assert.ok(!/TODO-after-flashing/.test(cfgU));
+
+// work area: plasma preset, Z zero at the top homes up on position_max
+const ws = W.newState();
+ws.board = 'manta_m8p_v2';
+assert.deepEqual([ws.axes.x.travel_max, ws.axes.y.travel_max,
+  ws.axes.z.travel_min, ws.axes.z.travel_max], [2700, 1300, -280, 0]);
+assert.equal(ws.axes.z.es.dir, 'max');
+const cfgW = W.toPrinterCfg(ws, cat);
+assert.match(cfgW, /position_min: -280\nposition_endstop: 0\nposition_max: 0\n/);
+assert.match(cfgW, /homing_positive_dir: true/);
+ws.z.zero = 'bottom'; W.syncZeroDir(ws);
+assert.match(W.toPrinterCfg(ws, cat),
+  /position_min: -280\nposition_endstop: -280\nposition_max: 0\n/);
+assert.equal(W.STEP_COUNT, 13);
+
+// progress saved by the 12 step wizard moves one step on (from step 4)
+const oldS = JSON.parse(W.serialize(W.newState()));
+oldS.v = 1; oldS.step = 6;
+assert.equal(W.restore(JSON.stringify(oldS)).step, 7);
+oldS.step = 3;
+assert.equal(W.restore(JSON.stringify(oldS)).step, 3);
+
+// connection changed after the config was saved: only [mcu] is rewritten,
+// hand made edits (inverted pins, own comments) survive
+const hand = '# my config\n[machine]\ntype: plasma\n\n[mcu]\nserial: /dev/serial/by-id/usb-x\n\n[stepper_x]\nendstop_pin: !PF4\n';
+const patched = W.patchMcuSection(hand, u, cat.boards.manta_m8p_v2);
+assert.match(patched, /\[mcu\]\nserial: \/dev\/ttyAMA0\nbaud: 250000\nrestart_method: command\n\n\[stepper_x\]\nendstop_pin: !PF4\n/);
+assert.ok(patched.startsWith('# my config\n[machine]'));
+assert.ok(!/by-id/.test(patched));
+console.log('wizard model (v0.3.0): ok');

@@ -4,7 +4,7 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //
-// Edits the text configuration (printer.cfg and the files it includes)
+// Edits the text configuration (machine.cfg and the files it includes)
 // through the API server's file endpoints. Admin role only. Before every
 // save the current file is copied to a timestamped backup; a quick check
 // catches syntax errors before the core sees them, and after "Save and
@@ -217,7 +217,7 @@ export class ConfigEditor {
       const list = await c.api.call('server.files.list', { root: 'config' });
       this.files = list.map((f) => f.path)
         .filter((p) => /\.cfg$/i.test(p) && !p.startsWith(BACKUP_DIR + '/'))
-        .sort((a, b) => (a === 'printer.cfg' ? -1 : b === 'printer.cfg'
+        .sort((a, b) => (a === this.ctx.mainConfig() ? -1 : b === this.ctx.mainConfig()
           ? 1 : a.localeCompare(b)));
     } catch (e) {
       c.log('!! ' + e.message);
@@ -402,6 +402,14 @@ export class ConfigEditor {
     this.busy = b;
     ['cfg-save', 'cfg-save-restart', 'cfg-close', 'cfg-check']
       .forEach((id) => { this.$(id).disabled = b; });
+  }
+
+  async read(path) {
+    const r = await fetch('/server/files/config/'
+      + path.split('/').map(encodeURIComponent).join('/'),
+                          { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
+    return r.text();
   }
 
   async upload(path, text) {

@@ -33,6 +33,7 @@
 #   SIM_MCU_ELF  Linux MCU built with CONFIG_LINUX_GPIO_SIM
 #                (~/printer_data/build/out-linux/klipper.elf)
 #   SIM_API_DIR  API server checkout      (~/moonraker)
+#   SIM_API_PORT, SIM_WEB_PORT  other ports than the profile's own
 #   SIM_ADMIN_TIMEOUT  admin logout after this many seconds (> 30)
 #   SIM_API_ENV  its virtualenv           (~/moonraker-env)
 #   SIM_PY_ENV   klippy virtualenv        (~/klippy-env)
@@ -84,6 +85,8 @@ case "$MACHINE" in
         echo "Usage: $0 printer|mill|fluidnc|board|vm start|stop|status"
         exit 2 ;;
 esac
+API_PORT="${SIM_API_PORT:-$API_PORT}"
+WEB_PORT="${SIM_WEB_PORT:-$WEB_PORT}"
 if [ "$MACHINE" = board ]; then
     # Real board: keep its data (users, history, programs) between starts
     SIM_DIR="${SIM_DIR:-$HOME/unimo-board}"

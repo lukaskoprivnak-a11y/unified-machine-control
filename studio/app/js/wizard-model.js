@@ -1,18 +1,43 @@
-// Unimo Studio: model of the first-run setup wizard (new, 12 steps)
+// Unimo Studio: model of the first-run setup wizard (new, 13 steps)
 //
 // Copyright (C) 2026  LuKo
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //
 // The state of the wizard, the board catalogue, calculations (steps/mm),
-// port collision checks and the generators of printer.cfg (Unimo Core)
+// port collision checks and the generators of machine.cfg (Unimo Core)
 // and config.yaml (FluidNC). No DOM, no translations, no passwords: the
 // module is shared by the browser and the unit tests
 // (node test/studio/wizard_model_test.mjs). Reuses the drive maths of
 // setup-model.js.
 import { stepsPerMm, travelPerRev, round3 } from './setup-model.js';
 
-export const STEP_COUNT = 12;
+export const STEP_COUNT = 13;
+// Step numbers (the workspace step 4 was added in v0.3.0: saved progress
+// of an older wizard (state v1) is shifted by one from step 4 on)
+export const STEP = { welcome: 1, type: 2, board: 3, workspace: 4,
+  axisX: 5, axisY: 6, axisZ: 7, axisA: 8, limits: 9, periph: 10,
+  summary: 11, connect: 12, done: 13 };
+
+// Work area presets in mm {x: [min, max], y: [...], z: [...]}; Z zero up
+// means the Z axis homes on its upper end (position_endstop = max)
+export const WORKSPACE_PRESETS = {
+  plasma: { x: [0, 2700], y: [0, 1300], z: [-280, 0], zero: 'top' } };
+
+export function applyWorkspace(s, p) {
+  for (const a of ['x', 'y', 'z']) {
+    s.axes[a].travel_min = p[a][0];
+    s.axes[a].travel_max = p[a][1];
+  }
+  s.z.zero = p.zero;
+  syncZeroDir(s);
+}
+
+// Z zero at the top: the axis homes up (endstop at position_max);
+// zero at the bottom: homes down (endstop at position_min)
+export function syncZeroDir(s) {
+  s.axes.z.es.dir = s.z.zero === 'bottom' ? 'min' : 'max';
+}
 export const MACHINE_TYPES = [
   { id: 'plasma', ready: true }, { id: 'laser', ready: false },
   { id: 'lathe', ready: false }, { id: 'printer', ready: false },
@@ -64,8 +89,14 @@ export function emptyAxis(axis) {
 }
 
 export function newState() {
+  const st = newStateBase();
+  applyWorkspace(st, WORKSPACE_PRESETS.plasma);
+  return st;
+}
+
+function newStateBase() {
   return {
-    v: 1, step: 1, machine: 'plasma', cpu: 'stm32', board: '',
+    v: 2, step: 1, machine: 'plasma', cpu: 'stm32', board: '',
     axes: { x: emptyAxis('x'), y: emptyAxis('y'), z: emptyAxis('z'),
             a: emptyAxis('a') },
     extra_axes: 'no',             // yes | no | skip
@@ -171,12 +202,13 @@ export function validate(s, cat) {
   if (!s.board) out.push({ step: 3, key: 'v_board', level: 'err' });
   for (const a of activeAxes(s)) {
     const ax = s.axes[a];
-    const step = { x: 4, y: 5, z: 6, a: 7 }[a];
+    const step = { x: STEP.axisX, y: STEP.axisY, z: STEP.axisZ,
+                   a: STEP.axisA }[a];
     if (!(axisSteps(ax).value > 0)) {
       out.push({ step, key: 'v_steps', level: 'err', args: { axis: a } });
     }
     if (!(Number(ax.travel_max) > Number(ax.travel_min))) {
-      out.push({ step, key: 'v_travel', level: 'err', args: { axis: a } });
+      out.push({ step: STEP.workspace, key: 'v_travel', level: 'err', args: { axis: a } });
     }
     if (b && !ax.ports[0]) {
       out.push({ step, key: 'v_port', level: 'err', args: { axis: a } });
@@ -190,10 +222,10 @@ export function validate(s, cat) {
     }
     if (ax.es.kind === 'sensorless') {
       const onboard = ax.driver_kind === 'onboard';
-      if (!onboard) out.push({ step: 8, key: 'v_sensorless_ext',
+      if (!onboard) out.push({ step: STEP.limits, key: 'v_sensorless_ext',
                                level: 'err', args: { axis: a } });
       else if (s.machine === 'plasma') {
-        out.push({ step: 8, key: 'v_sensorless_heavy', level: 'warn',
+        out.push({ step: STEP.limits, key: 'v_sensorless_heavy', level: 'warn',
                    args: { axis: a } });
       }
     }
@@ -203,7 +235,7 @@ export function validate(s, cat) {
   }
   if (s.machine === 'plasma') {
     if (!s.plasma.torch && !s.plasma.torch_pin) {
-      out.push({ step: 9, key: 'v_torch', level: 'err' });
+      out.push({ step: STEP.periph, key: 'v_torch', level: 'err' });
     }
   }
   return out;
@@ -242,8 +274,40 @@ function outputPin(b, port, manual) {
   return p ? p.pin : '';
 }
 
-// ------------------------------------------------------------ printer.cfg
+// ------------------------------------------------------------ machine.cfg
 function f(v) { return String(round3(Number(v))); }
+
+// Lines of the [mcu] section for the chosen connection of the board
+export function mcuSection(s, b) {
+  const ub = b && b.firmware && b.firmware.uart;
+  if (s.fw_link === 'uart' && ub) {
+    return ['[mcu]', 'serial: ' + (ub.device || '/dev/ttyAMA0'),
+      'baud: ' + (ub.baud || 250000), 'restart_method: command'];
+  }
+  return ['[mcu]', 'serial: ' + (s.mcu_serial
+    || '/dev/serial/by-id/TODO-after-flashing')];
+}
+
+// Replace ONLY the [mcu] section of an existing config text (the user's
+// own edits elsewhere stay untouched). Without such a section it is
+// added at the top. Returns the new text.
+export function patchMcuSection(text, s, b) {
+  const lines = String(text).split('\n');
+  const eol = /\r\n/.test(text) ? '\r' : '';
+  const fresh = mcuSection(s, b).map((x) => x + eol);
+  const start = lines.findIndex((l) => /^\[mcu\]\s*$/.test(l.replace('\r', '')));
+  if (start < 0) return fresh.join('\n') + '\n' + eol + '\n' + lines.join('\n');
+  let end = start + 1;
+  while (end < lines.length && !/^\[[^\]]+\]/.test(lines[end])) end++;
+  // keep comment lines and blank lines that trail the section
+  let last = end;
+  while (last > start + 1 && /^\s*(#.*)?$/.test(lines[last - 1].replace('\r', ''))) last--;
+  // keys other than the ones the wizard owns survive (e.g. canbus_uuid
+  // is not kept: the connection changes)
+  const keep = lines.slice(start + 1, last).filter((l) => /^\s*#/.test(l));
+  return lines.slice(0, start).concat(fresh, keep, lines.slice(last))
+    .join('\n');
+}
 
 export function toPrinterCfg(s, cat, opts) {
   const o = opts || {};
@@ -255,14 +319,7 @@ export function toPrinterCfg(s, cat, opts) {
   L.push('[machine]', 'type: ' + (s.machine === 'plasma' ? 'plasma'
     : s.machine === 'mill' ? 'mill' : s.machine === 'laser' ? 'laser'
       : 'printer'), '');
-  const ub = b && b.firmware && b.firmware.uart;
-  if (s.fw_link === 'uart' && ub) {
-    L.push('[mcu]', 'serial: ' + (ub.device || '/dev/ttyAMA0'),
-      'baud: ' + (ub.baud || 250000), '');
-  } else {
-    L.push('[mcu]', 'serial: ' + (s.mcu_serial
-      || '/dev/serial/by-id/TODO-after-flashing'), '');
-  }
+  L.push(...mcuSection(s, b), '');
   const ax3 = ['x', 'y', 'z'].filter((a) => s.axes[a].enabled);
   const xy = ax3.filter((a) => a !== 'z').map((a) => s.axes[a]);
   const vel = Math.min(...xy.map((x) => x.max_rate / 60));
@@ -429,12 +486,17 @@ function sensorSuffixFnc(kind, contact) {
   return (activeLow ? ':low' : '') + (pnp ? ':pd' : ':pu');
 }
 
+export const MAIN_CONFIG = 'machine.cfg';
+
+// opts.file: name of the main config the running core loads (an older
+// install may still load printer.cfg), default machine.cfg
 export function generateConfig(s, cat, opts) {
   const b = cat.boards[s.board];
   if (b && b.backend === 'fluidnc') {
     return { file: 'config.yaml', text: toFluidncYaml(s, cat, opts) };
   }
-  return { file: 'printer.cfg', text: toPrinterCfg(s, cat, opts) };
+  return { file: (opts && opts.file) || MAIN_CONFIG,
+    text: toPrinterCfg(s, cat, opts) };
 }
 
 // Progress persisted between visits. Never contains passwords: the
@@ -446,7 +508,12 @@ export function serialize(s) {
 export function restore(text) {
   try {
     const o = JSON.parse(text);
-    if (!o || o.v !== 1) return null;
+    if (!o || (o.v !== 1 && o.v !== 2)) return null;
+    if (o.v === 1) {
+      // before v0.3.0: the workspace step did not exist
+      if (o.step >= 4) o.step += 1;
+      o.v = 2;
+    }
     const base = newState();
     const s = Object.assign(base, o);
     for (const a of ['x', 'y', 'z', 'a']) {

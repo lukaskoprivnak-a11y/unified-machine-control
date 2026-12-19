@@ -20,17 +20,50 @@ export function isKiosk(search, storage, host) {
   try { return storage.getItem(FLAG) === '1'; } catch (e) { return false; }
 }
 
+// Decides when the pointer is shown. A USB dongle of a touch screen or
+// keyboard (Holtek 1a81:1004) also announces itself as a mouse and sends
+// small relative moves while it is touched or typed on: such moves must
+// not show the pointer. A real mouse shows it with a deliberate move: at
+// least MIN_DIST pixels within WINDOW ms, and not within QUIET ms after a
+// touch or a key. Pure logic, tested in test/studio/kiosk_test.mjs.
+export const GUARD = { MIN_DIST: 24, WINDOW: 500, QUIET: 1500 };
+
+export function cursorGuard() {
+  let lastOther = -1e9;
+  let moves = [];
+  return {
+    // touch, pen or key activity: hides the pointer
+    other(now) { lastOther = now; moves = []; },
+    // a mouse move event; true when the pointer should be shown
+    mouse(now, dx, dy) {
+      if (now - lastOther < GUARD.QUIET) { moves = []; return false; }
+      moves = moves.filter((m) => now - m.t <= GUARD.WINDOW);
+      moves.push({ t: now, d: Math.abs(dx) + Math.abs(dy) });
+      return moves.reduce((a, m) => a + m.d, 0) >= GUARD.MIN_DIST;
+    } };
+}
+
 export function initKiosk() {
   if (!isKiosk(location.search, sessionStorage, location.hostname)) return false;
   const root = document.documentElement;
+  // Software rendering on a Raspberry Pi 4: no blur (?blur=1 forces it)
+  if (!/(^|[?&])blur=1(&|$)/.test(location.search)) {
+    root.classList.add('no-blur');
+  }
+  const guard = cursorGuard();
   const hide = () => root.classList.add('no-cursor');
   hide();
+  const other = () => { guard.other(performance.now()); hide(); };
   addEventListener('pointerdown', (ev) => {
-    if (ev.pointerType === 'touch' || ev.pointerType === 'pen') hide();
+    if (ev.pointerType === 'touch' || ev.pointerType === 'pen') other();
   }, true);
+  addEventListener('touchstart', other, true);
+  addEventListener('touchmove', other, true);
+  addEventListener('keydown', other, true);
   addEventListener('pointermove', (ev) => {
+    if (ev.pointerType === 'touch' || ev.pointerType === 'pen') { other(); return; }
     if (ev.pointerType !== 'mouse') return;
-    if (Math.abs(ev.movementX) + Math.abs(ev.movementY) >= 2) {
+    if (guard.mouse(performance.now(), ev.movementX, ev.movementY)) {
       root.classList.remove('no-cursor');
     }
   }, true);

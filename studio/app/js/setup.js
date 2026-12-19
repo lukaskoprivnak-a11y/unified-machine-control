@@ -18,7 +18,9 @@ import * as W from './wizard-model.js';
 const PROGRESS_KEY = 'setup_progress_v2';
 const DONE_KEY = 'setup_done_v2';
 const LOCAL_KEY = 'unimo-setup-progress';
-const AXIS_STEP = { 4: 'x', 5: 'y', 6: 'z', 7: 'a' };
+// Steps with many fields: the form flows into two columns
+const DENSE = [5, 6, 7, 8];
+const AXIS_STEP = { 5: 'x', 6: 'y', 7: 'z', 8: 'a' };
 const $ = (id) => document.getElementById(id);
 
 function fmt(v, d) {
@@ -105,6 +107,10 @@ export class SetupWizard {
       get('boards-core.json'), get('boards-curated.json'),
       get('motors.json')]);
     this.cat = W.buildCatalogue(core, cur, mot);
+    try {
+      const r = await fetch('img/boards/map.json');
+      this.photos = r.ok ? await r.json() : {};
+    } catch (e) { this.photos = {}; }
   }
 
   async open(opts) {
@@ -197,6 +203,8 @@ export class SetupWizard {
       ax.driver = ax.driver_kind === 'onboard' ? 'tmc2209' : 'tb6600';
     }
     if (path === 'cpu') this.s.board = '';
+    if (path === 'z.zero') W.syncZeroDir(this.s);
+    if (path === 'fw_link') this.mcuStale = !!this.saved;
   }
 
   resetPorts() {
@@ -231,6 +239,9 @@ export class SetupWizard {
     else if (act === 'back') this.go(this.s.step - 1);
     else if (act === 'goto') this.go(Number(a));
     else if (act === 'close') this.close();
+    else if (act === 'estop') {
+      this.ctx.api.call('printer.emergency_stop').catch(() => {});
+    }
     else if (act === 'lang') this.ctx.setLang(a);
     else if (act === 'override') {
       const ax = this.s.axes[a];
@@ -257,10 +268,10 @@ export class SetupWizard {
     const [kind, port] = id.split(':');
     const s = this.s;
     const ax = this.axisOf() && s.axes[this.axisOf()];
-    if (s.step <= 7 && s.step >= 4 && kind === 'motor') {
+    if (s.step <= 8 && s.step >= 5 && kind === 'motor') {
       const k = ax.motors === 2 && ax.ports[0] && !ax.ports[1] ? 1 : 0;
       ax.ports[k] = port;
-    } else if (s.step === 8 && kind === 'in') {
+    } else if (s.step === W.STEP.limits && kind === 'in') {
       const e = s.axes[s.es_axis || 'x'].es;
       e.port = port; e.pin = '';
     } else return;
@@ -275,9 +286,6 @@ export class SetupWizard {
     }
     if (s.step === 3 && !s.board) {
       this.err = t('v_board'); this.render(); return;
-    }
-    if (s.step === 6) {
-      // step 7 is skipped when the user already said "no" and has no A
     }
     if (s.step === W.STEP_COUNT) { await this.finish(); return; }
     this.go(s.step + 1);
@@ -317,7 +325,7 @@ export class SetupWizard {
 
   // ---------------------------------------------------------- config
   generated() {
-    return W.generateConfig(this.s, this.cat);
+    return W.generateConfig(this.s, this.cat, { file: this.ctx.mainConfig() });
   }
 
   async saveConfig() {
@@ -325,7 +333,7 @@ export class SetupWizard {
     const g = this.generated();
     const probs = W.validate(this.s, this.cat).filter((p) => p.level === 'err');
     if (probs.length) return;
-    if (g.file !== 'printer.cfg') { c.toast(t('su10_no_core')); return; }
+    if (g.file === 'config.yaml') { c.toast(t('su10_no_core')); return; }
     if (!(await c.confirmBox(sub(t('su10_confirm_cfg').replace('%s', '%file%'),
       { file: g.file })))) return;
     this.busy = 'save'; this.render();
@@ -337,6 +345,29 @@ export class SetupWizard {
       this.saved = { file: g.file, backup, restarted: false };
       await c.store.set('machine_type', this.s.machine).catch(() => {});
       c.log(t('su10_save_ok') + ' ' + (backup || '–'));
+    } catch (e) {
+      this.err = e.message;
+    }
+    this.busy = ''; this.render();
+  }
+
+  // The connection of the board changed after the config was saved:
+  // rewrite only the [mcu] section of the saved file (backup first)
+  async patchMcu() {
+    const c = this.ctx;
+    const g = this.generated();
+    if (!this.saved || g.file !== this.saved.file) return;
+    if (!(await c.confirmBox(sub(t('su12_patch_confirm'),
+      { file: g.file })))) return;
+    this.busy = 'save'; this.render();
+    try {
+      const cfg = c.cfg();
+      const text = await cfg.read(g.file);
+      const b = this.cat.boards[this.s.board];
+      await cfg.backup(g.file);
+      await cfg.upload(g.file, W.patchMcuSection(text, this.s, b));
+      this.mcuStale = false;
+      c.log(t('su10_save_ok'));
     } catch (e) {
       this.err = e.message;
     }
@@ -411,7 +442,8 @@ export class SetupWizard {
       try {
         const r = await this.ctx.api.call('server.studio_setup.fw_status');
         this.fw.state = r.state; this.fw.log = r.log || '';
-        this.fw.progress = r.progress;
+        this.fw.progress = r.progress; this.fw.phase = r.phase || '';
+        if (r.state === 'built') this.fw.wasBuilt = true;
         this.render();
         if (!['building', 'flashing'].includes(r.state)) return;
       } catch (e) {
@@ -470,22 +502,35 @@ export class SetupWizard {
   render() {
     const s = this.s;
     const N = W.STEP_COUNT;
+    const det = this.el.querySelector('[data-fwdet]');
+    if (det) this.fwOpen = det.open;
+    const old = this.el.querySelector('.su-form');
+    this.keepScroll = old ? { step: s.step, top: old.scrollTop } : null;
     const body = this['step' + s.step]();
     const first = s.step === 1;
     const last = s.step === N;
+    const logo = '<svg class="su-logo" viewBox="0 0 56 56" aria-hidden="true">'
+      + '<path d="M28 6a22 22 0 1 1-15.6 6.4" fill="none" stroke="#E8606A" '
+      + 'stroke-width="5" stroke-linecap="round"/><path d="M19 20v10a9 9 0 '
+      + '0 0 18 0V20" fill="none" stroke="#F2F2F4" stroke-width="5" '
+      + 'stroke-linecap="round"/></svg>';
     this.el.innerHTML = '<div class="su">'
-      + '<div class="su-hdr"><b>' + t('su_step') + ' ' + s.step + '/' + N
-      + '</b><span class="su-saved muted">' + t('su_saved') + '</span>'
-      + '<span class="grow"></span><div class="su-lang" role="group" '
-      + 'aria-label="Language">' + ['sk', 'en'].map((l) => '<button '
-      + 'data-act="lang" data-arg="' + l + '" aria-pressed="'
-      + (this.ctx.lang() === l) + '">' + l.toUpperCase() + '</button>')
-        .join('') + '</div>'
+      + '<div class="su-hdr">' + logo + '<b class="su-title">' + t('su_title')
+      + '</b><span class="su-stepinfo">' + t('su_step') + ' ' + s.step + ' '
+      + t('su_of') + ' ' + N + ' · ' + t('su_saved') + '</span>'
+      + '<div class="su-bar" role="progressbar" aria-valuemin="0" '
+      + 'aria-valuemax="' + N + '" aria-valuenow="' + s.step + '"><i style="'
+      + 'width:' + (s.step / N * 100) + '%"></i></div>'
+      + '<div class="su-lang" role="group" aria-label="Language">'
+      + ['sk', 'en'].map((l) => '<button data-act="lang" data-arg="' + l
+        + '" aria-pressed="' + (this.ctx.lang() === l) + '">'
+        + l.toUpperCase() + '</button>').join('') + '</div>'
       + (first ? '' : '<button data-act="close" aria-label="'
-        + this.ctx.esc(t('su_close')) + '">✕</button>') + '</div>'
-      + '<div class="su-bar"><i style="width:' + (s.step / N * 100)
-      + '%"></i></div>'
-      + '<div class="su-body"><div class="su-form">' + body.form
+        + this.ctx.esc(t('su_close')) + '">✕</button>')
+      + '<button class="estop" data-act="estop">' + t('estop') + '</button>'
+      + '</div>'
+      + '<div class="su-body"><div class="su-form' + (DENSE.includes(s.step)
+        ? ' dense' : '') + '">' + body.form
       + (this.err ? this.msg('err', this.err) : '') + '</div>'
       + '<div class="su-art">' + body.art + '</div></div>'
       + '<div class="su-ftr">' + (first ? '' : '<button class="su-back" '
@@ -493,6 +538,12 @@ export class SetupWizard {
       + '<button class="su-go" data-act="next"' + (body.nonext ? ' disabled'
         : '') + '>' + (body.label || (first ? t('su_start')
         : t('su_next'))) + ' →</button></div></div>';
+    // The page must not jump while a build or a flash runs: keep the
+    // scroll position of the form between two renders
+    const f = this.el.querySelector('.su-form');
+    if (f && this.keepScroll && this.keepScroll.step === s.step) {
+      f.scrollTop = this.keepScroll.top;
+    }
   }
 
   msg(kind, text) {
@@ -572,18 +623,30 @@ export class SetupWizard {
         + '</div>' };
   }
 
+  // Photo of a board (img/boards/<file> from img/boards/map.json, photos
+  // can be added later without touching the code) or the neutral drawing
+  boardPhoto(b, big) {
+    const f = this.photos && b && this.photos[b.id];
+    const cls = 'board-photo' + (f ? '' : ' neutral') + (big ? ' big' : '');
+    if (f) {
+      return '<img class="' + cls + '" src="img/boards/' + this.esc(f)
+        + '" alt="' + this.esc(b.name) + '" loading="lazy">';
+    }
+    return '<img class="' + cls + '" src="img/boards/neutral.svg" alt="">';
+  }
+
   step3() {
     const s = this.s;
     const procs = this.cat.processors.map((p) => [p.id, p.name + ' ('
       + (p.backend === 'fluidnc' ? t('su3_back_fnc') : t('su3_back_core'))
       + ')']);
-    const list = W.boardsOf(this.cat, s.cpu).map((b) => '<button '
-      + 'class="su-item' + (s.board === b.id ? ' sel' : '')
-      + '" data-set="board" data-val="' + b.id + '"><span><b>'
-      + this.esc(b.name) + '</b><br><small class="muted">' + this.esc(b.mcu || '')
-      + '</small></span><span class="su-badge' + (b.detail ? ' ok' : '')
-      + '">' + (b.detail ? t('su3_map') : t('su3_pins')) + '</span></button>')
-      .join('');
+    const all = W.boardsOf(this.cat, s.cpu);
+    const top = all.filter((b) => b.detail);
+    const rest = all.filter((b) => !b.detail);
+    const tile = (b) => '<button class="su-tile' + (s.board === b.id
+      ? ' sel' : '') + '" data-set="board" data-val="' + b.id + '">'
+      + this.boardPhoto(b) + '<b>' + this.esc(b.name) + '</b><small '
+      + 'class="muted">' + this.esc(b.mcu || '') + '</small></button>';
     const b = this.cat.boards[s.board];
     const chips = '<div class="su-f"><label>' + t('su3_cpu') + '</label>'
       + '<div class="su-chips">' + procs.map(([id, name]) => '<button '
@@ -591,13 +654,46 @@ export class SetupWizard {
       + 'data-val="' + id + '">' + name + '</button>').join('')
       + '</div></div>';
     let note = '';
+    if (b && b.firmware && b.firmware.uart) {
+      note += this.chips(t('su11u_link'), 'fw_link', [
+        ['usb', t('su11u_usb')], ['uart', t('su11u_uart')]]);
+    }
     if (b && b.assumed) note += this.msg('warn', t('su3_assumed'));
     if (b && !b.detail) note += this.msg('warn', t('su3_nodetail'));
-    return { art: this.art(b ? boardSvg(b, [], false)
-      : this.ctx.plasmaSvg(), b ? t('su3_diag') : ''),
+    const pick = rest.length ? '<div class="su-f"><label>' + t('su3_other')
+      + ' (' + rest.length + ')</label><select data-bind="board"><option '
+      + 'value="">–</option>' + rest.map((x) => '<option value="' + x.id
+        + '"' + (s.board === x.id ? ' selected' : '') + '>' + this.esc(x.name)
+        + '</option>').join('') + '</select></div>' : '';
+    return { art: this.art((b ? this.boardPhoto(b, true) : '')
+      + (b ? boardSvg(b, [], false) : this.ctx.plasmaSvg()),
+    b ? t('su3_diag') : ''),
     form: '<h2>' + t('su3_h') + '</h2>' + chips + '<div class="su-f"><label>'
-      + t('su3_board') + '</label></div><div class="su-list">' + list
-      + '</div>' + note + '<p class="muted">' + t('su3_list') + '</p>' };
+      + t('su3_board') + '</label></div><div class="su-tiles">'
+      + top.map(tile).join('') + '</div>' + pick + note };
+  }
+
+  // Work area: ranges of X Y Z (mm) and where Z zero is
+  step4() {
+    const s = this.s;
+    const rows = ['x', 'y', 'z'].map((a) => '<div class="su-ws"><b>'
+      + a.toUpperCase() + '</b>' + this.field(t('su4w_min'), 'axes.' + a
+      + '.travel_min', { num: true }) + this.field(t('su4w_max'), 'axes.'
+      + a + '.travel_max', { num: true }) + '<span class="mono muted">'
+      + fmt(s.axes[a].travel_max - s.axes[a].travel_min) + ' mm</span>'
+      + '</div>').join('');
+    const bad = ['x', 'y', 'z'].filter((a) => !(Number(s.axes[a].travel_max)
+      > Number(s.axes[a].travel_min)));
+    const zdir = s.z.zero === 'bottom' ? 'min' : 'max';
+    return { art: this.art(this.ctx.plasmaSvg(), t('su4w_art')),
+      form: '<h2>' + t('su4w_h') + '</h2><p>' + t('su4w_p') + '</p>' + rows
+        + this.chips(t('su4w_zzero'), 'z.zero', [
+          ['top', t('su8_top')], ['bottom', t('su8_bottom')]])
+        + '<p class="muted">' + sub(t('su4w_zinfo'), { dir: zdir === 'max'
+          ? t('su8_max') : t('su8_min'), pos: fmt(zdir === 'max'
+            ? s.axes.z.travel_max : s.axes.z.travel_min) }) + '</p>'
+        + '<button data-act="ws-preset">' + t('su4w_preset') + '</button>'
+        + (bad.length ? this.msg('err', t('v_travel_all')) : '') };
   }
 
   portOptions(path, label, k) {
@@ -693,11 +789,9 @@ export class SetupWizard {
       form += this.field(t('su4_spm_man'), 'axes.' + a
         + '.steps_per_mm_override', { num: true });
     }
-    form += '<div class="su-g3">' + this.field(t('su4_tmin'), 'axes.' + a
-      + '.travel_min', { num: true }) + this.field(t('su4_tmax'), 'axes.' + a
-      + '.travel_max', { num: true }) + this.field(t('su4_vmax'), 'axes.' + a
-      + '.max_rate', { num: true }) + '</div>'
-      + this.field(t('su4_acc'), 'axes.' + a + '.accel', { num: true })
+    form += '<div class="su-g2">' + this.field(t('su4_vmax'), 'axes.' + a
+      + '.max_rate', { num: true }) + this.field(t('su4_acc'), 'axes.' + a
+      + '.accel', { num: true }) + '</div>'
       + '<p class="muted">' + t('su4_rate') + ': <b class="mono">' + rate
       + ' /s</b></p>';
     form += this.portOptions('', t('su4_port'), 0);
@@ -718,11 +812,11 @@ export class SetupWizard {
     return { form, art: this.art(boardSvg(b, hi, true), t('su4_diag')) };
   }
 
-  step4() { return this.axisForm('x'); }
-  step5() { return this.axisForm('y'); }
-  step6() { return this.axisForm('z'); }
+  step5() { return this.axisForm('x'); }
+  step6() { return this.axisForm('y'); }
+  step7() { return this.axisForm('z'); }
 
-  step7() {
+  step8() {
     const s = this.s;
     let form = '<h2>' + t('su7_h') + '</h2><p>' + t('su7_q') + '</p>'
       + '<div class="su-cards3">' + [['yes', t('su_yes'), t('su7_same')],
@@ -744,7 +838,7 @@ export class SetupWizard {
     return { art: this.art(this.ctx.plasmaSvg(), ''), form };
   }
 
-  step8() {
+  step9() {
     const s = this.s;
     s.es_axis = s.es_axis && W.activeAxes(s).includes(s.es_axis)
       ? s.es_axis : 'x';
@@ -787,15 +881,13 @@ export class SetupWizard {
       form += this.msg('warn', t('su8_volt'));
     }
     for (const p of W.validate(s, this.cat)) {
-      if (p.step === 8 && p.args && p.args.axis === a) {
+      if (p.step === W.STEP.limits && p.args && p.args.axis === a) {
         form += this.msg(p.level === 'err' ? 'err' : 'warn',
           sub(t(p.key), p.args));
       }
     }
     if (a === 'z') {
-      form += this.chips(t('su8_zzero'), 'z.zero', [
-        ['top', t('su8_top')], ['bottom', t('su8_bottom')]])
-        + this.chips(t('su8_probe'), 'z.probe', [
+      form += this.chips(t('su8_probe'), 'z.probe', [
           ['floating', t('su8_float')], ['ohmic', t('su8_ohmic')],
           ['other', t('su8_other')]])
         + sel('z.probe_port', s.z.probe_port)
@@ -806,7 +898,7 @@ export class SetupWizard {
     return { form, art: this.art(boardSvg(b, hi, true), t('su4_diag')) };
   }
 
-  step9() {
+  step10() {
     const s = this.s;
     const b = this.cat.boards[s.board];
     const outs = ((b && b.outputs) || []).map((o) => [o.id, o.id]);
@@ -837,7 +929,7 @@ export class SetupWizard {
     return { form, art: this.art(boardSvg(b, hi, false), '') };
   }
 
-  step10() {
+  step11() {
     const s = this.s;
     const b = this.cat.boards[s.board];
     const g = this.generated();
@@ -845,33 +937,38 @@ export class SetupWizard {
     const errs = probs.filter((p) => p.level === 'err');
     const rows = [
       [t('su2_h'), t('mt_' + s.machine), 2],
-      [t('su3_h'), b ? b.name : '–', 3]].concat(W.activeAxes(s).map((a) => {
+      [t('su3_h'), b ? b.name : '–', 3],
+      [t('su4w_h'), ['x', 'y', 'z'].map((a) => a.toUpperCase() + ' '
+        + fmt(s.axes[a].travel_min) + '…' + fmt(s.axes[a].travel_max))
+        .join(', '), W.STEP.workspace]].concat(W.activeAxes(s).map((a) => {
       const ax = s.axes[a];
       return [a.toUpperCase(), ax.driver + ' · ' + fmt(W.axisSteps(ax).value)
         + ' st/mm · ' + fmt(ax.travel_max - ax.travel_min) + ' mm',
-      { x: 4, y: 5, z: 6, a: 7 }[a]];
+      { x: 5, y: 6, z: 7, a: 8 }[a]];
     })).concat([[t('su8_h'), W.activeAxes(s).map((a) => a.toUpperCase() + ' '
-      + s.axes[a].es.kind + '/' + s.axes[a].es.contact).join(', '), 8],
+      + s.axes[a].es.kind + '/' + s.axes[a].es.contact).join(', '),
+    W.STEP.limits],
     [t('su9_h'), [s.plasma.torch || s.plasma.torch_pin || '–',
-      s.plasma.arc_ok || s.plasma.arc_ok_pin || '–'].join(' · '), 9]]);
-    let form = '<h2>' + t('su10_h') + '</h2><table class="su-tbl"><tr><th>'
-      + t('su10_part') + '</th><th>' + t('su10_set') + '</th><th></th></tr>'
-      + rows.map(([a, v, st]) => '<tr><td>' + this.esc(a) + '</td><td>'
-        + this.esc(v) + '</td><td><button data-act="goto" data-arg="' + st
-        + '">' + t('su_edit') + '</button></td></tr>').join('')
-      + '</table>';
+      s.plasma.arc_ok || s.plasma.arc_ok_pin || '–'].join(' · '),
+      W.STEP.periph]]);
+    let form = '<h2>' + t('su10_h') + '</h2><div class="su-sum">'
+      + rows.map(([a, v, st]) => '<div class="su-sumc"><span><small class='
+        + '"muted">' + this.esc(a) + '</small><b>' + this.esc(v) + '</b>'
+        + '</span><button data-act="goto" data-arg="' + st + '">'
+        + t('su_edit') + '</button></div>').join('') + '</div>';
     if (errs.length) {
-      form += '<h3>' + t('su10_probs') + '</h3>' + errs.map((p) => this.msg(
-        'err', sub(t(p.key), p.args)) + (p.step ? '<button '
-        + 'data-act="goto" data-arg="' + p.step + '">' + t('su10_goto') + ' '
-        + p.step + '</button>' : '')).join('');
+      form += '<h3>' + t('su10_probs') + '</h3><div class="su-probs">'
+        + errs.map((p) => '<div class="su-msg err" role="alert"><b>▲</b>'
+          + '<span>' + this.esc(sub(t(p.key), p.args)) + '</span>'
+          + (p.step ? '<button data-act="goto" data-arg="' + p.step + '">'
+            + t('su10_goto') + ' ' + p.step + '</button>' : '')
+          + '</div>').join('') + '</div>';
     }
     for (const p of probs.filter((x) => x.level === 'warn')) {
       form += this.msg('warn', sub(t(p.key), p.args));
     }
-    form += '<h3>' + t('su10_cfg') + ': ' + g.file + '</h3><pre class="su-pre" '
-      + 'tabindex="0">' + this.esc(g.text) + '</pre><div class="row">'
-      + '<button data-act="copy">' + t('su10_copy') + '</button>'
+    form += '<div class="row su-save"><button data-act="copy">'
+      + t('su10_copy') + '</button>'
       + '<button class="grow su-go2" data-act="save-cfg"' + (errs.length
         || this.busy === 'save' ? ' disabled' : '') + '>'
       + t('su10_save') + '</button></div>';
@@ -881,25 +978,32 @@ export class SetupWizard {
         : '<button data-act="restart"' + (this.busy === 'restart'
           ? ' disabled' : '') + '>' + t('su10_restart') + '</button>');
     }
-    if (g.file !== 'printer.cfg') form += this.msg('warn', t('su10_no_core'));
-    return { form, art: this.art('<div class="su-usb">USB</div>'
-      + boardSvg(b, [], false), t('su10_conn')), label: t('su_next') };
+    if (g.file === 'config.yaml') form += this.msg('warn', t('su10_no_core'));
+    const cfgView = '<details class="fw-det"><summary>' + t('su10_cfg')
+      + ': ' + g.file + '</summary><pre class="su-pre" tabindex="0">'
+      + this.esc(g.text) + '</pre></details>';
+    return { form, art: this.art(boardSvg(b, [], false), t('su10_conn'))
+      + cfgView, label: t('su_next') };
   }
 
   // Connect the control board (e.g. BTT Manta M8P v2) and write firmware
-  step11() {
+  step12() {
     const s = this.s;
     const b = this.cat.boards[s.board];
     const uart = !!(b && b.firmware && b.firmware.uart);
     const mode = uart && s.fw_link === 'uart' ? 'uart' : 'usb';
     let form = '<h2>' + t('su11b_h') + '</h2>';
+    if (this.mcuStale) {
+      form += this.msg('warn', t('su12_stale')) + '<button data-act='
+        + '"mcu-patch">' + t('su12_patch') + '</button>';
+    }
     if (uart) {
       form += this.chips(t('su11u_link'), 'fw_link', [
         ['usb', t('su11u_usb')], ['uart', t('su11u_uart')]]);
     }
     if (mode === 'uart') {
       return { form: form + this.fwUartHtml(b), art: this.art(
-        this.wiringSvg(), t('su11u_art')), label: t('su_next') };
+        this.wiringSvg(), '') + this.fwUartAside(), label: t('su_next') };
     }
     form += '<ol class="su-list">'
       + '<li>' + t('su11b_1') + '</li><li>' + t('su11b_2') + '</li>'
@@ -917,24 +1021,63 @@ export class SetupWizard {
       + boardSvg(b, [], false), t('su10_conn')), label: t('su_next') };
   }
 
-  // Common: build state, write progress, log
+  // Common: steps with state, one progress bar with the name of the phase
+  // (0-100 %), the raw output only under "Details"
   fwStateHtml() {
     const fw = this.fw;
-    let form = '';
-    if (fw.state === 'flashing') {
-      form += '<div class="su-warnbig" role="alert"><b>▲</b> '
-        + t('su10_fw_warn') + '</div><div class="su-bar thick"><i style="'
-        + 'width:' + (fw.progress || 5) + '%"></i></div>';
+    const uart = this.s.fw_link === 'uart';
+    const built = ['built', 'flashing', 'done'].includes(fw.state)
+      || (fw.state === 'error' && fw.wasBuilt);
+    const linked = uart ? !!(fw.probe && fw.probe.ok) : fw.dfu.length > 0;
+    const phase = fw.phase || '';
+    const writing = fw.state === 'flashing';
+    const steps = [
+      [t('fwp_s_compile'), fw.state === 'building' ? 'now' : (built ? 'done'
+        : ''), built ? t('fwp_done') : ''],
+      [t(uart ? 'fwp_s_link_uart' : 'fwp_s_link_dfu'), linked ? 'done'
+        : (built && !writing && fw.state !== 'done' ? 'now' : ''),
+      linked ? t('fwp_linked') : ''],
+      [t('fwp_s_write'), writing && ['write', ''].includes(phase) ? 'now'
+        : (fw.state === 'done' || (writing && phase) ? 'done' : ''), ''],
+      [t('fwp_s_verify'), writing && ['verify', 'start'].includes(phase)
+        ? 'now' : (fw.state === 'done' ? 'done' : ''), '']];
+    if (fw.state === 'error') {
+      const at = steps.findIndex((x) => x[1] === 'now');
+      if (at >= 0) steps[at][1] = 'err';
+    }
+    let form = '<div class="fw-steps">' + steps.map(([n, c, note], k) =>
+      '<div class="fw-step ' + c + '"><span class="dot">' + (c === 'done'
+        ? '✓' : k + 1) + '</span><span class="grow">' + n + '</span>'
+      + (note ? '<small>' + this.esc(note) + '</small>' : '') + '</div>')
+      .join('') + '</div>';
+    const active = ['building', 'flashing'].includes(fw.state);
+    if (active || fw.state === 'done') {
+      const pct = active ? Math.max(0, Math.min(100, fw.progress || 0)) : 100;
+      form += '<div class="fw-prog"><div class="head"><b>'
+        + t('fwp_ph_' + (active ? (phase || (fw.state === 'building'
+          ? 'prepare' : 'write')) : 'done')) + '</b><span class="pct">' + pct
+        + ' %</span></div><div class="su-bar" role="progressbar" '
+        + 'aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct
+        + '"><i style="width:' + pct + '%"></i></div><div class="foot"><span>'
+        + '0 %</span><span style="flex:1"></span><span>100 %</span></div>'
+        + (writing ? this.msg('warn', t('su10_fw_warn')) : '')
+        + this.fwDetails() + '</div>';
     }
     if (fw.state === 'error') {
-      form += this.msg('err', t('su10_fw_fail') + ': ' + fw.log);
-    }
-    if (fw.state === 'done') form += this.msg('ok', t('su10_fw_done'));
-    if (fw.log && fw.state !== 'error') {
-      form += '<pre class="su-pre small">' + this.esc(fw.log.slice(-600))
-        + '</pre>';
+      form += this.msg('err', t('su10_fw_fail') + ': '
+        + (fw.log || '').split('\n').filter(Boolean).pop()) + this.fwDetails();
     }
     return form;
+  }
+
+  fwDetails() {
+    const fw = this.fw;
+    if (!fw.log) return '';
+    // <details> keeps its open state across renders (see render())
+    return '<details class="fw-det"' + (this.fwOpen ? ' open' : '')
+      + ' data-fwdet><summary>' + t('fwp_details') + '</summary>'
+      + '<pre class="su-pre small">' + this.esc(fw.log.slice(-1500))
+      + '</pre></details>';
   }
 
   fwUsbHtml(b) {
@@ -963,44 +1106,41 @@ export class SetupWizard {
     return form;
   }
 
-  // Board without CM4 on an external Raspberry Pi: UART + stm32flash
+  // Board without CM4 on an external Raspberry Pi: UART + stm32flash.
+  // Left: the actions and the progress, right: the how-to (see fwUartAside)
   fwUartHtml(b) {
     const fw = this.fw;
-    const u = b.firmware.uart;
     const probe = fw.probe || {};
     const built = fw.state === 'built' || fw.state === 'done';
-    const ol = (keys) => '<ol class="su-list">' + keys.map((k) => '<li>'
-      + t(k) + '</li>').join('') + '</ol>';
-    let form = this.msg('warn', t('su11u_erase'))
-      + '<h3>' + t('su11u_h1') + '</h3>' + ol(['su11u_w1', 'su11u_w2',
-        'su11u_w3']) + this.msg('warn', t('su11u_w4'))
-      + '<h3>' + t('su11u_h2') + '</h3><p>' + t('su11u_p2') + '</p>'
-      + '<pre class="su-pre small">~/unified-machine-control/scripts/'
-      + 'enable-pi-uart.sh &amp;&amp; sudo reboot</pre><p class="muted">'
-      + t('su11u_p2b') + '</p>'
-      + '<h3>' + t('su11u_h3') + '</h3><div class="row"><button '
-      + 'data-act="fw-build"' + (fw.state === 'building' ? ' disabled' : '')
-      + '>' + t('su10_fw_build') + '</button></div>'
-      + '<h3>' + t('su11u_h4') + '</h3>' + ol(['su11u_b1', 'su11u_b2',
-        'su11u_b3', 'su11u_b4']) + '<div class="row"><button '
-      + 'data-act="fw-probe"' + (this.busy === 'probe' ? ' disabled' : '')
-      + '>' + t('su11u_probe') + '</button></div>';
-    if (probe.ok) form += this.msg('ok', t('su11u_probe_ok'))
-      + '<pre class="su-pre small">' + this.esc(probe.text || '') + '</pre>';
+    const busy = ['building', 'flashing'].includes(fw.state);
+    let form = this.msg('warn', t('su11u_erase')) + this.fwStateHtml()
+      + '<div class="row fw-actions"><button data-act="fw-build"'
+      + (busy ? ' disabled' : '') + '>' + t('su10_fw_build') + '</button>'
+      + '<button data-act="fw-probe"' + (this.busy === 'probe' || busy
+        ? ' disabled' : '') + '>' + t('su11u_probe') + '</button>'
+      + '<button class="su-go2" data-act="fw-flash"' + (built && probe.ok
+        && !busy ? '' : ' disabled') + '>' + t('su10_fw_flash')
+      + '</button></div>';
+    if (probe.ok) form += this.msg('ok', t('su11u_probe_ok') + ' '
+      + (probe.text || '').split('\n').filter(Boolean).slice(-1)[0]);
     else if (probe.err) form += this.msg('err', t('su11u_probe_fail') + ': '
       + this.esc(probe.err));
-    form += '<h3>' + t('su11u_h5') + '</h3><div class="row">'
-      + '<button class="su-go2" data-act="fw-flash"'
-      + (built && probe.ok ? '' : ' disabled') + '>' + t('su10_fw_flash')
-      + '</button></div><p class="muted">' + t('su11u_flash_hint') + '</p>'
-      + this.fwStateHtml();
-    if (fw.state === 'error') {
-      form += '<p>' + t('su11u_retry') + '</p>';
-    }
-    form += this.msg('ok', t('su11u_cfg').replace('%dev%', u.device
-      || '/dev/ttyAMA0').replace('%baud%', u.baud || 250000))
-      + '<h3>' + t('su11u_h6') + '</h3><p>' + t('su11u_cm4') + '</p>';
+    form += '<p class="muted">' + t('su11u_flash_hint') + '</p>'
+      + this.msg('ok', t('su11u_cfg').replace('%dev%', b.firmware.uart.device
+        || '/dev/ttyAMA0').replace('%baud%', b.firmware.uart.baud || 250000));
     return form;
+  }
+
+  // The how-to next to the wiring drawing, short
+  fwUartAside() {
+    const li = (keys) => '<ol class="fw-how">' + keys.map((k) => '<li>'
+      + t(k) + '</li>').join('') + '</ol>';
+    return '<h3>' + t('su11u_h1') + '</h3>' + li(['su11u_w1', 'su11u_w2',
+      'su11u_w3']) + '<p class="warn-note">' + t('su11u_w4') + '</p>'
+      + '<h3>' + t('su11u_h2') + '</h3><pre class="su-pre small">~/unified-'
+      + 'machine-control/scripts/enable-pi-uart.sh &amp;&amp; sudo reboot'
+      + '</pre><h3>' + t('su11u_h4') + '</h3>' + li(['su11u_b2', 'su11u_b3',
+        'su11u_b4']);
   }
 
   // Own drawing: Pi header pins 6, 8, 10 to the TFT header of the board
@@ -1031,7 +1171,7 @@ export class SetupWizard {
       + 'stroke="var(--accent)" stroke-width="2" fill="none"/></svg>';
   }
 
-  step12() {
+  step13() {
     const s = this.s;
     const homing = W.activeAxes(s).every((a) => s.axes[a].es.port
       || s.axes[a].es.pin || s.axes[a].es.kind === 'sensorless');

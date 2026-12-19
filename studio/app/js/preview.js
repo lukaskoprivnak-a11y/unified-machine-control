@@ -416,7 +416,7 @@ export class Preview {
       ctx.ellipse(bx, by, 8, 8 * Math.cos(this.pitch), 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.fillStyle = col.text;
-      ctx.font = '12px "IBM Plex Mono", monospace';
+      ctx.font = '12px "JetBrains Mono", monospace';
       ctx.fillText('Z ' + z.toFixed(1), x + 16, y - 10);
     }
     ctx.fillStyle = col.cur;

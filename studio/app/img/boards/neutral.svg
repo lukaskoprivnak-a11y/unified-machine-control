@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 140" role="img" aria-label="Control board">
+<!-- Unimo: neutral board illustration (own drawing, GNU GPLv3) -->
+<rect x="14" y="14" width="212" height="112" rx="10" fill="#1d1f26" stroke="#8D909C" stroke-width="2"/>
+<circle cx="26" cy="26" r="4" fill="none" stroke="#8D909C" stroke-width="2"/>
+<circle cx="214" cy="26" r="4" fill="none" stroke="#8D909C" stroke-width="2"/>
+<circle cx="26" cy="114" r="4" fill="none" stroke="#8D909C" stroke-width="2"/>
+<circle cx="214" cy="114" r="4" fill="none" stroke="#8D909C" stroke-width="2"/>
+<rect x="92" y="46" width="56" height="48" rx="6" fill="#2a2d37" stroke="#B4B7C0" stroke-width="2"/>
+<g stroke="#B4B7C0" stroke-width="2"><path d="M100 40v6M112 40v6M124 40v6M136 40v6M100 94v6M112 94v6M124 94v6M136 94v6M86 56h6M86 70h6M86 84h6M148 56h6M148 70h6M148 84h6"/></g>
+<g fill="#E8606A"><rect x="30" y="38" width="36" height="12" rx="2"/><rect x="30" y="56" width="36" height="12" rx="2"/><rect x="30" y="74" width="36" height="12" rx="2"/></g>
+<rect x="176" y="40" width="38" height="20" rx="3" fill="#3a3d49"/>
+<rect x="176" y="68" width="38" height="14" rx="3" fill="#3a3d49"/>
+</svg>

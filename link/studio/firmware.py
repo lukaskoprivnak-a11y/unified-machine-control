@@ -144,6 +144,29 @@ def uart_probe_args(port: str) -> List[str]:
             check_uart(port)]
 
 
+# Phases shown by the wizard as a progress bar (instead of command output)
+PHASES = ('prepare', 'compile', 'write', 'verify', 'start')
+COMPILE_EST = 110     # compiler lines of a typical STM32 build
+
+
+def progress_from_line(phase: str, line: str, count: int) -> Optional[int]:
+    """Progress 0..100 of the whole step for one output line, or None"""
+    if phase == 'compile':
+        if line.lstrip().startswith(('Compiling', 'Linking', 'Preprocessing',
+                                     'Creating', 'Version')):
+            return 12 + min(86, int(count * 86 / COMPILE_EST))
+        return None
+    m = re.search(r'\((\d{1,3}(?:\.\d+)?)%\)|(\d{1,3})%', line)
+    if m is None:
+        return None
+    pct = min(100.0, float(m.group(1) or m.group(2)))
+    if phase == 'write':
+        return int(10 + pct * 0.5)
+    if phase == 'verify':
+        return int(60 + pct * 0.25)
+    return None
+
+
 def resolve_config(repo: str, rel: str) -> str:
     # Only files in <repo>/config with a *.config name
     base = os.path.realpath(os.path.join(repo, 'config'))
@@ -173,13 +196,16 @@ class FirmwareJob:
         self.state = 'idle'       # idle building built flashing done error
         self.log = ''
         self.progress = 0
+        self.phase = ''
+        self._lines = 0
         self.config_path = ''
         self.address = ''
         self.task: Optional[asyncio.Task] = None
 
     def status(self) -> Dict[str, Any]:
         return {'state': self.state, 'log': self.log[-4000:],
-                'progress': self.progress, 'address': self.address}
+                'progress': self.progress, 'address': self.address,
+                'phase': self.phase}
 
     def _busy(self) -> bool:
         return self.state in ('building', 'flashing')
@@ -188,6 +214,7 @@ class FirmwareJob:
         return os.path.join(self.workdir, 'out', 'klipper.bin')
 
     async def _run(self, args: List[str], cwd: str) -> int:
+        self._lines = 0
         proc = await asyncio.create_subprocess_exec(
             *args, cwd=cwd, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT)
@@ -196,7 +223,14 @@ class FirmwareJob:
             line = await proc.stdout.readline()
             if not line:
                 break
-            self.log = (self.log + line.decode(errors='replace'))[-8000:]
+            text = line.decode(errors='replace')
+            self.log = (self.log + text)[-8000:]
+            self._lines += 1
+            # stm32flash and dfu-util print progress with carriage returns
+            for part in re.split(r'[\r\n]', text):
+                p = progress_from_line(self.phase, part, self._lines)
+                if p is not None and p >= self.progress:
+                    self.progress = p
         return await proc.wait()
 
     async def list_dfu(self) -> List[Dict[str, Any]]:
@@ -230,7 +264,8 @@ class FirmwareJob:
         self.config_path = resolve_config(self.repo, config_rel)
         self.state = 'building'
         self.log = ''
-        self.progress = 5
+        self.progress = 3
+        self.phase = 'prepare'
         self.task = asyncio.ensure_future(self._build())
 
     async def _build(self) -> None:
@@ -250,7 +285,8 @@ class FirmwareJob:
             rc = await self._run(['make', 'clean', 'KCONFIG_CONFIG=' + cfg,
                                   'OUT=' + os.path.join(self.workdir, 'out')
                                   + '/'], self.repo)
-            self.progress = 15
+            self.progress = 12
+            self.phase = 'compile'
             rc = await self._run(['make', '-j2', 'KCONFIG_CONFIG=' + cfg,
                                   'OUT=' + os.path.join(self.workdir, 'out')
                                   + '/'], self.repo)
@@ -259,6 +295,7 @@ class FirmwareJob:
             with open(cfg, encoding='utf-8', errors='replace') as f:
                 self.address = flash_address(f.read())
             self.progress = 100
+            self.phase = ''
             self.state = 'built'
         except Exception as e:  # noqa: BLE001 - reported to the user
             self.state = 'error'
@@ -282,6 +319,7 @@ class FirmwareJob:
             self.state = 'flashing'
             self.log = ''
             self.progress = 10
+            self.phase = 'write'
             self.task = asyncio.ensure_future(
                 self._flash_uart(port, self.address))
             return
@@ -295,6 +333,7 @@ class FirmwareJob:
         self.state = 'flashing'
         self.log = ''
         self.progress = 10
+        self.phase = 'write'
         self.task = asyncio.ensure_future(self._flash(usb_id))
 
     async def _flash_uart(self, port: str, address: str) -> None:
@@ -310,6 +349,7 @@ class FirmwareJob:
             if rc != 0:
                 raise FirmwareError('Write failed (exit %s)' % (rc,))
             self.progress = 60
+            self.phase = 'verify'
             self.log += '== read back and compare ==\n'
             with open(binary, 'rb') as f:
                 want = f.read()
@@ -328,10 +368,12 @@ class FirmwareJob:
                             else '0x%02x' % got[bad]))
             self.log += 'Verified %d bytes\n== start ==\n' % (len(want),)
             self.progress = 90
+            self.phase = 'start'
             rc = await self._run(uart_go_args(port, address), self.workdir)
             if rc != 0:
                 raise FirmwareError('Start failed (exit %s)' % (rc,))
             self.progress = 100
+            self.phase = ''
             self.state = 'done'
         except Exception as e:  # noqa: BLE001
             self.state = 'error'
@@ -343,6 +385,7 @@ class FirmwareJob:
             if rc != 0:
                 raise FirmwareError('%s failed (exit %s)' % (args[0], rc))
             self.progress = 100
+            self.phase = ''
             self.state = 'done'
         except Exception as e:  # noqa: BLE001
             self.state = 'error'
@@ -356,6 +399,7 @@ class FirmwareJob:
             if rc != 0:
                 raise FirmwareError('dfu-util failed (exit %s)' % (rc,))
             self.progress = 100
+            self.phase = ''
             self.state = 'done'
         except Exception as e:  # noqa: BLE001
             self.state = 'error'
