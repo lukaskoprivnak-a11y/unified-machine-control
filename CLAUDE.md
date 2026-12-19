@@ -56,7 +56,7 @@ Projekt je odvodený od Klippera, ktorý je pod licenciou **GNU GPL v3 (alebo no
   - CNC: krátka, okamžite prerušiteľná fronta (feed hold, override posuvu/otáčok, jog).
 - **Kinematika** ako vymeniteľný modul (cartesian, corexy, delta, neskôr `arm6`). Poloha **XYZABC** sa počíta od začiatku.
 - **Multi-MCU** (USB, CAN) – hlavná doska + hlavové/IO dosky.
-- **Konfig** v textovom súbore ako `printer.cfg`, nová sekcia:
+- **Konfig** v textovom súbore `machine.cfg` (starý názov `printer.cfg` prevedie `scripts/migrate-unimo.sh`), nová sekcia:
   ```
   [machine]
   type: printer | mill | plasma | laser
@@ -73,7 +73,9 @@ Projekt je odvodený od Klippera, ktorý je pod licenciou **GNU GPL v3 (alebo no
 - Pravidelne synchronizuj s upstreamom: `git fetch upstream && git merge upstream/master` (len na vyžiadanie).
 
 ## Git
-- Vetva `master` = zrkadlo upstreamu Klippera. **Vývoj na vlastných vetvách** (napr. `feature/cnc-mode`), zlučovanie cez pull request.
+- Predvolená vetva GitHubu je `main` (Unimo, vydania sa značkujú z nej). Vetva `master` = zrkadlo upstreamu Klippera, nemazať. **Vývoj na vlastných vetvách** (napr. `feature/cnc-mode`), zlučovanie cez pull request.
+- Verzie: PATCH (0.3.x) iba opravy chýb, MINOR (0.x.0) nové funkcie alebo zmeny UI, 1.0.0 až keď LuKo povie, že stroj reže v ostrej výrobe. Kandidáti majú príponu `-rc.N`. Poznámky vydania SK + EN, `unimo-studio.zip` ako PRVÝ asset, licencia `unimo-studio_LICENSE-GPLv3.txt`.
+- Po KAŽDOM pushi `gh run watch --exit-status`; na začiatku úlohy `gh run list --limit 10`; červené CI opraviť hneď.
 - Commit správy po anglicky, krátke a výstižné (napr. `cnc: add feed hold to motion queue`).
 - **Nikdy** nerob `git push --force` na `master` ani nemaž vetvy bez výslovného súhlasu.
 

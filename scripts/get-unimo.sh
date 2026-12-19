@@ -3,11 +3,11 @@
 # or Debian 12/13: fetches the repository and runs scripts/install-unimo.sh.
 #
 # Usage (as the normal user, with sudo rights):
-#   curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/<ref>/scripts/get-unimo.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/main/scripts/get-unimo.sh | bash
 # Options after "bash -s --" go to install-unimo.sh, e.g.
 #   ... | bash -s -- --cm4 --static-ip 192.168.1.50/24 --gateway 192.168.1.1
 # Environment:
-#   UNIMO_REF   branch or tag to install (default: the latest release,
+#   UNIMO_REF   branch (e.g. main) or tag (e.g. v0.3.0) to install (default: the latest release,
 #               pre-releases included)
 #   UNIMO_DIR   where to clone it (default ~/unified-machine-control)
 #
@@ -51,7 +51,7 @@ if [ -z "${REF}" ]; then
     REF=$(curl -fsSL "${API}/releases?per_page=1" \
           | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
           | head -n1)
-    REF=${REF:-feature/cnc-mode}
+    REF=${REF:-main}
 fi
 say "Fetching ${REF}"
 if [ -d "${DIR}/.git" ]; then
