@@ -78,7 +78,7 @@ export const SETUP = {
     + 'z dosiek FluidNC) a dá sa aktualizovať.', 'The board list is in a '
     + 'data file (from config/generic-*.cfg and FluidNC boards) and can be '
     + 'updated.'],
-  su3_back_core: ['Klipper/Unimo Core', 'Klipper/Unimo Core'],
+  su3_back_core: ['Unimo Core', 'Unimo Core'],
   su3_back_fnc: ['FluidNC', 'FluidNC'],
   su3_diag: ['Schéma dosky (ilustračná, nie presná podoba).',
              'Board diagram (illustrative, not the exact layout).'],
@@ -238,9 +238,9 @@ export const SETUP = {
   su10_serial_find: ['Zistiť adresu dosky', 'Detect board address'],
   su10_serial_none: ['Žiadna doska s Unimo firmvérom nenájdená.',
                      'No board with Unimo firmware found.'],
-  su10_sd: ['Alternatíva: SD karta – skopíruj out/klipper.bin ako '
+  su10_sd: ['Alternatíva: SD karta – skopíruj skompilovaný firmvér (out/) ako '
     + 'firmware.bin na SD kartu a reštartuj dosku.', 'Alternative: SD card – '
-    + 'copy out/klipper.bin as firmware.bin to the SD card and restart '
+    + 'copy the built firmware (out/) as firmware.bin to the SD card and restart '
     + 'the board.'],
   // step 11
   su11b_h: ['Pripojenie dosky a nahratie firmvéru',
@@ -265,14 +265,14 @@ export const SETUP = {
     + 'prepínač „UART to USB“ na mostík CH340E (konzola CM4, v lsusb '
     + '1a86:7523) alebo (USB-OTG) na CM4. USB STM32 ide len na USB hub '
     + 'dosky, ktorého výstup vedie iba do pätice CM4/CB1. Bez CM4 sa preto '
-    + 'DFU ani Klipper cez USB-C nezobrazí. Pripoj CM4/CB1, alebo použi '
+    + 'DFU ani firmvér Unimo cez USB-C nezobrazí. Pripoj CM4/CB1, alebo použi '
     + 'UART (USART1, pin PA10/PA9 na hlavičke TFT, GPIO14/15 Pi) alebo CAN.',
     'Manta M8P v2: the USB-C does NOT reach the STM32. By the schematic it '
     + 'goes through the "UART to USB" switch to the CH340E bridge (CM4 '
     + 'console, shows as 1a86:7523 in lsusb) or (USB-OTG) to the CM4. The '
     + 'STM32 USB goes only to the on-board USB hub whose upstream port '
     + 'leads only to the CM4/CB1 socket. Without a CM4 neither DFU nor '
-    + 'Klipper shows up over the USB-C. Fit the CM4/CB1, or use UART '
+    + 'Unimo firmware shows up over the USB-C. Fit the CM4/CB1, or use UART '
     + '(USART1, pins PA10/PA9 on the TFT header, Pi GPIO14/15) or CAN.'],
   su11u_link: ['Spojenie s hostiteľom',
     'Link to the host'],

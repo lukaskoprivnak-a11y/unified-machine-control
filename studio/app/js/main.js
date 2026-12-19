@@ -1455,29 +1455,33 @@ function accessAction(act, el) {
 
 function renderAbout() {
   const b = ui.branding;
-  const name = b.studio_name || 'Studio';
+  const name = b.studio_name || 'Unimo';
   const src = b.source_url || '';
   const core = (api.info || {}).software_version || '';
-  return '<div class="about"><p><b>' + esc(name) + '</b> – '
-    + esc(t('about_text')) + '</p>'
+  const link = (u) => '<a href="' + u + '" target="_blank" rel="noopener">'
+    + u.replace('https://', '') + '</a>';
+  return '<div class="about">'
+    + '<p class="about-sign"><b>' + esc(name) + ' – ' + esc(t('about_created'))
+    + ' Lukáš Koprivňák © 2026</b></p>'
+    + '<p class="about-based muted">' + esc(t('about_based_line')) + '</p>'
+    + '<p>' + esc(t('about_text')) + '</p>'
     + '<p id="about-version"><b>' + esc(t('about_version')) + ':</b> Studio '
     + esc(ui.release || '–') + (core ? ' · Core ' + esc(core) : '') + '</p>'
     + '<p><b>' + esc(t('about_license')) + ':</b> GNU General Public '
-    + 'License v3 (<a href="https://www.gnu.org/licenses/gpl-3.0.html" '
-    + 'target="_blank" rel="noopener">gnu.org/licenses/gpl-3.0</a>)</p>'
-    + (src ? '<p><b>' + esc(t('about_source')) + ':</b> <a href="'
-      + esc(src) + '" target="_blank" rel="noopener">' + esc(src)
-      + '</a></p>' : '')
-    + '<p><b>' + esc(t('about_based')) + ':</b></p><ul>'
+    + 'License v3 (' + link('https://www.gnu.org/licenses/gpl-3.0.html')
+    + ')</p>'
+    + (src ? '<p><b>' + esc(t('about_source')) + ':</b> '
+      + '<a href="' + esc(src) + '" target="_blank" rel="noopener">'
+      + esc(src) + '</a></p>' : '')
+    + '<details class="about-credits"><summary>' + esc(t('about_based'))
+    + '</summary><ul>'
     + '<li>Klipper – ' + esc(t('about_authors_k')) + ', GPL v3 – '
-    + '<a href="https://github.com/Klipper3d/klipper" target="_blank" '
-    + 'rel="noopener">github.com/Klipper3d/klipper</a></li>'
+    + link('https://github.com/Klipper3d/klipper') + '</li>'
     + '<li>Moonraker – ' + esc(t('about_authors_m')) + ', GPL v3 – '
-    + '<a href="https://github.com/Arksine/moonraker" target="_blank" '
-    + 'rel="noopener">github.com/Arksine/moonraker</a></li>'
+    + link('https://github.com/Arksine/moonraker') + '</li>'
     + '<li>Mainsail – ' + esc(t('about_authors_ms')) + ', GPL v3 – '
-    + '<a href="https://github.com/mainsail-crew/mainsail" target="_blank" '
-    + 'rel="noopener">github.com/mainsail-crew/mainsail</a></li></ul>'
+    + link('https://github.com/mainsail-crew/mainsail') + '</li></ul>'
+    + '</details>'
     + '<p>' + esc(t('about_fonts')) + '</p>'
     + '<p class="muted">' + esc(t('about_warranty')) + '</p></div>';
 }

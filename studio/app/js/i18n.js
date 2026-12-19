@@ -260,9 +260,9 @@ const T = {
   pr_z_tilt: ['Vyrovnať os Z (Z tilt)', 'Level Z (Z tilt)'],
   pr_timelapse: ['Timelapse', 'Timelapse'],
   pr_tl_loading: ['Zisťujem…', 'Checking…'],
-  pr_tl_missing: ['Doplnok timelapse (moonraker-timelapse) nie je '
+  pr_tl_missing: ['Doplnok timelapse nie je '
     + 'nainštalovaný. Po inštalácii sa tu zobrazí nastavenie a videá.',
-    'The timelapse add-on (moonraker-timelapse) is not installed. Its '
+    'The timelapse add-on is not installed. Its '
     + 'settings and videos appear here once it is.'],
   pr_tl_enabled: ['Snímať timelapse', 'Record timelapse'],
   pr_tl_layermacro: ['Po vrstvách', 'Per layer'],
@@ -309,9 +309,9 @@ const T = {
   set_access: ['Prístup', 'Access'],
   set_about: ['O programe a licencie', 'About & licenses'],
   // About
-  about_text: ['nezávislý open-source riadiaci systém pre stroje. Nie je to '
+  about_text: ['Nezávislý open-source riadiaci systém pre stroje. Nie je to '
     + 'oficiálny produkt ani projekt autorov Klippera, Moonrakeru ani '
-    + 'Mainsailu.', 'an independent open-source machine control system. It '
+    + 'Mainsailu.', 'An independent open-source machine control system. It '
     + 'is not an official product or project of the authors of Klipper, '
     + 'Moonraker or Mainsail.'],
   home_none_h: ['Domov nie je možný bez koncových spínačov', 'Homing needs limit switches'],
@@ -325,6 +325,9 @@ const T = {
   home_none_btn: ['Nastaviť pozíciu', 'Set position'],
   details: ['Podrobnosti', 'Details'],
   about_version: ['Verzia', 'Version'],
+  about_created: ['Vytvoril', 'Created by'],
+  about_based_line: ['Založené na Klipperi a Moonrakeri, licencované pod GNU GPL v3',
+    'Based on Klipper and Moonraker, licensed under GNU GPL v3'],
   about_license: ['Licencia', 'License'],
   about_source: ['Zdrojový kód', 'Source code'],
   about_warranty: ['Bez záruky. Program je šírený v nádeji, že bude užitočný, '
@@ -597,8 +600,8 @@ const T = {
                     'Checked – everything is up to date.'],
   upd_failed: ['Chyba:', 'Error:'],
   upd_no_manager: ['Server nemá zapnuté aktualizácie (sekcia update_manager '
-                   + 'v moonraker.conf).', 'The server has no updates '
-                   + 'enabled (update_manager section in moonraker.conf).'],
+                   + 'v link.conf).', 'The server has no updates '
+                   + 'enabled (update_manager section in link.conf).'],
   upd_reload: ['Studio je aktualizované – načítavam stránku znova…',
                'Studio is updated – reloading the page…'],
   upd_do: ['Aktualizovať', 'Update'],
