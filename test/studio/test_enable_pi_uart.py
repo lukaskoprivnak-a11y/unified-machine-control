@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Test of scripts/enable-pi-uart.sh on temporary copies of the boot files
 #
 # Copyright (C) 2026  Lukáš Koprivňák

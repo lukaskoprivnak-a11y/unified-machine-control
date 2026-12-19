@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 # API tests of the roles (link/components/studio_access.py)
 #
 # Copyright (C) 2026  Lukáš Koprivňák

@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # CNC mode toolhead personality: short commit horizon and its measurement
 #
 # Copyright (C) 2026  Lukáš Koprivňák

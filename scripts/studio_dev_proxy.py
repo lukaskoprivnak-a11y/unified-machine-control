@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Development proxy: serves Unimo Studio and forwards its API calls
 #
 # Copyright (C) 2026  Lukáš Koprivňák

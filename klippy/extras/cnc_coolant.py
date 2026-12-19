@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # CNC mode coolant: mist (M7), flood (M8), off (M9)
 #
 # Copyright (C) 2026  Lukáš Koprivňák

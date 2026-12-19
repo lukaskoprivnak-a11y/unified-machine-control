@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Firmware build and USB DFU write for the setup wizard of Unimo Studio
 #
 # Copyright (C) 2026  Lukáš Koprivňák

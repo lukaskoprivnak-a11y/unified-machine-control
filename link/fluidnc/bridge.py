@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 # Unimo FluidNC bridge: the API server (Unimo Link / Moonraker) talks to
 # it as to the Unimo core, the bridge drives a FluidNC board
 #

@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # CNC mode manual tool change (T, M6) with optional tool setter
 #
 # Copyright (C) 2026  Lukáš Koprivňák

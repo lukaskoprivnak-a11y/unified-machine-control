@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Generate the schematic illustrations of docs/INSTALL.md (own drawings)
 #
 # Copyright (C) 2026  Lukáš Koprivňák

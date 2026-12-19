@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # CNC mode motion executor: feed hold and resume
 #
 # Copyright (C) 2026  Lukáš Koprivňák

@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # CNC mode safety inputs, machine buttons and ALARM state
 #
 # Copyright (C) 2026  Lukáš Koprivňák

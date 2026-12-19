@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # FluidNC connection: telnet or USB serial line, plus HTTP for files
 #
 # Copyright (C) 2026  Lukáš Koprivňák

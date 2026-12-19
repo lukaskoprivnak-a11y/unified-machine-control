@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 # Generate the board catalogue of Unimo Studio from config/generic-*.cfg
 #
 # Copyright (C) 2026  Lukáš Koprivňák

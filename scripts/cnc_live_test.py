@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 # Live tests of CNC mode on the running simulated machine (via Moonraker)
 #
 # Copyright (C) 2026  Lukáš Koprivňák

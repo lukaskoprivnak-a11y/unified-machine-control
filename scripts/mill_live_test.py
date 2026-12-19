@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 # Live tests of the CNC mill on the running simulated mill (via the API)
 #
 # Copyright (C) 2026  Lukáš Koprivňák

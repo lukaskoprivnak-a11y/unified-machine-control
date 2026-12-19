@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Tests of the FluidNC bridge against the FluidNC emulator
 #
 # Copyright (C) 2026  Lukáš Koprivňák

@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # CNC mode G-code interpreter (CAM dialect) and pre-start program check
 #
 # Copyright (C) 2026  Lukáš Koprivňák

@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Setup wizard of Unimo Studio: finding boards (read only)
 #
 # Copyright (C) 2026  Lukáš Koprivňák

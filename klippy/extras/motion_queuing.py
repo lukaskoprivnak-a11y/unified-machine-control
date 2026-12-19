@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Helper code for low-level motion queuing and flushing
 #
 # Copyright (C) 2025  Kevin O'Connor <kevin@koconnor.net>

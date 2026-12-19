@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # CNC mode jogging: step jog and continuous jog with keep-alive
 #
 # Copyright (C) 2026  Lukáš Koprivňák

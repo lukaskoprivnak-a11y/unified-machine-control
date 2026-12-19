@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Drive simulated MCU inputs from the host (testing without hardware)
 #
 # Copyright (C) 2026  Lukáš Koprivňák

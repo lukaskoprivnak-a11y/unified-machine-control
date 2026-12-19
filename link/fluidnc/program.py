@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Program check for FluidNC: travel limits, supported codes, statistics
 #
 # Copyright (C) 2026  Lukáš Koprivňák

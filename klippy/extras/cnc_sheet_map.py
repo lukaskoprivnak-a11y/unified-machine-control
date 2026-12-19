@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Sheet map for plasma cutting: measure the warp of a sheet and follow
 # it with Z while cutting
 #

@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # CNC mode spindle: relay, PWM, 0-10 V (via PWM) or VFD over Modbus RTU
 #
 # Copyright (C) 2026  Lukáš Koprivňák

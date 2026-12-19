@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # JSON-RPC method names the web interface calls must exist
 #
 # Copyright (C) 2026  Lukáš Koprivňák

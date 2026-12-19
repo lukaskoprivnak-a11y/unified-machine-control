@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Test of the invisible cursor theme generator
 #
 # Copyright (C) 2026  Lukáš Koprivňák

@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # CNC mode tool: plasma torch switched by a relay, with arc OK input
 #
 # Copyright (C) 2026  Lukáš Koprivňák

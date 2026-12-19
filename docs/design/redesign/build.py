@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Build the single-file design preview (index.html) from template.html,
 # plasma.svg and palette-checks.json.
 #

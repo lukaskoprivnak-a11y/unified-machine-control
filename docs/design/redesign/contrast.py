@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Verify WCAG 2.x contrast of the Unimo Studio palette (design phase tool).
 #
 # Copyright (C) 2026  Lukáš Koprivňák

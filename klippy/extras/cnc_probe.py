@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # CNC mode probing: G38.2 / G38.3 / G38.4 / G38.5
 #
 # Copyright (C) 2026  Lukáš Koprivňák

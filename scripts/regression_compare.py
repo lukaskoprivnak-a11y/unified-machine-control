@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 # Print-mode regression check: run klippy batch mode (klippy -o) for the
 # same test cases in two source trees and require byte-identical output.
 #

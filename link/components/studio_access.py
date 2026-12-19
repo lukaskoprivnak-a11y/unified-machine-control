@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Roles of the web interface, enforced in the API server
 #
 # Copyright (C) 2026  Lukáš Koprivňák

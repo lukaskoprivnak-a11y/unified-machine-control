@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 # Write a minimal EDID with one standard (VESA DMT) timing
 #
 # Copyright (C) 2026  Lukáš Koprivňák

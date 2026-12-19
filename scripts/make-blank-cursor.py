@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 # Make an invisible mouse cursor theme (for the kiosk compositor)
 #
 # Copyright (C) 2026  Lukáš Koprivňák

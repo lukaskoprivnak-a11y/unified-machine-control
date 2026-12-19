@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Finding FluidNC boards in the local network and on USB (setup wizard)
 #
 # Copyright (C) 2026  Lukáš Koprivňák

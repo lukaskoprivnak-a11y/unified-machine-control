@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Wrapper around C helper code
 #
 # Copyright (C) 2016-2021  Kevin O'Connor <kevin@koconnor.net>

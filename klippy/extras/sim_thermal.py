@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Simulated temperature sensor for heaters (testing without hardware)
 #
 # Copyright (C) 2026  Lukáš Koprivňák

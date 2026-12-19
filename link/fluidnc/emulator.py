@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 # FluidNC emulator for tests without a board
 #
 # Copyright (C) 2026  Lukáš Koprivňák

@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # grbl / FluidNC protocol: realtime bytes, report parsing, codes
 #
 # Copyright (C) 2026  Lukáš Koprivňák

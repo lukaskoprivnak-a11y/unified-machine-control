@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # Tests of the firmware helper of the setup wizard (no board, no build)
 #
 # Copyright (C) 2026  Lukáš Koprivňák

@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # [machine] section: selects print mode or CNC mode
 #
 # Copyright (C) 2026  Lukáš Koprivňák

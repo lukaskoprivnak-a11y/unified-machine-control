@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # CNC mode work coordinate systems (G54-G59, G92, G10, G53, G43)
 #
 # Copyright (C) 2026  Lukáš Koprivňák
