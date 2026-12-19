@@ -217,6 +217,9 @@ export class ConfigEditor {
       const list = await c.api.call('server.files.list', { root: 'config' });
       this.files = list.map((f) => f.path)
         .filter((p) => /\.cfg$/i.test(p) && !p.startsWith(BACKUP_DIR + '/'))
+        // printer.cfg is only a link to machine.cfg after the migration
+        .filter((p, i, all) => !(p === 'printer.cfg' && all.includes('machine.cfg')
+          && this.ctx.mainConfig() === 'machine.cfg'))
         .sort((a, b) => (a === this.ctx.mainConfig() ? -1 : b === this.ctx.mainConfig()
           ? 1 : a.localeCompare(b)));
     } catch (e) {
