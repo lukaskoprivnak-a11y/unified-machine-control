@@ -75,7 +75,8 @@ Projekt je odvodený od Klippera, ktorý je pod licenciou **GNU GPL v3 (alebo no
 ## Git
 - Predvolená vetva GitHubu je `main` (Unimo, vydania sa značkujú z nej). Vetva `master` = zrkadlo upstreamu Klippera, nemazať. **Vývoj na vlastných vetvách** (napr. `feature/cnc-mode`), zlučovanie cez pull request.
 - Verzie: PATCH (0.3.x) iba opravy chýb, MINOR (0.x.0) nové funkcie alebo zmeny UI, 1.0.0 až keď LuKo povie, že stroj reže v ostrej výrobe. Kandidáti majú príponu `-rc.N`. Poznámky vydania SK + EN, `unimo-studio.zip` ako PRVÝ asset, licencia `unimo-studio_LICENSE-GPLv3.txt`.
-- Po KAŽDOM pushi `gh run watch --exit-status`; na začiatku úlohy `gh run list --limit 10`; červené CI opraviť hneď.
+- **CI pravidlo (LuKo, trvalé):** po KAŽDOM pushi `gh run watch <id> --exit-status` a čakať na výsledok; na začiatku úlohy `gh run list --limit 10`. Pri zlyhaní hneď zistiť príčinu z logu (`gh run view <id> --log-failed`), opraviť (nestabilný test natrvalo, nie len re-run) a LuKovi stručne napísať, čo to bolo. **Nikdy nehlásiť hotovo ani nevydávať pri červenom CI.**
+- **Kam sa pushuje:** predvolená vetva je `main`; kým sa používa aj `feature/cnc-mode`, pushuj na obe naraz: `git push origin HEAD:main HEAD:feature/cnc-mode`. CI beží na oboch a čaká sa na oba behy. Tag vydania sa robí z commitu, ktorý je na `main`.
 - Commit správy po anglicky, krátke a výstižné (napr. `cnc: add feed hold to motion queue`).
 - **Nikdy** nerob `git push --force` na `master` ani nemaž vetvy bez výslovného súhlasu.
 

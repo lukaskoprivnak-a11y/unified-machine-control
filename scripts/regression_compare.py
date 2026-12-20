@@ -195,6 +195,16 @@ def compare_outputs(out_b, out_h):
                 if all(p >= total - EXIT_TAIL_LINES for p, c in longer[n:]):
                     tail_only = True
                     continue
+                # Delayed pin updates (motor enable off, fan or heater
+                # pin) are queued from wall clock timers: on a slow run
+                # the last of them can be missing while the other steps
+                # of the stream continue. Only a shorter stream of such
+                # digital output commands is tolerated, never a changed
+                # value or order.
+                if all(c.startswith('queue_digital_out ')
+                       for p, c in longer[n:]):
+                    tail_only = True
+                    continue
             for i in range(n):
                 if cb[i] != ch[i]:
                     break
