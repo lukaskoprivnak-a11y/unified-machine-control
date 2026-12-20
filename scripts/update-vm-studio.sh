@@ -27,11 +27,15 @@
 # Environment: VM_PORT (default 8084).
 set -eu
 DEV="$(cd "$(dirname "$0")/.." && pwd)"
-SRC_DIR="$HOME/unimo-vm-src"
-STUDIO="$HOME/unimo-vm-studio"
-API="$HOME/unimo-vm-api"
-BUILD="$HOME/unimo-vm-build"
-DATA="$HOME/unimo-vm-data"
+# VM_PREFIX makes a twin instance (own folders, VM_PORT, VM_API_PORT) for
+# tests that must not touch the real one, e.g. the update from the interface
+PFX="${VM_PREFIX:-unimo-vm}"
+export VM_PREFIX="$PFX"
+SRC_DIR="$HOME/$PFX-src"
+STUDIO="$HOME/$PFX-studio"
+API="$HOME/$PFX-api"
+BUILD="$HOME/$PFX-build"
+DATA="$HOME/$PFX-data"
 TAGFILE="$DATA/installed-tag"
 PREVFILE="$DATA/previous-tag"
 PORT="${VM_PORT:-8084}"
@@ -40,7 +44,9 @@ say() { printf '\n### %s\n' "$*"; }
 
 stack() {
     SIM_SRC="$SRC_DIR" SIM_MCU_ELF="$BUILD/out-linux/klipper.elf" \
-    SIM_API_DIR="$API" STUDIO_DIR="$STUDIO" "$STACK" vm "$1"
+    SIM_API_DIR="$API" STUDIO_DIR="$STUDIO" SIM_DIR="$DATA" \
+    SIM_PTY_TAG="$PFX" SIM_WEB_PORT="$PORT" \
+    SIM_API_PORT="${VM_API_PORT:-}" "$STACK" vm "$1"
 }
 
 installed() { cat "$TAGFILE" 2> /dev/null || echo "-"; }

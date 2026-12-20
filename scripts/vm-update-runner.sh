@@ -9,8 +9,8 @@
 #   scripts/vm-update-runner.sh <tag> | --rollback
 set -u
 DEV="$(cd "$(dirname "$0")/.." && pwd)"
-STATE="${UNIMO_UPDATE_STATE:-$HOME/unimo-vm-data/unimo_update}"
-DATA="$HOME/unimo-vm-data"
+DATA="$HOME/${VM_PREFIX:-unimo-vm}-data"
+STATE="${UNIMO_UPDATE_STATE:-$DATA/unimo_update}"
 mkdir -p "$STATE"
 
 st() {

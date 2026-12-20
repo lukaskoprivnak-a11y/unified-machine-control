@@ -99,7 +99,7 @@ SIM_MCU_ELF="${SIM_MCU_ELF:-$HOME/printer_data/build/out-linux/klipper.elf}"
 SIM_API_DIR="${SIM_API_DIR:-$HOME/moonraker}"
 SIM_API_ENV="${SIM_API_ENV:-$HOME/moonraker-env}"
 SIM_PY_ENV="${SIM_PY_ENV:-$HOME/klippy-env}"
-MCU_PTY=/tmp/klipper_host_mcu_${MACHINE}_sim
+MCU_PTY=/tmp/klipper_host_mcu_${SIM_PTY_TAG:-$MACHINE}_sim
 PIDS="$SIM_DIR/pids"
 
 # The pid file survives a reboot, but the pids do not: after a boot it
