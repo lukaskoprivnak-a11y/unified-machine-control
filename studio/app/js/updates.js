@@ -308,6 +308,7 @@ export class Updates {
     const c = this.ctx;
     const [kind, name] = [act.split(':')[0], el.dataset.name];
     if (kind === 'upd-refresh') return this.loadStatus(true);
+    if (kind === 'upd-fw') { c.openFlash(); return; }
     if (kind === 'uni-check') {
       await this.loadUnimo(true);
       const av = ((this.unimo || {}).available || []).map((r) => r.tag);
@@ -425,8 +426,11 @@ export class Updates {
         + '" role="status">' + c.esc(this.result.text) + '</p>' : '');
     html += this.renderUnimo(off);
     // The Unimo block above updates Studio too: no second entry for it
-    const names = this.components().filter((n) => !(this.unimo
-      && n === 'unimo-studio'));
+    // Unimo (Core, Link and Studio) is one item: no klipper, moonraker or
+    // unimo-studio rows of the older update manager
+    // (without the Unimo block an older server still shows Studio only)
+    const names = this.unimo ? [] : this.components().filter((n) =>
+      n !== 'klipper' && n !== 'moonraker');
     for (const n of names) {
       const v = vi[n];
       const ver = v.version || v.full_version_string || '?';
@@ -463,11 +467,16 @@ export class Updates {
     // Board firmware: information only, never flashed from here
     const host = (c.api.info || {}).software_version || '?';
     const same = this.mcu && this.mcu === host;
+    const canFw = !same && !!this.mcu && !running && !off && !this.busy;
     html += '<div class="set-row"><div class="lbl"><b>'
       + c.esc(t('upd_fw')) + '</b><span class="mono">' + c.esc(this.mcu
         || '?') + ' · <span class="st-' + (same ? 'ok' : 'warn') + '">'
       + c.esc(t(same ? 'upd_fw_same' : 'upd_fw_diff')) + '</span></span>'
-      + '<span>' + c.esc(t('upd_fw_note')) + '</span></div></div>';
+      + '<span>' + c.esc(t(same ? 'upd_fw_note' : 'upd_fw_warn'))
+      + '</span></div>'
+      + (same || !this.mcu ? '' : '<button class="b-accent" '
+        + 'data-act="upd-fw"' + (canFw ? '' : ' disabled') + '>'
+        + c.esc(t('upd_fw_btn')) + '</button>') + '</div>';
     return html;
   }
 

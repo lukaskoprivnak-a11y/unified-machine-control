@@ -1850,6 +1850,8 @@ files = new Files(Object.assign({}, ctx, { can: (a) => access.can(a) }));
 probe = new Probe(Object.assign({}, ctx, { can: (a) => access.can(a) }));
 updates = new Updates(Object.assign({}, ctx, {
   can: (a) => access.can(a),
+  // board firmware: the step of the wizard that writes it (asks first)
+  openFlash: () => wizard.open({ fresh: false, step: 12 }),
   rerender: () => { if (ui.tab === 'settings') renderSettings(); } }));
 sheetMap = new SheetMap(Object.assign({}, ctx, {
   can: (a) => access.can(a), program: () => ui.prog }));

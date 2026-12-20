@@ -409,7 +409,7 @@ enable_system_updates: False
 
 [update_manager ${NAME}-studio]
 type: web
-channel: beta
+channel: stable
 repo: lukaskoprivnak-a11y/unified-machine-control
 path: ${STUDIO}
 EOF

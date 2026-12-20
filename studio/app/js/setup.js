@@ -124,6 +124,7 @@ export class SetupWizard {
       const r = text ? W.restore(typeof text === 'string' ? text
         : JSON.stringify(text)) : null;
       if (r) this.s = r;
+      if (o.step) this.s.step = o.step;
     }
     this.err = '';
     this.el.hidden = false;

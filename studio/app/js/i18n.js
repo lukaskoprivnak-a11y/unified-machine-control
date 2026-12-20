@@ -637,6 +637,9 @@ const T = {
   upd_done: ['Aktualizované', 'Updated'],
   upd_back_done: ['Vrátené späť', 'Rolled back'],
   upd_fw: ['Firmvér dosky', 'Board firmware'],
+  upd_fw_btn: ['Aktualizovať firmvér', 'Update firmware'],
+  upd_fw_warn: ['Firmvér dosky sa nezhoduje s jadrom. Nič sa nenahrá samo: tlačidlo otvorí krok sprievodcu, kde pri stroji nastavíš BOOT0 + RESET a nahratie výslovne potvrdíš.',
+    'The board firmware does not match the core. Nothing is written by itself: the button opens the wizard step where, at the machine, you set BOOT0 + RESET and confirm the write explicitly.'],
   upd_fw_same: ['zhoduje sa s jadrom', 'matches the core'],
   upd_fw_diff: ['iná verzia ako jadro', 'differs from the core'],
   upd_fw_note: ['Firmvér sa do dosky z rozhrania nikdy nenahráva – iba ručne '
