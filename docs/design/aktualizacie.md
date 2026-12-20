@@ -38,3 +38,7 @@ Rozhodnutie (2026-12-20, LuKo): aktualizácie sa robia iba cez Unimo Studio
 - Verzie do v0.3.0 aktualizátor nemajú: prvý prechod na verziu s
   aktualizátorom je potrebné urobiť raz príkazom.
 - Inštalácia s backendom FluidNC sa z rozhrania neaktualizuje.
+
+## Skúšobná verzia
+
+v0.3.1-rc.3 existuje iba na test aktualizácie zo Studia (rc.2 → rc.3 → späť).
