@@ -93,6 +93,7 @@ Projekt je odvodený od Klippera, ktorý je pod licenciou **GNU GPL v3 (alebo no
 - Nikdy nezapisuj na reálne dosky ani nehýb strojom z tejto inštancie. Dáta inštancie: `~/unimo-vm-data` (používatelia, história).
 
 ## BEZPEČNOSŤ – povinné pravidlá
+- **Root kroky aktualizácie** idú len cez `scripts/unimo-root-helper` (pevné podpríkazy, sudoers pravidlo bez `NOPASSWD: ALL`), pozri `docs/design/aktualizacie.md`. Inštalátor v režime aktualizácie nesmie volať holé `sudo`; test `test/update/update_nosudo_test.sh` to stráži.
 - **Nikdy nenahrávaj firmvér do pripojenej dosky** (`make flash`, `dfu-util`, kopírovanie na SD) **bez výslovného potvrdenia** od LuKa v danom momente.
 - **Nikdy neposielaj pohybové ani výkonové príkazy reálnemu stroju** (G-kód, zapnutie vretena, plazmy, lasera, ohrevu) bez výslovného potvrdenia. Pripojený stroj sa môže fyzicky pohnúť a spôsobiť úraz alebo škodu.
 - E-stop a bezpečnostné funkcie musia byť vždy **hardvérové, nezávislé od softvéru**. Softvér ich nesmie obchádzať ani nahrádzať.
