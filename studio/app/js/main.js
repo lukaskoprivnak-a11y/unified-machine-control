@@ -251,6 +251,60 @@ async function homeAll() {
   }
 }
 
+// ------------------------------------------------------------ motor test
+// A short move of one axis there and back, for the first test of a motor
+// and its driver. Works without homing: the axis position is declared
+// first (SET_KINEMATIC_POSITION) and the user confirms a warning. It runs
+// only on the press of the confirm button, never by itself.
+const MT_MAX_MM = 50;
+async function motorTest() {
+  if (!ready()) { showToast(t('mt_not_ready')); return; }
+  if (jobRunning()) { showToast(t('busy_job')); return; }
+  const th = api.status.toolhead || {};
+  const homed = String(th.homed_axes || '');
+  const vals = await modalHtml('<h3>' + esc(t('mt_h')) + '</h3><p>'
+    + esc(t('mt_p')) + '</p><div class="row"><label>' + esc(t('mt_axis'))
+    + '<input name="axis" value="X" maxlength="1" inputmode="text"></label>'
+    + '<label>' + esc(t('mt_dist')) + '<input name="dist" value="10" '
+    + 'inputmode="decimal"></label><label>' + esc(t('mt_speed'))
+    + '<input name="speed" value="5" inputmode="decimal"></label></div>'
+    + '<p class="warn-box">' + esc(t('mt_warn')) + '</p>'
+    + (homed.length >= 3 ? '' : '<p class="warn-box">' + esc(t('mt_unhomed'))
+      + '</p>')
+    + '<div class="row"><button class="grow" data-a="0">' + esc(t('cancel'))
+    + '</button><button class="grow b-accent" data-a="1">'
+    + esc(t('mt_go')) + '</button></div>');
+  if (!vals) return;
+  const axis = String(vals.axis || '').trim().toUpperCase();
+  const num = (v) => Number(String(v).replace(',', '.'));
+  const dist = Math.min(MT_MAX_MM, Math.abs(num(vals.dist)));
+  const speed = Math.min(20, Math.abs(num(vals.speed)));
+  if (!['X', 'Y', 'Z'].includes(axis) || !(dist > 0) || !(speed > 0)) {
+    showToast(t('mt_bad')); return;
+  }
+  const i = 'XYZ'.indexOf(axis);
+  const lo = (th.axis_minimum || [])[i];
+  const hi = (th.axis_maximum || [])[i];
+  let cur = (th.position || [0, 0, 0])[i] || 0;
+  if (!homed.toLowerCase().includes(axis.toLowerCase())) {
+    // declare the axis position: far enough from the limit for the move
+    if (isFinite(hi)) cur = Math.min(cur, hi - dist);
+    if (isFinite(lo)) cur = Math.max(cur, lo);
+    try {
+      await api.gcode('SET_KINEMATIC_POSITION ' + axis + '=' + cur);
+    } catch (e) { showToast(e.message); return; }
+  } else if (isFinite(hi) && cur + dist > hi) {
+    showToast(t('mt_limit')); return;
+  }
+  const f = Math.round(speed * 60);
+  try {
+    await api.gcode('SAVE_GCODE_STATE NAME=studio_mtest\nG91\nG1 ' + axis
+      + dist + ' F' + f + '\nM400\nG1 ' + axis + (-dist) + ' F' + f
+      + '\nM400\nRESTORE_GCODE_STATE NAME=studio_mtest', true);
+    showToast(t('mt_done'));
+  } catch (e) { showToast(e.message); }
+}
+
 // ------------------------------------------------------------ state
 function machineState() {
   const st = api.status;
@@ -1190,7 +1244,11 @@ function renderSettings() {
         : ' mm/s²') : '–')
       + infoRow(t('sm_axes'), ((st.toolhead || {}).homed_axes || '–')
         .toUpperCase())
-      + infoRow(t('sm_state'), (st.webhooks || {}).state || '–');
+      + infoRow(t('sm_state'), (st.webhooks || {}).state || '–')
+      + '<div class="set-row"><div class="lbl"><b>' + esc(t('mt_h'))
+      + '</b><span>' + esc(t('mt_row')) + '</span></div>'
+      + '<button data-act="motor-test">' + esc(t('mtest_open')) + '</button>'
+      + '</div>';
     break;
   }
   case 'plasma': {
@@ -1300,6 +1358,7 @@ async function settingsAction(act, el) {
   }
   if (act === 'cfg-open-fluidnc') { cfgEditor.openFluidnc(); return; }
   if (act === 'reload-screen') { reloadScreen(); return; }
+  if (act === 'motor-test') { motorTest(); return; }
   if (act === 'ill-pick') { pickIllustration(); return; }
   if (act === 'ill-reset') {
     store.set('illustration', '').then(() => renderSettings());

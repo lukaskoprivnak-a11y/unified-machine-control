@@ -1,0 +1,17 @@
+# The bench test config (3x TB6600 on a Manta M8P v2) must load and move
+# without homing: SET_KINEMATIC_POSITION then a short move there and back
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY stm32h723.dict
+CONFIG ../../config/test-3x-tb6600-manta-m8p-v2.cfg
+
+SET_KINEMATIC_POSITION X=0 Y=0 Z=0
+G91
+G1 X10 F300
+G1 X-10 F300
+G1 Y10 F300
+G1 Y-10 F300
+G1 Z10 F300
+G1 Z-10 F300

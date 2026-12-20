@@ -400,3 +400,16 @@ html[data-theme="light"].no-blur .panel, html[data-theme="light"].no-blur .su-fo
   font-size: clamp(13px, 1.3vw, 20px); padding: 0 6px; gap: 6px; }
 .col-left, .col-right { overflow-y: auto; overflow-x: hidden; }
 .col-right > .panel, .col-left > .panel { flex-shrink: 0; }
+
+/* The setup wizard (z-index 40) hid every dialog, toast and keypad that
+   opens above it (e.g. the confirmation of "Write to board" on step 12) */
+.modal-back { z-index: 60; }
+.keypad { z-index: 55; }
+.toast { z-index: 65; }
+
+/* Fields in a dialog (position, motor test): equal columns, no overflow */
+.modal .row { align-items: flex-end; }
+.modal .row label { flex: 1 1 0; min-width: 0; display: flex;
+  flex-direction: column; gap: 4px; font-size: 14px; }
+.modal .row input { width: 100%; min-width: 0; box-sizing: border-box; }
+.modal .warn-box { margin: 0 0 12px; font-size: 15px; }

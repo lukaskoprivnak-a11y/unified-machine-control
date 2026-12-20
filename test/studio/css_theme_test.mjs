@@ -32,6 +32,13 @@ let k; let n = 0;
 while ((k = bg.exec(hmla))) { n++; assert.ok(Number(k[1]) >= 80, 'modal background too transparent: ' + k[0]); }
 assert.equal(n, 2);
 
+// dialogs, toast and keypad must stay above the setup wizard, otherwise
+// the confirmation of "Write to board" (step 12) is invisible
+const lastZ = (sel) => { const re = new RegExp(sel.replace('.', '\\.') + '\\s*\\{[^}]*z-index:\\s*(\\d+)', 'g'); let z = null, m; for (const f of ['studio.css', 'setup.css', 'hmla.css']) { re.lastIndex = 0; const t = css(f); while ((m = re.exec(t))) z = Number(m[1]); } return z; };
+assert.ok(lastZ('.modal-back') > lastZ('.setup'), 'modal-back above setup');
+assert.ok(lastZ('.toast') > lastZ('.setup'), 'toast above setup');
+assert.ok(lastZ('.keypad') > lastZ('.setup'), 'keypad above setup');
+
 const { parseIncludes } = await import('../../studio/app/js/config.js').catch(() => ({}));
 if (parseIncludes) {
   assert.deepEqual(parseIncludes('[include a.cfg]\n[include sub/b.cfg]\n[include x*.cfg]\n[mcu]\n', 'machine.cfg'),
