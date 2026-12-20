@@ -81,6 +81,16 @@ CM4=n; STATIC_IP=""; GATEWAY=""; DNS=""; FIRMWARE=n; START=y; DRY=n
 BACKEND=core; FNC_HOST=""; FNC_SERIAL=""; FNC_MACHINE=plasma; KIOSK=auto
 KIOSK_ARGS=""
 LOWMEM=auto
+# Update mode (started from the interface by scripts/unimo-update.sh, or
+# --update): no password prompt is possible there, so nothing is run with
+# a plain "sudo". Packages are only checked, files are only compared, and
+# the few real root steps go through the root helper
+# (scripts/unimo-root-helper, installed once by a normal install).
+UPDATE=n
+[ -n "${UNIMO_UPDATE_STATE:-}" ] && UPDATE=y
+HELPER="${UNIMO_ROOT_HELPER:-/usr/local/lib/unimo/unimo-root-helper}"
+# prefix of the system folders checked in update mode (tests only)
+ROOTFS="${UNIMO_ROOTFS:-}"
 
 usage() { sed -n '/^# Options:/,/^# What it does/p' "$0" | sed 's/^# \?//'; }
 
@@ -99,6 +109,7 @@ while [ $# -gt 0 ]; do
         --kiosk) KIOSK=y;;
         --kiosk=*) KIOSK=y; KIOSK_ARGS="${KIOSK_ARGS} --mode ${1#--kiosk=}";;
         --no-kiosk) KIOSK=n;;
+        --update) UPDATE=y;;
         --kiosk-mode) KIOSK_ARGS="${KIOSK_ARGS} --mode $2"; shift;;
         --kiosk-hdmi) KIOSK_ARGS="${KIOSK_ARGS} --hdmi $2"; shift;;
         --touch-rotate) KIOSK_ARGS="${KIOSK_ARGS} --touch-rotate $2"; shift;;
@@ -131,8 +142,45 @@ write_root() {
     if [ "${DRY}" = y ]; then
         printf '  [dry-run] write %s\n' "$1"
         cat > /dev/null
+    elif [ "${UPDATE}" = y ]; then
+        # update mode: only compare; a changed system file needs a root step
+        _tmp=$(mktemp)
+        cat > "${_tmp}"
+        if cmp -s "${_tmp}" "${ROOTFS}$1"; then
+            rm -f "${_tmp}"
+            echo "  unchanged: $1"
+        else
+            rm -f "${_tmp}"
+            needs_root "Súbor $1 sa v tejto verzii mení a na jeho zápis treba root. Spusti raz na stroji: cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk (vypýta heslo). / The file $1 changes in this version and needs root: run once on the machine: cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk (asks for the password)."
+        fi
     else
         sudo tee "$1" > /dev/null
+    fi
+}
+# An update step that needs root: say exactly what is missing (the
+# interface shows this line instead of "code 1") and stop
+needs_root() {
+    echo "UNIMO-NEEDS-ROOT: $*"
+    exit 4
+}
+HELPER_FIX="cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk"
+# root_step <description> <helper arguments...>
+root_step() {
+    _d="$1"; shift
+    if [ "${DRY}" = y ]; then
+        printf '  [dry-run] root helper %s\n' "$*"
+        return 0
+    fi
+    if [ ! -x "${HELPER}" ]; then
+        needs_root "Krok „${_d}“ potrebuje root a pomocník (${HELPER}) nie je nainštalovaný. Spusti raz na stroji (vypýta heslo a pomocníka nainštaluje): ${HELPER_FIX} / Step \"${_d}\" needs root and the root helper is not installed. Run once on the machine (asks for the password, installs the helper): ${HELPER_FIX}"
+    fi
+    _out=$(sudo -n "${HELPER}" "$@" 2>&1 < /dev/null) && _rc=0 || _rc=$?
+    [ -z "${_out}" ] || printf '%s\n' "${_out}"
+    if [ "${_rc}" != 0 ]; then
+        if printf '%s' "${_out}" | grep -qi 'password is required\|a terminal is required\|not allowed\|may not run\|not in the sudoers'; then
+            needs_root "Krok „${_d}“: sudo pýta heslo alebo pravidlo /etc/sudoers.d/unimo chýba. Spusti raz na stroji (vypýta heslo a pravidlo nainštaluje): ${HELPER_FIX} / Step \"${_d}\": sudo wants a password or /etc/sudoers.d/unimo is missing. Run once (asks for the password and installs the rule): ${HELPER_FIX}"
+        fi
+        needs_root "Krok „${_d}“ zlyhal (kód ${_rc}): $(printf '%s' "${_out}" | tail -n 1) / Step \"${_d}\" failed (code ${_rc}), see update.log"
     fi
 }
 write_user() {
@@ -198,6 +246,9 @@ desktop_installed() {
     systemctl is-enabled lightdm.service greetd.service gdm3.service \
         sddm.service > /dev/null 2>&1
 }
+if [ "${UPDATE}" = y ]; then
+    KIOSK=n
+fi
 if [ "${KIOSK}" = auto ]; then
     if { monitor_connected || touchscreen_present; } \
             && ! desktop_installed; then
@@ -221,6 +272,25 @@ else
     PKGS="${PKGS} python3-serial"
 fi
 PKGS="${PKGS} nginx curl"
+if [ "${UPDATE}" = y ]; then
+    # Update: only check. Nothing is installed when everything is present,
+    # so no root is needed (the usual case).
+    MISSING=""
+    for p in ${PKGS}; do
+        dpkg-query -W -f='${Status}' "${p}" 2> /dev/null \
+            | grep -q "install ok installed" || MISSING="${MISSING} ${p}"
+    done
+    if [ -z "${MISSING}" ]; then
+        echo "  all packages present, no root step needed"
+    else
+        echo "  missing:${MISSING}"
+        root_step "inštalácia balíkov:${MISSING}" apt-install-base
+    fi
+    for g in dialout tty; do
+        id -nG | tr ' ' '\n' | grep -qx "${g}" \
+            || needs_root "Používateľ ${USER_NAME} nie je v skupine ${g}. Spusti raz na stroji: ${HELPER_FIX} / User ${USER_NAME} is not in group ${g}: run once: ${HELPER_FIX}"
+    done
+else
 # Resume after an interrupted run: finish half configured packages
 run sudo dpkg --configure -a || true
 run sudo apt-get update
@@ -228,11 +298,21 @@ run sudo apt-get update
 run sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ${PKGS}
 # Serial access to the MCU (USB) for the service user
 run sudo usermod -aG dialout,tty "${USER_NAME}"
+# The root helper and its narrow sudo rule (once): later updates from the
+# interface run without a password through it
+say "Root helper for updates from the interface"
+run sudo "${REPO}/scripts/install-root-helper.sh" "${USER_NAME}" "${REPO}" \
+    "${DATA}"
+fi
 if [ "${BACKEND}" = core ]; then
     # Newer stm32flash (the package does not know the STM32H72x); the
     # wizard uses it for the UART path. Not fatal: DFU/USB works without.
-    run "${REPO}/scripts/install-stm32flash.sh" \
-        || echo "WARNING: newer stm32flash not installed (UART path only)"
+    if [ "${UPDATE}" = y ] && command -v stm32flash > /dev/null; then
+        echo "  stm32flash present"
+    else
+        run "${REPO}/scripts/install-stm32flash.sh" \
+            || echo "WARNING: newer stm32flash not installed (UART path only)"
+    fi
 fi
 
 # --- 1b. low memory (1 GB boards) -----------------------------------------
@@ -249,7 +329,7 @@ own_zram() {
         && return 0
     return 1
 }
-if [ "${LOWMEM}" = y ]; then
+if [ "${LOWMEM}" = y ] && [ "${UPDATE}" != y ]; then
     say "Low memory settings (${MEM_MB} MB RAM): zram, lean services"
     if own_zram; then
         echo "  system already has zram swap (rpi-swap): kept as it is"
@@ -297,6 +377,8 @@ fi
 say "Migration of old names"
 if [ "${DRY}" = y ]; then
     "${REPO}/scripts/migrate-unimo.sh" --dry-run --data "${DATA}"
+elif [ "${UPDATE}" = y ]; then
+    UNIMO_NO_SUDO=y "${REPO}/scripts/migrate-unimo.sh" --data "${DATA}"
 else
     "${REPO}/scripts/migrate-unimo.sh" --data "${DATA}"
 fi
@@ -464,11 +546,21 @@ RestartSec=10
 WantedBy=multi-user.target
 EOF
 fi
-run sudo systemctl daemon-reload
-run sudo systemctl enable "${CORE_SERVICE}.service"
+if [ "${UPDATE}" = y ]; then
+    # the unit is unchanged (compared above): only make sure it is enabled
+    systemctl is-enabled --quiet "${CORE_SERVICE}.service" 2> /dev/null \
+        || root_step "zapnutie služby ${CORE_SERVICE}" enable-services
+else
+    run sudo systemctl daemon-reload
+    run sudo systemctl enable "${CORE_SERVICE}.service"
+fi
 
 # --- 5. API server --------------------------------------------------------
 say "API server (Moonraker)"
+if [ "${UPDATE}" = y ] && [ -x "${HOME}/moonraker-env/bin/python" ] \
+        && [ -f "${ROOTFS}/etc/systemd/system/moonraker.service" ]; then
+    echo "  already installed (its installer needs root and is not run in an update)"
+else
 if [ ! -d "${MOONRAKER_DIR}/.git" ]; then
     run git clone --depth 1 "${MOONRAKER_URL}" "${MOONRAKER_DIR}"
 fi
@@ -479,6 +571,7 @@ run env MOONRAKER_DISABLE_SYSTEMCTL=y \
 # Enable it always (also with --no-start): after a reboot the API server
 # must come up with the core service.
 run sudo systemctl enable moonraker.service
+fi
 # Components of this repository (roles of the web interface)
 run "${REPO}/scripts/install-link-components.sh" "${MOONRAKER_DIR}" \
     "${DATA}/config/moonraker.conf"
@@ -558,14 +651,20 @@ server {
     }
 }
 EOF
+if [ "${UPDATE}" = y ]; then
+    { [ -L "${ROOTFS}/etc/nginx/sites-enabled/${NAME}" ] \
+        && [ ! -e "${ROOTFS}/etc/nginx/sites-enabled/default" ]; } \
+        || needs_root "Konfigurácia nginx nie je nastavená ako treba. Spusti raz na stroji: ${HELPER_FIX} / nginx is not set up as expected: run once: ${HELPER_FIX}"
+else
 run sudo ln -sf "/etc/nginx/sites-available/${NAME}" \
     "/etc/nginx/sites-enabled/${NAME}"
 run sudo rm -f /etc/nginx/sites-enabled/default
+fi
 # nginx (www-data) must be able to read Studio below $HOME
 run chmod o+x "${HOME}"
 if [ "${DRY}" = y ]; then
     echo "  [dry-run] sudo nginx -t"
-else
+elif [ "${UPDATE}" != y ]; then
     sudo nginx -t
 fi
 
@@ -639,15 +738,21 @@ if [ "${BACKEND}" = fluidnc ] && [ -z "${FNC_HOST}" ] && \
 fi
 if [ "${START}" = y ]; then
     say "Starting services"
-    if [ "${BRIDGE_START}" = y ]; then
+    if [ "${UPDATE}" = y ]; then
+        root_step "reštart jadra" restart core
+        root_step "reštart webového rozhrania" restart web
+        root_step "reštart API servera" restart link
+    elif [ "${BRIDGE_START}" = y ]; then
         run sudo systemctl restart "${CORE_SERVICE}.service"
     else
         echo "  ${CORE_SERVICE} not started: set host in"\
              "${DATA}/config/fluidnc.cfg, then"\
              "sudo systemctl start ${CORE_SERVICE}"
     fi
-    run sudo systemctl restart moonraker.service
-    run sudo systemctl reload-or-restart nginx
+    if [ "${UPDATE}" != y ]; then
+        run sudo systemctl restart moonraker.service
+        run sudo systemctl reload-or-restart nginx
+    fi
 fi
 
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')

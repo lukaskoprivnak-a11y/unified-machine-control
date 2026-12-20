@@ -34,7 +34,7 @@ jobs:
       run: python3 -m unittest discover -s test/studio -v 2>&1
 
     - name: Studio wizard model and cut chart (node)
-      run: node --test test/studio/setup_model_test.mjs test/studio/wizard_model_test.mjs test/studio/cut_chart_test.mjs test/studio/updates_version_test.mjs test/studio/cam_test.mjs test/studio/kiosk_test.mjs 2>&1
+      run: node --test test/studio/setup_model_test.mjs test/studio/wizard_model_test.mjs test/studio/cut_chart_test.mjs test/studio/updates_version_test.mjs test/studio/cam_test.mjs test/studio/kiosk_test.mjs test/studio/css_theme_test.mjs 2>&1
 
     - name: Upload micro-controller data dictionaries
       uses: actions/upload-artifact@v4

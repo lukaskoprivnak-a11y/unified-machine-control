@@ -198,7 +198,8 @@ export class Updates {
     if (!u) return '';
     const run = u.run || {};
     const running = run.state === 'running';
-    const jobBusy = c.jobRunning() || !!u.busy;
+    const noHelper = !!(u.helper && u.helper.ok === false);
+    const jobBusy = c.jobRunning() || !!u.busy || noHelper;
     let html = '<div class="upd-card"><div class="upd-head"><div><b>Unimo</b>'
       + '<span class="mono">' + c.esc(t('upd_current_ver')) + ': '
       + c.esc(u.current || '?') + '</span></div>'
@@ -210,6 +211,10 @@ export class Updates {
     if (u.error) {
       html += '<p class="acc-warn">' + c.esc(t('upd_failed') + ' ' + u.error)
         + '</p>';
+    }
+    if (noHelper) {
+      html += '<p class="acc-warn" role="status">' + c.esc(t('upd_helper_missing'))
+        + '</p><pre class="upd-notes mono">' + c.esc(u.helper.fix || '') + '</pre>';
     }
     if (running) {
       const pct = Math.max(0, Math.min(100, run.percent || 0));
@@ -244,7 +249,7 @@ export class Updates {
             + '</summary><pre class="upd-notes">' + c.esc(notes)
             + '</pre></details>' : '') + '</div>';
       }
-      if (jobBusy) {
+      if (jobBusy && !noHelper) {
         html += '<p class="warn-text">' + c.esc(t('busy_job')) + '</p>';
       }
       if (u.previous && u.previous !== u.current) {

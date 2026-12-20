@@ -29,7 +29,12 @@
 #   repo          GitHub repository (default of this project)
 #   repo_path     checkout of Unimo (default: where this file lives)
 #   runner        script that does the update (see above)
-#   launcher      auto | setsid | systemd (how the runner is detached)
+#   launcher      auto | helper | setsid (how the runner is detached).
+#                 auto/helper: through the root helper (sudo -n, no password,
+#                 see scripts/unimo-root-helper); setsid: directly (test
+#                 instance, no root steps)
+#   helper        path of the root helper (default
+#                 /usr/local/lib/unimo/unimo-root-helper)
 #   data_path     folder of the state file (default: data path of the server)
 from __future__ import annotations
 import asyncio
@@ -67,6 +72,8 @@ class UnimoUpdate:
         self.runner = config.get('runner', os.path.join(
             self.repo_path, 'scripts', 'unimo-update.sh'))
         self.launcher = config.get('launcher', 'auto')
+        self.helper = config.get(
+            'helper', '/usr/local/lib/unimo/unimo-root-helper')
         data = config.get('data_path', '')
         if not data:
             try:
@@ -178,7 +185,27 @@ class UnimoUpdate:
         st = self._read_state()
         return {'current': current, 'available': releases, 'error': error,
                 'run': st, 'previous': st.get('prev', ''),
-                'busy': await self._busy_reason()}
+                'busy': await self._busy_reason(),
+                'helper': await asyncio.get_running_loop().run_in_executor(
+                    None, self._helper_state)}
+
+    def _helper_state(self) -> Dict[str, Any]:
+        """Is the root helper installed and allowed without a password?"""
+        if self.launcher == 'setsid':
+            return {'ok': True, 'message': ''}
+        fix = ('cd %s && ./scripts/install-unimo.sh --no-kiosk'
+               % (self.repo_path,))
+        if not os.path.isfile(self.helper):
+            return {'ok': False, 'fix': fix, 'message':
+                    'missing'}
+        try:
+            r = subprocess.run(['sudo', '-n', self.helper, 'check'],
+                               capture_output=True, timeout=10, text=True)
+        except Exception as e:
+            return {'ok': False, 'fix': fix, 'message': str(e)}
+        if r.returncode != 0:
+            return {'ok': False, 'fix': fix, 'message': 'denied'}
+        return {'ok': True, 'message': ''}
 
     def _launch(self, args: List[str]) -> None:
         if not os.path.isfile(self.runner):
@@ -186,28 +213,30 @@ class UnimoUpdate:
                                     500)
         os.makedirs(self.state_dir, exist_ok=True)
         log = os.path.join(self.state_dir, 'update.log')
-        cmd = [self.runner] + args
-        mode = self.launcher
-        if mode == 'auto':
-            ok = shutil.which('systemd-run') and subprocess.run(
-                ['sudo', '-n', 'true'], capture_output=True).returncode == 0
-            mode = 'systemd' if ok else 'setsid'
+        mode = 'setsid' if self.launcher == 'setsid' else 'helper'
+        if mode == 'helper':
+            hs = self._helper_state()
+            if not hs['ok']:
+                raise RuntimeError(
+                    'Chýba pomocník na root kroky alebo sudo pýta heslo. '
+                    'Spusti raz na stroji (vypýta heslo a pomocníka '
+                    'nainštaluje): %s / The root helper is missing or sudo '
+                    'wants a password. Run once on the machine: %s'
+                    % (hs['fix'], hs['fix']))
+            # the helper starts the runner as this user in its own unit
+            r = subprocess.run(['sudo', '-n', self.helper, 'spawn-update',
+                                args[0]], capture_output=True, text=True,
+                               timeout=30)
+            if r.returncode != 0:
+                raise RuntimeError('Pomocník neštartoval aktualizáciu: %s'
+                                   % ((r.stderr or r.stdout).strip()[-300:],))
+            return
         env = dict(os.environ, UNIMO_UPDATE_STATE=self.state_dir,
                    UNIMO_UPDATE_REPO=self.repo_path)
-        if mode == 'systemd':
-            unit = 'unimo-update-%d' % (int(time.time()),)
-            cmd = ['sudo', '-n', 'systemd-run', '--unit', unit, '--collect',
-                   '--property=User=%s' % (os.environ.get('USER', ''),),
-                   '--property=WorkingDirectory=%s' % (self.repo_path,),
-                   '--setenv=UNIMO_UPDATE_STATE=%s' % (self.state_dir,),
-                   '--setenv=UNIMO_UPDATE_REPO=%s' % (self.repo_path,),
-                   '--property=StandardOutput=append:%s' % (log,),
-                   '--property=StandardError=append:%s' % (log,)] + cmd
-            subprocess.run(cmd, check=True, capture_output=True, timeout=20)
-        else:
-            with open(log, 'ab') as lf:
-                subprocess.Popen(cmd, stdout=lf, stderr=lf, env=env,
-                                 cwd=self.repo_path, start_new_session=True)
+        with open(log, 'ab') as lf:
+            subprocess.Popen([self.runner] + args, stdout=lf, stderr=lf,
+                             env=env, cwd=self.repo_path,
+                             start_new_session=True)
 
     async def _start(self, args: List[str], tag: str, kind: str
                      ) -> Dict[str, Any]:

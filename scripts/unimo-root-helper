@@ -1,0 +1,106 @@
+#!/bin/bash
+# Root helper of Unimo: the few steps of an update that need root
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# Installed ONCE by scripts/install-root-helper.sh (asks for the password)
+# to /usr/local/lib/unimo/unimo-root-helper, owned by root, so the normal
+# user cannot change it. /etc/sudoers.d/unimo lets that user run exactly
+# the invocations listed below without a password - nothing else (no
+# "NOPASSWD: ALL").
+#
+# The helper does NOT run anything from the user's folders as root and
+# takes no free text: every sub-command is fixed, package lists and unit
+# names are written in this file, the only argument with a value (a
+# release tag) is checked against a strict pattern.
+#
+#   check                  prints the helper version (is it installed?)
+#   apt-install-base       installs the fixed list of system packages
+#   apt-install-kiosk      installs the packages of the kiosk
+#   daemon-reload          systemctl daemon-reload
+#   enable-services        enables unimo-core and moonraker at boot
+#   restart core|link|web  restarts the core, the API server, or reloads nginx
+#   spawn-update <tag>|--rollback
+#                          starts scripts/unimo-update.sh of the user as
+#                          THAT USER (not root) in its own systemd unit, so
+#                          it survives the restart of the API server
+set -eu
+
+VERSION=1
+CONF="/etc/unimo/helper.conf"
+CORE_UNIT="unimo-core.service"
+LINK_UNIT="moonraker.service"
+WEB_UNIT="nginx.service"
+PKGS_BASE="git python3 python3-venv python3-dev libffi-dev build-essential \
+libncurses-dev libusb-1.0-0 pkg-config gcc-arm-none-eabi \
+binutils-arm-none-eabi libnewlib-arm-none-eabi dfu-util stm32flash nginx curl"
+PKGS_KIOSK="cage chromium curl libinput-tools"
+
+die() { echo "unimo-root-helper: $*" >&2; exit 2; }
+
+if [ "$(id -u)" -ne 0 ]; then
+    [ "${1:-}" = check ] && { echo "unimo-root-helper ${VERSION} (not root)"; exit 0; }
+    die "must run as root through sudo"
+fi
+[ $# -ge 1 ] || die "no command"
+CMD="$1"; shift
+
+# user, repository and data folder fixed at install time (root-owned file)
+UNIMO_USER=""; UNIMO_REPO=""; UNIMO_DATA=""
+if [ -r "${CONF}" ]; then
+    # shellcheck disable=SC1090
+    . "${CONF}"
+fi
+
+case "${CMD}" in
+    check)
+        [ $# -eq 0 ] || die "check takes no arguments"
+        echo "unimo-root-helper ${VERSION}";;
+    apt-install-base|apt-install-kiosk)
+        [ $# -eq 0 ] || die "${CMD} takes no arguments"
+        P="${PKGS_BASE}"; [ "${CMD}" = apt-install-kiosk ] && P="${PKGS_KIOSK}"
+        dpkg --configure -a || true
+        apt-get update
+        # shellcheck disable=SC2086
+        DEBIAN_FRONTEND=noninteractive apt-get install -y ${P};;
+    daemon-reload)
+        [ $# -eq 0 ] || die "daemon-reload takes no arguments"
+        systemctl daemon-reload;;
+    enable-services)
+        [ $# -eq 0 ] || die "enable-services takes no arguments"
+        systemctl enable "${CORE_UNIT}" "${LINK_UNIT}";;
+    restart)
+        [ $# -eq 1 ] || die "restart needs core, link or web"
+        case "$1" in
+            core) systemctl restart "${CORE_UNIT}";;
+            link) systemctl restart "${LINK_UNIT}";;
+            web)  systemctl reload-or-restart "${WEB_UNIT}";;
+            *) die "restart: unknown target";;
+        esac;;
+    spawn-update)
+        [ $# -eq 1 ] || die "spawn-update needs a tag or --rollback"
+        ARG="$1"
+        if [ "${ARG}" != "--rollback" ] && \
+                ! printf '%s' "${ARG}" | grep -Eqx 'v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(-rc\.[0-9]{1,3})?'; then
+            die "spawn-update: invalid version"
+        fi
+        [ -n "${UNIMO_USER}" ] && [ "${UNIMO_USER}" != root ] \
+            || die "not configured (${CONF})"
+        RUNNER="${UNIMO_REPO}/scripts/unimo-update.sh"
+        [ -f "${RUNNER}" ] || die "runner not found: ${RUNNER}"
+        UHOME=$(getent passwd "${UNIMO_USER}" | cut -d: -f6)
+        # The runner runs as the user, never as root. Its output goes to the
+        # journal; the runner keeps its own log in the state folder.
+        exec systemd-run --unit "unimo-update-$(date +%s)" --collect \
+            --property="User=${UNIMO_USER}" \
+            --property="WorkingDirectory=${UNIMO_REPO}" \
+            --setenv="HOME=${UHOME}" \
+            --setenv="UNIMO_UPDATE_STATE=${UNIMO_DATA}/unimo_update" \
+            --setenv="UNIMO_UPDATE_REPO=${UNIMO_REPO}" \
+            --setenv="UNIMO_UPDATE_SELF_LOG=1" \
+            "${RUNNER}" "${ARG}";;
+    *)
+        die "unknown command";;
+esac

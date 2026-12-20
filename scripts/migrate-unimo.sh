@@ -81,6 +81,10 @@ if [ "${SYSTEMD}" = y ]; then
     for u in /etc/systemd/system/*-core.service; do
         [ -f "${u}" ] || continue
         grep -q 'printer\.cfg\|klippy\.log\|klippy-env' "${u}" || continue
+        if [ -n "${UNIMO_NO_SUDO:-}" ]; then
+            echo "UNIMO-NEEDS-ROOT: Služba ${u} ešte používa staré názvy a na jej úpravu treba root. Spusti raz na stroji: cd <repozitár> && ./scripts/install-unimo.sh --no-kiosk (vypýta heslo). / Unit ${u} still uses the old names and needs root: run install-unimo.sh once by hand."
+            exit 4
+        fi
         say "unit ${u}: printer.cfg, klippy.log, klippy-env -> new names"
         act "cp -p '${u}' '${BK}/$(basename "${u}")'"
         act "sudo sed -i 's#/printer\\.cfg#/machine.cfg#; s#/klippy\\.log#/core.log#; s#/klippy-env/#/unimo-core-env/#' '${u}'"

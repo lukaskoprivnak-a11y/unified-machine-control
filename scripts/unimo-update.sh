@@ -18,11 +18,26 @@
 # It never flashes a board and never moves a machine.
 set -u
 
+# Run from a copy: the checkout below replaces this very file, and bash
+# reads a script while it runs
+if [ -z "${UNIMO_UPDATE_COPY:-}" ]; then
+    _real_repo="${UNIMO_UPDATE_REPO:-$(cd "$(dirname "$0")/.." && pwd)}"
+    _copy=$(mktemp /tmp/unimo-update.XXXXXX) && cp "$0" "${_copy}" \
+        && UNIMO_UPDATE_COPY=1 UNIMO_UPDATE_REPO="${_real_repo}" \
+           exec bash "${_copy}" "$@"
+fi
+[ -n "${UNIMO_UPDATE_COPY:-}" ] && trap 'rm -f "$0"' EXIT
+
 REPO="${UNIMO_UPDATE_REPO:-$(cd "$(dirname "$0")/.." && pwd)}"
 STATE="${UNIMO_UPDATE_STATE:-$HOME/printer_data/unimo_update}"
 DATA="${UNIMO_DATA:-$HOME/printer_data}"
 API="${UNIMO_API_URL:-http://127.0.0.1:7125}"
 mkdir -p "${STATE}"
+# started by the root helper (own systemd unit): keep the log in the state folder
+if [ -n "${UNIMO_UPDATE_SELF_LOG:-}" ]; then
+    exec >> "${STATE}/update.log" 2>&1
+fi
+HELPER="${UNIMO_ROOT_HELPER:-/usr/local/lib/unimo/unimo-root-helper}"
 
 st() {   # key=value ... -> state.json
     python3 - "${STATE}/state.json" "$@" <<'PY'
@@ -66,8 +81,15 @@ if [ -f "${DATA}/config/fluidnc.cfg" ] && [ ! -e "${DATA}/config/machine.cfg" ] 
     fail "installation with the FluidNC backend: update it with install-unimo.sh --backend fluidnc"
 fi
 
-# 1. refuse with local changes in tracked files
+# 1. refuse with local changes in tracked files, and without the root
+# helper (the update restarts services: that needs root, and a password
+# cannot be typed here). Nothing is changed before this check.
 prog 3 "Kontrola"
+if [ -z "${UNIMO_SKIP_HELPER_CHECK:-}" ]; then
+    if [ ! -x "${HELPER}" ] || ! sudo -n "${HELPER}" check > /dev/null 2>&1; then
+        fail "chýba pomocník na root kroky alebo sudo pýta heslo; nič sa nezmenilo. Spusti raz na stroji: cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk (vypýta heslo a pomocníka nainštaluje) / the root helper is missing or sudo wants a password; nothing was changed. Run once on the machine: cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk"
+    fi
+fi
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     fail "the checkout has local changes (git status), nothing was changed"
 fi
@@ -108,17 +130,15 @@ git checkout -q "${TAG}" || fail "checkout of ${TAG} failed"
 # user has them, unless the kiosk script itself changed and the options
 # of the first install are known)
 prog 35 "Inštalácia"
+# (the kiosk needs root steps: from the interface it is never touched)
 ARGS="--no-kiosk"
-KARGS="${HOME}/.config/unimo/kiosk-args"
-if [ "${KIOSK_CHANGED}" = y ] && [ -f "${KARGS}" ] \
-        && systemctl list-unit-files 2> /dev/null | grep -q kiosk; then
-    # shellcheck disable=SC2046
-    ARGS="--kiosk $(cat "${KARGS}")"
-fi
 N=0
+NEEDS="${STATE}/needs-root.txt"
+rm -f "${NEEDS}"
 "${REPO}/scripts/install-unimo.sh" ${ARGS} 2>&1 | while IFS= read -r line; do
     echo "${line}"
     case "${line}" in
+        "UNIMO-NEEDS-ROOT: "*) echo "${line#UNIMO-NEEDS-ROOT: }" > "${NEEDS}";;
         "### "*)
             N=$((N + 1))
             P=$((35 + N * 5)); [ "${P}" -gt 90 ] && P=90
@@ -126,7 +146,12 @@ N=0
     esac
 done
 RC=${PIPESTATUS[0]}
-[ "${RC}" = 0 ] || fail "the installer failed (code ${RC}), see update.log; use Vrátiť na predošlú verziu"
+if [ "${RC}" != 0 ]; then
+    if [ -s "${NEEDS}" ]; then
+        fail "$(cat "${NEEDS}") (po oprave môžeš aktualizáciu dokončiť príkazom, alebo použiť Vrátiť na predošlú verziu)"
+    fi
+    fail "inštalátor zlyhal (kód ${RC}), pozri update.log; použi Vrátiť na predošlú verziu / the installer failed (code ${RC}), see update.log"
+fi
 
 # 6. check that the core and the API server are up
 prog 93 "Kontrola"
