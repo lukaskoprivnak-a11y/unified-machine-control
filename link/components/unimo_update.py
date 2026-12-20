@@ -54,6 +54,7 @@ _HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(_HERE), 'studio'))
 from releases import (  # noqa: E402
     parse_version, compare_versions, select_releases)
+import fwid  # noqa: E402
 
 if TYPE_CHECKING:
     from ..confighelper import ConfigHelper
@@ -87,7 +88,8 @@ class UnimoUpdate:
         for ep, rtype, cb in [
                 ('status', RequestType.GET, self._handle_status),
                 ('start', RequestType.POST, self._handle_start),
-                ('rollback', RequestType.POST, self._handle_rollback)]:
+                ('rollback', RequestType.POST, self._handle_rollback),
+                ('dismiss', RequestType.POST, self._handle_dismiss)]:
             self.server.register_endpoint(PREFIX + ep, rtype, cb)
 
     # ------------------------------------------------------------ state
@@ -185,11 +187,60 @@ class UnimoUpdate:
             error = 'GitHub: %s' % (e,)
         st = self._read_state()
         st = self._fix_stale(st)
+        st, prev = self._normalize(st, current)
         return {'current': current, 'available': releases, 'error': error,
-                'run': st, 'previous': st.get('prev', ''),
+                'run': st, 'previous': prev,
                 'busy': await self._busy_reason(),
+                'firmware': fwid.firmware_state(self.repo_path, os.path.join(
+                    os.path.dirname(self.state_dir), 'unimo_firmware.json')),
                 'helper': await asyncio.get_running_loop().run_in_executor(
                     None, self._helper_state)}
+
+    def _head_mtime(self) -> float:
+        try:
+            return os.path.getmtime(os.path.join(self.repo_path, '.git',
+                                                 'HEAD'))
+        except OSError:
+            return 0.
+
+    def _reflog_prev(self, current: str) -> str:
+        """Version before the current one, from the checkout history (a
+        manual install changes the checkout without the updater)."""
+        try:
+            out = subprocess.run(
+                ['git', '-C', self.repo_path, 'reflog', 'show',
+                 '--format=%gs', '-n', '200', 'HEAD'],
+                capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.SubprocessError):
+            return ''
+        for line in out.splitlines():
+            line = line.strip()
+            pre = 'checkout: moving from '
+            if not line.startswith(pre) or ' to ' not in line:
+                continue
+            a, _, b = line[len(pre):].partition(' to ')
+            if b == current and a != current and parse_version(a):
+                return a
+        return ''
+
+    def _normalize(self, st: Dict[str, Any], current: str
+                   ) -> Tuple[Dict[str, Any], str]:
+        """An old error or result must not outlive a later install (also a
+        manual one); the previous version follows the real history."""
+        fin = float(st.get('finished') or 0)
+        if st.get('state') in ('failed', 'done') and (
+                self._head_mtime() > fin + 2 or (
+                    st.get('state') == 'done' and st.get('kind') == 'update'
+                    and st.get('tag') and st.get('tag') != current)):
+            self._write_state(state='idle', message='')
+            st = self._read_state()
+        prev = st.get('prev', '')
+        pf = st.get('prev_for')
+        if pf is None and st.get('tag') == current:
+            pf = current            # state of an older runner: trust it
+        if pf != current:
+            prev = self._reflog_prev(current)
+        return st, prev
 
     def _fix_stale(self, st: Dict[str, Any]) -> Dict[str, Any]:
         """A run whose process is gone (the server was restarted under it)
@@ -269,6 +320,13 @@ class UnimoUpdate:
         if parse_version(tag) is None:
             raise self.server.error('Invalid version: %s' % (tag,), 400)
         return await self._start([tag], tag, 'update')
+
+    async def _handle_dismiss(self, web_request: WebRequest
+                              ) -> Dict[str, Any]:
+        st = self._read_state()
+        if st.get('state') in ('failed', 'done'):
+            self._write_state(state='idle', message='')
+        return {'dismissed': True}
 
     async def _handle_rollback(self, web_request: WebRequest
                                ) -> Dict[str, Any]:

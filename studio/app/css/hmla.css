@@ -379,3 +379,24 @@ html[data-theme="light"].no-blur .panel, html[data-theme="light"].no-blur .su-fo
   [data-theme="light"] .su-item.sel, [data-theme="light"] .su-item.sel *,
   [data-theme="light"] .su-tile.sel, [data-theme="light"] .su-tile.sel * {
   color: var(--text); }
+
+/* Smaller screens in height (1280x1024 kiosk with a browser bar, iPad
+ * landscape): scale the controls down instead of clipping panels or
+ * letting texts run into each other */
+@media (max-height: 980px) {
+  :root, [data-size] { --axis-h: 64px; --cycle-h: 68px; --btn-h: 54px;
+    --bar-h: 72px; --tab-h: 46px; --gap: 12px; --gap-s: 8px; }
+  .panel { padding: 10px 12px; }
+}
+@media (max-height: 880px) {
+  :root, [data-size] { --axis-h: 54px; --cycle-h: 58px; --btn-h: 46px;
+    --bar-h: 64px; --tab-h: 42px; --gap: 10px; --gap-s: 6px; }
+  .panel { padding: 8px 10px; }
+  .panel-title { margin-bottom: 6px; }
+}
+/* Texts of the cycle buttons never wrap or overlap; the columns scroll as
+ * the last resort (nothing is cut off without a way to reach it) */
+.cycle button { white-space: nowrap; min-width: 0; overflow: hidden;
+  font-size: clamp(13px, 1.3vw, 20px); padding: 0 6px; gap: 6px; }
+.col-left, .col-right { overflow-y: auto; overflow-x: hidden; }
+.col-right > .panel, .col-left > .panel { flex-shrink: 0; }

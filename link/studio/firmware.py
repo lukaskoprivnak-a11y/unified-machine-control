@@ -190,8 +190,11 @@ def serial_path(name: str, root: str = '/dev/serial/by-id') -> str:
 
 
 class FirmwareJob:
-    def __init__(self, repo: str, workdir: Optional[str] = None) -> None:
+    def __init__(self, repo: str, workdir: Optional[str] = None,
+                 record_path: str = '') -> None:
         self.repo = repo
+        # where the identity of a written firmware is recorded (fwid.py)
+        self.record_path = record_path
         self.workdir = workdir or os.path.join(tempfile.gettempdir(),
                                                'unimo-fw-build')
         self.state = 'idle'       # idle building built flashing done error
@@ -207,6 +210,14 @@ class FirmwareJob:
         return {'state': self.state, 'log': self.log[-4000:],
                 'progress': self.progress, 'address': self.address,
                 'phase': self.phase}
+
+    def _record(self) -> None:
+        # a successful write: remember which firmware source it was
+        try:
+            import fwid
+            fwid.write_record(self.record_path, self.repo)
+        except Exception:  # noqa: BLE001 - never fails a write
+            pass
 
     def _busy(self) -> bool:
         return self.state in ('building', 'flashing')
@@ -375,6 +386,7 @@ class FirmwareJob:
                 raise FirmwareError('Start failed (exit %s)' % (rc,))
             self.progress = 100
             self.phase = ''
+            self._record()
             self.state = 'done'
         except Exception as e:  # noqa: BLE001
             self.state = 'error'
@@ -387,6 +399,7 @@ class FirmwareJob:
                 raise FirmwareError('%s failed (exit %s)' % (args[0], rc))
             self.progress = 100
             self.phase = ''
+            self._record()
             self.state = 'done'
         except Exception as e:  # noqa: BLE001
             self.state = 'error'
@@ -401,6 +414,7 @@ class FirmwareJob:
                 raise FirmwareError('dfu-util failed (exit %s)' % (rc,))
             self.progress = 100
             self.phase = ''
+            self._record()
             self.state = 'done'
         except Exception as e:  # noqa: BLE001
             self.state = 'error'

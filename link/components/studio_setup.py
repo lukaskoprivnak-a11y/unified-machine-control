@@ -58,7 +58,15 @@ class StudioSetup:
         # The repository with the firmware sources (Unimo Core)
         repo = config.get('repo_path', os.path.dirname(os.path.dirname(
             _HERE)))
-        self.fw = firmware.FirmwareJob(repo)
+        data = config.get('data_path', '')
+        if not data:
+            try:
+                data = self.server.get_app_args().get('data_path', '')
+            except Exception:
+                data = ''
+        rec = os.path.join(data or os.path.expanduser('~/printer_data'),
+                           'unimo_firmware.json')
+        self.fw = firmware.FirmwareJob(repo, record_path=rec)
         for ep, rtype, cb in [
                 ('serial_ids', RequestType.GET, self._handle_serial),
                 ('dfu_list', RequestType.GET, self._handle_dfu),

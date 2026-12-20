@@ -246,6 +246,17 @@ desktop_installed() {
     systemctl is-enabled lightdm.service greetd.service gdm3.service \
         sddm.service > /dev/null 2>&1
 }
+# A kiosk that is already installed is kept, never judged again (a monitor
+# on a HDMI-VGA adapter or a touch screen is not always detected)
+KIOSK_BIN="${HOME}/.local/bin/${NAME}-kiosk"
+KIOSK_INSTALLED=n
+[ -f "${KIOSK_BIN}" ] && KIOSK_INSTALLED=y
+KIOSK_WRAPPER=n
+if [ "${KIOSK_INSTALLED}" = y ] && [ "${KIOSK}" != y ]; then
+    if [ "${UPDATE}" = y ] || [ "${KIOSK}" = auto ]; then
+        KIOSK=n; KIOSK_WRAPPER=y
+    fi
+fi
 if [ "${UPDATE}" = y ]; then
     KIOSK=n
 fi
@@ -714,7 +725,16 @@ if [ "${FIRMWARE}" = y ]; then
          "explicit confirmation)"
 fi
 
-if [ "${KIOSK}" = n ]; then
+if [ "${KIOSK_WRAPPER}" = y ]; then
+    say "Kiosk: installed, kept as it is"
+    # only the browser options (a user file, no root); the services, the
+    # monitor and the touch settings are not touched
+    run "${REPO}/scripts/install-kiosk.sh" --wrapper-only
+    echo "  the new browser options apply at the next start of the kiosk"\
+         "(reboot or: sudo systemctl restart ${NAME}-kiosk)"
+elif [ "${KIOSK_INSTALLED}" = y ] && [ "${KIOSK}" = n ]; then
+    echo "  kiosk: installed, left as it is (--no-kiosk)"
+elif [ "${KIOSK}" = n ]; then
     echo "  kiosk: not set up (no monitor or touch screen found, a desktop"\
          "is installed, or --no-kiosk). Force it with --kiosk"
 fi

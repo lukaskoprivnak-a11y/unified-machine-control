@@ -44,6 +44,9 @@
 #                       as long as a mouse is plugged in; the browser draws
 #                       its own pointer when the mouse moves)
 #   --url <url>         page to open (default http://localhost/?kiosk=1)
+#   --wrapper-only      only rewrite the start wrapper (browser options) of an
+#                       installed kiosk; no root, address and GPU option are
+#                       taken from the old wrapper. Used by updates
 #   --remove            remove the kiosk (service, wrapper, touch rule)
 #   --force             also when a desktop display manager is enabled
 #   --dry-run           print what would be done, change nothing
@@ -60,7 +63,7 @@ if [ -f "${HERE}/../branding/branding.json" ]; then
     [ -n "${N}" ] && NAME="${N}"
 fi
 MODE=""; HDMI=HDMI-A-1; ROT=""; MATRIX=""; URL="http://localhost/?kiosk=1"
-REMOVE=n; FORCE=n; DRY=n; GPU=n; KEEPOTHER=n; FORCEEDID=n; EDID=y; TFIX=auto; HIDECUR=y
+REMOVE=n; WRAPONLY=n; FORCE=n; DRY=n; GPU=n; KEEPOTHER=n; FORCEEDID=n; EDID=y; TFIX=auto; HIDECUR=y
 usage() { sed -n '/^# Options:/,/^# Safe/p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -76,6 +79,7 @@ while [ $# -gt 0 ]; do
         --no-touch-fix) TFIX=n;;
         --no-hide-cursor) HIDECUR=n;;
         --url) URL="$2"; shift;;
+        --wrapper-only) WRAPONLY=y;;
         --remove) REMOVE=y;;
         --force) FORCE=y;;
         --dry-run) DRY=y;;
@@ -120,6 +124,15 @@ if [ "${REMOVE}" = y ]; then
     exit 0
 fi
 
+if [ "${WRAPONLY}" = y ]; then
+    # Update of the start wrapper only (user file, no root): keep the
+    # address and the GPU option of the installed one
+    [ -f "${BIN}" ] || { echo "No kiosk wrapper ${BIN}: nothing to update"; exit 0; }
+    OLDURL=$(sed -n 's/^URL=//p' "${BIN}" | head -n1)
+    [ -n "${OLDURL}" ] && URL="${OLDURL}"
+    grep -q -- '--disable-gpu' "${BIN}" || GPU=y
+    WRITE_WRAPPER_ONLY=y
+fi
 case "${HDMI}" in HDMI-A-[12]|DSI-1|VGA-1|DP-1) ;;
     *) echo "--hdmi: expected HDMI-A-1 or HDMI-A-2"; exit 2;; esac
 if [ -n "${MODE}" ] && ! printf '%s' "${MODE}" \
@@ -138,7 +151,7 @@ if [ -n "${MATRIX}" ] && ! printf '%s' "${MATRIX}" \
         | grep -Eq '^(-?[0-9.]+ ){5}-?[0-9.]+$'; then
     echo "--touch-matrix: six numbers, e.g. \"0 -1 1 1 0 0\""; exit 2
 fi
-if [ "${FORCE}" = n ] && [ "${DRY}" = n ] && \
+if [ "${FORCE}" = n ] && [ "${DRY}" = n ] && [ "${WRAPONLY}" != y ] && \
         systemctl is-enabled lightdm.service greetd.service gdm3.service \
         sddm.service > /dev/null 2>&1; then
     echo "A desktop display manager is enabled; the kiosk is meant for"
@@ -146,12 +159,35 @@ if [ "${FORCE}" = n ] && [ "${DRY}" = n ] && \
 fi
 
 # --- 1. packages ----------------------------------------------------------
+if [ "${WRAPONLY}" != y ]; then
 say "Packages (cage, chromium)"
 run sudo apt-get update
 run sudo DEBIAN_FRONTEND=noninteractive apt-get install -y cage chromium \
     curl libinput-tools
 # The compositor needs the GPU, the input devices and a session
 run sudo usermod -aG video,render,input "${USER_NAME}"
+# Browser policy: no translate bar, no password or sign-in bubbles, no
+# notifications - nothing of the browser may ever cover the E-STOP
+run sudo mkdir -p /etc/chromium/policies/managed
+write_root /etc/chromium/policies/managed/${NAME}.json <<EOF
+{
+  "TranslateEnabled": false,
+  "PasswordManagerEnabled": false,
+  "AutofillAddressEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "BrowserSignin": 0,
+  "SyncDisabled": true,
+  "DefaultBrowserSettingEnabled": false,
+  "MetricsReportingEnabled": false,
+  "PromotionalTabsEnabled": false,
+  "DefaultNotificationsSetting": 2,
+  "DefaultPopupsSetting": 2,
+  "DefaultGeolocationSetting": 2,
+  "SpellcheckEnabled": false,
+  "ShowAppsShortcutInBookmarkBar": false
+}
+EOF
+fi
 
 # --- 2. wrapper and service -----------------------------------------------
 say "Service ${SVC}.service"
@@ -178,7 +214,10 @@ unset XCURSOR_PATH XCURSOR_THEME
 # 1 GB of RAM: one renderer, small cache
 exec chromium ${GPUFLAG} --ozone-platform=wayland --kiosk --noerrdialogs \\
     --disable-infobars --no-first-run --disable-session-crashed-bubble \\
-    --disable-features=Translate --overscroll-history-navigation=0 \\
+    --disable-features=Translate,TranslateUI,TranslateSubFrames,MediaRouter,GlobalMediaControls,AutofillServerCommunication \\
+    --lang=sk --accept-lang=sk,en --no-default-browser-check \\
+    --disable-notifications --disable-sync --disable-component-update \\
+    --disable-background-networking --overscroll-history-navigation=0 \\
     --password-store=basic --touch-events=enabled \\
     --user-data-dir=\${HOME}/.cache/${SVC} --disk-cache-size=33554432 \\
     --disk-cache-dir=/dev/shm/${SVC}-cache \\
@@ -186,6 +225,10 @@ exec chromium ${GPUFLAG} --ozone-platform=wayland --kiosk --noerrdialogs \\
     --force-device-scale-factor=1 "\$URL"
 EOF
     chmod +x "${BIN}"
+fi
+if [ "${WRAPONLY}" = y ]; then
+    echo "  wrapper updated: ${BIN} (applies at the next start of the kiosk)"
+    exit 0
 fi
 CURENV=""
 if [ "${HIDECUR}" = y ]; then

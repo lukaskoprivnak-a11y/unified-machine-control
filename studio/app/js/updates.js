@@ -225,11 +225,15 @@ export class Updates {
         + '</div><p class="muted">' + c.esc(t('upd_dont_close')) + '</p></div>';
     } else if (run.state === 'failed') {
       html += '<p class="acc-warn" role="status">' + c.esc(t('upd_failed')
-        + ' ' + (run.message || '')) + '</p>';
+        + ' ' + (run.message || '')) + '</p><div class="row">'
+        + '<button class="b-dim" data-act="upd-uni-dismiss">'
+        + c.esc(t('upd_close')) + '</button></div>';
     } else if (run.state === 'done' && run.tag) {
       html += '<p class="muted" role="status">' + c.esc(t(run.kind
         === 'rollback' ? 'upd_back_done' : 'upd_done') + ': ' + run.tag
-        + (run.message ? ' – ' + run.message : '')) + '</p>';
+        + (run.message ? ' – ' + run.message : '')) + '</p><div class="row">'
+        + '<button class="b-dim" data-act="upd-uni-dismiss">'
+        + c.esc(t('upd_close')) + '</button></div>';
     }
     if (!running) {
       const av = u.available || [];
@@ -319,6 +323,12 @@ export class Updates {
       const av = ((this.unimo || {}).available || []).map((r) => r.tag);
       this.setResult(!(this.unimo || {}).error, (this.unimo || {}).error
         || (av.length ? t('upd_found') + ' ' + av[0] : t('upd_all_current')));
+      return;
+    }
+    if (kind === 'upd-uni-dismiss') {
+      try { await c.api.call('server.unimo_update.dismiss', {}); } catch (e) { /* ignore */ }
+      await this.loadUnimo(false);
+      c.rerender();
       return;
     }
     if (kind === 'upd-uni-start' || kind === 'upd-uni-back') {
@@ -472,17 +482,24 @@ export class Updates {
     }
     // Board firmware: information only, never flashed from here
     const host = (c.api.info || {}).software_version || '?';
-    const same = this.mcu && this.mcu === host;
-    const canFw = !same && !!this.mcu && !running && !off && !this.busy;
+    // needs: true = MCU code changed since the last write, false = same
+    // code, null = unknown (nothing written from here yet): no warning
+    const fw = (this.unimo || {}).firmware || {};
+    const same = !!this.mcu && this.mcu === host;
+    const needs = fw.needs === true;
+    const ok = !needs;
+    const canFw = needs && !!this.mcu && !running && !off && !this.busy;
+    const stKey = needs ? 'upd_fw_diff'
+      : (same || fw.needs === false) ? 'upd_fw_same' : 'upd_fw_nochg';
     html += '<div class="set-row"><div class="lbl"><b>'
       + c.esc(t('upd_fw')) + '</b><span class="mono">' + c.esc(this.mcu
-        || '?') + ' · <span class="st-' + (same ? 'ok' : 'warn') + '">'
-      + c.esc(t(same ? 'upd_fw_same' : 'upd_fw_diff')) + '</span></span>'
-      + '<span>' + c.esc(t(same ? 'upd_fw_note' : 'upd_fw_warn'))
+        || '?') + ' · <span class="st-' + (ok ? 'ok' : 'warn') + '">'
+      + c.esc(t(stKey)) + '</span></span>'
+      + '<span>' + c.esc(t(needs ? 'upd_fw_warn' : 'upd_fw_note'))
       + '</span></div>'
-      + (same || !this.mcu ? '' : '<button class="b-accent" '
+      + (needs && this.mcu ? '<button class="b-accent" '
         + 'data-act="upd-fw"' + (canFw ? '' : ' disabled') + '>'
-        + c.esc(t('upd_fw_btn')) + '</button>') + '</div>';
+        + c.esc(t('upd_fw_btn')) + '</button>' : '') + '</div>';
     return html;
   }
 

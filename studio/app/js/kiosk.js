@@ -25,8 +25,8 @@ export function isKiosk(search, storage, host) {
 // small relative moves while it is touched or typed on: such moves must
 // not show the pointer. A real mouse shows it with a deliberate move: at
 // least MIN_DIST pixels within WINDOW ms, and not within QUIET ms after a
-// touch or a key. Pure logic, tested in test/studio/kiosk_test.mjs.
-export const GUARD = { MIN_DIST: 24, WINDOW: 500, QUIET: 1500 };
+// touch or a key. It hides again after IDLE ms without a mouse move. Pure logic, tested in test/studio/kiosk_test.mjs.
+export const GUARD = { MIN_DIST: 60, WINDOW: 800, QUIET: 4000, IDLE: 8000 };
 
 export function cursorGuard() {
   let lastOther = -1e9;
@@ -51,6 +51,7 @@ export function initKiosk() {
     root.classList.add('no-blur');
   }
   const guard = cursorGuard();
+  let idle = 0;
   const hide = () => root.classList.add('no-cursor');
   hide();
   const other = () => { guard.other(performance.now()); hide(); };
@@ -65,6 +66,10 @@ export function initKiosk() {
     if (ev.pointerType !== 'mouse') return;
     if (guard.mouse(performance.now(), ev.movementX, ev.movementY)) {
       root.classList.remove('no-cursor');
+    }
+    if (!root.classList.contains('no-cursor')) {
+      clearTimeout(idle);
+      idle = setTimeout(hide, GUARD.IDLE);
     }
   }, true);
   return true;

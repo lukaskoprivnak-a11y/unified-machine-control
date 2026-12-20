@@ -104,7 +104,7 @@ tar -C "${DATA}" -czf "${BK}/config.tgz" config 2> /dev/null \
 git rev-parse HEAD > "${BK}/commit.txt"
 echo "${PREV}" > "${BK}/tag.txt"
 st "backup=${BK}"
-[ "${MODE}" = update ] && st "prev=${PREV}"
+[ "${MODE}" = update ] && st "prev=${PREV}" "prev_for=${TAG}"
 
 # 3. in a rollback the migration of the last update is undone first
 if [ "${MODE}" = rollback ]; then
@@ -168,7 +168,7 @@ if [ "${OK}" != y ]; then
 fi
 [ "${KIOSK_CHANGED}" = y ] && [ "${ARGS}" = "--no-kiosk" ] \
     && NOTE="${NOTE} The kiosk script changed: run install-kiosk.sh once."
-[ "${MODE}" = rollback ] && st "prev="
+[ "${MODE}" = rollback ] && st "prev=" "prev_for=${TAG}"
 prog 100 "Hotovo"
 st "state=done" "message=${NOTE}" "finished=$(date +%s)"
 echo "DONE ${TAG}"

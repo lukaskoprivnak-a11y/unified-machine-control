@@ -41,9 +41,9 @@ test('dongle jitter does not show the pointer, a real mouse does', () => {
   g.other(3000);
   assert.equal(g.mouse(3200, 50, 50), false);
   // later a deliberate mouse move: several events adding up to the limit
-  assert.equal(g.mouse(5000, 5, 0), false);
-  assert.equal(g.mouse(5050, 10, 0), false);
-  assert.equal(g.mouse(5100, 12, 0), true);
+  assert.equal(g.mouse(8000, 20, 0), false);
+  assert.equal(g.mouse(8050, 25, 0), false);
+  assert.equal(g.mouse(8100, 25, 0), true);
   // a single tiny jitter without any touch is not enough
   const h = cursorGuard();
   assert.equal(h.mouse(9000, 1, 1), false);

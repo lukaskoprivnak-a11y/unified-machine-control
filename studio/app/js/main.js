@@ -1153,6 +1153,10 @@ function renderSettings() {
       + setRow('testing', toggleBtn('data-toggle', 'testing',
                                     !!settings.get('testing'),
                                     t('set_testing')))
+      + '<div class="set-row"><div class="lbl"><b>' + esc(t('set_reload'))
+      + '</b><span>' + esc(t('set_reload_h')) + '</span></div>'
+      + '<button data-act="reload-screen">' + esc(t('set_reload_btn'))
+      + '</button></div>'
       + '<div class="set-row"><div class="lbl"><b>' + esc(t('su_app_h'))
       + '</b><span>' + esc(t('su_app_note')) + '</span></div><div class="row">'
       + '<button data-act="ill-pick">' + esc(t('su_app_pick')) + '</button>'
@@ -1295,6 +1299,7 @@ async function settingsAction(act, el) {
     return;
   }
   if (act === 'cfg-open-fluidnc') { cfgEditor.openFluidnc(); return; }
+  if (act === 'reload-screen') { reloadScreen(); return; }
   if (act === 'ill-pick') { pickIllustration(); return; }
   if (act === 'ill-reset') {
     store.set('illustration', '').then(() => renderSettings());
@@ -1846,6 +1851,37 @@ async function loadBranding() {
     const r = await fetch('release_info.json');
     if (r.ok) ui.release = (await r.json()).version || '';
   } catch (e) { /* not an installed release */ }
+  watchVersion();
+}
+
+// Reload the screen (the kiosk keeps one page open for days): fetch the
+// start files again so no old copy is used
+async function reloadScreen() {
+  try { await fetch('release_info.json', { cache: 'reload' }); } catch (e) { /* offline */ }
+  location.reload();
+}
+
+// After an update (also a manual one) the page loaded at the start is old:
+// when release_info.json shows another version, reload as soon as no
+// program runs and the machine does not move
+let versionTimer = 0;
+let versionNoted = false;
+function watchVersion() {
+  if (versionTimer || !ui.release) return;
+  versionTimer = setInterval(async () => {
+    try {
+      const r = await fetch('release_info.json', { cache: 'no-store' });
+      if (!r.ok) return;
+      const v = (await r.json()).version || '';
+      if (!v || v === ui.release) return;
+      const moving = ((api.status.motion_report || {}).live_velocity || 0) > 0;
+      if (jobRunning() || moving) {
+        if (!versionNoted) { versionNoted = true; showToast(t('new_version_wait')); }
+        return;
+      }
+      reloadScreen();
+    } catch (e) { /* server restarting: try again */ }
+  }, 30000);
 }
 
 settings.apply();
