@@ -301,8 +301,7 @@ run sudo usermod -aG dialout,tty "${USER_NAME}"
 # The root helper and its narrow sudo rule (once): later updates from the
 # interface run without a password through it
 say "Root helper for updates from the interface"
-run sudo "${REPO}/scripts/install-root-helper.sh" "${USER_NAME}" "${REPO}" \
-    "${DATA}"
+run sudo "${REPO}/scripts/install-root-helper.sh" "${USER_NAME}"
 fi
 if [ "${BACKEND}" = core ]; then
     # Newer stm32flash (the package does not know the STM32H72x); the
@@ -741,7 +740,8 @@ if [ "${START}" = y ]; then
     if [ "${UPDATE}" = y ]; then
         root_step "reštart jadra" restart core
         root_step "reštart webového rozhrania" restart web
-        root_step "reštart API servera" restart link
+        # The API server is restarted LAST by the updater itself, after it
+        # has written its result (it runs inside that service)
     elif [ "${BRIDGE_START}" = y ]; then
         run sudo systemctl restart "${CORE_SERVICE}.service"
     else

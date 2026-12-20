@@ -89,9 +89,10 @@ RC=$?
 if [ "${RC}" = 0 ]; then ok "phase 2: update without a sudo password"; else bad "phase 2 rc=${RC}"; tail -20 "${SB}/p2.log"; fi
 grep -q "^BAD sudo" "${LOG}" && { bad "plain sudo was called in update mode:"; grep "^BAD" "${LOG}"; } \
     || ok "no plain sudo in update mode"
-for c in "restart core" "restart web" "restart link"; do
+for c in "restart core" "restart web"; do
     grep -q "^helper ${c}$" "${LOG}" && ok "helper: ${c}" || bad "helper call missing: ${c}"
 done
+grep -q "^helper restart link" "${LOG}" && bad "installer restarted the API server (the updater does it last)"
 grep -q "apt" "${LOG}" && bad "apt was called although all packages are present"
 
 # phase 2b: a package is missing -> helper installs the fixed list
@@ -126,5 +127,13 @@ grep -q "^UNIMO-NEEDS-ROOT: .*pomocník" "${SB}/p4.log" \
 H="${REPO}/scripts/unimo-root-helper"
 [ "$("${H}" check)" != "" ] && ok "helper check works without root" || bad "helper check"
 "${H}" restart core > /dev/null 2>&1 && bad "helper runs as non-root" || ok "helper refuses non-root"
+
+# the helper reads and runs nothing from user-writable places and takes no
+# value from outside
+if grep -v '^[[:space:]]*#' "${H}" | grep -nE '(^|[;&| ])(source|\.) |UNIMO_REPO|UNIMO_DATA|/tmp|printer_data|spawn-update|\$\{?2'; then
+    bad "helper touches files or values from outside"
+else
+    ok "helper reads no files and takes no outside values"
+fi
 
 [ "${FAIL}" = 0 ] && echo "ALL OK" || { echo "FAILED"; exit 1; }

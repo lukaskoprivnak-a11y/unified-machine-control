@@ -172,3 +172,7 @@ fi
 prog 100 "Hotovo"
 st "state=done" "message=${NOTE}" "finished=$(date +%s)"
 echo "DONE ${TAG}"
+# Last step: restart the API server (this runner lives in its service, so
+# the result is already written; the helper restarts it 3 s later). Needed
+# so the new API components are loaded.
+sudo -n "${HELPER}" restart link < /dev/null || echo "WARNING: API server not restarted (restart link failed)"

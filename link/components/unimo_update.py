@@ -29,10 +29,11 @@
 #   repo          GitHub repository (default of this project)
 #   repo_path     checkout of Unimo (default: where this file lives)
 #   runner        script that does the update (see above)
-#   launcher      auto | helper | setsid (how the runner is detached).
-#                 auto/helper: through the root helper (sudo -n, no password,
-#                 see scripts/unimo-root-helper); setsid: directly (test
-#                 instance, no root steps)
+#   launcher      auto | setsid. The runner always starts detached (setsid)
+#                 as the user of this service, never as root. auto: before
+#                 an update it checks that the root helper
+#                 (scripts/unimo-root-helper, sudo -n, no password) is
+#                 installed; setsid: test instance without root steps.
 #   helper        path of the root helper (default
 #                 /usr/local/lib/unimo/unimo-root-helper)
 #   data_path     folder of the state file (default: data path of the server)
@@ -183,11 +184,26 @@ class UnimoUpdate:
         except Exception as e:
             error = 'GitHub: %s' % (e,)
         st = self._read_state()
+        st = self._fix_stale(st)
         return {'current': current, 'available': releases, 'error': error,
                 'run': st, 'previous': st.get('prev', ''),
                 'busy': await self._busy_reason(),
                 'helper': await asyncio.get_running_loop().run_in_executor(
                     None, self._helper_state)}
+
+    def _fix_stale(self, st: Dict[str, Any]) -> Dict[str, Any]:
+        """A run whose process is gone (the server was restarted under it)
+        must not stay 'running' for ever."""
+        pid = int(st.get('pid') or 0)
+        if (st.get('state') == 'running' and pid > 0
+                and not os.path.exists('/proc/%d' % (pid,))
+                and time.time() - float(st.get('updated') or 0) > 20):
+            self._write_state(state='failed', message=(
+                'Aktualizácia sa prerušila (proces skončil). Skontroluj '
+                'update.log; použi Vrátiť na predošlú verziu. / The update '
+                'was interrupted (process gone), see update.log.'))
+            return self._read_state()
+        return st
 
     def _helper_state(self) -> Dict[str, Any]:
         """Is the root helper installed and allowed without a password?"""
@@ -213,24 +229,14 @@ class UnimoUpdate:
                                     500)
         os.makedirs(self.state_dir, exist_ok=True)
         log = os.path.join(self.state_dir, 'update.log')
-        mode = 'setsid' if self.launcher == 'setsid' else 'helper'
-        if mode == 'helper':
-            hs = self._helper_state()
-            if not hs['ok']:
-                raise RuntimeError(
-                    'Chýba pomocník na root kroky alebo sudo pýta heslo. '
-                    'Spusti raz na stroji (vypýta heslo a pomocníka '
-                    'nainštaluje): %s / The root helper is missing or sudo '
-                    'wants a password. Run once on the machine: %s'
-                    % (hs['fix'], hs['fix']))
-            # the helper starts the runner as this user in its own unit
-            r = subprocess.run(['sudo', '-n', self.helper, 'spawn-update',
-                                args[0]], capture_output=True, text=True,
-                               timeout=30)
-            if r.returncode != 0:
-                raise RuntimeError('Pomocník neštartoval aktualizáciu: %s'
-                                   % ((r.stderr or r.stdout).strip()[-300:],))
-            return
+        hs = self._helper_state()
+        if not hs['ok']:
+            raise RuntimeError(
+                'Chýba pomocník na root kroky alebo sudo pýta heslo. '
+                'Spusti raz na stroji (vypýta heslo a pomocníka '
+                'nainštaluje): %s / The root helper is missing or sudo '
+                'wants a password. Run once on the machine: %s'
+                % (hs['fix'], hs['fix']))
         env = dict(os.environ, UNIMO_UPDATE_STATE=self.state_dir,
                    UNIMO_UPDATE_REPO=self.repo_path)
         with open(log, 'ab') as lf:
