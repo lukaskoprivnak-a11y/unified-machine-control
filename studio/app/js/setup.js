@@ -127,12 +127,15 @@ export class SetupWizard {
       if (o.step) this.s.step = o.step;
     }
     this.err = '';
+    // standalone: only the firmware write (Updates -> Update firmware)
+    this.standalone = !!o.standalone;
     this.el.hidden = false;
     document.body.classList.add('wz-open');
     this.render();
   }
 
   close() {
+    this.standalone = false;
     this.el.hidden = true;
     document.body.classList.remove('wz-open');
   }
@@ -457,7 +460,10 @@ export class SetupWizard {
   async fwFlash() {
     const uart = this.s.fw_link === 'uart';
     if (!(await this.ctx.confirmBox(t(uart ? 'su11u_confirm'
-      : 'su10_fw_confirm')))) return;
+      : 'su10_fw_confirm')))) {
+      this.fw.cancelled = true; this.render(); return;
+    }
+    this.fw.cancelled = false; this.fw.tried = true;
     this.fw.state = 'flashing'; this.render();
     try {
       const b = this.cat.boards[this.s.board];
@@ -508,7 +514,8 @@ export class SetupWizard {
     const old = this.el.querySelector('.su-form');
     this.keepScroll = old ? { step: s.step, top: old.scrollTop } : null;
     const body = this['step' + s.step]();
-    const first = s.step === 1;
+    const alone = !!this.standalone;
+    const first = !alone && s.step === 1;
     const last = s.step === N;
     const logo = '<svg class="su-logo" viewBox="0 0 56 56" aria-hidden="true">'
       + '<path d="M28 6a22 22 0 1 1-15.6 6.4" fill="none" stroke="#E8606A" '
@@ -517,11 +524,12 @@ export class SetupWizard {
       + 'stroke-linecap="round"/></svg>';
     this.el.innerHTML = '<div class="su">'
       + '<div class="su-hdr">' + logo + '<b class="su-title">' + t('su_title')
-      + '</b><span class="su-stepinfo">' + t('su_step') + ' ' + s.step + ' '
-      + t('su_of') + ' ' + N + ' · ' + t('su_saved') + '</span>'
-      + '<div class="su-bar" role="progressbar" aria-valuemin="0" '
+      + '</b>' + (alone ? '<span class="su-stepinfo grow">' + t('su_fw_alone')
+        + '</span>' : '<span class="su-stepinfo">' + t('su_step') + ' '
+      + s.step + ' ' + t('su_of') + ' ' + N + ' · ' + t('su_saved')
+      + '</span><div class="su-bar" role="progressbar" aria-valuemin="0" '
       + 'aria-valuemax="' + N + '" aria-valuenow="' + s.step + '"><i style="'
-      + 'width:' + (s.step / N * 100) + '%"></i></div>'
+      + 'width:' + (s.step / N * 100) + '%"></i></div>')
       + '<div class="su-lang" role="group" aria-label="Language">'
       + ['sk', 'en'].map((l) => '<button data-act="lang" data-arg="' + l
         + '" aria-pressed="' + (this.ctx.lang() === l) + '">'
@@ -534,11 +542,13 @@ export class SetupWizard {
         ? ' dense' : '') + '">' + body.form
       + (this.err ? this.msg('err', this.err) : '') + '</div>'
       + '<div class="su-art">' + body.art + '</div></div>'
-      + '<div class="su-ftr">' + (first ? '' : '<button class="su-back" '
+      + '<div class="su-ftr">' + (alone ? '<button class="su-go" '
+      + 'data-act="close">' + t('su_fw_done') + '</button>'
+      : (first ? '' : '<button class="su-back" '
       + 'data-act="back">← ' + t('su_back') + '</button>')
       + '<button class="su-go" data-act="next"' + (body.nonext ? ' disabled'
         : '') + '>' + (body.label || (first ? t('su_start')
-        : t('su_next'))) + ' →</button></div></div>';
+        : t('su_next'))) + ' →</button>') + '</div></div>';
     // The page must not jump while a build or a flash runs: keep the
     // scroll position of the form between two renders
     const f = this.el.querySelector('.su-form');
@@ -1067,6 +1077,11 @@ export class SetupWizard {
     if (fw.state === 'error') {
       form += this.msg('err', t('su10_fw_fail') + ': '
         + (fw.log || '').split('\n').filter(Boolean).pop()) + this.fwDetails();
+    }
+    // A write that failed or was cancelled can leave the board in the
+    // bootloader: tell what to do
+    if ((fw.state === 'error' && fw.tried) || fw.cancelled) {
+      form += this.msg('warn', t('su_fw_boot'));
     }
     return form;
   }

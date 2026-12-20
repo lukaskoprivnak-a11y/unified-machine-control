@@ -413,3 +413,8 @@ html[data-theme="light"].no-blur .panel, html[data-theme="light"].no-blur .su-fo
   flex-direction: column; gap: 4px; font-size: 14px; }
 .modal .row input { width: 100%; min-width: 0; box-sizing: border-box; }
 .modal .warn-box { margin: 0 0 12px; font-size: 15px; }
+
+/* Dialogs sit above everything except E-STOP: the top bar (and the
+   header of the wizard, which has its own E-STOP) stays uncovered */
+.modal-back { top: var(--bar-h); }
+body.wz-open .modal-back { top: 72px; }
