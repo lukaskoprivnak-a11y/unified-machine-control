@@ -624,6 +624,11 @@ if [ "${KIOSK}" = y ]; then
     say "Kiosk: Studio full screen on the local monitor"
     # shellcheck disable=SC2086
     run "${REPO}/scripts/install-kiosk.sh" ${KIOSK_ARGS}
+    # remembered for the update from the interface (scripts/unimo-update.sh)
+    if [ "${DRY}" != y ]; then
+        mkdir -p "${HOME}/.config/unimo"
+        echo "${KIOSK_ARGS}" > "${HOME}/.config/unimo/kiosk-args"
+    fi
 fi
 
 # --- start ----------------------------------------------------------------

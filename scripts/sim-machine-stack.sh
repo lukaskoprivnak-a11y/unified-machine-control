@@ -243,6 +243,13 @@ CONF
                 echo "admin_timeout: $SIM_ADMIN_TIMEOUT" \
                     >> "$SIM_DIR/config/moonraker.conf"
             fi
+            # Interface update of the test instance: its own runner
+            if [ "$name" = unimo_update ] && [ "$MACHINE" = vm ]; then
+                printf '%s\n' \
+                    "runner: $(cd "$(dirname "$0")" && pwd)/vm-update-runner.sh" \
+                    "launcher: setsid" "repo_path: $SRC" \
+                    "data_path: $SIM_DIR" >> "$SIM_DIR/config/moonraker.conf"
+            fi
             # The emulator serves its HTTP on its own port
             if [ "$name" = studio_setup ] && [ "$MACHINE" = fluidnc ]; then
                 echo "fluidnc_http_port: ${SIM_FLUIDNC_HTTP:-8088}" \

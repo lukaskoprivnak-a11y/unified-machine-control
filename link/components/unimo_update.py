@@ -1,0 +1,248 @@
+# -*- coding: utf-8 -*-
+# Updates of Unimo from the interface (Core, Link and Studio together)
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# A component for the API server (Moonraker, GNU GPLv3), installed as a
+# symbolic link into moonraker/components by
+# scripts/install-link-components.sh and enabled with an [unimo_update]
+# section in moonraker.conf.
+#
+#   GET  /server/unimo_update/status     current version, releases that can
+#                                        be installed, progress of a run
+#                                        (?testing=true adds -rc versions,
+#                                        ?refresh=true asks GitHub again)
+#   POST /server/unimo_update/start      tag=<release>: update to it
+#   POST /server/unimo_update/rollback   go back to the previous version
+#
+# The work is done by a runner script (default scripts/unimo-update.sh
+# of the checkout) that prints "PROGRESS <percent> <text>" lines and keeps
+# <data>/unimo_update/state.json. The runner is started detached, because
+# it restarts this very server. Nothing here flashes a board or moves a
+# machine; a run is refused while a job runs or an axis moves. With
+# studio_access installed the POST calls need an administrator (they are
+# not on its list of calls open to operators).
+#
+# Options of the section:
+#   repo          GitHub repository (default of this project)
+#   repo_path     checkout of Unimo (default: where this file lives)
+#   runner        script that does the update (see above)
+#   launcher      auto | setsid | systemd (how the runner is detached)
+#   data_path     folder of the state file (default: data path of the server)
+from __future__ import annotations
+import asyncio
+import json
+import os
+import sys
+import shutil
+import subprocess
+import time
+import urllib.request
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+
+from ..common import RequestType, WebRequest
+
+_HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(_HERE), 'studio'))
+from releases import (  # noqa: E402
+    parse_version, compare_versions, select_releases)
+
+if TYPE_CHECKING:
+    from ..confighelper import ConfigHelper
+
+PREFIX = '/server/unimo_update/'
+DEFAULT_REPO = 'lukaskoprivnak-a11y/unified-machine-control'
+CACHE_SECONDS = 300
+
+
+class UnimoUpdate:
+    def __init__(self, config: ConfigHelper) -> None:
+        self.server = config.get_server()
+        here = os.path.dirname(os.path.realpath(__file__))
+        self.repo = config.get('repo', DEFAULT_REPO)
+        self.repo_path = config.get('repo_path', os.path.dirname(
+            os.path.dirname(here)))
+        self.runner = config.get('runner', os.path.join(
+            self.repo_path, 'scripts', 'unimo-update.sh'))
+        self.launcher = config.get('launcher', 'auto')
+        data = config.get('data_path', '')
+        if not data:
+            try:
+                data = self.server.get_app_args().get('data_path', '')
+            except Exception:
+                data = ''
+        self.state_dir = os.path.join(data or os.path.expanduser(
+            '~/printer_data'), 'unimo_update')
+        self.cache: Tuple[float, List[Dict[str, Any]]] = (0., [])
+        for ep, rtype, cb in [
+                ('status', RequestType.GET, self._handle_status),
+                ('start', RequestType.POST, self._handle_start),
+                ('rollback', RequestType.POST, self._handle_rollback)]:
+            self.server.register_endpoint(PREFIX + ep, rtype, cb)
+
+    # ------------------------------------------------------------ state
+    def _state_path(self) -> str:
+        return os.path.join(self.state_dir, 'state.json')
+
+    def _read_state(self) -> Dict[str, Any]:
+        try:
+            with open(self._state_path(), encoding='utf-8') as f:
+                st = json.load(f)
+        except (OSError, ValueError):
+            return {'state': 'idle'}
+        if st.get('state') == 'running' and not self._alive(st.get('pid')):
+            # The runner died without writing a result
+            if time.time() - st.get('updated', 0) > 120:
+                st.update(state='failed', message='interrupted')
+        return st
+
+    @staticmethod
+    def _alive(pid: Any) -> bool:
+        try:
+            os.kill(int(pid), 0)
+            return True
+        except (TypeError, ValueError, ProcessLookupError):
+            return False
+        except PermissionError:
+            return True
+
+    def _write_state(self, **kw: Any) -> None:
+        os.makedirs(self.state_dir, exist_ok=True)
+        st = self._read_state()
+        st.update(kw, updated=time.time())
+        tmp = self._state_path() + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(st, f)
+        os.replace(tmp, self._state_path())
+
+    def current_version(self) -> str:
+        try:
+            out = subprocess.run(
+                ['git', '-C', self.repo_path, 'describe', '--tags',
+                 '--always'], capture_output=True, text=True, timeout=10)
+            return out.stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return ''
+
+    # --------------------------------------------------------- releases
+    def _fetch_releases(self) -> List[Dict[str, Any]]:
+        req = urllib.request.Request(
+            'https://api.github.com/repos/%s/releases?per_page=30'
+            % (self.repo,), headers={
+                'Accept': 'application/vnd.github+json',
+                'User-Agent': 'unimo-update'})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read().decode('utf-8'))
+
+    async def _releases(self, refresh: bool) -> List[Dict[str, Any]]:
+        when, data = self.cache
+        if refresh or not data or time.time() - when > CACHE_SECONDS:
+            loop = asyncio.get_running_loop()
+            data = await loop.run_in_executor(None, self._fetch_releases)
+            self.cache = (time.time(), data)
+        return data
+
+    # ---------------------------------------------------------- guards
+    async def _busy_reason(self) -> str:
+        # Print job or a moving axis: no update (the server restarts)
+        try:
+            kapis = self.server.lookup_component('klippy_apis')
+            res = await kapis.query_objects(
+                {'print_stats': None, 'motion_report': None}, {})
+        except Exception:
+            return ''      # the core is down: nothing is moving
+        ps = (res.get('print_stats') or {}).get('state')
+        if ps in ('printing', 'paused'):
+            return 'a job is running'
+        mr = res.get('motion_report') or {}
+        vel = mr.get('live_velocity') or 0
+        if vel and abs(vel) > 0.01:
+            return 'the machine is moving'
+        return ''
+
+    # --------------------------------------------------------- handlers
+    async def _handle_status(self, web_request: WebRequest
+                             ) -> Dict[str, Any]:
+        testing = web_request.get_boolean('testing', False)
+        refresh = web_request.get_boolean('refresh', False)
+        current = self.current_version()
+        error = ''
+        releases: List[Dict[str, Any]] = []
+        try:
+            releases = select_releases(await self._releases(refresh),
+                                       current, testing)
+        except Exception as e:
+            error = 'GitHub: %s' % (e,)
+        st = self._read_state()
+        return {'current': current, 'available': releases, 'error': error,
+                'run': st, 'previous': st.get('prev', ''),
+                'busy': await self._busy_reason()}
+
+    def _launch(self, args: List[str]) -> None:
+        if not os.path.isfile(self.runner):
+            raise self.server.error('Runner not found: %s' % (self.runner,),
+                                    500)
+        os.makedirs(self.state_dir, exist_ok=True)
+        log = os.path.join(self.state_dir, 'update.log')
+        cmd = [self.runner] + args
+        mode = self.launcher
+        if mode == 'auto':
+            ok = shutil.which('systemd-run') and subprocess.run(
+                ['sudo', '-n', 'true'], capture_output=True).returncode == 0
+            mode = 'systemd' if ok else 'setsid'
+        env = dict(os.environ, UNIMO_UPDATE_STATE=self.state_dir,
+                   UNIMO_UPDATE_REPO=self.repo_path)
+        if mode == 'systemd':
+            unit = 'unimo-update-%d' % (int(time.time()),)
+            cmd = ['sudo', '-n', 'systemd-run', '--unit', unit, '--collect',
+                   '--property=User=%s' % (os.environ.get('USER', ''),),
+                   '--property=WorkingDirectory=%s' % (self.repo_path,),
+                   '--setenv=UNIMO_UPDATE_STATE=%s' % (self.state_dir,),
+                   '--setenv=UNIMO_UPDATE_REPO=%s' % (self.repo_path,),
+                   '--property=StandardOutput=append:%s' % (log,),
+                   '--property=StandardError=append:%s' % (log,)] + cmd
+            subprocess.run(cmd, check=True, capture_output=True, timeout=20)
+        else:
+            with open(log, 'ab') as lf:
+                subprocess.Popen(cmd, stdout=lf, stderr=lf, env=env,
+                                 cwd=self.repo_path, start_new_session=True)
+
+    async def _start(self, args: List[str], tag: str, kind: str
+                     ) -> Dict[str, Any]:
+        st = self._read_state()
+        if st.get('state') == 'running':
+            raise self.server.error('An update is already running', 409)
+        why = await self._busy_reason()
+        if why:
+            raise self.server.error('Update refused: %s' % (why,), 409)
+        self._write_state(state='running', kind=kind, tag=tag, percent=0,
+                          phase='start', message='', started=time.time(),
+                          pid=0, prev=st.get('prev', ''))
+        try:
+            self._launch(args)
+        except Exception as e:
+            self._write_state(state='failed', message=str(e))
+            raise self.server.error('Cannot start the update: %s' % (e,),
+                                    500)
+        return {'started': True, 'tag': tag}
+
+    async def _handle_start(self, web_request: WebRequest
+                            ) -> Dict[str, Any]:
+        tag = web_request.get_str('tag')
+        if parse_version(tag) is None:
+            raise self.server.error('Invalid version: %s' % (tag,), 400)
+        return await self._start([tag], tag, 'update')
+
+    async def _handle_rollback(self, web_request: WebRequest
+                               ) -> Dict[str, Any]:
+        st = self._read_state()
+        prev = st.get('prev', '')
+        if parse_version(prev) is None:
+            raise self.server.error('No previous version known', 400)
+        return await self._start(['--rollback'], prev, 'rollback')
+
+
+def load_component(config: ConfigHelper) -> UnimoUpdate:
+    return UnimoUpdate(config)

@@ -14,6 +14,7 @@ export const DEFAULTS = {
   units: 'mm',         // mm | in (display only)
   sleep: '10',         // minutes, '0' = never
   sound: true,
+  testing: false,       // offer -rc versions in updates
   // Probing cycle parameters (mm, mm/min)
   probe_thickness: 5,
   probe_diameter: 6,

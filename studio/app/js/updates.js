@@ -10,6 +10,7 @@
 // be restored (rollback). The board firmware is never flashed from here:
 // that needs the explicit confirmation of the owner at the machine.
 import { t } from './i18n.js';
+import * as settings from './settings.js';
 
 const BACKUP_DIR = 'unimo_backups';
 
@@ -36,7 +37,18 @@ export function compareVersions(a, b) {
   if (x[3] === y[3]) return 0;
   if (!x[3]) return 1;
   if (!y[3]) return -1;
-  return x[3] < y[3] ? -1 : 1;
+  const ax = x[3].split('.');
+  const ay = y[3].split('.');
+  for (let i = 0; i < Math.max(ax.length, ay.length); i++) {
+    if (ax[i] === undefined) return -1;
+    if (ay[i] === undefined) return 1;
+    const nx = /^\d+$/.test(ax[i]);
+    const ny = /^\d+$/.test(ay[i]);
+    if (nx && ny && +ax[i] !== +ay[i]) return +ax[i] < +ay[i] ? -1 : 1;
+    if (nx !== ny) return nx ? -1 : 1;
+    if (ax[i] !== ay[i]) return ax[i] < ay[i] ? -1 : 1;
+  }
+  return 0;
 }
 
 // A newer remote version can be installed; an older one cached from an
@@ -60,6 +72,11 @@ export class Updates {
     this.loadedBak = false;
     // Result of the last check or update, always shown under the button
     this.result = null;
+    // Unimo update component (Core, Link and Studio together)
+    this.unimo = null;
+    this.unimoErr = '';
+    this.unimoPoll = 0;
+    this.lostSince = 0;
   }
 
   setResult(ok, text) {
@@ -116,6 +133,131 @@ export class Updates {
     c.rerender();
   }
 
+  // ---------------------------------------------------- Unimo update
+  async loadUnimo(refresh) {
+    const c = this.ctx;
+    try {
+      this.unimo = await c.api.call('server.unimo_update.status', {
+        testing: !!settings.get('testing'), refresh: !!refresh });
+      this.unimoErr = '';
+      this.lostSince = 0;
+    } catch (e) {
+      if (/Method not found/i.test(e.message)) {
+        this.unimo = null;          // older server: the old list is shown
+        this.unimoErr = '';
+      } else if (this.unimo && this.unimo.run
+                 && this.unimo.run.state === 'running') {
+        // The services restart during the update: keep waiting
+        this.lostSince = this.lostSince || Date.now();
+      } else {
+        this.unimoErr = e.message;
+      }
+    }
+    this.unimoChecked = true;
+    const run = (this.unimo || {}).run || {};
+    if (run.state === 'running' && !this.unimoPoll) {
+      this.unimoPoll = setInterval(() => this.loadUnimo(false), 2000);
+    }
+    if (run.state !== 'running' && this.unimoPoll
+        && !(this.lostSince && Date.now() - this.lostSince < 600000)) {
+      clearInterval(this.unimoPoll);
+      this.unimoPoll = 0;
+      this.unimoFinished(run);
+    }
+    c.rerender();
+  }
+
+  unimoFinished(run) {
+    if (!run || !run.tag) return;
+    if (run.state === 'done') {
+      this.setResult(true, t(run.kind === 'rollback' ? 'upd_back_done'
+        : 'upd_done') + ': ' + run.tag + (run.message ? ' – ' + run.message
+        : ''));
+      setTimeout(() => location.reload(), 3000);
+    } else if (run.state === 'failed') {
+      this.setResult(false, t('upd_failed') + ' ' + (run.message || '?'));
+    }
+  }
+
+  // The notes of a release hold a Slovak and an English part
+  notes(text) {
+    const parts = String(text || '').split(/^##\s+/m).filter(Boolean);
+    const want = settings.get('lang') === 'en' ? 'english' : 'slovensky';
+    const hit = parts.find((p) => p.toLowerCase().startsWith(want));
+    const body = hit ? hit.replace(/^[^\n]*\n/, '') : text;
+    return String(body || '').trim();
+  }
+
+  renderUnimo(off) {
+    const c = this.ctx;
+    if (!this.unimoChecked && !this.unimoLoading) {
+      this.unimoLoading = true;
+      this.loadUnimo(false);
+    }
+    const u = this.unimo;
+    if (!u) return '';
+    const run = u.run || {};
+    const running = run.state === 'running';
+    const jobBusy = c.jobRunning() || !!u.busy;
+    let html = '<div class="upd-card"><div class="upd-head"><div><b>Unimo</b>'
+      + '<span class="mono">' + c.esc(t('upd_current_ver')) + ': '
+      + c.esc(u.current || '?') + '</span></div>'
+      + '<button data-act="uni-check"' + (running || off ? ' disabled' : '')
+      + '>' + c.esc(t('upd_check')) + '</button></div>';
+    if (settings.get('testing')) {
+      html += '<p class="muted">' + c.esc(t('upd_testing_on')) + '</p>';
+    }
+    if (u.error) {
+      html += '<p class="acc-warn">' + c.esc(t('upd_failed') + ' ' + u.error)
+        + '</p>';
+    }
+    if (running) {
+      const pct = Math.max(0, Math.min(100, run.percent || 0));
+      html += '<div class="upd-prog" role="progressbar" aria-valuenow="' + pct
+        + '"><div class="upd-bar"><i style="width:' + pct + '%"></i></div>'
+        + '<div class="upd-pct"><b>' + pct + ' %</b> ' + c.esc(run.phase || '')
+        + (this.lostSince ? ' – ' + c.esc(t('upd_restarting')) : '')
+        + '</div><p class="muted">' + c.esc(t('upd_dont_close')) + '</p></div>';
+    } else if (run.state === 'failed') {
+      html += '<p class="acc-warn" role="status">' + c.esc(t('upd_failed')
+        + ' ' + (run.message || '')) + '</p>';
+    } else if (run.state === 'done' && run.tag) {
+      html += '<p class="muted" role="status">' + c.esc(t(run.kind
+        === 'rollback' ? 'upd_back_done' : 'upd_done') + ': ' + run.tag
+        + (run.message ? ' – ' + run.message : '')) + '</p>';
+    }
+    if (!running) {
+      const av = u.available || [];
+      if (!av.length) {
+        html += '<p class="st-ok">' + c.esc(t('upd_all_current')) + '</p>';
+      }
+      for (const r of av) {
+        const notes = this.notes(r.notes);
+        html += '<div class="upd-rel"><div class="upd-head"><div><b>'
+          + c.esc(t('upd_available_ver')) + ' ' + c.esc(r.tag)
+          + (r.prerelease ? ' <span class="upd-rc">' + c.esc(t('upd_test_tag'))
+            + '</span>' : '') + '</b></div>'
+          + '<button class="b-accent" data-act="uni-start" data-tag="'
+          + c.esc(r.tag) + '"' + (off || jobBusy ? ' disabled' : '') + '>'
+          + c.esc(t('upd_do')) + ' ' + c.esc(r.tag) + '</button></div>'
+          + (notes ? '<details><summary>' + c.esc(t('upd_notes'))
+            + '</summary><pre class="upd-notes">' + c.esc(notes)
+            + '</pre></details>' : '') + '</div>';
+      }
+      if (jobBusy) {
+        html += '<p class="warn-text">' + c.esc(t('busy_job')) + '</p>';
+      }
+      if (u.previous && u.previous !== u.current) {
+        html += '<div class="upd-head"><span>' + c.esc(t('upd_prev_ver'))
+          + ': <b class="mono">' + c.esc(u.previous) + '</b></span>'
+          + '<button class="b-dim" data-act="uni-back"'
+          + (off || jobBusy ? ' disabled' : '') + '>' + c.esc(t('upd_back_btn'))
+          + '</button></div>';
+      }
+    }
+    return html + '</div>';
+  }
+
   async loadBackups() {
     const c = this.ctx;
     try {
@@ -166,6 +308,32 @@ export class Updates {
     const c = this.ctx;
     const [kind, name] = [act.split(':')[0], el.dataset.name];
     if (kind === 'upd-refresh') return this.loadStatus(true);
+    if (kind === 'uni-check') {
+      await this.loadUnimo(true);
+      const av = ((this.unimo || {}).available || []).map((r) => r.tag);
+      this.setResult(!(this.unimo || {}).error, (this.unimo || {}).error
+        || (av.length ? t('upd_found') + ' ' + av[0] : t('upd_all_current')));
+      return;
+    }
+    if (kind === 'uni-start' || kind === 'uni-back') {
+      if (c.jobRunning()) { c.toast(t('busy_job')); return; }
+      const up = kind === 'uni-start';
+      const tag = up ? el.dataset.tag : (this.unimo || {}).previous;
+      if (!await c.confirmBox(t(up ? 'upd_confirm_uni' : 'upd_confirm_back_uni')
+                              + ' ' + tag + '?')) return;
+      try {
+        // Backup of the configuration and of the database first
+        await this.createBackup((up ? 'pred-' : 'spat-') + tag);
+        await c.api.call(up ? 'server.unimo_update.start'
+          : 'server.unimo_update.rollback', up ? { tag } : {});
+        this.result = null;
+        await this.loadUnimo(false);
+      } catch (e) {
+        c.log('!! ' + e.message);
+        this.setResult(false, t('upd_failed') + ' ' + e.message);
+      }
+      return;
+    }
     if (kind === 'bak-create') {
       this.busy = 'backup';
       c.rerender();
@@ -255,7 +423,10 @@ export class Updates {
           + ' ' + this.busy) + '</p>' : '')
       + (this.result ? '<p class="' + (this.result.ok ? 'muted' : 'acc-warn')
         + '" role="status">' + c.esc(this.result.text) + '</p>' : '');
-    const names = this.components();
+    html += this.renderUnimo(off);
+    // The Unimo block above updates Studio too: no second entry for it
+    const names = this.components().filter((n) => !(this.unimo
+      && n === 'unimo-studio'));
     for (const n of names) {
       const v = vi[n];
       const ver = v.version || v.full_version_string || '?';
@@ -286,7 +457,7 @@ export class Updates {
         + c.esc(this.busy === n ? t('upd_running') : t('upd_do'))
         + '</button></div></div>';
     }
-    if (this.status && !names.length) {
+    if (this.status && !names.length && !this.unimo) {
       html += '<p class="muted">' + c.esc(t('upd_none')) + '</p>';
     }
     // Board firmware: information only, never flashed from here

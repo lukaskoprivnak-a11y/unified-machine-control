@@ -292,3 +292,17 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   .su-art > svg, .su-art .su-artbox > svg { max-height: 150px; }
   .su-tile svg, .su-tile img { max-height: 44px; }
 }
+
+/* Updates from the interface */
+.upd-card { border: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.04);
+  border-radius: 18px; padding: 14px 16px; margin: 10px 0 16px; display: grid; gap: 10px; }
+.upd-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.upd-head > div { display: grid; gap: 2px; }
+.upd-rel { border-top: 1px solid rgba(255,255,255,.08); padding-top: 10px; display: grid; gap: 8px; }
+.upd-rc { font-size: 12px; font-weight: 600; color: #F0B44C; border: 1px solid #F0B44C;
+  border-radius: 8px; padding: 1px 6px; margin-left: 6px; }
+.upd-notes { white-space: pre-wrap; font-family: inherit; font-size: 14px; color: var(--muted);
+  margin: 8px 0 0; max-height: 260px; overflow: auto; }
+.upd-bar { height: 16px; border-radius: 10px; background: rgba(255,255,255,.08); overflow: hidden; }
+.upd-bar i { display: block; height: 100%; background: #C2363F; transition: width .6s; }
+.upd-pct { margin-top: 6px; }

@@ -1150,6 +1150,9 @@ function renderSettings() {
                                       ['0', t('never')]]))
       + setRow('sound', toggleBtn('data-toggle', 'sound',
                                   !!settings.get('sound'), t('set_sound')))
+      + setRow('testing', toggleBtn('data-toggle', 'testing',
+                                    !!settings.get('testing'),
+                                    t('set_testing')))
       + '<div class="set-row"><div class="lbl"><b>' + esc(t('su_app_h'))
       + '</b><span>' + esc(t('su_app_note')) + '</span></div><div class="row">'
       + '<button data-act="ill-pick">' + esc(t('su_app_pick')) + '</button>'

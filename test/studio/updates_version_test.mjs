@@ -23,3 +23,9 @@ test('an older cached remote version is not an update', () => {
   // Not release versions (git): any difference is offered
   assert.equal(isNewer('v0.11.0-12', 'v0.11.0-11'), true);
 });
+
+test('candidate numbers are compared as numbers', () => {
+  assert.ok(compareVersions('v0.4.0-rc.10', 'v0.4.0-rc.2') > 0);
+  assert.ok(compareVersions('v0.4.0', 'v0.4.0-rc.10') > 0);
+  assert.ok(compareVersions('v0.3.1-rc.1', 'v0.3.0') > 0);
+});
