@@ -202,7 +202,7 @@ export class Updates {
     let html = '<div class="upd-card"><div class="upd-head"><div><b>Unimo</b>'
       + '<span class="mono">' + c.esc(t('upd_current_ver')) + ': '
       + c.esc(u.current || '?') + '</span></div>'
-      + '<button data-act="uni-check"' + (running || off ? ' disabled' : '')
+      + '<button data-act="upd-uni-check"' + (running || off ? ' disabled' : '')
       + '>' + c.esc(t('upd_check')) + '</button></div>';
     if (settings.get('testing')) {
       html += '<p class="muted">' + c.esc(t('upd_testing_on')) + '</p>';
@@ -237,7 +237,7 @@ export class Updates {
           + c.esc(t('upd_available_ver')) + ' ' + c.esc(r.tag)
           + (r.prerelease ? ' <span class="upd-rc">' + c.esc(t('upd_test_tag'))
             + '</span>' : '') + '</b></div>'
-          + '<button class="b-accent" data-act="uni-start" data-tag="'
+          + '<button class="b-accent" data-act="upd-uni-start" data-tag="'
           + c.esc(r.tag) + '"' + (off || jobBusy ? ' disabled' : '') + '>'
           + c.esc(t('upd_do')) + ' ' + c.esc(r.tag) + '</button></div>'
           + (notes ? '<details><summary>' + c.esc(t('upd_notes'))
@@ -250,7 +250,7 @@ export class Updates {
       if (u.previous && u.previous !== u.current) {
         html += '<div class="upd-head"><span>' + c.esc(t('upd_prev_ver'))
           + ': <b class="mono">' + c.esc(u.previous) + '</b></span>'
-          + '<button class="b-dim" data-act="uni-back"'
+          + '<button class="b-dim" data-act="upd-uni-back"'
           + (off || jobBusy ? ' disabled' : '') + '>' + c.esc(t('upd_back_btn'))
           + '</button></div>';
       }
@@ -309,16 +309,16 @@ export class Updates {
     const [kind, name] = [act.split(':')[0], el.dataset.name];
     if (kind === 'upd-refresh') return this.loadStatus(true);
     if (kind === 'upd-fw') { c.openFlash(); return; }
-    if (kind === 'uni-check') {
+    if (kind === 'upd-uni-check') {
       await this.loadUnimo(true);
       const av = ((this.unimo || {}).available || []).map((r) => r.tag);
       this.setResult(!(this.unimo || {}).error, (this.unimo || {}).error
         || (av.length ? t('upd_found') + ' ' + av[0] : t('upd_all_current')));
       return;
     }
-    if (kind === 'uni-start' || kind === 'uni-back') {
+    if (kind === 'upd-uni-start' || kind === 'upd-uni-back') {
       if (c.jobRunning()) { c.toast(t('busy_job')); return; }
-      const up = kind === 'uni-start';
+      const up = kind === 'upd-uni-start';
       const tag = up ? el.dataset.tag : (this.unimo || {}).previous;
       if (!await c.confirmBox(t(up ? 'upd_confirm_uni' : 'upd_confirm_back_uni')
                               + ' ' + tag + '?')) return;
@@ -411,20 +411,21 @@ export class Updates {
     const why = !c.api.connected ? t('conn_server_short')
       : (c.can && !c.can('settings')) ? t('upd_admin') : '';
     const off = !!why;
+    const uni = this.renderUnimo(off);
     let html = '<p class="muted">' + c.esc(t('upd_note')) + '</p>'
       + (why ? '<p class="acc-warn">' + c.esc(why) + '</p>' : '')
-      + '<div class="row"><button class="b-accent" data-act="upd-refresh"'
+      + (this.unimo ? '' : '<div class="row"><button class="b-accent" data-act="upd-refresh"'
       + (this.busy || off ? ' disabled' : '') + '>'
       + c.esc(this.busy === 'refresh' ? t('upd_checking') : t('upd_check'))
       + '</button>'
       + (running ? '<span class="warn-text">' + c.esc(t('busy_job'))
-        + '</span>' : '') + '</div>'
+        + '</span>' : '') + '</div>')
       + (this.busy && this.busy !== 'refresh' && this.busy !== 'backup'
         ? '<p class="acc-warn" role="status">' + c.esc(t('upd_running')
           + ' ' + this.busy) + '</p>' : '')
       + (this.result ? '<p class="' + (this.result.ok ? 'muted' : 'acc-warn')
         + '" role="status">' + c.esc(this.result.text) + '</p>' : '');
-    html += this.renderUnimo(off);
+    html += uni;
     // The Unimo block above updates Studio too: no second entry for it
     // Unimo (Core, Link and Studio) is one item: no klipper, moonraker or
     // unimo-studio rows of the older update manager
