@@ -374,3 +374,8 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 html[data-theme="light"].no-blur .panel, html[data-theme="light"].no-blur .su-form,
   html[data-theme="light"].no-blur .su-art, html[data-theme="light"].no-blur .page-panel {
   background: rgba(255,255,255,.80); }
+/* selected wizard cards keep readable (dark) text on the light pink fill */
+[data-theme="light"] .su-card.sel, [data-theme="light"] .su-card.sel *,
+  [data-theme="light"] .su-item.sel, [data-theme="light"] .su-item.sel *,
+  [data-theme="light"] .su-tile.sel, [data-theme="light"] .su-tile.sel * {
+  color: var(--text); }
