@@ -188,6 +188,22 @@ export function highlightYaml(text, problems) {
   }).join('\n') + '\n';
 }
 
+// Files pulled in by [include x.cfg] lines of the main file (relative to the
+// folder of the main file; wildcards are shown as written and skipped)
+export function parseIncludes(text, main) {
+  const dir = main.includes('/') ? main.slice(0, main.lastIndexOf('/') + 1) : '';
+  const out = [];
+  for (const line of String(text).split('\n')) {
+    const m = /^\[include\s+([^\]]+)\]/.exec(line.trim());
+    if (!m) continue;
+    const f = m[1].trim();
+    if (/[*?]/.test(f)) continue;
+    const p = f.startsWith('/') ? f : dir + f;
+    if (!out.includes(p)) out.push(p);
+  }
+  return out;
+}
+
 export class ConfigEditor {
   // ctx: api, esc, confirmBox, toast, log, jobRunning(), can(),
   //      rerender()
@@ -202,6 +218,9 @@ export class ConfigEditor {
     this.busy = false;
     this.bound = false;
     this.mode = 'cfg';        // 'cfg' (core) or 'fluidnc' (config.yaml)
+    this.includes = [];
+    this.error = '';
+    this.loading = false;
   }
 
   fluidnc() {
@@ -213,20 +232,36 @@ export class ConfigEditor {
   // ------------------------------------------------------- files
   async loadFiles() {
     const c = this.ctx;
+    const main = c.mainConfig();
+    this.error = '';
     try {
       const list = await c.api.call('server.files.list', { root: 'config' });
       this.files = list.map((f) => f.path)
         .filter((p) => /\.cfg$/i.test(p) && !p.startsWith(BACKUP_DIR + '/'))
         // printer.cfg is only a link to machine.cfg after the migration
         .filter((p, i, all) => !(p === 'printer.cfg' && all.includes('machine.cfg')
-          && this.ctx.mainConfig() === 'machine.cfg'))
-        .sort((a, b) => (a === this.ctx.mainConfig() ? -1 : b === this.ctx.mainConfig()
-          ? 1 : a.localeCompare(b)));
+          && main === 'machine.cfg'))
+        .sort((a, b) => (a === main ? -1 : b === main ? 1 : a.localeCompare(b)));
+      this.includes = [];
+      try {
+        const r = await fetch('/server/files/config/'
+          + main.split('/').map(encodeURIComponent).join('/'), { cache: 'no-store' });
+        if (r.ok) this.includes = parseIncludes(await r.text(), main);
+      } catch (e) { /* the list works without the include info */ }
+      this.loaded = true;
     } catch (e) {
       c.log('!! ' + e.message);
+      this.error = e.message || String(e);
+      this.loaded = false;
     }
-    this.loaded = true;
+    this.loading = false;
     c.rerender();
+  }
+
+  // Called when the Configuration section is opened: always read again
+  refresh() {
+    this.loaded = false;
+    this.loading = false;
   }
 
   renderSection() {
@@ -240,13 +275,35 @@ export class ConfigEditor {
         + ' data-act="cfg-open-fluidnc">' + c.esc(t('cfg_open'))
         + '</button></div>';
     }
-    if (!this.loaded) this.loadFiles();
-    const rows = this.files.map((p) => '<div class="set-row"><div class="lbl">'
-      + '<b class="mono">' + c.esc(p) + '</b></div><button class="b-accent"'
-      + ' data-act="cfg-open" data-path="' + c.esc(p) + '">'
-      + c.esc(t('cfg_open')) + '</button></div>').join('');
-    return '<p class="muted">' + c.esc(t('cfg_note')) + '</p>'
-      + (rows || '<p class="muted">–</p>');
+    if (!this.loaded && !this.loading && !this.error) {
+      this.loading = true;
+      this.loadFiles();
+    }
+    const main = c.mainConfig();
+    const row = (p, note) => '<div class="set-row"><div class="lbl">'
+      + '<b class="mono">' + c.esc(p) + '</b>'
+      + (note ? '<span>' + c.esc(note) + '</span>' : '') + '</div>'
+      + '<button class="b-accent" data-act="cfg-open" data-path="' + c.esc(p)
+      + '">' + c.esc(t('cfg_open')) + '</button></div>';
+    // the main file is always offered, even when the list could not be read
+    const inc = (this.includes || []).filter((p) => p !== main
+      && this.files.includes(p));
+    const other = this.files.filter((p) => p !== main && !inc.includes(p));
+    let html = '<p class="muted">' + c.esc(t('cfg_note')) + '</p>'
+      + (this.error ? '<div class="su-msg warn"><span>' + c.esc(t('cfg_list_err'))
+        + ' (' + c.esc(this.error) + ')</span><button data-act="cfg-reload">'
+        + c.esc(t('cfg_retry')) + '</button></div>' : '')
+      + '<h3 class="lbl-caps">' + c.esc(t('cfg_main')) + '</h3>'
+      + row(main, t('cfg_main_h'));
+    if (inc.length) {
+      html += '<h3 class="lbl-caps">' + c.esc(t('cfg_includes')) + '</h3>'
+        + inc.map((p) => row(p)).join('');
+    }
+    if (other.length) {
+      html += '<h3 class="lbl-caps">' + c.esc(t('cfg_other')) + '</h3>'
+        + other.map((p) => row(p)).join('');
+    }
+    return html;
   }
 
   // ------------------------------------------------------ editor

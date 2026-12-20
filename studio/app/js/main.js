@@ -1172,9 +1172,8 @@ function renderSettings() {
       .position_max);
     html = '<p class="muted">' + esc(t('set_machine_note')) + '</p>'
       + setupRow()
-      + '<div class="row"><button class="b-accent" data-act="cfg-open"'
-      + ' data-path="' + esc(mainConfig()) + '">' + esc(t('cfg_open_main'))
-      + '</button></div>'
+      + '<div class="row"><button class="b-accent" data-act="cfg-goto">'
+      + esc(t('cfg_open_main')) + '</button></div>'
       + infoRow(t('sm_type'), t('type_' + type))
       + infoRow(t('sm_kin'), pr.kinematics || '–')
       + infoRow(t('sm_travel'), ax.map((v) => fmtLen(v || 0)).join(' × ')
@@ -1288,6 +1287,13 @@ async function settingsAction(act, el) {
     return;
   }
   if (act === 'cfg-open') { cfgEditor.open(el.dataset.path); return; }
+  if (act === 'cfg-reload') { cfgEditor.refresh(); cfgEditor.error = ''; renderSettings(); return; }
+  if (act === 'cfg-goto') {
+    ui.setSection = 'config';
+    cfgEditor.refresh();
+    renderSettings();
+    return;
+  }
   if (act === 'cfg-open-fluidnc') { cfgEditor.openFluidnc(); return; }
   if (act === 'ill-pick') { pickIllustration(); return; }
   if (act === 'ill-reset') {
@@ -1626,6 +1632,7 @@ function bind() {
     else if (d.kp) keypadInput(d.kp);
     else if (d.sec) {
       ui.setSection = d.sec;
+      if (d.sec === 'config') cfgEditor.refresh();
       renderSettings();
       // Phone: the section opens below the menu, bring it into view
       if (matchMedia('(max-width: 700px)').matches) {
@@ -1856,7 +1863,7 @@ updates = new Updates(Object.assign({}, ctx, {
 sheetMap = new SheetMap(Object.assign({}, ctx, {
   can: (a) => access.can(a), program: () => ui.prog }));
 cfgEditor = new ConfigEditor(Object.assign({}, ctx, {
-  can: (a) => access.can(a),
+  can: (a) => access.can(a), mainConfig,
   rerender: () => { if (ui.tab === 'settings') renderSettings(); } }));
 // Edge start (no piercing): warn before the start when the program asks
 // for it (marker in its first 4 KB) or the active material needs it
