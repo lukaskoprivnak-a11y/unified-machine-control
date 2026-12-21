@@ -1,0 +1,30 @@
+# Tests the pierce cycle with touch-off (batch mode: the contact is simulated)
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG ../../config/sample-plasma-table-sim.cfg
+
+G28
+G53 G0 Z20 F3000
+G10 L20 P1 X0 Y0 Z0
+SET_CNC_TOOL TOOL=torch TOUCH=1 SAFE_HEIGHT=10 TOUCH_SPEED=200 SWITCH_TRAVEL=1 SKIP_DISTANCE=30 CUT_FEED=1500 AMPS=45 KERF=1.8 MATERIAL="Steel 5 mm"
+; The first pierce touches, a pierce closer than 30 mm skips the touch
+G0 X10 Y10
+M3
+G1 X50 F3000
+M5
+G0 X20 Y20
+M3
+G1 X60
+M5
+; Farther away: a new touch (fast descent to the last surface first)
+G0 X200 Y200
+M3
+G1 X250
+M5
+SET_CNC_TOOL TOOL=torch TOUCH=0
+G0 X0 Y0
+M3
+M5

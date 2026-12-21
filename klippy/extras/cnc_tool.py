@@ -25,13 +25,38 @@
 # run time (material selection from the interface); refused while the
 # torch is on. A height of -1 disables that Z move.
 #
+# Pierce cycle with touch-off (touch: True, needs [cnc_probe] = the floating
+# head switch). M3 then runs: safe height -> slow touch with the floating
+# head (finds the sheet surface) -> surface = trip position + switch_travel
+# -> pierce height -> ignite (arc OK) -> pierce delay (standing) -> cut
+# height -> cutting feed. M5 switches off and lifts to the safe height. All
+# heights are relative to the found surface, except safe_height which is a
+# work coordinate (Z0 of the work offset, like the Z of a CAM program).
+# touch_skip_distance: when the next pierce is closer than this to the last
+# touch (X/Y) the touch is skipped and the last surface is used. The fast
+# descent stops touch_approach mm above the last known surface; the first
+# touch of a run starts slowly from the safe height.
+#   touch: False            # True switches the cycle on
+#   safe_height: 25         # [mm] work Z of the travel height
+#   touch_speed: 120        # [mm/min] slow touch
+#   touch_travel: 40        # [mm] longest slow descent (no contact = error)
+#   touch_approach: 8       # [mm] fast descent stops this far above the surface
+#   switch_travel: 0        # [mm] head travel between the tip touching and
+#                           # the switch closing, added to the trip position
+#   touch_skip_distance: 0  # [mm] 0 = touch before every pierce
+#   cut_feed: 0             # [mm/min] modal cutting feed set after the
+#                           # cycle (0 = leave it to the program)
+# SET_CNC_TOOL TOUCH= SAFE_HEIGHT= TOUCH_SPEED= SWITCH_TRAVEL=
+# SKIP_DISTANCE= CUT_FEED= change them at run time (material table); the
+# current and the kerf (AMPS=, KERF=) are only kept for the interface.
+#
 # M3/M5 wait for all queued motion first, so a relay event is never
 # scheduled in the future where a feed hold could cut the motion short;
 # switching off at a hold is then always the latest event on the pin.
 #
 # This is no safety function: the hardware E-stop must cut the relay
 # (and the plasma source) without any software involved.
-import logging
+import logging, math
 from .cnc_motion import CycleStop
 
 RELAY_MIN_TIME = 0.100
@@ -64,7 +89,26 @@ class CncTool:
         self.cut_height = config.getfloat('cut_height', None, minval=0.)
         self.cut_height_feed = config.getfloat('cut_height_feed', 600.,
                                                above=0.)
+        self.touch = config.getboolean('touch', False)
+        self.safe_height = config.getfloat('safe_height', 25., minval=0.,
+                                           maxval=200.)
+        self.touch_speed = config.getfloat('touch_speed', 120., above=0.)
+        self.touch_travel = config.getfloat('touch_travel', 40., above=0.,
+                                            maxval=300.)
+        self.touch_approach = config.getfloat('touch_approach', 8.,
+                                              minval=0., maxval=100.)
+        self.switch_travel = config.getfloat('switch_travel', 0., minval=0.,
+                                             maxval=50.)
+        self.skip_distance = config.getfloat('touch_skip_distance', 0.,
+                                             minval=0.)
+        self.cut_feed = config.getfloat('cut_feed', 0., minval=0.)
+        self.amps = self.kerf = None
         self.material = ''
+        # Pierce cycle state
+        self.cycle = ''         # current step of the pierce cycle
+        self.surface_z = None   # machine Z of the sheet surface (last touch)
+        self.touch_xy = None    # machine X/Y of the last touch
+        self.touch_count = self.touch_skipped = 0
         # State
         self.output = 0
         self.last_out_time = 0.
@@ -164,6 +208,109 @@ class CncTool:
         gcode.run_script_from_command(
             "SAVE_GCODE_STATE NAME=_cnc_tool\nG90\n%s\n"
             "RESTORE_GCODE_STATE NAME=_cnc_tool" % (move,))
+    # Pierce cycle with touch-off
+    def _forget_surface(self):
+        self.surface_z = self.touch_xy = None
+    def _machine_z(self, z, feed=None):
+        # Z move in machine coordinates (G53), rapid unless a feed is given
+        gcode = self.printer.lookup_object('gcode')
+        zmin, zmax = self._z_limits()
+        if z > zmax + 1e-6 or z < zmin - 1e-6:
+            raise self.printer.command_error(
+                "Pierce cycle: Z %.2f is outside the travel (%.2f..%.2f)"
+                % (z, zmin, zmax))
+        z = min(max(z, zmin), zmax)
+        if feed is None:
+            cmd = 'G53 G0 Z%.3f' % (z,)
+        else:
+            cmd = 'G53 G1 Z%.3f F%.1f' % (z, feed)
+        gcode.run_script_from_command(
+            "SAVE_GCODE_STATE NAME=_cnc_cycle\nG90\n%s\n"
+            "RESTORE_GCODE_STATE NAME=_cnc_cycle" % (cmd,))
+    def _z_limits(self):
+        toolhead = self.printer.lookup_object('toolhead')
+        st = toolhead.get_kinematics().get_status(None)
+        return st['axis_minimum'][2], st['axis_maximum'][2]
+    def _safe_z(self):
+        gm = self.printer.lookup_object('gcode_move')
+        zmin, zmax = self._z_limits()
+        return min(zmax, gm.base_position[2] + self.safe_height)
+    def _touch_enabled(self):
+        return self.touch and self.printer.lookup_object('cnc_probe', None) \
+            is not None
+    def _lift_to_safe(self):
+        toolhead = self.printer.lookup_object('toolhead')
+        toolhead.wait_moves()
+        safe = self._safe_z()
+        if toolhead.get_position()[2] < safe - 0.001:
+            self._machine_z(safe)
+    def _touch_off(self):
+        # Finds the surface with the floating head: returns its machine Z
+        toolhead = self.printer.lookup_object('toolhead')
+        gcode = self.printer.lookup_object('gcode')
+        probe = self.printer.lookup_object('cnc_probe')
+        self.cycle = 'touch'
+        z0 = toolhead.get_position()[2]
+        zmin, _ = self._z_limits()
+        start = z0
+        if self.surface_z is not None:
+            # Fast descent to just above the last known surface
+            fast = self.surface_z + self.touch_approach
+            if fast < z0 - 0.001:
+                self._machine_z(fast)
+                start = fast
+        travel = min(self.touch_travel, start - zmin)
+        if travel <= 0.:
+            raise self.printer.command_error(
+                "Touch: no room to descend for the touch")
+        try:
+            gcode.run_script_from_command(
+                "SAVE_GCODE_STATE NAME=_cnc_touch\nG91\n"
+                "G38.2 Z-%.3f F%.1f\nRESTORE_GCODE_STATE NAME=_cnc_touch"
+                % (travel, self.touch_speed))
+        except self.printer.command_error as e:
+            raise self.printer.command_error(
+                "Touch: the floating head did not touch the sheet within"
+                " %.0f mm (%s)" % (travel, e))
+        trip = probe.last_result.get('position')
+        if self.batch:
+            # Batch mode (tests) has no switch: the contact is assumed at
+            # the end of the descent
+            trip = toolhead.get_position()
+        elif not probe.last_result.get('success') or trip is None:
+            raise self.printer.command_error("Touch: no contact")
+        return trip[2] + self.switch_travel, [trip[0], trip[1]]
+    def _pierce_cycle(self):
+        toolhead = self.printer.lookup_object('toolhead')
+        toolhead.wait_moves()
+        self.motion.wait_while_held()
+        self.cycle = 'safe'
+        self._lift_to_safe()
+        pos = toolhead.get_position()
+        skip = (self.skip_distance > 0. and self.surface_z is not None
+                and self.touch_xy is not None
+                and math.hypot(pos[0] - self.touch_xy[0],
+                               pos[1] - self.touch_xy[1])
+                <= self.skip_distance)
+        if skip:
+            self.touch_skipped += 1
+        else:
+            self.surface_z, self.touch_xy = self._touch_off()
+            self.touch_count += 1
+        pierce = self.pierce_height if self.pierce_height is not None \
+            else 3.8
+        self.cycle = 'pierce_height'
+        self._machine_z(self.surface_z + pierce)
+        self.cycle = 'ignite'
+        self._ignite()
+        if self.cut_height is not None:
+            self.cycle = 'cut_height'
+            self._machine_z(self.surface_z + self.cut_height,
+                            self.cut_height_feed)
+        if self.cut_feed:
+            gm = self.printer.lookup_object('gcode_move')
+            gm.speed = self.cut_feed / 60.
+        self.cycle = 'cutting'
     # Relight after a feed hold (runs before every segment)
     def _pre_move(self):
         if not self.needs_relight or self.motion.hold_requested:
@@ -183,9 +330,13 @@ class CncTool:
         self._set_output(0)
         self.program_on = self.needs_relight = False
         self.phase = 'off'
+        self.cycle = ''
+        self._forget_surface()
     def _handle_shutdown(self):
         # The MCU switches the relay off by itself (shutdown value 0)
         self.output = 0
+        self.cycle = ''
+        self._forget_surface()
         self.program_on = self.needs_relight = False
         self.phase = 'off'
     # Commands
@@ -196,16 +347,20 @@ class CncTool:
         self.program_on = True
         self.needs_relight = False
         try:
-            if self.pierce_height is not None:
-                self._move_z(self.pierce_height)
-            self._ignite()
-            if self.cut_height is not None:
-                self._move_z(self.cut_height, self.cut_height_feed)
+            if self._touch_enabled():
+                self._pierce_cycle()
+            else:
+                if self.pierce_height is not None:
+                    self._move_z(self.pierce_height)
+                self._ignite()
+                if self.cut_height is not None:
+                    self._move_z(self.cut_height, self.cut_height_feed)
         except CycleStop:
             self._handle_cycle_stop()
         except self.printer.command_error:
             self._torch_off()
             self.program_on = False
+            self.cycle = ''
             raise
     cmd_M5_help = "Torch off"
     def cmd_M5(self, gcmd):
@@ -214,6 +369,10 @@ class CncTool:
         self.program_on = self.needs_relight = False
         self._set_output(0)
         self.phase = 'off'
+        if self.cycle:
+            self.cycle = ''
+            if self._touch_enabled():
+                self._lift_to_safe()
     cmd_SET_CNC_TOOL_help = "Set cut parameters (material) of a CNC tool"
     def cmd_SET_CNC_TOOL(self, gcmd):
         if self.output or self.program_on:
@@ -236,6 +395,21 @@ class CncTool:
                 if v is not None and v > 100.:
                     raise gcmd.error("SET_CNC_TOOL: height %.1f above 100 mm"
                                      % (v,))
+        self.touch = bool(gcmd.get_int('TOUCH', int(self.touch), minval=0,
+                                       maxval=1))
+        self.safe_height = gcmd.get_float('SAFE_HEIGHT', self.safe_height,
+                                          minval=0., maxval=200.)
+        self.touch_speed = gcmd.get_float('TOUCH_SPEED', self.touch_speed,
+                                          above=0.)
+        self.switch_travel = gcmd.get_float('SWITCH_TRAVEL',
+                                            self.switch_travel, minval=0.,
+                                            maxval=50.)
+        self.skip_distance = gcmd.get_float('SKIP_DISTANCE',
+                                            self.skip_distance, minval=0.)
+        self.cut_feed = gcmd.get_float('CUT_FEED', self.cut_feed, minval=0.)
+        self.amps = gcmd.get_float('AMPS', self.amps, minval=0.)
+        self.kerf = gcmd.get_float('KERF', self.kerf, minval=0.)
+        self._forget_surface()
         self.pierce_delay = delay
         self.pierce_height = pierce
         self.cut_height = cut
@@ -257,6 +431,15 @@ class CncTool:
                 'arc_ok': self.arc_ok, 'phase': self.phase,
                 'program_on': self.program_on,
                 'pierce_count': self.pierce_count,
+                'touch': self._touch_enabled(), 'cycle': self.cycle,
+                'safe_height': self.safe_height,
+                'touch_speed': self.touch_speed,
+                'switch_travel': self.switch_travel,
+                'touch_skip_distance': self.skip_distance,
+                'cut_feed': self.cut_feed, 'amps': self.amps,
+                'kerf': self.kerf, 'surface_z': self.surface_z,
+                'touch_count': self.touch_count,
+                'touch_skipped': self.touch_skipped,
                 'arc_lost_count': self.arc_lost_count,
                 'last_error': self.last_error}
 

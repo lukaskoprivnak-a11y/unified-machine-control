@@ -1,6 +1,6 @@
 # ROADMAP – Unimo
 
-Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-21
+Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-21 (krok 1 etapy: rozpracované)
 (stav softvéru: testovacia verzia v0.4.0-rc.3, poslednú stabilnú je v0.3.4).
 
 ## Verzie
@@ -28,6 +28,16 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - [ ] Pracovná plocha, skúšobné rezy.
 - [ ] Tabuľka materiálov.
 - **Pred tým vrátiť v konfigu:** `estop_pin` na `^PC15` a `limit_pin` na `PE7`.
+
+## 2b. Etapa po História (rozpracované, kroky 1–8; každý krok ako -rc na VM, len simulácia)
+- [~] 1. Cyklus prepálenia: bezpečná výška, dotyk plávajúcej hlavy, výška prepálenia, čas prepálenia, výška rezu, rezný posuv, preskočenie dotyku.
+- [ ] 2. Arc OK: pohyb až po Arc OK, opakovanie, strata oblúka počas rezu, zápis do Histórie.
+- [ ] 3. Pokračovanie po prerušení (pauza, strata oblúka, STOP, E-STOP).
+- [ ] 4. Postprocesor `.cps` pre Fusion 360.
+- [ ] 5. Lepšie rozkladanie na plech (skutočný tvar, otáčanie, poradie rezov).
+- [ ] 6. Zvyšky plechu (knižnica).
+- [ ] 7. Kalkulácia ceny (ponuka PDF/CSV).
+- [ ] 8. Návod pre operátora (pomocník v Studiu + PDF SK/EN).
 
 ## Poznámky k poradiu
 Odporúčané poradie bodu 2: terminál (0.5.0) → prevod STEP (0.6.0) → CM4 po prvom úspešnom teste na doske.

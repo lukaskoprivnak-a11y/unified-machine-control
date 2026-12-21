@@ -1,0 +1,39 @@
+# Cyklus prepálenia s dotykom plávajúcej hlavy
+
+Krok 1 etapy po História. Spúšťa ho `M3` (G-kód z CAM sa nemení), vypína a dvíha `M5`.
+Platí iba ak je v `[cnc_tool torch]` `touch: True` (alebo `SET_CNC_TOOL ... TOUCH=1`) a existuje `[cnc_probe]`
+(spínač plávajúcej hlavy). Inak ostáva pôvodné správanie s pevnými výškami.
+
+## Postup pri každom zapálení
+1. **Bezpečná výška** – Z v pracovných súradniciach (`safe_height`, Z0 pracovného posunu). Zdvih iba ak je horák nižšie.
+2. **Pomalý dotyk** – rýchly zostup po `touch_approach` (8 mm) nad poslednú známu hladinu, potom `G38.2` rýchlosťou
+   `touch_speed` najviac `touch_travel` mm. Prvý dotyk behu ide pomaly od bezpečnej výšky (nikdy nepoužívame
+   odhad hladiny, ktorý by mohol byť zlý). Bez kontaktu: chyba, horák ostáva vypnutý, program sa zastaví.
+3. **Odčítanie dráhy spínača** – povrch plechu = poloha Z pri zopnutí spínača + `switch_travel`
+   (hlava sa posúva o túto dráhu po dosadnutí hrotu, kým spínač zopne).
+4. **Výška prepálenia** = povrch + `pierce_height`.
+5. **Zapálenie** (Arc OK z `cnc_tool`) a **čas prepálenia** (stojí, `pierce_delay`).
+6. **Výška rezu** = povrch + `cut_height`, potom **rezný posuv** (`cut_feed`, ak je daný; inak ho určuje program).
+7. `M5`: horák zhasne a zdvihne sa na bezpečnú výšku, aby ďalší rýchloposuv nešiel po plechu.
+
+**Preskočenie dotyku:** ak je ďalšie prepálenie bližšie ako `touch_skip_distance` (X/Y) od posledného dotyku, použije sa
+posledný povrch. 0 = dotyk vždy. Povrch sa zabudne pri STOP, E-STOP, výmene parametrov a po `SET_CNC_TOOL`.
+
+## Hodnoty z tabuľky materiálov
+Pri „Použiť“ pošle Studio `SET_CNC_TOOL` s: výškou prepálenia, časom prepálenia, výškou rezu, `CUT_FEED` (rezný posuv),
+`KERF` (šírka rezu), `AMPS` (prúd, len informatívne), `TOUCH_SPEED`, `SAFE_HEIGHT`, `SWITCH_TRAVEL`. Posledné tri polia
+sú nepovinné (prázdne = hodnota stroja z konfigu). Pole `touch_skip_distance` je nastavenie stroja.
+
+## Rozhodnutia
+- **Výšky voči nájdenému povrchu, bezpečná výška voči Z0.** Povrch sa mení s plechom, kým Z0 určuje obsluha.
+- **Žiadne G92/G10 pri dotyku.** Pracovné súradnice zostávajú, povrch je len stav nástroja (`surface_z`), preto sa program
+  nemení a História ani náhľad nepracujú s posunutými súradnicami.
+- **Aj `M5` zdvíha.** Program z CAM (dialekt „core“) nemá vlastné zdvihy.
+- **Alternatíva** (zamietnutá): dotyk makrom `TOUCH_OFF` v G-kóde z CAM. Znamená to iný G-kód pre každý stroj a nedá sa
+  použiť materiál z tabuľky.
+
+## Testy
+- `test/klippy/cnc_pierce_cycle.test` (dávkový režim, kontakt sa predpokladá).
+- `scripts/cnc_live_test.py pierce_cycle` na simulácii s virtuálnym plechom (`SIM_SHEET`): povrch, výška rezu, zdvih
+  na bezpečnú výšku, preskočenie dotyku, nový dotyk vo vzdialenosti, chyba bez plechu.
+- Reálny stroj sa nehýbe: všetko ide v simulácii.

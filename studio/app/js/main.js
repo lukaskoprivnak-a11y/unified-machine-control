@@ -674,6 +674,8 @@ function renderJobMsg(state) {
     const to = ((api.settings || {})[name] || {}).arc_ok_timeout || 3;
     showJobMsg('warn', t('msg_igniting'),
                t('msg_igniting_t').replace('{s}', to), '');
+  } else if (ok() && tl.cycle === 'touch') {
+    showJobMsg('warn', t('msg_touch'), t('msg_touch_t'), '');
   } else if (ok() && tl.phase === 'piercing') {
     showJobMsg('warn', t('msg_piercing'), t('msg_piercing_t'), '');
   } else if (state === 'held' || state === 'hold') {
@@ -846,7 +848,8 @@ function renderTool(ok) {
       ? [t('torch_on'), 'on'] : [t('torch_off'), '']);
     const [arc, arcc] = live(tl.arc_ok, (v) => v
       ? [t('yes'), 'ok'] : [t('no'), '']);
-    const phase = ok && tl.phase ? t('ph_' + tl.phase) : '–';
+    const phase = ok && tl.phase ? t(tl.cycle && tl.cycle !== 'cutting'
+      ? 'cy_' + tl.cycle : 'ph_' + tl.phase) : '–';
     if (!feature('arc_ok')) {
       // FluidNC: the torch is only switched, no Arc OK / THC / phases
       html = tile('torch', out, outc)
@@ -1268,6 +1271,17 @@ function renderSettings() {
       + infoRow(t('sp_cut_feed'), tl.cut_height_feed !== undefined
         ? Math.round(toUnits(tl.cut_height_feed)) + (settings.get('units')
           === 'in' ? ' in/min' : ' mm/min') : '–')
+      + infoRow(t('sp_cycle'), t(tl.touch ? 'sp_cycle_touch'
+        : 'sp_cycle_simple'))
+      + (tl.touch ? infoRow(t('sp_safe'), mm(tl.safe_height))
+        + infoRow(t('sp_touch_speed'), tl.touch_speed !== undefined
+          ? Math.round(toUnits(tl.touch_speed)) + (settings.get('units')
+            === 'in' ? ' in/min' : ' mm/min') : '–')
+        + infoRow(t('sp_switch'), mm(tl.switch_travel))
+        + infoRow(t('sp_skip'), tl.touch_skip_distance ? mm(
+          tl.touch_skip_distance) : t('sm_inactive'))
+        + infoRow(t('sp_touches'), (tl.touch_count || 0) + ' / '
+          + (tl.touch_skipped || 0)) : '')
       + infoRow(t('sp_arc_timeout'), tc.arc_ok_timeout !== undefined
         ? tc.arc_ok_timeout + ' s' : '–')
       + infoRow(t('thc'), t('sp_thc_later'))

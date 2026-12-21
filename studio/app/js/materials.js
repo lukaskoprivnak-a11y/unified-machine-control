@@ -28,7 +28,11 @@ export const FIELDS = [
   ['cut_height', 'mf_cut_height', 'mm', 1, true],
   ['arc_voltage', 'mf_arc_voltage', 'V', 0, false],
   ['kerf', 'mf_kerf', 'mm', 2, true],
-  ['air_bar', 'mf_air', 'bar', 1, false]];
+  ['air_bar', 'mf_air', 'bar', 1, false],
+  // Pierce cycle with touch-off (empty = the setting of the machine)
+  ['touch_speed', 'mf_touch_speed', 'mm/min', 0, true],
+  ['safe_height', 'mf_safe_height', 'mm', 1, true],
+  ['switch_travel', 'mf_switch_travel', 'mm', 1, true]];
 
 const FILTERS = ['all', 's235', 's355', 'ss', 'own'];
 const STEPS = [5, 10];
@@ -187,6 +191,16 @@ export class Materials {
       args.push('PIERCE_HEIGHT=' + num(m.pierce_height));
     }
     args.push('CUT_HEIGHT=' + num(m.cut_height), 'MATERIAL="' + name + '"');
+    // Feed, current and kerf are kept by the core for the interface; the
+    // pierce cycle takes the touch values (only the ones that are set)
+    for (const [k, a] of [['feed', 'CUT_FEED'], ['amps', 'AMPS'],
+      ['kerf', 'KERF'], ['touch_speed', 'TOUCH_SPEED'],
+      ['safe_height', 'SAFE_HEIGHT'], ['switch_travel', 'SWITCH_TRAVEL']]) {
+      if (m[k] !== null && m[k] !== undefined && m[k] !== ''
+          && Number(m[k]) >= 0 && !(a === 'TOUCH_SPEED' && !Number(m[k]))) {
+        args.push(a + '=' + num(m[k]));
+      }
+    }
     try {
       await c.api.gcode(args.join(' '));
       c.toast(t('mat_applied') + ': ' + m.name);

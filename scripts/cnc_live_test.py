@@ -481,6 +481,59 @@ def test_torch():
                      and res['fail_off'])
     return res
 
+def test_pierce_cycle():
+    """Pierce cycle with touch-off against the virtual sheet (SIM_SHEET)."""
+    res = {'test': 'pierce_cycle'}
+    gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90\nG0 Z20\nM400')
+    gcode('G10 L20 P1 Z0\nSIM_ARC FAIL=0')
+    # Virtual sheet: the head switch closes at machine Z 12, the tip is at
+    # the surface 1 mm higher (switch_travel)
+    gcode('SET_CNC_TOOL TOOL=torch TOUCH=1 SAFE_HEIGHT=10 TOUCH_SPEED=600'
+          ' SWITCH_TRAVEL=1 SKIP_DISTANCE=30 CUT_FEED=1200 PIERCE_HEIGHT=3.8'
+          ' CUT_HEIGHT=1.5 PIERCE_DELAY=0.3 MATERIAL="Steel 5 mm"')
+    gcode('SIM_SHEET Z=12 WARP=0')
+    gcode('G0 X100 Y100\nM3\nM400')
+    t = torch()
+    res['surface_z'] = t['surface_z']
+    res['cut_z'] = round(live_pos()[2], 3)
+    res['on'] = t['output'] == 1 and t['phase'] == 'cutting'
+    res['touch_count'] = t['touch_count']
+    gcode('M5\nM400')
+    res['lift_z'] = round(live_pos()[2], 3)
+    # The next pierce is 10 mm away: no touch
+    gcode('G0 X110 Y100\nM3\nM400')
+    t = torch()
+    res['skipped'] = t['touch_skipped']
+    res['touch_count_2'] = t['touch_count']
+    res['cut_z_2'] = round(live_pos()[2], 3)
+    gcode('M5\nM400')
+    # Far away: a new touch
+    gcode('G0 X400 Y100\nM3\nM400')
+    t = torch()
+    res['touch_count_3'] = t['touch_count']
+    gcode('M5\nM400')
+    # No sheet below: error, the torch stays off
+    gcode('SIM_SHEET OFF=1\nG0 X800 Y100')
+    res['no_sheet_error'] = ''
+    try:
+        gcode('M3\nM400')
+    except Exception as e:
+        res['no_sheet_error'] = str(e)[:120]
+    t = torch()
+    res['no_sheet_off'] = t['output'] == 0
+    gcode('SIM_SHEET OFF=1\nSET_CNC_TOOL TOOL=torch TOUCH=0 CUT_FEED=0')
+    wait_idle()
+    gcode('G10 L2 P1 X0 Y0 Z0')
+    res['ok'] = bool(res['on'] and abs(res['surface_z'] - 13) < 0.1
+                     and abs(res['cut_z'] - 14.5) < 0.1
+                     and abs(res['lift_z'] - 30) < 0.1
+                     and res['touch_count'] == 1 and res['skipped'] == 1
+                     and res['touch_count_2'] == 1
+                     and abs(res['cut_z_2'] - 14.5) < 0.1
+                     and res['touch_count_3'] == 2
+                     and res['no_sheet_error'] and res['no_sheet_off'])
+    return res
+
 PROBE_PIN = 'gpiochip0/gpio24'
 
 def set_probe_later(value, delay):
@@ -777,6 +830,7 @@ def test_mach3():
     return res
 
 TESTS = {'coords': test_coords,
+         'pierce_cycle': test_pierce_cycle,
          'program': test_program,
          'torch': test_torch,
          'probe': test_probe,
