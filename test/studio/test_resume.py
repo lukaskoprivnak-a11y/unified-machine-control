@@ -235,7 +235,8 @@ class LineTest(unittest.TestCase):
 
 class ModalTest(unittest.TestCase):
     def test_relative_mode_is_restored(self):
-        prog = 'G90\nG0 X0 Y0\nM3\nG91\nG1 X10 Y0 F500\nG1 X10 Y0\nG1 X10 Y0\nM5\n'
+        prog = ('G90\nG0 X0 Y0\nM3\nG91\nG1 X10 Y0 F500\nG1 X10 Y0\n'
+                'G1 X10 Y0\nM5\n')
         res = R.build_resume(prog, rec(prog, 'G1 X10 Y0', (15, 0, 0), 1),
                              'point')
         t = lines(res)
