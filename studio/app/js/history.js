@@ -63,6 +63,38 @@ export function dateToTs(value, endOfDay) {
   return x.getTime() / 1000;
 }
 
+// Weeks (Monday first) of a month as arrays of 7 day numbers or null
+export function monthGrid(year, month) {
+  const first = (new Date(year, month, 1).getDay() + 6) % 7;
+  const days = new Date(year, month + 1, 0).getDate();
+  const weeks = [];
+  let row = new Array(first).fill(null);
+  for (let d = 1; d <= days; d++) {
+    row.push(d);
+    if (row.length === 7) { weeks.push(row); row = []; }
+  }
+  if (row.length) { while (row.length < 7) row.push(null); weeks.push(row); }
+  return weeks;
+}
+const iso = (y, m, d) => y + '-' + String(m + 1).padStart(2, '0') + '-'
+  + String(d).padStart(2, '0');
+export function isoToText(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || '');
+  return m ? m[3] + '. ' + m[2] + '. ' + m[1] : '';
+}
+
+// Material with the thickness, once: the name often has it already
+// ("S235 10 mm"), then it is not repeated
+export function matText(name, thickness) {
+  const n = String(name || '');
+  const th = Number(thickness) || 0;
+  if (!n) return '–';
+  if (!th) return n;
+  const re = new RegExp('(^|[^\\d.,])' + String(th).replace('.', '[.,]')
+    + '\\s*mm', 'i');
+  return re.test(n) ? n : n + ' · ' + fmtNum(th, 1) + ' mm';
+}
+
 export class History {
   // ctx: api, esc, setHtml, toast, can, confirmBox, openKeypad, log, user()
   constructor(ctx) {
@@ -177,6 +209,8 @@ export class History {
       if (this.sub === 'cons') this.loadCons();
       else if (this.sub === 'summary') { await this.loadSummary(); this.render(); }
       else this.render();
+    } else if (a === 'pickdate') {
+      this.pickDate(b.dataset.k);
     } else if (a === 'period') {
       this.flt.period = b.dataset.p;
       this.load();
@@ -396,13 +430,81 @@ export class History {
       + '<label class="cam-f"><span>' + e(t('hist_result')) + '</span>'
       + '<select data-hk="result">' + res + '</select></label>'
       + '<label class="cam-f"><span>' + e(t('hist_from')) + '</span>'
-      + '<input type="date" data-hk="from" value="' + e(f.from) + '"></label>'
+      + this.dateBtn('from') + '</label>'
       + '<label class="cam-f"><span>' + e(t('hist_to')) + '</span>'
-      + '<input type="date" data-hk="to" value="' + e(f.to) + '"></label>'
+      + this.dateBtn('to') + '</label>'
       + '</div>'
       + (f.job ? '<p>' + e(t('hist_job_filter')) + ' <b>' + e(f.job)
         + '</b> <button class="b-dim" data-h="clearjob">'
         + e(t('hist_clear')) + '</button></p>' : '');
+  }
+
+  dateBtn(k) {
+    const v = this.flt[k];
+    return '<button type="button" class="hist-date' + (v ? '' : ' empty')
+      + '" data-h="pickdate" data-k="' + k + '">' + this.ctx.esc(v
+        ? isoToText(v) : t('hist_pick_date')) + '</button>';
+  }
+
+  // Calendar for touch screens (the native picker is missing in kiosks)
+  pickDate(k) {
+    const e = this.ctx.esc;
+    const cur = /^\d{4}-\d{2}-\d{2}$/.test(this.flt[k]) ? this.flt[k]
+      : null;
+    const base = cur ? new Date(cur + 'T00:00:00') : new Date();
+    let y = base.getFullYear();
+    let m = base.getMonth();
+    const loc = lang();
+    const wd = [1, 2, 3, 4, 5, 6, 7].map((d) => new Date(2024, 0, d)
+      .toLocaleDateString(loc, { weekday: 'short' }));
+    const box = document.createElement('div');
+    box.className = 'modal-back';
+    const draw = () => {
+      const title = new Date(y, m, 1).toLocaleDateString(loc,
+        { month: 'long', year: 'numeric' });
+      const today = new Date();
+      const grid = monthGrid(y, m).map((w) => '<tr>' + w.map((d) => {
+        if (!d) return '<td></td>';
+        const v = iso(y, m, d);
+        const cls = (v === cur ? 'sel ' : '') + (v === iso(today
+          .getFullYear(), today.getMonth(), today.getDate()) ? 'today' : '');
+        return '<td><button class="' + cls + '" data-d="' + v + '">' + d
+          + '</button></td>';
+      }).join('') + '</tr>').join('');
+      box.innerHTML = '<div class="modal hist-cal" role="dialog" '
+        + 'aria-modal="true"><div class="hist-cal-head">'
+        + '<button data-n="-1" aria-label="-">‹</button><b>' + e(title)
+        + '</b><button data-n="1" aria-label="+">›</button></div>'
+        + '<table><thead><tr>' + wd.map((x) => '<th>' + e(x) + '</th>')
+          .join('') + '</tr></thead><tbody>' + grid + '</tbody></table>'
+        + '<div class="row"><button class="grow" data-a="close">'
+        + e(t('cancel')) + '</button><button class="grow" data-a="clear">'
+        + e(t('hist_clear_date')) + '</button><button class="grow" '
+        + 'data-a="today">' + e(t('hist_today')) + '</button></div></div>';
+    };
+    const done = (v) => {
+      box.remove();
+      if (v === undefined) return;
+      this.flt[k] = v;
+      this.flt.period = 'custom';
+      this.load();
+    };
+    box.addEventListener('click', (ev) => {
+      const bt = ev.target.closest('button');
+      if (!bt) { if (ev.target === box) done(); return; }
+      if (bt.dataset.n) {
+        m += Number(bt.dataset.n);
+        if (m < 0) { m = 11; y--; } else if (m > 11) { m = 0; y++; }
+        draw();
+      } else if (bt.dataset.d) done(bt.dataset.d);
+      else if (bt.dataset.a === 'clear') done('');
+      else if (bt.dataset.a === 'today') {
+        const n = new Date();
+        done(iso(n.getFullYear(), n.getMonth(), n.getDate()));
+      } else if (bt.dataset.a === 'close') done();
+    });
+    draw();
+    document.body.appendChild(box);
   }
 
   r_runs() {
@@ -421,8 +523,7 @@ export class History {
         + e(fmtDate(r.start_ts)) + '</td><td>' + e(r.job_no || '–')
         + '</td><td>' + e(r.filename || '') + (r.parts ? '<br><span '
           + 'class="muted">' + e(r.parts) + '</span>' : '') + '</td><td>'
-        + e(r.material || '–') + (r.thickness ? ' · ' + fmtNum(r.thickness, 1)
-          + ' mm' : '') + '</td><td>' + fmtDur(r.duration_s)
+        + e(matText(r.material, r.thickness)) + '</td><td>' + fmtDur(r.duration_s)
         + (r.cut_s ? '<br><span class="muted">' + e(t('hist_cut_short')) + ' '
           + fmtDur(r.cut_s) + ' · ' + e(t('hist_idle_short')) + ' '
           + fmtDur(idle) + '</span>' : '') + '</td><td>' + (r.pieces || 0)
@@ -500,8 +601,7 @@ export class History {
           + e(r.job_no || t('hist_no_job')) + '</td><td>' + r.runs + '</td><td>'
           + fmtDur(r.duration_s) + '</td><td>' + fmtDur(r.cut_s) + '</td><td>'
           + (r.pieces || 0) + '</td><td>' + fmtNum((r.cut_len_mm || 0) / 1000,
-            2) + ' m</td><td>' + (r.materials || []).map((m) => e((m.material
-            || '–') + (m.thickness ? ' ' + fmtNum(m.thickness, 1) + ' mm' : '')
+            2) + ' m</td><td>' + (r.materials || []).map((m) => e(matText(m.material, m.thickness)
             + ' ×' + m.runs)).join('<br>') + '</td><td><div class="seg">'
           + '<button class="b-dim" data-h="job" data-job="' + e(r.job_no)
           + '"' + (r.job_no ? '' : ' disabled') + '>' + e(t('hist_job_runs'))

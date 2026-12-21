@@ -25,10 +25,10 @@ export function previewSvg(built, shape, esc) {
   const fs = big * 0.05;
   const X = (x) => x;
   const Y = (y) => h - y;
-  const vx = -m;
+  const vx = -m * 1.15 - fs * 1.5;
   const vy = -m * 0.55;
-  const vw = w + m * 1.5;
-  const vh = h + m * 1.45;
+  const vw = w + m * 0.5 - vx;
+  const vh = h + m * 1.05 + fs * 1.8 - vy;
   const out = [];
   out.push('<svg class="cam-shape-svg" xmlns="http://www.w3.org/2000/svg" '
     + 'viewBox="' + [vx, vy, vw, vh].map((v) => v.toFixed(2)).join(' ')
@@ -89,24 +89,52 @@ export function previewSvg(built, shape, esc) {
         f1(names[i]), 'middle');
     });
   }
-  // first hole of every kind of group: diameter and position
+  // first hole of every size: diameter on a leader line that points
+  // inwards, so that the labels never sit on top of each other
   const labelled = new Set();
+  const dash = (x1, y1, x2, y2) => dim.push('<line x1="' + x1.toFixed(2)
+    + '" y1="' + y1.toFixed(2) + '" x2="' + x2.toFixed(2) + '" y2="'
+    + y2.toFixed(2) + '" stroke-dasharray="3 3" stroke-width="0.6" ' + st
+    + '/>');
+  let slot = 0;
   (built.holeInfo || []).forEach((hi) => {
     if (hi.inner) return;
     const key = f1(hi.d);
     if (labelled.has(key)) return;
     labelled.add(key);
-    text(hi.x, Y(hi.y) + fs * 0.35, 'Ø' + key);
+    const r = hi.d / 2;
+    const sx = hi.x < cx ? 1 : -1;
+    const sy = hi.y < cy ? -1 : 1;       // up on the screen = -y
+    const x1 = hi.x + sx * r * 0.7071;
+    const y1 = Y(hi.y) + sy * r * 0.7071;
+    const len = fs * (1.6 + slot * 1.4);
+    const x2 = x1 + sx * len;
+    const y2 = y1 + sy * len;
+    line(x1, y1, x2, y2);
+    text(x2 + sx * fs * 0.2, y2 + (sy < 0 ? -fs * 0.25 : fs * 0.95),
+      'Ø' + key, sx > 0 ? 'start' : 'end');
+    slot += 1;
   });
+  // offset of the first hole of a corner/grid group from the edges: both
+  // dimension lines run outside the part, below and left of the overall
+  // size, with dashed extension lines from the hole
   const g0 = (shape.holes || []).find((g) => g.kind === 'corners'
     || g.kind === 'grid');
   const first = (built.holeInfo || []).find((q) => !q.inner);
   if (g0 && first) {
     const dyl = Y(first.y);
-    line(0, dyl, first.x, dyl);
-    text(first.x / 2, dyl - fs * 0.3, f1(first.x));
-    line(first.x, dyl, first.x, h);
-    text(first.x + fs * 0.3, (dyl + h) / 2, f1(first.y), 'start');
+    const yo = h + m * 1.05;
+    line(0, yo, first.x, yo);
+    line(0, yo - m * 0.12, 0, yo + m * 0.12);
+    line(first.x, yo - m * 0.12, first.x, yo + m * 0.12);
+    dash(first.x, dyl, first.x, yo);
+    text(first.x / 2, yo + fs * 1.15, f1(first.x));
+    const xo = -m * 1.15;
+    line(xo, dyl, xo, h);
+    line(xo - m * 0.12, dyl, xo + m * 0.12, dyl);
+    line(xo - m * 0.12, h, xo + m * 0.12, h);
+    dash(first.x, dyl, xo, dyl);
+    text(xo - fs * 0.4, (dyl + h) / 2, f1(first.y), 'middle', true);
   }
   out.push('<g stroke="var(--accent-text)" fill="var(--accent-text)" '
     + 'stroke-width="1">' + dim.join('') + '</g>');
