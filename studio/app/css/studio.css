@@ -491,6 +491,14 @@ button svg { flex-shrink: 0; }
 .pv-msg.warn b { color: var(--orange); }
 .pv-msg.bad { border-color: var(--red); background: var(--red-soft); }
 .pv-msg.bad b { color: var(--bad); }
+.resume-bar { top: 112px; align-items: center; }
+.resume-bar button { width: auto; padding: 0 16px; font-size: 16px;
+  height: 44px; }
+.rs-modal { width: min(640px, 94vw); max-height: 92vh; overflow: auto; }
+.rs-info > div { margin: 4px 0; }
+.rs-prep { margin: 10px 0; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--green, #2ecc71); }
+.rs-modal select { height: var(--btn-h, 48px); font-size: 16px; }
 .pv-hint { margin-top: 6px; color: var(--muted); font-size: 14px; }
 .pv-msg button { flex-shrink: 0; font-size: 20px; padding: 0; width: 44px; }
 .kp-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

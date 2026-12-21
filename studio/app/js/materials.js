@@ -192,9 +192,19 @@ export class Materials {
     this.saveList(list);
   }
 
-  async use() {
+  use() {
+    return this.apply(this.edit);
+  }
+
+  // Material of the table by its name (resume of an interrupted job)
+  applyByName(name) {
+    const m = this.list().find((x) => x.name === name);
+    if (!m) return Promise.resolve(false);
+    return this.apply(m).then(() => true);
+  }
+
+  async apply(m) {
     const c = this.ctx;
-    const m = this.edit;
     const tool = c.api.toolName();
     if (!m || !tool) return;
     if (c.jobRunning()) { c.toast(t('busy_job')); return; }

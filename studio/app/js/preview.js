@@ -34,6 +34,7 @@ export class Preview {
     this.zoom = 1;             // user zoom on top of the fit
     this.pan = [0, 0];         // user pan in px
     this.cur = -1;             // current segment index
+    this.marks = [];           // resume marks [{x, y, kind, label}]
     this.base = document.createElement('canvas');
     this.done = document.createElement('canvas');
     this.proj = null;          // projected segment ends (cached per view)
@@ -51,6 +52,11 @@ export class Preview {
     this.cur = -1;
     this.projKey = '';
     this.resetView();
+  }
+
+  setMarks(marks) {
+    this.marks = marks || [];
+    this.request();
   }
 
   setArea(xmax, ymax, offX, offY) {
@@ -263,7 +269,31 @@ export class Preview {
     this.drawArea(ctx, t, col);
     this.drawCurrentPart(ctx, t, col);
     this.drawOrigin(ctx, t, col);
+    this.drawMarks(ctx, t, col);
     this.drawTool(ctx, t, col);
+  }
+
+  // Resume point: the place where the machine stopped (cross) and where the
+  // continuation starts (diamond)
+  drawMarks(ctx, t, col) {
+    ctx.font = '13px "JetBrains Mono", monospace';
+    for (const m of this.marks) {
+      const [x, y] = this.pt(t, m.x, m.y, 0);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = m.kind === 'stop' ? '#ff9f1a' : '#2ecc71';
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.beginPath();
+      if (m.kind === 'stop') {
+        ctx.moveTo(x - 9, y - 9); ctx.lineTo(x + 9, y + 9);
+        ctx.moveTo(x + 9, y - 9); ctx.lineTo(x - 9, y + 9);
+      } else {
+        ctx.moveTo(x, y - 11); ctx.lineTo(x + 11, y);
+        ctx.lineTo(x, y + 11); ctx.lineTo(x - 11, y);
+        ctx.closePath();
+      }
+      ctx.stroke();
+      if (m.label) ctx.fillText(m.label, x + 15, y - 10);
+    }
   }
 
   pathSegs(ctx, t, from, to, cutOnly, rapidOnly) {

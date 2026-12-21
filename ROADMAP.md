@@ -32,7 +32,7 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 ## 2b. Etapa po História (rozpracované, kroky 1–8; každý krok ako -rc na VM, len simulácia)
 - [x] 1. Cyklus prepálenia (v0.4.0-rc.4): bezpečná výška, dotyk plávajúcej hlavy, výška prepálenia, čas prepálenia, výška rezu, rezný posuv, preskočenie dotyku.
 - [x] 2. Arc OK (v0.4.0-rc.5): pohyb až po Arc OK, opakovanie, pauza, strata oblúka s filtrom a zdvihom, zápis do Histórie, stav v UI.
-- [ ] 3. Pokračovanie po prerušení (pauza, strata oblúka, STOP, E-STOP).
+- [x] 3. Pokračovanie po prerušení (v0.4.0-rc.6): pauza, strata oblúka, STOP, E-STOP; späť po dráhe, od riadku/dielu, obnova modálneho stavu, náhľad bodu.
 - [ ] 4. Postprocesor `.cps` pre Fusion 360.
 - [ ] 5. Lepšie rozkladanie na plech (skutočný tvar, otáčanie, poradie rezov).
 - [ ] 6. Zvyšky plechu (knižnica).
@@ -48,3 +48,4 @@ Nič z toho sa nevydáva ako stabilné bez LuKovho „schvaľujem“.
 - [x] Prihlásenie trvalé (bez automatického odhlásenia), tlačidlo Prihlásiť, PIN pri akcii a dokončenie akcie.
 - [x] Materiály len pre Správcu („Na úpravu sa prihlás“).
 - [x] Tlačidlo napájania: vypnúť / reštartovať systém (root helper, simulácia na VM).
+- [x] Hlavička v úzkom okne (v0.4.0-rc.6): iba ikony Prihlásiť a napájanie.

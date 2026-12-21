@@ -23,6 +23,7 @@ import { SheetMap } from './sheetmap.js';
 import { PrinterPanel } from './printer.js';
 import { MillPanel } from './mill.js';
 import { PowerMenu } from './power.js';
+import { ResumePanel } from './resume.js';
 import { SetupWizard } from './setup.js';
 import { Boot } from './boot.js';
 import { initKiosk } from './kiosk.js';
@@ -50,6 +51,8 @@ let sheetMap = null;
 let printer = null;
 let mill = null;
 let power = null;
+let resume = null;
+let resumeStart = null;
 const store = new Store(api);
 initKiosk();       // kiosk: no pointer until a real mouse moves
 const access = new Access(store, api);
@@ -428,6 +431,7 @@ function renderLock(ok) {
   chip.classList.toggle('b-accent', loginBtn);
   chip.classList.toggle('b-dim', !loginBtn);
   chip.classList.toggle('role-login', loginBtn);
+  if (resume) resume.update();
   if (!ok) return;
 }
 
@@ -1719,6 +1723,9 @@ function bind() {
     const file = shownFile();
     if (!file) { log(t('pick_file'), 'err'); showToast(t('pick_file'));
                  return; }
+    startFile(file);
+  };
+  async function startFile(file) {
     if (!await edgeStartOk(file)) return;
     // work log: optional job number (cancel = do not start)
     if (!await workLog.askStart()) return;
@@ -1744,7 +1751,8 @@ function bind() {
         ui.jobError = { title: t('msg_start_err'), text };
         render();
       });
-  };
+  }
+  resumeStart = startFile;
   $('btn-pause').onclick = () => send(isCnc() ? 'CNC_HOLD' : 'PAUSE');
   $('btn-stop').onclick = () => send(isCnc() ? 'CNC_STOP'
     : 'CANCEL_PRINT');
@@ -1898,6 +1906,7 @@ function bind() {
   });
   $('hdr-role').onclick = (ev) => { ev.stopPropagation(); roleChipClick(); };
   $('hdr-power').onclick = (ev) => { ev.stopPropagation(); power.open(); };
+  $('resume-open').onclick = () => resume.open();
   $('hdr-map').onclick = async () => {
     if (await confirmBox(t('sm_off_q'))) send('SHEET_MAP_OFF');
   };
@@ -2079,6 +2088,15 @@ const ctx = { api, esc, setHtml, fmtTime, toUnits, fmtLen, positions, ready,
   jobRunning, selectFile, confirmBox, openKeypad, log, need,
   toast: (m) => showToast(m), unitName: () => settings.get('units') };
 power = new PowerMenu(ctx);
+resume = new ResumePanel(Object.assign({}, ctx, {
+  preview: { setMarks: (m) => preview.setMarks(m) },
+  showFile: (rel) => { if (ui.file !== rel) selectFile(rel); },
+  startFile: (f) => resumeStart(f),
+  homed: () => /x/i.test(String((api.status.toolhead || {}).homed_axes
+                                 || '')) && /y/i.test(String((
+    api.status.toolhead || {}).homed_axes || '')),
+  toolMaterial: () => (api.status[api.toolName()] || {}).material || '',
+  applyMaterial: (name) => materials.applyByName(name) }));
 files = new Files(Object.assign({}, ctx, { can: (a) => access.can(a) }));
 probe = new Probe(Object.assign({}, ctx, { can: (a) => access.can(a) }));
 updates = new Updates(Object.assign({}, ctx, {

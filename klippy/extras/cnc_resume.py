@@ -257,8 +257,12 @@ class CncResume:
             self._save()
         gcmd.respond_info("Position trusted")
     def get_status(self, eventtime=None):
-        rec = dict(self.record) if self.record else None
-        return {'available': rec is not None, 'record': rec,
+        # the live record changes ten times a second: it is only reported
+        # when no program runs (the host reads it with studio_resume)
+        rec = dict(self.record) if self.record and not self.active else None
+        return {'available': self.record is not None, 'record': rec,
+                'state': (self.record or {}).get('state', ''),
+                'reason': (self.record or {}).get('reason', ''),
                 'position_trusted': bool(self.trusted),
                 'running': bool(self.active)}
 
