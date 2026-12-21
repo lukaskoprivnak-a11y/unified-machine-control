@@ -92,6 +92,8 @@ Projekt je odvodený od Klippera, ktorý je pod licenciou **GNU GPL v3 (alebo no
 - **Stabilnú verziu (Latest) vydaj až na LuKovo výslovné „schvaľujem“.** Stabilná verzia zahrnie všetky zmeny od poslednej stabilnej (všetky -rc medzitým). Bez „schvaľujem“ nikdy nevydávaj ako Latest ani nepovyšuj rc na stabilnú.
 - CI pravidlá (nižšie v časti Git) platia ako doteraz.
 
+- **ROADMAP.md (LuKo, 2026-12-21, platí trvalo):** plán prác v koreni repozitára (po slovensky). Pri KAŽDOM vydaní (aj rc) a pri zmene plánu ho aktualizuj: odškrtni hotové, doplň novú verziu a dátum. Vydanie bez aktualizovaného ROADMAP.md nie je hotové.
+
 ## Testovacia inštancia na VM (Studio :8084) – po KAŽDOM vydaní
 - `http://192.168.1.170:8084/studio/` je vždy posledný release (Unimo Core v simulácii: plazmový stôl Manta M8P v2, simulovaná MCU, bez reálnej dosky). Starý FluidNC profil „board“ (Doberman) je zálohovaný v `/home/luko/projekty/fluidnc-zaloha/studio-8084-*` a čaká na Cascade/Doberman.
 - Po každom vydaní (tag + release) spusti **jeden príkaz**: `scripts/update-vm-studio.sh` (default `latest`, alebo `<tag>`; `rollback` = späť na predošlý tag, `status|start|stop`). Skript urobí git fetch tagu, worktree `~/unimo-vm-src`, build simulovanej MCU, Studio z `build-studio-release.sh` do `~/unimo-vm-studio` (predošlé v `.prev`), štart a overenie (verzia Studia, verzia Core, stav ready).
