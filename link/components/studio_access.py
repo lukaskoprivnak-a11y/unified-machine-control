@@ -85,6 +85,9 @@ OPERATOR_CALLS = {
     '/server/studio_access/status',
     # power menu (refuses itself while a job runs or the machine moves)
     '/server/studio_power/action', '/server/studio_power/status',
+    # resume of an interrupted job (the machine is started by the operator)
+    '/server/studio_resume/state', '/server/studio_resume/prepare',
+    '/server/studio_resume/clear', '/server/studio_resume/trust',
     # work log: recording hints, notes and "replaced" (deleting records,
     # the limits and the backup stay admin only)
     '/server/studio_history/prepare', '/server/studio_history/update',

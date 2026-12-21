@@ -839,6 +839,49 @@ def test_resume_estop():
     res['ok'] = all(v for k, v in res.items() if isinstance(v, bool))
     return res
 
+def test_resume_run():
+    """Interrupt a cut with STOP, build the continuation (back 10 mm) and
+    run it to the end: the torch lights again and the job completes."""
+    res = {'test': 'resume_run'}
+    gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90\nG0 Z20\nG0 X0 Y0\nM400')
+    gcode('SIM_ARC FAIL=0\nCNC_RESUME_CLEAR')
+    gcode('SET_CNC_TOOL TOOL=torch ARC_TIMEOUT=3 ARC_RETRIES=2 '
+          'PIERCE_HEIGHT=3.8 CUT_HEIGHT=1.5 PIERCE_DELAY=0.2')
+    job = ['G21 G90 G54', 'G0 X10 Y10', 'M3', 'G1 X150 Y10 F1500',
+           'G1 X150 Y60', 'M5', 'G0 X0 Y0']
+    start_job('resume_cut.gcode', job)
+    wait_torch(lambda t: t['phase'] == 'cutting', 15)
+    wait_for(lambda: live_pos()[0] > 70, 15)
+    gcode('CNC_STOP')
+    res['stopped'] = bool(wait_for(lambda: job_state() == 'cancelled', 15))
+    time.sleep(0.6)
+    st = api('GET', '/server/studio_resume/state')
+    res['available'] = bool(st['available']) and st['file_exists']
+    res['line'] = st.get('line') == 4
+    px = st['record']['work'][0]
+    r = api('POST', '/server/studio_resume/prepare',
+            {'mode': 'back', 'back_mm': 10})
+    res['file'] = r['file'] == '_resume/resume_cut_resume.gcode'
+    res['start_x'] = abs(r['start']['x'] - (px - 10)) < 0.2
+    res['torch'] = bool(r['torch'])
+    lines = r['text'].split('\n')
+    res['m5_first'] = 'M5' in lines[:3]
+    res['m3_present'] = 'M3' in lines
+    p0 = torch()['pierce_count']
+    api('POST', '/printer/print/start', {'filename': r['file']})
+    res['complete'] = bool(wait_for(lambda: job_state() == 'complete', 40))
+    res['relit'] = torch()['pierce_count'] - p0 == 1
+    wait_idle()
+    gcode('M400')
+    pos = live_pos()
+    res['at_end'] = abs(pos[0]) < 0.5 and abs(pos[1]) < 0.5
+    res['record_removed'] = bool(wait_for(
+        lambda: not resume_rec()['available'], 3))
+    wait_idle()
+    gcode('G10 L2 P1 X0 Y0 Z0')
+    res['ok'] = all(v for k, v in res.items() if isinstance(v, bool))
+    return res
+
 def sheet_z(x, y, z=20., warp=3., lo=(0., 0.), hi=(2700., 1300.)):
     # Same bowl as SIM_SHEET SHAPE=bowl in klippy/extras/sim_io.py
     u = (x - lo[0]) / (hi[0] - lo[0])
@@ -987,6 +1030,7 @@ def test_mach3():
 TESTS = {'coords': test_coords,
          'resume_record': test_resume_record,
          'resume_estop': test_resume_estop,
+         'resume_run': test_resume_run,
          'arc': test_arc,
          'pierce_cycle': test_pierce_cycle,
          'program': test_program,
