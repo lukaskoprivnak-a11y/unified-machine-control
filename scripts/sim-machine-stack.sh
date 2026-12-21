@@ -243,6 +243,10 @@ CONF
                 echo "admin_timeout: $SIM_ADMIN_TIMEOUT" \
                     >> "$SIM_DIR/config/moonraker.conf"
             fi
+            # A simulated stack never really shuts the computer down
+            if [ "$name" = studio_power ]; then
+                echo "simulate: True" >> "$SIM_DIR/config/moonraker.conf"
+            fi
             # Interface update of the test instance: its own runner
             if [ "$name" = unimo_update ] && [ "$MACHINE" = vm ]; then
                 printf '%s\n' \
