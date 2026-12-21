@@ -25,6 +25,23 @@
 # run time (material selection from the interface); refused while the
 # torch is on. A height of -1 disables that Z move.
 #
+# Arc OK (arc_ok_pin: current sensor on the work clamp through an isolated
+# module, or the contact of the source). Motion starts only after Arc OK.
+# If it does not come within arc_ok_timeout the torch goes off and the
+# ignition is repeated arc_retries more times (arc_retry_delay between
+# them); then the program pauses (feed hold, status pause_reason
+# 'no_arc'); resume tries again, stop cancels the job. A lost arc while
+# cutting (low for longer than arc_lost_filter, so a flicker does not
+# count) stops the feed, switches the torch off, lifts it by arc_lost_lift
+# mm and pauses ('arc_lost'). Resume lowers to the pierce height, ignites
+# again (same retries) and continues at the point of the interruption.
+#   arc_ok_timeout: 3.0     # [s]
+#   arc_retries: 2          # more ignition attempts after the first one
+#   arc_retry_delay: 1.0    # [s]
+#   arc_lost_filter: 0.1    # [s] 0 = react to the first drop
+#   arc_lost_lift: 15       # [mm] lift after a lost arc (0 = none)
+# SET_CNC_TOOL ARC_TIMEOUT= ARC_RETRIES= ... change them at run time.
+#
 # Pierce cycle with touch-off (touch: True, needs [cnc_probe] = the floating
 # head switch). M3 then runs: safe height -> slow touch with the floating
 # head (finds the sheet surface) -> surface = trip position + switch_travel
@@ -82,6 +99,14 @@ class CncTool:
         self.arc_ok_pin = config.get('arc_ok_pin', None)
         self.arc_ok_timeout = config.getfloat('arc_ok_timeout', 3.,
                                               above=0., maxval=30.)
+        self.arc_retries = config.getint('arc_retries', 2, minval=0,
+                                         maxval=10)
+        self.arc_retry_delay = config.getfloat('arc_retry_delay', 1.,
+                                               minval=0., maxval=30.)
+        self.arc_lost_filter = config.getfloat('arc_lost_filter', 0.1,
+                                               minval=0., maxval=5.)
+        self.arc_lost_lift = config.getfloat('arc_lost_lift', 15.,
+                                             minval=0., maxval=100.)
         self.pierce_delay = config.getfloat('pierce_delay', 0.5, minval=0.,
                                             maxval=10.)
         self.pierce_height = config.getfloat('pierce_height', None,
@@ -106,6 +131,11 @@ class CncTool:
         self.material = ''
         # Pierce cycle state
         self.cycle = ''         # current step of the pierce cycle
+        self.ignite_attempt = 0         # attempt number while igniting
+        self.ignite_fail_count = 0      # ignition attempts without Arc OK
+        self.pause_reason = ''          # 'no_arc' or 'arc_lost' while held
+        self.loss_timer = None
+        self.lift_z = None              # Z of the cut before the lift
         self.surface_z = None   # machine Z of the sheet surface (last touch)
         self.touch_xy = None    # machine X/Y of the last touch
         self.touch_count = self.touch_skipped = 0
@@ -154,12 +184,73 @@ class CncTool:
     # Arc OK
     def _arc_ok_event(self, eventtime, state):
         self.arc_ok = bool(state)
-        if not state and self.output and self.phase == 'cutting':
-            self.arc_lost_count += 1
-            self.last_error = "Arc lost"
-            gcode = self.printer.lookup_object('gcode')
-            gcode.respond_info("Arc lost - feed hold")
-            self.motion.request_hold()
+        if state:
+            if self.loss_timer is not None:
+                self.reactor.update_timer(self.loss_timer,
+                                          self.reactor.NEVER)
+            return
+        if not self.output or self.phase != 'cutting':
+            return
+        if self.arc_lost_filter <= 0.:
+            self._arc_lost()
+            return
+        # A flicker shorter than the filter is ignored
+        if self.loss_timer is None:
+            self.loss_timer = self.reactor.register_timer(
+                self._check_loss)
+        self.reactor.update_timer(self.loss_timer,
+                                  self.reactor.monotonic()
+                                  + self.arc_lost_filter)
+    def _check_loss(self, eventtime):
+        if (not self.arc_ok and self.output and self.phase == 'cutting'
+                and not self.motion.hold_requested):
+            self._arc_lost()
+        return self.reactor.NEVER
+    def _arc_lost(self):
+        self.arc_lost_count += 1
+        self.last_error = "Arc lost"
+        self.pause_reason = 'arc_lost'
+        gcode = self.printer.lookup_object('gcode')
+        gcode.respond_info("Arc lost - feed hold")
+        self.lift_z = None
+        self.motion.request_hold()
+        if self.arc_lost_lift > 0.:
+            self.reactor.register_timer(self._lift_when_stopped,
+                                        self.reactor.monotonic() + 0.02)
+    def _lift_when_stopped(self, eventtime):
+        # Wait for the standstill of the feed hold, then lift the torch
+        motion = self.motion
+        if not motion.hold_requested or self.pause_reason != 'arc_lost':
+            return self.reactor.NEVER
+        if not motion.standstill:
+            return eventtime + 0.02
+        try:
+            pos = list(motion.get_position())
+            _, zmax = self._z_limits()
+            z = min(zmax, pos[2] + self.arc_lost_lift)
+            if z > pos[2] + 1e-6:
+                self.lift_z = pos[2]
+                self._direct_z(z, wait=False)
+        except Exception:
+            logging.exception("cnc_tool: lift after lost arc failed")
+        return self.reactor.NEVER
+    def _direct_z(self, z, feed=None, wait=True):
+        # Z move that bypasses the feed hold logic of cnc_motion (used at a
+        # standstill, the path memory of the hold keeps its positions)
+        toolhead = self.printer.lookup_object('toolhead')
+        motion = self.motion
+        pos = list(motion.get_position())
+        zmin, zmax = self._z_limits()
+        pos[2] = min(max(z, zmin), zmax)
+        if feed is None:
+            speed = toolhead.get_max_velocity()[0]
+        else:
+            speed = feed / 60.
+        motion.check_move(motion.get_position(), pos, speed)
+        motion.next_transform.move(pos, speed)
+        if wait:
+            toolhead.wait_moves()
+            self.printer.lookup_object('gcode_move').reset_last_position()
     def _wait_arc_ok(self, start_time):
         # Returns True (arc OK), False (timeout) or 'held'
         if self.arc_ok_pin is None or self.batch:
@@ -179,28 +270,57 @@ class CncTool:
         return False
     def _ignite(self):
         toolhead = self.printer.lookup_object('toolhead')
+        gcode = self.printer.lookup_object('gcode')
+        attempts = 0
         while True:
             toolhead.wait_moves()
             self.motion.wait_while_held()
+            self.pause_reason = ''
             self.phase = 'igniting'
+            self.ignite_attempt = attempts + 1
             start = self._set_output(1)
             res = self._wait_arc_ok(start or 0.)
             if res == 'held':
                 # The hold switched the torch off: try again on resume
                 continue
-            if not res:
-                self._torch_off()
-                self.program_on = False
-                self.last_error = ("Arc OK not received within %.1f s"
-                                   % (self.arc_ok_timeout,))
-                raise self.printer.command_error(self.last_error)
-            self.pierce_count += 1
-            self.needs_relight = False
-            self.phase = 'piercing'
-            if self.pierce_delay:
-                toolhead.dwell(self.pierce_delay)
-            self.phase = 'cutting'
-            return
+            if res and res is not True:
+                res = False
+            if res:
+                self.pierce_count += 1
+                self.needs_relight = False
+                self.phase = 'piercing'
+                if self.pierce_delay:
+                    toolhead.dwell(self.pierce_delay)
+                    toolhead.wait_moves()
+                if (self.arc_ok_pin is not None and not self.batch
+                        and not self.arc_ok):
+                    # The arc went out while piercing: a failed attempt
+                    res = False
+                else:
+                    self.phase = 'cutting'
+                    self.ignite_attempt = 0
+                    return
+            self._torch_off()
+            self.ignite_fail_count += 1
+            attempts += 1
+            self.last_error = ("Arc OK not received within %.1f s (attempt"
+                               " %d of %d)" % (self.arc_ok_timeout, attempts,
+                                               self.arc_retries + 1))
+            if attempts <= self.arc_retries:
+                gcode.respond_info(self.last_error + " - trying again")
+                end = self.reactor.monotonic() + self.arc_retry_delay
+                eventtime = self.reactor.monotonic()
+                while eventtime < end and not self.motion.hold_requested:
+                    if self.printer.is_shutdown():
+                        raise self.printer.command_error(
+                            "Shutdown while igniting")
+                    eventtime = self.reactor.pause(eventtime + 0.05)
+                continue
+            # All attempts failed: pause, resume ignites again
+            attempts = 0
+            self.pause_reason = 'no_arc'
+            gcode.respond_info(self.last_error + " - paused")
+            self.motion.request_hold()
     def _move_z(self, z, feed=None):
         gcode = self.printer.lookup_object('gcode')
         move = 'G0 Z%.3f' % (z,) if feed is None else 'G1 Z%.3f F%.1f' % (
@@ -316,9 +436,23 @@ class CncTool:
         if not self.needs_relight or self.motion.hold_requested:
             return
         self.needs_relight = False
+        self.pause_reason = ''
         gcode = self.printer.lookup_object('gcode')
         gcode.respond_info("Relighting torch")
+        z_cut = self.lift_z
+        self.lift_z = None
+        if z_cut is not None:
+            # Lowered again to the pierce height above the point of the cut
+            self._direct_z(self._pierce_z_for(z_cut))
         self._ignite()
+        if z_cut is not None and self.cut_height is not None:
+            self._direct_z(z_cut, feed=self.cut_height_feed)
+    def _pierce_z_for(self, z_cut):
+        if self.pierce_height is None or self.cut_height is None:
+            return z_cut
+        if self.surface_z is not None:
+            return self.surface_z + self.pierce_height
+        return z_cut + (self.pierce_height - self.cut_height)
     # Events
     def _handle_hold(self):
         if self.output or self.phase in ('igniting', 'piercing', 'cutting'):
@@ -331,11 +465,17 @@ class CncTool:
         self.program_on = self.needs_relight = False
         self.phase = 'off'
         self.cycle = ''
+        self.pause_reason = ''
+        self.ignite_attempt = 0
+        self.lift_z = None
         self._forget_surface()
     def _handle_shutdown(self):
         # The MCU switches the relay off by itself (shutdown value 0)
         self.output = 0
         self.cycle = ''
+        self.pause_reason = ''
+        self.ignite_attempt = 0
+        self.lift_z = None
         self._forget_surface()
         self.program_on = self.needs_relight = False
         self.phase = 'off'
@@ -395,6 +535,20 @@ class CncTool:
                 if v is not None and v > 100.:
                     raise gcmd.error("SET_CNC_TOOL: height %.1f above 100 mm"
                                      % (v,))
+        self.arc_ok_timeout = gcmd.get_float('ARC_TIMEOUT',
+                                             self.arc_ok_timeout, above=0.,
+                                             maxval=30.)
+        self.arc_retries = gcmd.get_int('ARC_RETRIES', self.arc_retries,
+                                        minval=0, maxval=10)
+        self.arc_retry_delay = gcmd.get_float('ARC_RETRY_DELAY',
+                                              self.arc_retry_delay,
+                                              minval=0., maxval=30.)
+        self.arc_lost_filter = gcmd.get_float('ARC_LOST_FILTER',
+                                              self.arc_lost_filter,
+                                              minval=0., maxval=5.)
+        self.arc_lost_lift = gcmd.get_float('ARC_LOST_LIFT',
+                                            self.arc_lost_lift, minval=0.,
+                                            maxval=100.)
         self.touch = bool(gcmd.get_int('TOUCH', int(self.touch), minval=0,
                                        maxval=1))
         self.safe_height = gcmd.get_float('SAFE_HEIGHT', self.safe_height,
@@ -432,6 +586,15 @@ class CncTool:
                 'program_on': self.program_on,
                 'pierce_count': self.pierce_count,
                 'touch': self._touch_enabled(), 'cycle': self.cycle,
+                'ignite_attempt': self.ignite_attempt,
+                'ignite_attempts': self.arc_retries + 1,
+                'ignite_fail_count': self.ignite_fail_count,
+                'pause_reason': self.pause_reason,
+                'arc_ok_timeout': self.arc_ok_timeout,
+                'arc_retries': self.arc_retries,
+                'arc_retry_delay': self.arc_retry_delay,
+                'arc_lost_filter': self.arc_lost_filter,
+                'arc_lost_lift': self.arc_lost_lift,
                 'safe_height': self.safe_height,
                 'touch_speed': self.touch_speed,
                 'switch_travel': self.switch_travel,

@@ -95,6 +95,18 @@ export function matText(name, thickness) {
   return re.test(n) ? n : n + ' · ' + fmtNum(th, 1) + ' mm';
 }
 
+// Events of a run (lost arc, failed ignition) as a list with time and line
+export function eventsHtml(e, raw) {
+  let ev = [];
+  try { ev = raw ? JSON.parse(raw) : []; } catch (x) { ev = []; }
+  if (!ev.length) return '';
+  return '<div class="hist-events"><b>' + e(t('hist_d_events')) + '</b><ul>'
+    + ev.map((x) => '<li>' + e(new Date(x.ts * 1000).toLocaleTimeString(
+      lang()) + ' · ' + t('hist_ev_' + x.type) + (x.line ? ' · '
+      + t('hist_d_line').toLowerCase() + ' ' + x.line : '')) + '</li>')
+      .join('') + '</ul></div>';
+}
+
 export class History {
   // ctx: api, esc, setHtml, toast, can, confirmBox, openKeypad, log, user()
   constructor(ctx) {
@@ -561,6 +573,9 @@ export class History {
       + kv('hist_d_end', end) + kv('hist_d_arc', fmtDur(r.arc_s))
       + kv('hist_d_paused', fmtDur(r.paused_s)) + kv('hist_d_line', line)
       + kv('hist_d_machine', r.machine_type || '–')
+      + (r.arc_lost ? kv('hist_d_lost', String(r.arc_lost)) : '')
+      + (r.ignite_fails ? kv('hist_d_ignfail', String(r.ignite_fails)) : '')
+      + eventsHtml(e, r.events)
       + (r.detail ? kv('hist_d_detail', r.detail) : '')
       + (r.source === 'seed' ? kv('hist_d_source', t('hist_seed')) : '')
       + '</div><div class="cam-grid">'

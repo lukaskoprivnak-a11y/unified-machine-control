@@ -77,6 +77,13 @@ class SimIO:
         gcode.register_command('SIM_SHEET', self.cmd_SIM_SHEET,
                                desc=self.cmd_SIM_SHEET_help)
     def _handle_connect(self):
+        # The simulated inputs must work while a program waits inside M3
+        # (G-code mutex held): register them as realtime commands
+        machine = self.printer.lookup_object('machine', None)
+        motion = getattr(machine, 'motion', None)
+        if motion is not None:
+            motion.register_realtime_params('SIM_ARC', self.cmd_SIM_ARC)
+            motion.register_realtime_params('SIM_INPUT', self.cmd_SIM_INPUT)
         names = set(['mcu'])
         for pin in (self.arc_pin, self.sheet_probe_pin):
             if pin is not None:

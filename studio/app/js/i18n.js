@@ -707,6 +707,23 @@ const T = {
   // Job state messages
   close: ['Zavrieť', 'Close'],
   msg_igniting: ['Čakám na Arc OK…', 'Waiting for Arc OK…'],
+  msg_ign_try: ['Čakám na Arc OK… pokus {n} z {m}',
+                'Waiting for Arc OK… attempt {n} of {m}'],
+  msg_noarc: ['Arc OK neprišlo – pauza', 'No Arc OK – paused'],
+  msg_noarc_t: ['Zapálenie zlyhalo vo všetkých pokusoch, horák je vypnutý. '
+    + 'ŠTART skúsi zapáliť znova, STOP ukončí program.',
+    'Ignition failed in all attempts, the torch is off. START tries '
+    + 'again, STOP ends the program.'],
+  msg_arclost: ['Strata oblúka – pauza', 'Arc lost – paused'],
+  msg_arclost_t: ['Posuv sa zastavil, horák je vypnutý a zdvihnutý. ŠTART '
+    + 'ho spustí nadol, znova zapáli a pokračuje v rezaní od miesta '
+    + 'prerušenia, STOP ukončí program.', 'The feed stopped, the torch is '
+    + 'off and lifted. START lowers it, relights and continues the cut at '
+    + 'the point of the interruption, STOP ends the program.'],
+  sp_arc_retries: ['Pokusy zapálenia', 'Ignition attempts'],
+  sp_arc_filter: ['Filter straty oblúka', 'Arc loss filter'],
+  sp_arc_lift: ['Zdvih po strate oblúka', 'Lift after a lost arc'],
+  sp_ign_fails: ['Neúspešné zapálenia', 'Failed ignitions'],
   msg_igniting_t: ['Horák je zapnutý, čaká sa na signál zapálenia oblúka '
     + 'zo zdroja (max. {s} s).', 'The torch is on, waiting for the arc '
     + 'ignition signal from the source (max. {s} s).'],

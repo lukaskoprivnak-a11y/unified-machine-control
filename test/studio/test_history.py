@@ -422,5 +422,46 @@ class ToolPrefixTest(unittest.TestCase):
         self.assertAlmostEqual(r['arc_s'], 2.8)
 
 
+class ArcEventsTest(unittest.TestCase):
+    def test_lost_arc_and_failed_ignitions_become_events(self):
+        db = H.HistoryDB(':memory:')
+        t = H.RunTracker(db, machine_type='plasma')
+        t.status = {'cnc_tool torch': {'phase': 'off', 'arc_lost_count': 4,
+                                       'ignite_fail_count': 7}}
+        t.feed({'print_stats': {'state': 'printing'}}, now=100)
+        t.feed({'cnc_tool torch': {'ignite_fail_count': 9}}, now=101)
+        t.feed({'cnc_tool torch': {'arc_lost_count': 5, 'phase': 'held'}},
+               now=105)
+        t.feed({'print_stats': {'state': 'complete'}}, now=110)
+        r = db.get_run(1)
+        self.assertEqual(r['arc_lost'], 1)
+        self.assertEqual(r['ignite_fails'], 2)
+        ev = H.json.loads(r['events'])
+        self.assertEqual([e['type'] for e in ev],
+                         ['ignite_fail', 'ignite_fail', 'arc_lost'])
+        txt = H.events_text(r['events'])
+        self.assertIn('strata oblúka', txt)
+        self.assertIn('zapálenie zlyhalo', txt)
+        self.assertIn('Straty oblúka', H.csv_export([r]).split('\r\n')[0])
+
+    def test_old_database_gets_the_new_columns(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'h.sqlite3')
+            c = sqlite3.connect(path)
+            old = H.SCHEMA.replace(
+                "    source TEXT DEFAULT 'auto',\n    arc_lost INTEGER DEFAULT"
+                " 0,\n    ignite_fails INTEGER DEFAULT 0,\n    events TEXT"
+                " DEFAULT ''\n", "    source TEXT DEFAULT 'auto'\n")
+            self.assertNotIn('arc_lost', old)
+            c.executescript(old)
+            c.execute("INSERT INTO runs(start_ts, result) VALUES (1, 'done')")
+            c.commit()
+            c.close()
+            db = H.HistoryDB(path)
+            r = db.get_run(1)
+            self.assertIn('arc_lost', r)
+            self.assertEqual(r['arc_lost'], 0)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -937,3 +937,6 @@ html.no-cursor, html.no-cursor * { cursor: none !important; }
   background: var(--raised); }
 .hist-cal td button.today { outline: 2px solid var(--accent); }
 .hist-cal td button.sel { background: var(--accent); color: #fff; }
+
+.hist-events { grid-column: 1 / -1; }
+.hist-events ul { margin: 4px 0 0; padding-left: 20px; }

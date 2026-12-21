@@ -82,7 +82,10 @@ CREATE TABLE IF NOT EXISTS runs (
     total_lines INTEGER,
     note TEXT DEFAULT '',
     machine_type TEXT DEFAULT '',
-    source TEXT DEFAULT 'auto'
+    source TEXT DEFAULT 'auto',
+    arc_lost INTEGER DEFAULT 0,
+    ignite_fails INTEGER DEFAULT 0,
+    events TEXT DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS runs_start ON runs(start_ts);
 CREATE INDEX IF NOT EXISTS runs_job ON runs(job_no);
@@ -102,7 +105,7 @@ RUN_FIELDS = ('end_ts', 'duration_s', 'cut_s', 'arc_s', 'paused_s',
               'operator', 'job_no', 'filename', 'parts', 'pieces',
               'material', 'thickness', 'cut_len_mm', 'pierces', 'result',
               'detail', 'end_line', 'total_lines', 'note', 'machine_type',
-              'start_ts', 'source')
+              'start_ts', 'source', 'arc_lost', 'ignite_fails', 'events')
 
 
 # ------------------------------------------------------------ program
@@ -237,7 +240,18 @@ class HistoryDB:
                                     timeout=10)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
+        self._migrate()
         self.conn.commit()
+
+    def _migrate(self) -> None:
+        # Columns added after the first release (older files and snapshots)
+        have = {r[1] for r in self.conn.execute('PRAGMA table_info(runs)')}
+        for col, ddl in (('arc_lost', 'INTEGER DEFAULT 0'),
+                         ('ignite_fails', 'INTEGER DEFAULT 0'),
+                         ('events', "TEXT DEFAULT ''")):
+            if col not in have:
+                self.conn.execute('ALTER TABLE runs ADD COLUMN %s %s'
+                                  % (col, ddl))
 
     # settings
     def settings(self) -> Dict[str, Any]:
@@ -453,6 +467,7 @@ class HistoryDB:
         finally:
             c.close()
         self.conn.executescript(SCHEMA)
+        self._migrate()
         self.conn.commit()
         return int(n)
 
@@ -486,6 +501,8 @@ class RunTracker:
         self.load_program: Callable[[str], Optional[ProgramInfo]] = \
             lambda name: None
         self.tool_base = 0
+        self.base_lost = self.base_fail = 0
+        self.events: List[Dict[str, Any]] = []
 
     # ----------------------------------------------------- helpers
     def running(self) -> bool:
@@ -534,6 +551,10 @@ class RunTracker:
             f['end_line'] = self.info.line_at(pos) if not done \
                 else self.info.total_lines
             f['total_lines'] = self.info.total_lines
+        f['arc_lost'] = len([e for e in self.events if e['type'] == 'arc_lost'])
+        f['ignite_fails'] = len([e for e in self.events
+                                 if e['type'] == 'ignite_fail'])
+        f['events'] = json.dumps(self.events, ensure_ascii=False)
         if self._has_tool():
             n = max(0, int(self._tool().get('pierce_count', 0) or 0)
                     - self.tool_base)
@@ -556,6 +577,9 @@ class RunTracker:
         fn = str(ps.get('filename') or '')
         self.info = self.load_program(fn) if fn else None
         self.tool_base = int(tool.get('pierce_count', 0) or 0)
+        self.base_lost = int(tool.get('arc_lost_count', 0) or 0)
+        self.base_fail = int(tool.get('ignite_fail_count', 0) or 0)
+        self.events = []
         self.cur = {'start_ts': now, 'cut_s': 0., 'arc_s': 0.,
                     'paused_s': 0.}
         self.last_t = now
@@ -598,6 +622,8 @@ class RunTracker:
                 self.status.setdefault(k, {}).update(v)
         ps = self.status.get('print_stats', {})
         state = ps.get('state')
+        if self.cur is not None:
+            self._note_events(now)
         if self.cur is None:
             if state == 'printing':
                 self._start(now)
@@ -613,6 +639,21 @@ class RunTracker:
                 self._finish(now, 'estop', reason)
             else:
                 self._finish(now, 'error', reason)
+
+    def _note_events(self, now: float) -> None:
+        # Lost arcs and failed ignitions of the torch become run events
+        tool = self._tool()
+        pos = self.status.get('virtual_sdcard', {}).get('file_position')
+        line = self.info.line_at(pos) if self.info is not None else None
+        for key, attr, kind in (('arc_lost_count', 'base_lost', 'arc_lost'),
+                                ('ignite_fail_count', 'base_fail',
+                                 'ignite_fail')):
+            cnt = int(tool.get(key, 0) or 0)
+            base = getattr(self, attr)
+            for _ in range(max(0, cnt - base)):
+                self.events.append({'ts': now, 'type': kind, 'line': line})
+            if cnt > base:
+                setattr(self, attr, cnt)
 
     def shutdown(self, reason: str = '', estop: Optional[bool] = None,
                  now: Optional[float] = None) -> None:
@@ -650,7 +691,8 @@ CSV_HEAD = ['Začiatok', 'Koniec', 'Trvanie', 'Čas rezania', 'Prestoje',
             'Čas oblúka', 'Operátor', 'Zákazka', 'Program', 'Diely',
             'Kusov', 'Materiál', 'Hrúbka [mm]', 'Dĺžka rezu [m]',
             'Prepálení', 'Výsledok', 'Detail', 'Riadok programu',
-            'Riadkov programu', 'Poznámka']
+            'Riadkov programu', 'Straty oblúka', 'Neúspešné zapálenia',
+            'Udalosti', 'Poznámka']
 RESULT_SK = {'running': 'beží', 'completed': 'dokončené',
              'aborted': 'prerušené', 'estop': 'E-STOP', 'error': 'chyba',
              'interrupted': 'prerušené (výpadok)'}
@@ -669,6 +711,23 @@ def fmt_dur(sec: Optional[float]) -> str:
 
 def num_sk(v: float, digits: int = 2) -> str:
     return ('%.*f' % (digits, v)).replace('.', ',')
+
+
+EVENT_SK = {'arc_lost': 'strata oblúka', 'ignite_fail': 'zapálenie zlyhalo'}
+
+
+def events_text(raw: Any) -> str:
+    try:
+        ev = json.loads(raw) if raw else []
+    except ValueError:
+        return ''
+    out = []
+    for e in ev:
+        t = time.strftime('%H:%M:%S', time.localtime(e.get('ts') or 0))
+        ln = (' (riadok %s)' % e['line']) if e.get('line') else ''
+        out.append('%s %s%s' % (t, EVENT_SK.get(e.get('type'),
+                                                e.get('type')), ln))
+    return '; '.join(out)
 
 
 def csv_export(runs: List[Dict[str, Any]]) -> str:
@@ -695,6 +754,8 @@ def csv_export(runs: List[Dict[str, Any]]) -> str:
             r.get('detail') or '',
             r.get('end_line') if r.get('end_line') is not None else '',
             r.get('total_lines') if r.get('total_lines') is not None else '',
+            r.get('arc_lost') or 0, r.get('ignite_fails') or 0,
+            events_text(r.get('events')),
             r.get('note') or ''])
     return '﻿' + buf.getvalue()
 
@@ -761,7 +822,8 @@ class StudioHistory:
                                    'cnc_safety': None}
             for n in names:
                 if n.startswith('cnc_tool '):
-                    sub[n] = ['phase', 'pierce_count', 'material']
+                    sub[n] = ['phase', 'pierce_count', 'material', 'arc_lost_count',
+                              'ignite_fail_count']
             res = await kapis.subscribe_objects(sub, self._status)
             self.tracker.machine_type = ''
             try:

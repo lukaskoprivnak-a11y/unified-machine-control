@@ -30,8 +30,8 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - **Pred tým vrátiť v konfigu:** `estop_pin` na `^PC15` a `limit_pin` na `PE7`.
 
 ## 2b. Etapa po História (rozpracované, kroky 1–8; každý krok ako -rc na VM, len simulácia)
-- [~] 1. Cyklus prepálenia: bezpečná výška, dotyk plávajúcej hlavy, výška prepálenia, čas prepálenia, výška rezu, rezný posuv, preskočenie dotyku.
-- [ ] 2. Arc OK: pohyb až po Arc OK, opakovanie, strata oblúka počas rezu, zápis do Histórie.
+- [x] 1. Cyklus prepálenia (v0.4.0-rc.4): bezpečná výška, dotyk plávajúcej hlavy, výška prepálenia, čas prepálenia, výška rezu, rezný posuv, preskočenie dotyku.
+- [~] 2. Arc OK: pohyb až po Arc OK, opakovanie, pauza, strata oblúka s filtrom a zdvihom, zápis do Histórie, stav v UI.
 - [ ] 3. Pokračovanie po prerušení (pauza, strata oblúka, STOP, E-STOP).
 - [ ] 4. Postprocesor `.cps` pre Fusion 360.
 - [ ] 5. Lepšie rozkladanie na plech (skutočný tvar, otáčanie, poradie rezov).

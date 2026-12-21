@@ -460,15 +460,21 @@ def test_torch():
     gcode('CNC_STOP')
     res['stop_off'] = torch()['output'] == 0
     res['stop_state'] = job_state()
-    # No arc OK in a program: torch off, job stops with an error
+    # No arc OK in a program: retries, torch off, the job pauses; stop ends it
     wait_idle()
+    gcode('SET_CNC_TOOL TOOL=torch ARC_TIMEOUT=1 ARC_RETRIES=1'
+          ' ARC_RETRY_DELAY=0.3')
     gcode('SIM_ARC FAIL=1')
     start_job('torch_job3.gcode', TORCH_JOB)
-    res['fail_stopped'] = bool(wait_for(lambda: job_state() in (
-        'error', 'cancelled'), 15))
+    res['fail_stopped'] = bool(wait_torch(
+        lambda t: t['pause_reason'] == 'no_arc', 15))
     res['fail_off'] = torch()['output'] == 0
     res['fail_error'] = torch()['last_error']
-    gcode('SIM_ARC FAIL=0')
+    res['fail_attempts'] = torch()['ignite_fail_count']
+    gcode('CNC_STOP')
+    wait_for(lambda: job_state() in ('cancelled', 'error'), 10)
+    gcode('SIM_ARC FAIL=0\nSET_CNC_TOOL TOOL=torch ARC_TIMEOUT=3 ARC_RETRIES=2'
+          ' ARC_RETRY_DELAY=1')
     wait_idle()
     gcode('G10 L2 P1 X0 Y0 Z0')
     res['ok'] = bool(res['m3_on']
@@ -478,7 +484,7 @@ def test_torch():
                      and res['hold_off'] and res['hold_relit']
                      and res['complete'] and res['end_off']
                      and res['stop_off'] and res['fail_stopped']
-                     and res['fail_off'])
+                     and res['fail_off'] and res['fail_attempts'] >= 2)
     return res
 
 def test_pierce_cycle():
@@ -532,6 +538,70 @@ def test_pierce_cycle():
                      and abs(res['cut_z_2'] - 14.5) < 0.1
                      and res['touch_count_3'] == 2
                      and res['no_sheet_error'] and res['no_sheet_off'])
+    return res
+
+
+ARC_PIN = 'gpiochip0/gpio25'
+
+def test_arc():
+    """Arc OK: retries then pause, flicker filter, lost arc with lift and
+    resume at the point of the interruption."""
+    res = {'test': 'arc'}
+    gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90\nG0 Z20\nM400')
+    gcode('G10 L20 P1 Z0\nSIM_ARC FAIL=0')
+    gcode('SET_CNC_TOOL TOOL=torch ARC_TIMEOUT=1 ARC_RETRIES=2'
+          ' ARC_RETRY_DELAY=0.3 ARC_LOST_FILTER=0.4 ARC_LOST_LIFT=12'
+          ' PIERCE_HEIGHT=3.8 CUT_HEIGHT=1.5 PIERCE_DELAY=0.2')
+    # 1) no arc at the start: 3 attempts, torch off, pause, then resume
+    #    with a working arc ignites and the job completes
+    n0 = torch()['ignite_fail_count']
+    gcode('SIM_ARC FAIL=1')
+    start_job('arc_job1.gcode', TORCH_JOB)
+    res['paused_no_arc'] = wait_torch(
+        lambda t: t['pause_reason'] == 'no_arc', 15)
+    t = torch()
+    res['fails'] = t['ignite_fail_count'] - n0
+    res['off_while_paused'] = t['output'] == 0
+    res['state_paused'] = job_state() == 'paused'
+    gcode('SIM_ARC FAIL=0')
+    gcode('CNC_RESUME')
+    res['resumed'] = bool(wait_for(lambda: job_state() == 'complete', 30))
+    # 2) a flicker shorter than the filter does not stop the job
+    wait_idle()
+    start_job('arc_job2.gcode', TORCH_JOB)
+    wait_torch(lambda t: t['phase'] == 'cutting', 15)
+    lost0 = torch()['arc_lost_count']
+    gcode('SIM_INPUT PIN=%s VALUE=0' % ARC_PIN)
+    gcode('SIM_INPUT PIN=%s VALUE=1' % ARC_PIN)
+    time.sleep(0.8)
+    res['flicker_ignored'] = (torch()['arc_lost_count'] == lost0
+                              and job_state() == 'printing')
+    # 3) lost arc: hold, torch off, lift by 12 mm, pause; resume lowers,
+    #    relights and the job completes at the end of the cut
+    z_cut = live_pos()[2]
+    gcode('SIM_ARC LOSS=1')
+    res['lost_paused'] = wait_torch(
+        lambda t: t['pause_reason'] == 'arc_lost', 6)
+    res['lost_off'] = torch()['output'] == 0
+    lifted = wait_for(lambda: live_pos()[2] > z_cut + 11, 6)
+    res['lifted'] = bool(lifted)
+    gcode('CNC_RESUME')
+    res['relit'] = wait_torch(lambda t: t['phase'] == 'cutting'
+                              and t['output'] == 1, 15)
+    res['z_back'] = bool(wait_for(lambda: abs(live_pos()[2] - z_cut) < 0.2,
+                                  8))
+    res['lost_complete'] = bool(wait_for(lambda: job_state() == 'complete', 30))
+    res['lost_count'] = torch()['arc_lost_count'] - lost0
+    wait_idle()
+    gcode('SET_CNC_TOOL TOOL=torch ARC_TIMEOUT=3 ARC_RETRIES=2 '
+          'ARC_RETRY_DELAY=1 ARC_LOST_FILTER=0.1 ARC_LOST_LIFT=15')
+    gcode('G10 L2 P1 X0 Y0 Z0')
+    res['ok'] = bool(res['paused_no_arc'] and res['fails'] == 3
+                     and res['off_while_paused'] and res['state_paused']
+                     and res['resumed'] and res['flicker_ignored']
+                     and res['lost_paused'] and res['lost_off']
+                     and res['lifted'] and res['relit'] and res['z_back']
+                     and res['lost_complete'] and res['lost_count'] == 1)
     return res
 
 PROBE_PIN = 'gpiochip0/gpio24'
@@ -830,6 +900,7 @@ def test_mach3():
     return res
 
 TESTS = {'coords': test_coords,
+         'arc': test_arc,
          'pierce_cycle': test_pierce_cycle,
          'program': test_program,
          'torch': test_torch,

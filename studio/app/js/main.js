@@ -670,10 +670,17 @@ function renderJobMsg(state) {
   } else if (ps.state === 'error') {
     showJobMsg('bad', t('msg_job_err'), ps.message || tl.last_error,
                hintFor(ps.message || tl.last_error));
+  } else if (ok() && tl.pause_reason === 'no_arc') {
+    showJobMsg('bad', t('msg_noarc'), t('msg_noarc_t'), '');
+  } else if (ok() && tl.pause_reason === 'arc_lost') {
+    showJobMsg('bad', t('msg_arclost'), t('msg_arclost_t'), '');
   } else if (ok() && tl.phase === 'igniting') {
-    const to = ((api.settings || {})[name] || {}).arc_ok_timeout || 3;
-    showJobMsg('warn', t('msg_igniting'),
-               t('msg_igniting_t').replace('{s}', to), '');
+    const to = tl.arc_ok_timeout
+      || ((api.settings || {})[name] || {}).arc_ok_timeout || 3;
+    const n = tl.ignite_attempts || 1;
+    showJobMsg('warn', n > 1 ? t('msg_ign_try').replace('{n}',
+      tl.ignite_attempt || 1).replace('{m}', n) : t('msg_igniting'),
+    t('msg_igniting_t').replace('{s}', to), '');
   } else if (ok() && tl.cycle === 'touch') {
     showJobMsg('warn', t('msg_touch'), t('msg_touch_t'), '');
   } else if (ok() && tl.phase === 'piercing') {
@@ -862,8 +869,10 @@ function renderTool(ok) {
         + tile('arc_voltage', typeof tl.arc_voltage === 'number' && ok
           ? Math.round(tl.arc_voltage) + ' V' : '–')
         + tile('thc', t('thc_none'))
-        + tile('phase', phase) + tile('pierces', String(tl.pierce_count
-          || 0));
+        + tile('phase', phase + (tl.phase === 'igniting'
+          && tl.ignite_attempts > 1 ? ' ' + tl.ignite_attempt + '/'
+          + tl.ignite_attempts : ''))
+        + tile('pierces', String(tl.pierce_count || 0));
     }
     if (tl.last_error) {
       html += '<div class="tile tile-wide"><div '
@@ -1282,8 +1291,15 @@ function renderSettings() {
           tl.touch_skip_distance) : t('sm_inactive'))
         + infoRow(t('sp_touches'), (tl.touch_count || 0) + ' / '
           + (tl.touch_skipped || 0)) : '')
-      + infoRow(t('sp_arc_timeout'), tc.arc_ok_timeout !== undefined
-        ? tc.arc_ok_timeout + ' s' : '–')
+      + infoRow(t('sp_arc_timeout'), tl.arc_ok_timeout !== undefined
+        ? tl.arc_ok_timeout + ' s' : (tc.arc_ok_timeout !== undefined
+          ? tc.arc_ok_timeout + ' s' : '–'))
+      + infoRow(t('sp_arc_retries'), tl.ignite_attempts !== undefined
+        ? String(tl.ignite_attempts) : '–')
+      + infoRow(t('sp_arc_filter'), tl.arc_lost_filter !== undefined
+        ? Math.round(tl.arc_lost_filter * 1000) + ' ms' : '–')
+      + infoRow(t('sp_arc_lift'), mm(tl.arc_lost_lift))
+      + infoRow(t('sp_ign_fails'), String(tl.ignite_fail_count || 0))
       + infoRow(t('thc'), t('sp_thc_later'))
       + infoRow(t('pierces'), String(tl.pierce_count || 0))
       + infoRow(t('sp_lost'), String(tl.arc_lost_count || 0));
