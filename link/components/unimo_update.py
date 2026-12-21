@@ -105,7 +105,8 @@ class UnimoUpdate:
         if st.get('state') == 'running' and not self._alive(st.get('pid')):
             # The runner died without writing a result
             if time.time() - st.get('updated', 0) > 120:
-                st.update(state='failed', message='interrupted')
+                st.update(state='failed', message=(
+                    'Aktualizácia sa prerušila || Update interrupted'))
         return st
 
     @staticmethod
@@ -165,11 +166,11 @@ class UnimoUpdate:
             return ''      # the core is down: nothing is moving
         ps = (res.get('print_stats') or {}).get('state')
         if ps in ('printing', 'paused'):
-            return 'a job is running'
+            return 'beží úloha || a job is running'
         mr = res.get('motion_report') or {}
         vel = mr.get('live_velocity') or 0
         if vel and abs(vel) > 0.01:
-            return 'the machine is moving'
+            return 'stroj sa hýbe || the machine is moving'
         return ''
 
     # --------------------------------------------------------- handlers
@@ -251,7 +252,7 @@ class UnimoUpdate:
                 and time.time() - float(st.get('updated') or 0) > 20):
             self._write_state(state='failed', message=(
                 'Aktualizácia sa prerušila (proces skončil). Skontroluj '
-                'update.log; použi Vrátiť na predošlú verziu. / The update '
+                'update.log; použi Vrátiť na predošlú verziu. || The update '
                 'was interrupted (process gone), see update.log.'))
             return self._read_state()
         return st
@@ -285,7 +286,7 @@ class UnimoUpdate:
             raise RuntimeError(
                 'Chýba pomocník na root kroky alebo sudo pýta heslo. '
                 'Spusti raz na stroji (vypýta heslo a pomocníka '
-                'nainštaluje): %s / The root helper is missing or sudo '
+                'nainštaluje): %s || The root helper is missing or sudo '
                 'wants a password. Run once on the machine: %s'
                 % (hs['fix'], hs['fix']))
         env = dict(os.environ, UNIMO_UPDATE_STATE=self.state_dir,
@@ -299,10 +300,14 @@ class UnimoUpdate:
                      ) -> Dict[str, Any]:
         st = self._read_state()
         if st.get('state') == 'running':
-            raise self.server.error('An update is already running', 409)
+            raise self.server.error(
+                'Aktualizácia už beží || An update is already running', 409)
         why = await self._busy_reason()
         if why:
-            raise self.server.error('Update refused: %s' % (why,), 409)
+            sk, _, en = why.partition(' || ')
+            raise self.server.error(
+                'Aktualizácia odmietnutá: %s || Update refused: %s'
+                % (sk, en or sk), 409)
         self._write_state(state='running', kind=kind, tag=tag, percent=0,
                           phase='start', message='', started=time.time(),
                           pid=0, prev=st.get('prev', ''))
@@ -310,8 +315,11 @@ class UnimoUpdate:
             self._launch(args)
         except Exception as e:
             self._write_state(state='failed', message=str(e))
-            raise self.server.error('Cannot start the update: %s' % (e,),
-                                    500)
+            msg = str(e)
+            if ' || ' not in msg:
+                msg = ('Aktualizáciu sa nepodarilo spustiť: %s || Cannot '
+                       'start the update: %s' % (msg, msg))
+            raise self.server.error(msg, 500)
         return {'started': True, 'tag': tag}
 
     async def _handle_start(self, web_request: WebRequest
@@ -333,7 +341,9 @@ class UnimoUpdate:
         st = self._read_state()
         prev = st.get('prev', '')
         if parse_version(prev) is None:
-            raise self.server.error('No previous version known', 400)
+            raise self.server.error(
+                'Nie je známa predošlá verzia || No previous version known',
+                400)
         return await self._start(['--rollback'], prev, 'rollback')
 
 

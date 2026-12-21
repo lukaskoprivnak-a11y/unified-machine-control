@@ -52,7 +52,7 @@ v0.3.1-rc.3 existuje iba na test aktualizácie zo Studia (rc.2 → rc.3 → spä
 1. **Inštalátor v režime aktualizácie nevolá `sudo`** (zapína sa premennou `UNIMO_UPDATE_STATE`, ktorú nastaví aktualizátor, alebo `--update`). Balíky len skontroluje cez `dpkg-query` (ak sú všetky, `apt` sa nevolá), členstvo v skupinách len skontroluje, systémové súbory (služba jadra, nginx) len **porovná** s tým, čo by zapísal. Ak sa niečo líši alebo chýba, skončí s hláškou `UNIMO-NEEDS-ROOT: …`, ktorú UI zobrazí namiesto „code 1“.
 2. **Skutočné root kroky ide cez jedného pomocníka** `/usr/local/lib/unimo/unimo-root-helper` (vlastník root, používateľ ho nemôže upraviť). Podpríkazy sú pevné: `check`, `apt-install-base`, `enable-services`, `restart core|web|link`.
 3. **Pomocník nič nečíta, nespúšťa, nesourcuje ani nekopíruje zo žiadneho priečinka, kam môže zapisovať používateľ** (repozitár, `~/printer_data`, `/tmp`). Nečíta žiadny súbor. Zoznam balíkov a názvy služieb sú napísané priamo v ňom. **Nemá žiadny parameter s hodnotou** (ani verziu, ani cestu): v0.3.3 pôvodne mal podpríkaz na spustenie aktualizátora s verziou, ten sa odstránil – aktualizátor sa spúšťa ako bežný proces používateľa (`setsid`) a root nepotrebuje. Test `test/update/update_nosudo_test.sh` kontroluje, že v pomocníkovi nie je `source`, cesta ani druhý argument.
-4. **`/etc/sudoers.d/unimo`** (root, 0440, overené `visudo -c`) povoľuje používateľovi bez hesla **iba presné volania** `check`, `apt-install-base`, `enable-services`, `restart core`, `restart link`, `restart web`. Nič iné.
+4. **`/etc/sudoers.d/unimo`** (root, 0440, overené `visudo -c`) povoľuje používateľovi bez hesla **iba presné volania** `check`, `apt-install-base`, `enable-services`, `restart core`, `restart link`, `restart web`, `restart kiosk` (od v0.4.0-rc.1). Nič iné.
 5. **Reštart API servera (`restart link`) pomocník vykoná o 3 s neskôr** (`systemd-run --on-active=3`), a volá ho aktualizátor ako úplne posledný krok, až po zapísaní výsledku do `state.json`. Aktualizátor totiž beží v službe API servera, ktorú reštart ukončí. Ak sa proces napriek tomu preruší, stav „running“ bez živého procesu sa po 20 s prepíše na „zlyhalo“.
 6. Pomocníka a sudoers pravidlo nainštaluje **raz** bežná (ručná) inštalácia `./scripts/install-unimo.sh` (vypýta heslo) cez `scripts/install-root-helper.sh`. Tento skript (spustený s heslom) pomocníka jednorazovo skopíruje z checkoutu; potom už pomocník na checkout nesiaha.
 
@@ -65,3 +65,20 @@ v0.3.1-rc.3 existuje iba na test aktualizácie zo Studia (rc.2 → rc.3 → spä
 **Riziko.** Pomocník vie ako root nainštalovať balíky z pevného zoznamu, zapnúť dve pevné služby a reštartovať tri pevné služby. Kto ovláda účet používateľa, môže teda reštartovať Unimo a nainštalovať tieto balíky, nič viac. Ak sa zoznam balíkov v novej verzii rozšíri, treba pomocníka raz preinštalovať ručne (aktualizácia to povie).
 
 Test: `test/update/update_nosudo_test.sh` (sandbox, sudo ako shim, ktorý pýta heslo) beží v CI; na VM sa overil aj skutočný root pomocník s používateľom bez sudo hesla (povolené kroky prešli, všetko ostatné sudo odmietlo).
+
+## Reštart kiosku a hlásenia po slovensky (v0.4.0-rc.1)
+
+- **Pomocník v3** má nový pevný podpríkaz `restart kiosk` (reštartuje
+  `unimo-kiosk.service`, ak existuje; inak nerobí nič). Sudoers pravidlo ho
+  obsahuje, takže aktualizácia, ktorá prepíše obalový skript kiosku
+  (`install-kiosk.sh --wrapper-only`, bežný používateľský súbor), ho vie
+  bez hesla aj použiť. Pomocník stále nečíta žiadny súbor a nemá parameter
+  s hodnotou.
+- Starší pomocník (v2) tento podpríkaz nepozná: krok je „mäkký“, aktualizácia
+  **nezlyhá**, vypíše sa poznámka a nová verzia kiosku sa použije po reštarte
+  stroja. Na trvalé povolenie raz spusti `./scripts/install-unimo.sh --no-kiosk`
+  (vypýta heslo a pomocníka aj pravidlo nainštaluje znova).
+- **Hlásenia v rozhraní**: skripty a server zapisujú hlásenie ako
+  `slovensky || English`; Studio zobrazí len jazyk rozhrania (`loc()` v
+  `i18n.js`). Hlásenia bez značky ` || ` sa zobrazia tak, ako sú.
+- Úvodná obrazovka štartu: `docs/design/uvodna-obrazovka.md`.

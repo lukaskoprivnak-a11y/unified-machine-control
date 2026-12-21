@@ -4,7 +4,7 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //
-// Sub tabs: Import, Parts, Layout, Torch / nozzle, Export. Every sub tab
+// Sub tabs: Import, Shapes, Parts, Layout, Torch / nozzle, Export. Every sub tab
 // has a Back button (the first one goes back to the Run tab). The
 // program is only saved; it is never started from here. Geometry work
 // is in cam-*.js (no DOM, unit tested).
@@ -14,9 +14,14 @@ import { nest } from './cam-nest.js';
 import { buildCuts, toGcode, cutLength, DEFAULT_TORCH } from './cam-post.js';
 import { orientationChart } from './cut-chart.js';
 import * as G from './cam-geom.js';
+import { buildShape, defaultShape, defaultHoleGroup, SHAPE_TYPES,
+  HOLE_KINDS, shapeName } from './cam-shapes.js';
+import { previewSvg } from './cam-shape-view.js';
 
 const $ = (id) => document.getElementById(id);
-const SUBS = ['import', 'parts', 'nest', 'torch', 'export'];
+const SUBS = ['import', 'shapes', 'parts', 'nest', 'torch', 'export'];
+const SHAPES_KEY = 'prep_shapes';
+const INT_FIELDS = new Set(['n', 'nx', 'ny', 'qty']);
 const PROJECT_KEY = 'unimo_prepare_project';
 const TORCH_KEY = 'prep_torch';
 const TORCH_VERSION = 1;
@@ -45,6 +50,9 @@ export class Prepare {
     this.torch = Object.assign({}, DEFAULT_TORCH);
     this.result = null;
     this.fname = 'unimo-cam';
+    this.shape = defaultShape('rect');
+    this.shapeEdit = null;
+    this.tname = '';
     this.restore();
     const root = $('view-prepare');
     root.addEventListener('click', (ev) => this.click(ev));
@@ -69,7 +77,7 @@ export class Prepare {
       localStorage.setItem(PROJECT_KEY, JSON.stringify({
         units: this.units,
         sheet: this.sheet, material: this.material, nozzle: this.nozzle,
-        torch: this.torch, fname: this.fname }));
+        torch: this.torch, fname: this.fname, shape: this.shape }));
     } catch (e) { /* storage full or blocked: the project stays in memory */ }
   }
 
@@ -83,6 +91,9 @@ export class Prepare {
         nozzle: s.nozzle || '', fname: s.fname || 'unimo-cam' });
       Object.assign(this.sheet, s.sheet || {});
       Object.assign(this.torch, s.torch || {});
+      if (s.shape && SHAPE_TYPES.includes(s.shape.type)) {
+        this.shape = Object.assign(defaultShape(s.shape.type), s.shape);
+      }
     } catch (e) { /* damaged data: start empty */ }
   }
 
@@ -138,7 +149,9 @@ export class Prepare {
     else if (a === 'clear') this.clearAll(); else if (a === 'nozzle-add') this.addNozzle();
     else if (a === 'extra-add') this.addExtra();
     else if (a === 'extra-rm') this.rmExtra(Number(b.dataset.i));
-    else if (a === 'download') this.download();
+    else if (a.startsWith('sh-') || a === 'num' || a === 'edit-part') {
+      this.clickShape(a, b);
+    } else if (a === 'download') this.download();
     else if (a === 'save') this.upload(false);
     else if (a === 'save-open') this.upload(true);
   }
@@ -152,6 +165,7 @@ export class Prepare {
     }
     const k = el.dataset.k;
     if (!k) return;
+    if (k === 'tname') { this.tname = el.value.slice(0, 40); return; }
     const v = el.type === 'checkbox' ? el.checked : el.value;
     if (k.startsWith('qty:')) {
       this.parts[Number(k.slice(4))].qty = Math.max(1, Math.floor(+v) || 1);
@@ -257,6 +271,284 @@ export class Prepare {
     p.extra.splice(i, 1);
     await this.saveProfile(p);
     this.render();
+  }
+
+
+  // ---- parametric shapes (Tvary) --------------------------------------
+  thickness() {
+    const m = this.mat();
+    return m ? Number(m.thickness) || 0 : 0;
+  }
+
+  built() {
+    return buildShape(this.shape, { thickness: this.thickness() });
+  }
+
+  shapeChanged() {
+    this.save();
+    this.render();
+  }
+
+  getPath(path) {
+    return path.split('.').reduce((o, k) => (o == null ? o : o[k]),
+      this.shape);
+  }
+
+  setPath(path, v) {
+    const ks = path.split('.');
+    const last = ks.pop();
+    const o = ks.reduce((q, k) => q[k], this.shape);
+    o[last] = v;
+  }
+
+  shapeTemplates() {
+    const v = this.ctx.store.get(SHAPES_KEY, null);
+    return v && v.v === 1 && Array.isArray(v.list) ? v.list : [];
+  }
+
+  async saveTemplates(list) {
+    try { await this.ctx.store.set(SHAPES_KEY, { v: 1, list }); } catch (e) {
+      this.ctx.log('!! ' + e.message);
+    }
+  }
+
+  clickShape(a, b) {
+    const d = b.dataset;
+    const S = this.shape;
+    if (a === 'sh-type') {
+      this.shape = d.type === 'square'
+        ? Object.assign(defaultShape('rect'), { sq: true, w: 100 })
+        : defaultShape(d.type);
+      this.shapeEdit = null;
+      this.shapeChanged();
+    } else if (a === 'num') {
+      const path = d.path;
+      const cur = this.getPath(path);
+      const label = t(d.label);
+      this.ctx.openKeypad({ label, title: label, hint: d.unit || '',
+        anchor: b, units: false,
+        start: cur === null || cur === undefined ? '0' : String(cur),
+        onOk: (v) => {
+          const last = path.split('.').pop();
+          this.setPath(path, INT_FIELDS.has(last) ? Math.max(1,
+            Math.round(v)) : Math.round(v * 1000) / 1000);
+          this.shapeChanged();
+        } });
+    } else if (a === 'sh-sq') {
+      S.sq = !S.sq;
+      this.shapeChanged();
+    } else if (a === 'sh-mode') {
+      S.mode = d.mode;
+      this.shapeChanged();
+    } else if (a === 'sh-corner') {
+      S.corner = S.corner || { kind: 'sharp', size: 10 };
+      S.corner.kind = d.kind;
+      this.shapeChanged();
+    } else if (a === 'sh-hole-add') {
+      S.holes.push(defaultHoleGroup(d.kind));
+      this.shapeChanged();
+    } else if (a === 'sh-hole-rm') {
+      S.holes.splice(Number(d.i), 1);
+      this.shapeChanged();
+    } else if (a === 'sh-hole-center') {
+      const g = S.holes[Number(d.i)];
+      g.cx = g.cx === null ? 0 : null;
+      g.cy = g.cx === null ? null : 0;
+      this.shapeChanged();
+    } else if (a === 'sh-add') this.addShape();
+    else if (a === 'sh-cancel') {
+      this.shapeEdit = null;
+      this.shapeChanged();
+    } else if (a === 'edit-part') {
+      const p = this.parts[Number(d.i)];
+      if (!p || !p.shape) return;
+      this.shape = JSON.parse(JSON.stringify(p.shape));
+      this.shape.qty = p.qty || 1;
+      this.shapeEdit = Number(d.i);
+      this.go('shapes');
+    } else if (a === 'sh-tpl-save') this.saveTemplate();
+    else if (a === 'sh-tpl-load') {
+      const tpl = this.shapeTemplates()[Number(d.i)];
+      if (!tpl) return;
+      this.shape = JSON.parse(JSON.stringify(tpl.shape));
+      this.shapeEdit = null;
+      this.shapeChanged();
+    } else if (a === 'sh-tpl-rm') {
+      const list = this.shapeTemplates().slice();
+      list.splice(Number(d.i), 1);
+      this.saveTemplates(list).then(() => this.render());
+    }
+  }
+
+  addShape() {
+    const r = this.built();
+    if (!r.part) return;
+    const part = r.part;
+    if (this.shapeEdit !== null && this.parts[this.shapeEdit]) {
+      this.parts[this.shapeEdit] = part;
+      this.shapeEdit = null;
+    } else {
+      // a unique name when the same shape is added again
+      let name = part.name;
+      for (let k = 2; this.parts.some((q) => q.name === name); k++) {
+        name = part.name + '_' + k;
+      }
+      part.name = name;
+      this.parts.push(part);
+    }
+    this.ctx.toast(f('cam_sh_added', { n: part.name }));
+    this.dirty();
+  }
+
+  async saveTemplate() {
+    const name = (this.tname || '').trim() || shapeName(this.shape);
+    const list = this.shapeTemplates().filter((x) => x.name !== name);
+    list.push({ name, shape: JSON.parse(JSON.stringify(this.shape)) });
+    await this.saveTemplates(list);
+    this.tname = '';
+    this.ctx.toast(f('cam_sh_tpl_saved', { n: name }));
+    this.render();
+  }
+
+  numBtn(path, label, unit) {
+    const v = this.getPath(path);
+    const e = this.ctx.esc;
+    return '<button class="cam-num" data-cam="num" data-path="'
+      + e(path) + '" data-label="' + e(label) + '" data-unit="'
+      + e(unit || '') + '"><span>' + e(t(label)) + '</span><b>'
+      + e(v === null || v === undefined ? t('cam_sh_auto') : String(v))
+      + '</b>' + (unit ? '<i>' + e(unit) + '</i>' : '') + '</button>';
+  }
+
+  segBtns(act, items, cur, attr) {
+    const e = this.ctx.esc;
+    return '<div class="seg">' + items.map(([val, label]) => '<button '
+      + 'data-cam="' + act + '" data-' + attr + '="' + e(val) + '"'
+      + (val === cur ? ' class="sel"' : '') + '>' + e(t(label))
+      + '</button>').join('') + '</div>';
+  }
+
+  holeFields(g, i) {
+    const p = 'holes.' + i + '.';
+    const n = (k, l, u) => this.numBtn(p + k, l, u);
+    switch (g.kind) {
+      case 'corners': return n('d', 'cam_sh_f_hd', 'mm')
+        + n('off', 'cam_sh_f_off', 'mm');
+      case 'grid': return n('d', 'cam_sh_f_hd', 'mm')
+        + n('nx', 'cam_sh_f_nx') + n('ny', 'cam_sh_f_ny')
+        + n('px', 'cam_sh_f_px', 'mm') + n('py', 'cam_sh_f_py', 'mm')
+        + n('x0', 'cam_sh_f_x0', 'mm') + n('y0', 'cam_sh_f_y0', 'mm');
+      case 'circle': return n('d', 'cam_sh_f_hd', 'mm')
+        + n('n', 'cam_sh_f_n') + n('pcd', 'cam_sh_f_pcd', 'mm')
+        + n('a0', 'cam_sh_f_a0', '°')
+        + '<button class="b-dim" data-cam="sh-hole-center" data-i="' + i
+        + '">' + this.ctx.esc(g.cx === null ? t('cam_sh_center_own')
+          : t('cam_sh_center_auto')) + '</button>'
+        + (g.cx === null ? '' : n('cx', 'cam_sh_f_cx', 'mm')
+          + n('cy', 'cam_sh_f_cy', 'mm'));
+      case 'single': return n('d', 'cam_sh_f_hd', 'mm')
+        + n('x', 'cam_sh_f_x', 'mm') + n('y', 'cam_sh_f_y', 'mm');
+      default: return n('len', 'cam_sh_f_len', 'mm')
+        + n('w', 'cam_sh_f_sw', 'mm') + n('x', 'cam_sh_f_x', 'mm')
+        + n('y', 'cam_sh_f_y', 'mm') + n('ang', 'cam_sh_f_ang', '°');
+    }
+  }
+
+  r_shapes() {
+    const e = this.ctx.esc;
+    const S = this.shape;
+    const types = [['circle', 'cam_sh_circle'], ['ring', 'cam_sh_ring'],
+      ['rect', 'cam_sh_rect'], ['square', 'cam_sh_square'],
+      ['triangle', 'cam_sh_triangle'], ['flange', 'cam_sh_flange']];
+    const curType = S.type === 'rect' && S.sq ? 'square' : S.type;
+    let main = '';
+    let pre = '';
+    if (S.type === 'circle') main = this.numBtn('d', 'cam_sh_f_d', 'mm');
+    else if (S.type === 'ring') {
+      main = this.numBtn('d', 'cam_sh_f_d', 'mm')
+        + this.numBtn('di', 'cam_sh_f_di', 'mm');
+    } else if (S.type === 'rect') {
+      main = this.numBtn('w', S.sq ? 'cam_sh_f_side' : 'cam_sh_f_w', 'mm')
+        + (S.sq ? '' : this.numBtn('h', 'cam_sh_f_h', 'mm'));
+    } else if (S.type === 'triangle') {
+      pre = this.segBtns('sh-mode', [['right', 'cam_sh_tri_right'],
+        ['general', 'cam_sh_tri_general']], S.mode, 'mode');
+      main = (S.mode === 'general'
+          ? this.numBtn('a', 'cam_sh_f_sa', 'mm')
+            + this.numBtn('b', 'cam_sh_f_sb', 'mm')
+            + this.numBtn('c', 'cam_sh_f_sc', 'mm')
+          : this.numBtn('a', 'cam_sh_f_la', 'mm')
+            + this.numBtn('b', 'cam_sh_f_lb', 'mm'));
+    } else {
+      main = this.numBtn('d', 'cam_sh_f_d', 'mm')
+        + this.numBtn('di', 'cam_sh_f_di', 'mm')
+        + this.numBtn('pcd', 'cam_sh_f_pcd', 'mm')
+        + this.numBtn('n', 'cam_sh_f_n')
+        + this.numBtn('hd', 'cam_sh_f_hd', 'mm')
+        + this.numBtn('a0', 'cam_sh_f_a0', '°');
+    }
+    let corner = '';
+    if (S.type === 'rect' || S.type === 'triangle') {
+      const k = S.corner || { kind: 'sharp', size: 10 };
+      corner = '<h4>' + e(t('cam_sh_corners')) + '</h4>'
+        + this.segBtns('sh-corner', [['sharp', 'cam_sh_c_sharp'],
+          ['round', 'cam_sh_c_round'], ['chamfer', 'cam_sh_c_chamfer']],
+        k.kind, 'kind')
+        + (k.kind === 'sharp' ? '' : '<div class="cam-nums">'
+          + this.numBtn('corner.size', k.kind === 'round'
+            ? 'cam_sh_f_r' : 'cam_sh_f_chamfer', 'mm') + '</div>');
+    }
+    const groups = S.holes.map((g, i) => '<div class="cam-hg"><div '
+      + 'class="row-between"><b>' + e(t('cam_sh_h_' + g.kind)) + '</b>'
+      + '<button class="b-dim" data-cam="sh-hole-rm" data-i="' + i + '">'
+      + e(t('cam_remove')) + '</button></div><div class="cam-nums">'
+      + this.holeFields(g, i) + '</div></div>').join('');
+    const addBtns = HOLE_KINDS.filter((k) => !((S.type === 'circle'
+      || S.type === 'ring' || S.type === 'flange') && k === 'corners'))
+      .map((k) => '<button class="b-dim" data-cam="sh-hole-add" '
+        + 'data-kind="' + k + '">+ ' + e(t('cam_sh_h_' + k)) + '</button>')
+      .join('');
+    const r = this.built();
+    const warns = (r.error ? [{ key: r.error.key, args: r.error.args }]
+      : []).concat(r.warnings);
+    const tpls = this.shapeTemplates().map((x, i) => '<li><span>'
+      + e(x.name) + '</span><span class="seg"><button class="b-dim" '
+      + 'data-cam="sh-tpl-load" data-i="' + i + '">' + e(t('cam_sh_tpl_load'))
+      + '</button><button class="b-dim" data-cam="sh-tpl-rm" data-i="' + i
+      + '">' + e(t('cam_remove')) + '</button></span></li>').join('');
+    const editing = this.shapeEdit !== null && this.parts[this.shapeEdit];
+    return '<h3>' + e(t('cam_sh_h')) + '</h3>'
+      + this.segBtns('sh-type', types, curType, 'type')
+      + '<div class="cam-sh"><div class="cam-sh-in">' + pre
+      + '<div class="cam-nums">' + main
+      + this.numBtn('qty', 'cam_sh_f_qty') + '</div>'
+      + (S.type === 'rect' ? '<div class="seg"><button data-cam="sh-sq"'
+        + (S.sq ? ' class="sel"' : '') + '>' + e(t('cam_sh_square_lock'))
+        + '</button></div>' : '')
+      + corner
+      + '<h4>' + e(t('cam_sh_holes')) + '</h4>' + groups
+      + '<div class="seg cam-hadd">' + addBtns + '</div>'
+      + '</div><div class="cam-sh-view">'
+      + (r.part ? previewSvg(r, S, e) : '<p class="cam-err">'
+        + e(t('cam_sh_nopreview')) + '</p>')
+      + (r.part ? '<p class="muted">' + e(f('cam_sh_info', {
+        w: r.part.bb.w.toFixed(1), h: r.part.bb.h.toFixed(1),
+        holes: r.holeInfo.filter((q) => !q.inner).length,
+        a: (r.part.area / 100).toFixed(1) })) + '</p>' : '')
+      + this.warnList(warns) + '</div></div>'
+      + '<div class="seg cam-sh-act"><button class="b-accent" '
+      + 'data-cam="sh-add"' + (r.part ? '' : ' disabled') + '>'
+      + e(editing ? t('cam_sh_save_edit') : t('cam_sh_add')) + '</button>'
+      + (editing ? '<button class="b-dim" data-cam="sh-cancel">'
+        + e(t('cancel')) + '</button>' : '') + '</div>'
+      + '<p class="muted">' + e(t('cam_sh_note')) + '</p>'
+      + '<h3>' + e(t('cam_sh_tpl_h')) + '</h3>'
+      + '<div class="cam-extra"><input data-k="tname" maxlength="40" '
+      + 'placeholder="' + e(t('cam_sh_tpl_name')) + '" value="'
+      + e(this.tname) + '"><button class="b-dim" data-cam="sh-tpl-save">'
+      + e(t('cam_sh_tpl_save')) + '</button></div>'
+      + (tpls ? '<ul class="cam-files">' + tpls + '</ul>'
+        : '<p class="muted">' + e(t('cam_sh_tpl_none')) + '</p>');
   }
 
   // ---- computation ---------------------------------------------------
@@ -399,7 +691,9 @@ export class Prepare {
       + '<td>' + p.holes.length + '</td>'
       + '<td><input type="number" min="1" step="1" class="cam-qty" '
       + 'data-k="qty:' + i + '" value="' + (p.qty || 1) + '"></td>'
-      + '<td><button class="b-dim" data-cam="rm" data-i="' + i + '">'
+      + '<td>' + (p.shape ? '<button class="b-dim" data-cam="edit-part" '
+      + 'data-i="' + i + '">' + e(t('cam_sh_edit')) + '</button> ' : '')
+      + '<button class="b-dim" data-cam="rm" data-i="' + i + '">'
       + e(t('cam_remove')) + '</button></td></tr>').join('');
     return '<h3>' + e(t('cam_parts_h')) + '</h3><table class="cam-table">'
       + '<tr><th></th><th>' + e(t('cam_size')) + '</th><th>'

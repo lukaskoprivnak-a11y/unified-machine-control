@@ -853,6 +853,26 @@ button svg { flex-shrink: 0; }
   padding: 0 10px; }
 .cam-warn { color: var(--warn); margin: 6px 0; padding-left: 20px; }
 .cam-err { color: var(--err); }
+/* Shapes tab: big touch fields, preview beside the inputs */
+.cam-sh { display: grid; gap: var(--gap); margin: var(--gap-s) 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.cam-nums { display: grid; gap: 10px; margin: 8px 0;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.cam-num { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px;
+  align-items: center; min-height: var(--btn-h); padding: 6px 14px;
+  text-align: left; }
+.cam-num span { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.cam-num b { font-size: 22px; font-weight: 700; }
+.cam-num i { color: var(--muted); font-style: normal; }
+.cam-hg { border: 1px solid var(--line); border-radius: var(--radius-s);
+  padding: 10px; margin: 8px 0; }
+.cam-hadd { margin: 8px 0; }
+.cam-sh-view { position: sticky; top: 0; }
+.cam-shape-svg { width: 100%; max-height: 420px; background: var(--field);
+  border: 1px solid var(--line); border-radius: var(--radius-s); }
+.cam-sh-act { margin: var(--gap-s) 0; }
+@media (max-width: 900px) { .cam-sh { grid-template-columns: 1fr; }
+  .cam-sh-view { position: static; } }
 
 /* Kiosk touch screen: no pointer until a real mouse moves */
 html.no-cursor, html.no-cursor * { cursor: none !important; }

@@ -9,7 +9,7 @@
 // while a job runs, a backup is made first and the previous version can
 // be restored (rollback). The board firmware is never flashed from here:
 // that needs the explicit confirmation of the owner at the machine.
-import { t } from './i18n.js';
+import { t, loc } from './i18n.js';
 import * as settings from './settings.js';
 
 const BACKUP_DIR = 'unimo_backups';
@@ -126,7 +126,7 @@ export class Updates {
       c.log('!! ' + e.message);
       if (refresh) {
         this.setResult(false, /Method not found/i.test(e.message)
-          ? t('upd_no_manager') : t('upd_failed') + ' ' + e.message);
+          ? t('upd_no_manager') : t('upd_failed') + ' ' + loc(e.message));
       }
     }
     this.busy = '';
@@ -150,7 +150,7 @@ export class Updates {
         // The services restart during the update: keep waiting
         this.lostSince = this.lostSince || Date.now();
       } else {
-        this.unimoErr = e.message;
+        this.unimoErr = loc(e.message);
       }
     }
     this.unimoChecked = true;
@@ -171,11 +171,11 @@ export class Updates {
     if (!run || !run.tag) return;
     if (run.state === 'done') {
       this.setResult(true, t(run.kind === 'rollback' ? 'upd_back_done'
-        : 'upd_done') + ': ' + run.tag + (run.message ? ' – ' + run.message
+        : 'upd_done') + ': ' + run.tag + (run.message ? ' – ' + loc(run.message)
         : ''));
       setTimeout(() => location.reload(), 3000);
     } else if (run.state === 'failed') {
-      this.setResult(false, t('upd_failed') + ' ' + (run.message || '?'));
+      this.setResult(false, t('upd_failed') + ' ' + (loc(run.message) || '?'));
     }
   }
 
@@ -209,7 +209,7 @@ export class Updates {
       html += '<p class="muted">' + c.esc(t('upd_testing_on')) + '</p>';
     }
     if (u.error) {
-      html += '<p class="acc-warn">' + c.esc(t('upd_failed') + ' ' + u.error)
+      html += '<p class="acc-warn">' + c.esc(t('upd_failed') + ' ' + loc(u.error))
         + '</p>';
     }
     if (noHelper) {
@@ -225,13 +225,13 @@ export class Updates {
         + '</div><p class="muted">' + c.esc(t('upd_dont_close')) + '</p></div>';
     } else if (run.state === 'failed') {
       html += '<p class="acc-warn" role="status">' + c.esc(t('upd_failed')
-        + ' ' + (run.message || '')) + '</p><div class="row">'
+        + ' ' + (loc(run.message) || '')) + '</p><div class="row">'
         + '<button class="b-dim" data-act="upd-uni-dismiss">'
         + c.esc(t('upd_close')) + '</button></div>';
     } else if (run.state === 'done' && run.tag) {
       html += '<p class="muted" role="status">' + c.esc(t(run.kind
         === 'rollback' ? 'upd_back_done' : 'upd_done') + ': ' + run.tag
-        + (run.message ? ' – ' + run.message : '')) + '</p><div class="row">'
+        + (run.message ? ' – ' + loc(run.message) : '')) + '</p><div class="row">'
         + '<button class="b-dim" data-act="upd-uni-dismiss">'
         + c.esc(t('upd_close')) + '</button></div>';
     }
@@ -321,8 +321,8 @@ export class Updates {
     if (kind === 'upd-uni-check') {
       await this.loadUnimo(true);
       const av = ((this.unimo || {}).available || []).map((r) => r.tag);
-      this.setResult(!(this.unimo || {}).error, (this.unimo || {}).error
-        || (av.length ? t('upd_found') + ' ' + av[0] : t('upd_all_current')));
+      this.setResult(!(this.unimo || {}).error,
+        loc((this.unimo || {}).error) || (av.length ? t('upd_found') + ' ' + av[0] : t('upd_all_current')));
       return;
     }
     if (kind === 'upd-uni-dismiss') {
@@ -346,7 +346,7 @@ export class Updates {
         await this.loadUnimo(false);
       } catch (e) {
         c.log('!! ' + e.message);
-        this.setResult(false, t('upd_failed') + ' ' + e.message);
+        this.setResult(false, t('upd_failed') + ' ' + loc(e.message));
       }
       return;
     }
@@ -406,7 +406,7 @@ export class Updates {
       } catch (e) {
         c.log('!! ' + name + ': ' + e.message);
         this.setResult(false, name + ': ' + t('upd_failed') + ' '
-                       + e.message);
+                       + loc(e.message));
       }
       this.busy = '';
       return this.loadStatus(false);

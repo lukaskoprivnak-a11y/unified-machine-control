@@ -21,6 +21,15 @@ class UpdateNoSudo(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-1000:])
         self.assertIn('ALL OK', r.stdout)
 
+    @unittest.skipUnless(os.path.exists('/etc/debian_version')
+                         and shutil.which('bash'), 'Debian only')
+    def test_boot_splash_installer(self):
+        r = subprocess.run(['bash', os.path.join(ROOT, 'test', 'update',
+                                                 'plymouth_test.sh')],
+                           capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-1000:])
+        self.assertIn('ALL OK', r.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

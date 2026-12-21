@@ -64,21 +64,21 @@ fail() {
 }
 
 MODE=update; TAG="${1:-}"
-[ -n "${TAG}" ] || fail "no version given"
+[ -n "${TAG}" ] || fail "nebola zadaná verzia || no version given"
 if [ "${TAG}" = "--rollback" ]; then
     MODE=rollback
     TAG=$(python3 -c "import json;print(json.load(open('${STATE}/state.json')).get('prev',''))" 2>/dev/null)
-    [ -n "${TAG}" ] || fail "no previous version known"
+    [ -n "${TAG}" ] || fail "nie je známa predošlá verzia || no previous version known"
 fi
 
-cd "${REPO}" || fail "repository ${REPO} not found"
+cd "${REPO}" || fail "repozitár ${REPO} sa nenašiel || repository ${REPO} not found"
 PREV=$(git describe --tags --abbrev=0 2>/dev/null || true)
 st "state=running" "kind=${MODE}" "tag=${TAG}" "pid=$$" "message="
 
 # the FluidNC bridge install is not updated from here
 if [ -f "${DATA}/config/fluidnc.cfg" ] && [ ! -e "${DATA}/config/machine.cfg" ] \
         && [ ! -e "${DATA}/config/printer.cfg" ]; then
-    fail "installation with the FluidNC backend: update it with install-unimo.sh --backend fluidnc"
+    fail "inštalácia s backendom FluidNC sa aktualizuje príkazom install-unimo.sh --backend fluidnc || installation with the FluidNC backend: update it with install-unimo.sh --backend fluidnc"
 fi
 
 # 1. refuse with local changes in tracked files, and without the root
@@ -87,20 +87,20 @@ fi
 prog 3 "Kontrola"
 if [ -z "${UNIMO_SKIP_HELPER_CHECK:-}" ]; then
     if [ ! -x "${HELPER}" ] || ! sudo -n "${HELPER}" check > /dev/null 2>&1; then
-        fail "chýba pomocník na root kroky alebo sudo pýta heslo; nič sa nezmenilo. Spusti raz na stroji: cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk (vypýta heslo a pomocníka nainštaluje) / the root helper is missing or sudo wants a password; nothing was changed. Run once on the machine: cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk"
+        fail "chýba pomocník na root kroky alebo sudo pýta heslo; nič sa nezmenilo. Spusti raz na stroji: cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk (vypýta heslo a pomocníka nainštaluje) || the root helper is missing or sudo wants a password; nothing was changed. Run once on the machine: cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk"
     fi
 fi
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-    fail "the checkout has local changes (git status), nothing was changed"
+    fail "repozitár má lokálne zmeny (git status), nič sa nezmenilo || the checkout has local changes (git status), nothing was changed"
 fi
 
 # 2. backup of configuration and version
 prog 10 "Záloha"
 TS=$(date +%Y%m%d-%H%M%S)
 BK="${DATA}/update-backups/${TS}-${PREV:-unknown}"
-mkdir -p "${BK}" || fail "cannot create ${BK}"
+mkdir -p "${BK}" || fail "nedá sa vytvoriť ${BK} || cannot create ${BK}"
 tar -C "${DATA}" -czf "${BK}/config.tgz" config 2> /dev/null \
-    || fail "backup of the configuration failed"
+    || fail "záloha konfigurácie zlyhala || backup of the configuration failed"
 git rev-parse HEAD > "${BK}/commit.txt"
 echo "${PREV}" > "${BK}/tag.txt"
 st "backup=${BK}"
@@ -111,20 +111,20 @@ if [ "${MODE}" = rollback ]; then
     prog 20 "Návrat konfigurácie"
     UNDO=$(ls -1dt "${DATA}"/migration-backup-*/UNDO.sh 2> /dev/null | head -n1)
     if [ -n "${UNDO}" ]; then
-        bash "${UNDO}" || fail "UNDO.sh failed (${UNDO})"
+        bash "${UNDO}" || fail "UNDO.sh zlyhal (${UNDO}) || UNDO.sh failed (${UNDO})"
     fi
 fi
 
 # 4. fetch and checkout
 prog 25 "Sťahovanie ${TAG}"
 git tag -d "${TAG}" > /dev/null 2>&1 || true
-git fetch --depth 1 origin tag "${TAG}" || fail "download of ${TAG} failed"
+git fetch --depth 1 origin tag "${TAG}" || fail "stiahnutie ${TAG} zlyhalo || download of ${TAG} failed"
 KIOSK_CHANGED=n
 if [ -n "${PREV}" ] && ! git diff --quiet "${PREV}" "${TAG}" -- \
         scripts/install-kiosk.sh 2> /dev/null; then
     KIOSK_CHANGED=y
 fi
-git checkout -q "${TAG}" || fail "checkout of ${TAG} failed"
+git checkout -q "${TAG}" || fail "prepnutie na ${TAG} zlyhalo || checkout of ${TAG} failed"
 
 # 5. installer (without the kiosk step: the monitor settings stay as the
 # user has them, unless the kiosk script itself changed and the options
@@ -148,9 +148,12 @@ done
 RC=${PIPESTATUS[0]}
 if [ "${RC}" != 0 ]; then
     if [ -s "${NEEDS}" ]; then
-        fail "$(cat "${NEEDS}") (po oprave môžeš aktualizáciu dokončiť príkazom, alebo použiť Vrátiť na predošlú verziu)"
+        _n=$(cat "${NEEDS}")
+        _sk="${_n%% || *}"; _en="${_n#* || }"
+        [ "${_en}" = "${_n}" ] && _en="${_n}"
+        fail "${_sk} (po oprave môžeš aktualizáciu dokončiť príkazom, alebo použiť Vrátiť na predošlú verziu) || ${_en} (after fixing it you can finish the update with the command, or use Roll back)"
     fi
-    fail "inštalátor zlyhal (kód ${RC}), pozri update.log; použi Vrátiť na predošlú verziu / the installer failed (code ${RC}), see update.log"
+    fail "inštalátor zlyhal (kód ${RC}), pozri update.log; použi Vrátiť na predošlú verziu || the installer failed (code ${RC}), see update.log"
 fi
 
 # 6. check that the core and the API server are up

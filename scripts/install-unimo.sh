@@ -48,6 +48,8 @@
 #                       --touch-matrix, --gpu, --force-edid, --url, ...) is
 #                       accepted here too and switches the kiosk on
 #   --no-kiosk          never set up the kiosk
+#   --plymouth          boot splash (logo, progress bar) without the kiosk
+#   --no-plymouth       no boot splash (it is set up with a fresh kiosk)
 #   --low-memory        zram swap and a lean system for 1 GB of RAM; on by
 #                       default when the machine has less than 1.5 GB
 #   --no-low-memory     never apply the low memory settings
@@ -79,7 +81,7 @@ MOONRAKER_URL="https://github.com/Arksine/moonraker.git"
 SAMPLE="sample-plasma-table-manta-m8p-v2.cfg"
 CM4=n; STATIC_IP=""; GATEWAY=""; DNS=""; FIRMWARE=n; START=y; DRY=n
 BACKEND=core; FNC_HOST=""; FNC_SERIAL=""; FNC_MACHINE=plasma; KIOSK=auto
-KIOSK_ARGS=""
+KIOSK_ARGS=""; PLYMOUTH=auto
 LOWMEM=auto
 # Update mode (started from the interface by scripts/unimo-update.sh, or
 # --update): no password prompt is possible there, so nothing is run with
@@ -109,6 +111,8 @@ while [ $# -gt 0 ]; do
         --kiosk) KIOSK=y;;
         --kiosk=*) KIOSK=y; KIOSK_ARGS="${KIOSK_ARGS} --mode ${1#--kiosk=}";;
         --no-kiosk) KIOSK=n;;
+        --plymouth) PLYMOUTH=y;;
+        --no-plymouth) PLYMOUTH=n;;
         --update) UPDATE=y;;
         --kiosk-mode) KIOSK_ARGS="${KIOSK_ARGS} --mode $2"; shift;;
         --kiosk-hdmi) KIOSK_ARGS="${KIOSK_ARGS} --hdmi $2"; shift;;
@@ -151,7 +155,7 @@ write_root() {
             echo "  unchanged: $1"
         else
             rm -f "${_tmp}"
-            needs_root "Súbor $1 sa v tejto verzii mení a na jeho zápis treba root. Spusti raz na stroji: cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk (vypýta heslo). / The file $1 changes in this version and needs root: run once on the machine: cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk (asks for the password)."
+            needs_root "Súbor $1 sa v tejto verzii mení a na jeho zápis treba root. Spusti raz na stroji: cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk (vypýta heslo). || The file $1 changes in this version and needs root: run once on the machine: cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk (asks for the password)."
         fi
     else
         sudo tee "$1" > /dev/null
@@ -172,16 +176,31 @@ root_step() {
         return 0
     fi
     if [ ! -x "${HELPER}" ]; then
-        needs_root "Krok „${_d}“ potrebuje root a pomocník (${HELPER}) nie je nainštalovaný. Spusti raz na stroji (vypýta heslo a pomocníka nainštaluje): ${HELPER_FIX} / Step \"${_d}\" needs root and the root helper is not installed. Run once on the machine (asks for the password, installs the helper): ${HELPER_FIX}"
+        needs_root "Krok „${_d}“ potrebuje root a pomocník (${HELPER}) nie je nainštalovaný. Spusti raz na stroji (vypýta heslo a pomocníka nainštaluje): ${HELPER_FIX} || Step \"${_d}\" needs root and the root helper is not installed. Run once on the machine (asks for the password, installs the helper): ${HELPER_FIX}"
     fi
     _out=$(sudo -n "${HELPER}" "$@" 2>&1 < /dev/null) && _rc=0 || _rc=$?
     [ -z "${_out}" ] || printf '%s\n' "${_out}"
     if [ "${_rc}" != 0 ]; then
         if printf '%s' "${_out}" | grep -qi 'password is required\|a terminal is required\|not allowed\|may not run\|not in the sudoers'; then
-            needs_root "Krok „${_d}“: sudo pýta heslo alebo pravidlo /etc/sudoers.d/unimo chýba. Spusti raz na stroji (vypýta heslo a pravidlo nainštaluje): ${HELPER_FIX} / Step \"${_d}\": sudo wants a password or /etc/sudoers.d/unimo is missing. Run once (asks for the password and installs the rule): ${HELPER_FIX}"
+            needs_root "Krok „${_d}“: sudo pýta heslo alebo pravidlo /etc/sudoers.d/unimo chýba. Spusti raz na stroji (vypýta heslo a pravidlo nainštaluje): ${HELPER_FIX} || Step \"${_d}\": sudo wants a password or /etc/sudoers.d/unimo is missing. Run once (asks for the password and installs the rule): ${HELPER_FIX}"
         fi
-        needs_root "Krok „${_d}“ zlyhal (kód ${_rc}): $(printf '%s' "${_out}" | tail -n 1) / Step \"${_d}\" failed (code ${_rc}), see update.log"
+        needs_root "Krok „${_d}“ zlyhal (kód ${_rc}): $(printf '%s' "${_out}" | tail -n 1) || Step \"${_d}\" failed (code ${_rc}), see update.log"
     fi
+}
+# Like root_step, but a failure only prints a note and the update goes on
+# (a step that is nice to have: an older helper may not know it yet)
+soft_root_step() {
+    _d="$1"; shift
+    if [ "${DRY}" = y ]; then
+        printf '  [dry-run] root helper %s\n' "$*"
+        return 0
+    fi
+    if [ -x "${HELPER}" ] && _out=$(sudo -n "${HELPER}" "$@" 2>&1 < /dev/null); then
+        [ -z "${_out}" ] || printf '  %s\n' "${_out}"
+        return 0
+    fi
+    echo "  Krok „${_d}“ sa preskočil (pomocník ho nepozná alebo chýba pravidlo sudo). Nová verzia kiosku sa použije po reštarte stroja. || Step \"${_d}\" skipped (the helper does not know it or the sudo rule is missing). The new kiosk applies after a reboot."
+    return 0
 }
 write_user() {
     if [ "${DRY}" = y ]; then
@@ -299,7 +318,7 @@ if [ "${UPDATE}" = y ]; then
     fi
     for g in dialout tty; do
         id -nG | tr ' ' '\n' | grep -qx "${g}" \
-            || needs_root "Používateľ ${USER_NAME} nie je v skupine ${g}. Spusti raz na stroji: ${HELPER_FIX} / User ${USER_NAME} is not in group ${g}: run once: ${HELPER_FIX}"
+            || needs_root "Používateľ ${USER_NAME} nie je v skupine ${g}. Spusti raz na stroji: ${HELPER_FIX} || User ${USER_NAME} is not in group ${g}: run once: ${HELPER_FIX}"
     done
 else
 # Resume after an interrupted run: finish half configured packages
@@ -730,8 +749,12 @@ if [ "${KIOSK_WRAPPER}" = y ]; then
     # only the browser options (a user file, no root); the services, the
     # monitor and the touch settings are not touched
     run "${REPO}/scripts/install-kiosk.sh" --wrapper-only
-    echo "  the new browser options apply at the next start of the kiosk"\
-         "(reboot or: sudo systemctl restart ${NAME}-kiosk)"
+    if [ "${UPDATE}" = y ]; then
+        soft_root_step "reštart kiosku" restart kiosk
+    else
+        echo "  the new browser options apply at the next start of the kiosk"\
+             "(reboot or: sudo systemctl restart ${NAME}-kiosk)"
+    fi
 elif [ "${KIOSK_INSTALLED}" = y ] && [ "${KIOSK}" = n ]; then
     echo "  kiosk: installed, left as it is (--no-kiosk)"
 elif [ "${KIOSK}" = n ]; then
@@ -742,11 +765,21 @@ if [ "${KIOSK}" = y ]; then
     say "Kiosk: Studio full screen on the local monitor"
     # shellcheck disable=SC2086
     run "${REPO}/scripts/install-kiosk.sh" ${KIOSK_ARGS}
+    # boot splash: logo and a progress bar (a fresh kiosk install only)
+    if [ "${PLYMOUTH}" != n ]; then
+        run "${REPO}/scripts/install-plymouth.sh" \
+            || echo "  boot splash not installed (see above); run scripts/install-plymouth.sh later"
+    fi
     # remembered for the update from the interface (scripts/unimo-update.sh)
     if [ "${DRY}" != y ]; then
         mkdir -p "${HOME}/.config/unimo"
         echo "${KIOSK_ARGS}" > "${HOME}/.config/unimo/kiosk-args"
     fi
+fi
+
+if [ "${PLYMOUTH}" = y ] && [ "${KIOSK}" != y ] && [ "${UPDATE}" != y ]; then
+    say "Boot splash"
+    run "${REPO}/scripts/install-plymouth.sh"
 fi
 
 # --- start ----------------------------------------------------------------

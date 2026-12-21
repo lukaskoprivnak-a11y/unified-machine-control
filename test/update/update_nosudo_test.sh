@@ -36,7 +36,11 @@ if [ "${SUDO_MODE}" = pass ]; then
     exit 0
 fi
 if [ "$1" = -n ] && [ "$2" = "${UNIMO_ROOT_HELPER}" ]; then
-    shift 2; echo "helper $*" >> "${LOG}"; exit 0
+    shift 2; echo "helper $*" >> "${LOG}"
+    if [ -n "${DENY_KIOSK:-}" ] && [ "$1 $2" = "restart kiosk" ]; then
+        echo "sudo: a password is required" >&2; exit 1
+    fi
+    exit 0
 fi
 echo "sudo: a terminal is required to read the password; a password is required" >&2
 echo "BAD sudo $*" >> "${LOG}"
@@ -104,6 +108,30 @@ grep -q "^helper apt-install-base$" "${LOG}" && ok "missing package -> helper ap
     || bad "missing package did not go through the helper"
 printf '#!/bin/bash\necho "install ok installed"\n' > "${SB}/bin/dpkg-query"
 
+# phase 2c: an installed kiosk: the wrapper is rewritten and the helper
+# restarts the kiosk; an older helper/rule that refuses it must not fail
+# the update
+mkdir -p "${HOME}/.local/bin"
+printf '#!/bin/sh\nURL=http://localhost/?kiosk=1\nexec true --disable-gpu\n' > "${HOME}/.local/bin/unimo-kiosk"
+chmod +x "${HOME}/.local/bin/unimo-kiosk"
+: > "${LOG}"
+SUDO_MODE=fail UNIMO_UPDATE_STATE="${SB}/state" "${REPO}/scripts/install-unimo.sh" \
+    --no-kiosk > "${SB}/p2c.log" 2>&1
+RC=$?
+[ "${RC}" = 0 ] && ok "phase 2c: update with a kiosk" || { bad "phase 2c rc=${RC}"; tail -15 "${SB}/p2c.log"; }
+grep -q "^helper restart kiosk$" "${LOG}" && ok "helper: restart kiosk" \
+    || bad "kiosk restart did not go through the helper"
+grep -q "^BAD sudo" "${LOG}" && bad "plain sudo in the kiosk step"
+: > "${LOG}"
+DENY_KIOSK=1 SUDO_MODE=fail UNIMO_UPDATE_STATE="${SB}/state" "${REPO}/scripts/install-unimo.sh" \
+    --no-kiosk > "${SB}/p2d.log" 2>&1
+RC=$?
+[ "${RC}" = 0 ] && ok "phase 2d: refused kiosk restart does not fail the update" \
+    || bad "phase 2d rc=${RC}"
+grep -q "reštart kiosku" "${SB}/p2d.log" && ok "phase 2d: note in Slovak and English" \
+    || bad "phase 2d: no note"
+rm -f "${HOME}/.local/bin/unimo-kiosk"
+
 # phase 3: a system file differs -> clear message, exit 4
 echo "# local change" >> "${ROOT}/etc/systemd/system/unimo-core.service"
 SUDO_MODE=fail UNIMO_UPDATE_STATE="${SB}/state" "${REPO}/scripts/install-unimo.sh" \
@@ -112,6 +140,8 @@ RC=$?
 [ "${RC}" = 4 ] && ok "phase 3: changed system file -> exit 4" || bad "phase 3 rc=${RC}"
 grep -q "^UNIMO-NEEDS-ROOT: .*install-unimo.sh" "${SB}/p3.log" \
     && ok "phase 3: message says what to run" || bad "phase 3: no explanatory message"
+grep -q "^UNIMO-NEEDS-ROOT: .* || The file " "${SB}/p3.log" \
+    && ok "phase 3: Slovak and English part joined by ' || '" || bad "phase 3: no ' || ' marker"
 sed -i '$d' "${ROOT}/etc/systemd/system/unimo-core.service"
 
 # phase 4: helper missing -> clear message, exit 4

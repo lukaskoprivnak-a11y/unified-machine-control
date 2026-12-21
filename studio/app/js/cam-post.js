@@ -80,6 +80,11 @@ export function buildCuts(placed, mat, torchOpts) {
     const cuts = [];
     p.holes.forEach((h, hi) => {
       const hb = G.bbox(h);
+      const th = Number(mat.thickness) || 0;
+      if (th > 0 && Math.min(hb.w, hb.h) < th) {
+        warnings.push({ key: 'cam_w_thinhole', args: { part: p.name,
+          d: Math.min(hb.w, hb.h).toFixed(1), t: th } });
+      }
       if (torch.min_hole && Math.min(hb.w, hb.h) < torch.min_hole) {
         warnings.push({ key: 'cam_w_smallhole', args: { part: p.name } });
         return;

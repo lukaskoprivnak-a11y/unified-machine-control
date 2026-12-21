@@ -884,6 +884,16 @@ export function t(key) {
   return v[settings.get('lang') === 'en' ? 1 : 0];
 }
 
+// A message of the server or of a script holds the Slovak and the English
+// text joined by " || " (the helpers have no language setting): show the
+// one of the interface language. A message without the marker is as is.
+export function loc(msg) {
+  const s = String(msg === undefined || msg === null ? '' : msg);
+  const i = s.indexOf(' || ');
+  if (i < 0) return s;
+  return settings.get('lang') === 'en' ? s.slice(i + 4) : s.slice(0, i);
+}
+
 export function applyTo(root) {
   root.querySelectorAll('[data-i18n]').forEach((el) => {
     el.textContent = t(el.dataset.i18n);

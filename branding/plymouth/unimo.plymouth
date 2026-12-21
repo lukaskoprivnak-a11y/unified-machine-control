@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Unimo
+Description=Unimo boot splash (logo and a thin progress bar)
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/unimo
+ScriptFile=/usr/share/plymouth/themes/unimo/unimo.script

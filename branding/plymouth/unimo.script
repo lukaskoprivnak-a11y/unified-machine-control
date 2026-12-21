@@ -1,0 +1,37 @@
+# Unimo boot splash: dark background, logo, thin progress bar
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+Window.SetBackgroundTopColor(0.039, 0.039, 0.043);
+Window.SetBackgroundBottomColor(0.039, 0.039, 0.043);
+
+W = Window.GetWidth();
+H = Window.GetHeight();
+
+logo.image = Image("logo.png");
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetX(W / 2 - logo.image.GetWidth() / 2);
+logo.sprite.SetY(H / 2 - logo.image.GetHeight() / 2 - 24);
+
+bar.w = Math.Int(W / 4);
+bar.h = 6;
+bar.x = W / 2 - bar.w / 2;
+bar.y = H / 2 + logo.image.GetHeight() / 2 + 16;
+bar.bg = Image("bar-bg.png").Scale(bar.w, bar.h);
+bar.bg.sprite = Sprite(bar.bg);
+bar.bg.sprite.SetPosition(bar.x, bar.y, 1);
+bar.fg = Image("bar-fg.png");
+bar.sprite = Sprite();
+bar.sprite.SetPosition(bar.x, bar.y, 2);
+
+fun progress_cb(duration, progress) {
+  w = Math.Int(bar.w * progress);
+  if (w < 1) w = 1;
+  bar.sprite.SetImage(bar.fg.Scale(w, bar.h));
+}
+Plymouth.SetBootProgressFunction(progress_cb);
+
+# no password prompts or messages are used: the kiosk starts on its own
+fun message_cb(text) { }
+Plymouth.SetMessageFunction(message_cb);
