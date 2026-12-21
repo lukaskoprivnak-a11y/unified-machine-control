@@ -447,6 +447,11 @@ button svg { flex-shrink: 0; }
 #mat-editor { display: flex; flex-direction: column; gap: 12px; }
 #mat-editor[hidden] { display: none; }
 .role-chip { font-size: 13px; white-space: nowrap; }
+@media (max-width: 1100px) {
+  .role-chip .rc-long { display: none; }
+  .role-chip { padding: 0 12px; }
+  .topbar .meta { display: none; }
+}
 .power-btn { font-size: 18px; padding: 0 12px; }
 .power-modal .col { display: flex; flex-direction: column; gap: 10px; }
 .power-screen { z-index: 90; background: #000d; }

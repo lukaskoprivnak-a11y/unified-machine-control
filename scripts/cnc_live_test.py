@@ -616,6 +616,54 @@ def test_arc():
                      and res['lost_complete'] and res['lost_count'] == 1)
     return res
 
+def resume_rec():
+    return query('cnc_resume')['cnc_resume']
+
+RESUME_JOB = ['G21 G90 G54', 'G0 X10 Y10', 'G1 X200 Y10 F1500',
+              'G1 X200 Y100', 'G1 X10 Y100', 'G0 X0 Y0']
+
+def test_resume_record():
+    """The resume point: position, line and state at a hold, a stop and
+    a completed program (record removed)."""
+    res = {'test': 'resume_record'}
+    gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90\nG0 Z20\nG0 X0 Y0\nM400')
+    gcode('CNC_RESUME_CLEAR')
+    text = '\n'.join(RESUME_JOB) + '\n'
+    line2 = text.index('G1 X200 Y10')
+    start_job('resume_job.gcode', RESUME_JOB)
+    wait_for(lambda: abs(live_pos()[0] - 100) < 40 and live_pos()[1] > 9
+             and live_pos()[0] > 60, 20)
+    res['running'] = wait_for(lambda: resume_rec()['available'], 5) is not None
+    gcode('CNC_HOLD')
+    held = wait_for(lambda: query('cnc_motion')['cnc_motion']['state']
+                    == 'held', 10)
+    time.sleep(0.5)
+    r = resume_rec()['record']
+    res['held_state'] = bool(held) and r['state'] in ('held', 'paused')
+    res['line_is_g1'] = r['line_pos'] == line2
+    res['pos_x'] = 60 < r['work'][0] < 200 and abs(r['work'][1] - 10) < 0.2
+    res['file'] = r['file'].endswith('resume_job.gcode')
+    res['feed'] = abs(r['feed'] - 1500) < 1 and r['absolute'] is True
+    pos_held = r['work'][:]
+    gcode('CNC_STOP')
+    res['stopped'] = bool(wait_for(lambda: job_state() == 'cancelled', 10))
+    time.sleep(0.5)
+    r = resume_rec()['record']
+    res['stop_state'] = r is not None and r['state'] == 'stopped'
+    res['stop_line'] = r is not None and r['line_pos'] == line2
+    res['stop_pos'] = (r is not None and abs(r['work'][0] - pos_held[0]) < 5
+                       and abs(r['work'][1] - 10) < 0.2)
+    res['persisted'] = os.path.exists(os.path.expanduser(
+        '~/printer_data/config/unimo_resume.json'))
+    # a program that completes leaves no record
+    gcode('G0 X0 Y0\nM400')
+    start_job('resume_ok.gcode', ['G90', 'G0 X20 Y20', 'G1 X40 Y20 F3000'])
+    res['complete'] = bool(wait_for(lambda: job_state() == 'complete', 20))
+    res['removed'] = bool(wait_for(lambda: not resume_rec()['available'], 3))
+    wait_idle()
+    res['ok'] = all(v for k, v in res.items() if isinstance(v, bool))
+    return res
+
 PROBE_PIN = 'gpiochip0/gpio24'
 
 def set_probe_later(value, delay):
@@ -766,6 +814,31 @@ def test_safety():
                      and res['ready_again'])
     return res
 
+def test_resume_estop():
+    """E-STOP during a program: the record says E-STOP, the position is not
+    trusted after the restart until the machine is homed."""
+    res = {'test': 'resume_estop'}
+    gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90\nG0 Z20\nG0 X0 Y0\nM400')
+    start_job('resume_estop.gcode', RESUME_JOB)
+    wait_for(lambda: live_pos()[0] > 60, 20)
+    sim_input(ESTOP_PIN, 1)
+    wait_for(lambda: query('webhooks')['webhooks']['state'] == 'shutdown', 5)
+    sim_input(ESTOP_PIN, 0)
+    restart_and_wait()
+    r = resume_rec()
+    rec = r['record'] or {}
+    res['estop_state'] = rec.get('state') in ('estop', 'interrupted')
+    res['line_kept'] = rec.get('line_pos') == 23 or rec.get('line_pos', 0) > 0
+    res['file_kept'] = str(rec.get('file', '')).endswith('resume_estop.gcode')
+    res['untrusted'] = r['position_trusted'] is False
+    gcode('G28')
+    res['trusted_after_home'] = resume_rec()['position_trusted'] is True
+    gcode('CNC_RESUME_CLEAR')
+    res['cleared'] = not resume_rec()['available']
+    gcode('G10 L2 P1 X0 Y0 Z0')
+    res['ok'] = all(v for k, v in res.items() if isinstance(v, bool))
+    return res
+
 def sheet_z(x, y, z=20., warp=3., lo=(0., 0.), hi=(2700., 1300.)):
     # Same bowl as SIM_SHEET SHAPE=bowl in klippy/extras/sim_io.py
     u = (x - lo[0]) / (hi[0] - lo[0])
@@ -912,6 +985,8 @@ def test_mach3():
     return res
 
 TESTS = {'coords': test_coords,
+         'resume_record': test_resume_record,
+         'resume_estop': test_resume_estop,
          'arc': test_arc,
          'pierce_cycle': test_pierce_cycle,
          'program': test_program,

@@ -417,7 +417,8 @@ function renderLock(ok) {
       .forEach((b) => { b.disabled = true; });
   }
   const chip = $('hdr-role');
-  chip.textContent = locked ? t('locked_cutting') : roleChipText();
+  setHtml(chip, locked ? esc(t('locked_cutting')) : roleChipHtml());
+  chip.title = locked ? '' : roleChipText();
   $('hdr-power').disabled = locked;
   chip.disabled = locked || !access.installed;
   chip.classList.toggle('b-orange', locked);
@@ -479,6 +480,17 @@ async function need(action, anchor) {
   showToast(t(access.loggedIn() ? 'no_right' : 'login_to_edit'));
   const ok = await askLogin(anchor || $('hdr-role'), t('pin_enter'));
   return ok && access.can(action);
+}
+
+// Narrow window: only the icon, the text is the tooltip
+function roleChipHtml() {
+  if (access.installed && !access.setupMode()) {
+    const long = (s) => '<span class="rc-long"> ' + esc(s) + '</span>';
+    if (!access.loggedIn()) return '🔒' + long(t('login'));
+    return '👤' + long((access.user() ? access.user() + ' · ' : '')
+      + t('role_' + access.role()) + ' · ' + t('logout'));
+  }
+  return esc(roleChipText());
 }
 
 function roleChipText() {

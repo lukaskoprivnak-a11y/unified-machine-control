@@ -23,7 +23,7 @@ class Machine:
         self.printer = config.get_printer()
         self.machine_type = config.getchoice(
             'type', {t: t for t in MACHINE_TYPES}, 'printer')
-        self.cnc = self.motion = None
+        self.cnc = self.motion = self.resume = None
         self.endstops = True
         if self.machine_type != 'printer':
             self.endstops = config.getboolean('endstops', True)
@@ -43,6 +43,9 @@ class Machine:
             self.program = cnc_program.CncProgram(config, self.motion,
                                                   self.coords)
             self.printer.add_object('cnc_program', self.program)
+            from . import cnc_resume
+            self.resume = cnc_resume.CncResume(config, self.motion)
+            self.printer.add_object('cnc_resume', self.resume)
         else:
             # Options only valid in CNC mode must not be silently ignored
             for opt in ['commit_horizon', 'segment_ratio',
