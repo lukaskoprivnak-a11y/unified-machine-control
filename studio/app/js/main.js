@@ -452,7 +452,9 @@ function askLogin(anchor, title) {
   return new Promise((resolve) => {
     let done = false;
     const finish = (v) => { if (!done) { done = true; resolve(v); } };
-    openKeypad({
+    // After the click that asked for it has finished bubbling (a click
+    // outside the keypad closes it)
+    setTimeout(() => openKeypad({
       label: 'PIN', title: title || t('pin_enter'), anchor, mask: true,
       raw: true, start: '', oncancel: () => finish(false),
       onOk: (pin) => {
@@ -465,7 +467,7 @@ function askLogin(anchor, title) {
           showToast(t('pin_wrong') + ' (' + e.message + ')');
           finish(false);
         });
-      } });
+      } }), 0);
   });
 }
 
