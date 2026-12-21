@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-globalThis.localStorage = { getItem: () => null, setItem: () => {} };
-globalThis.navigator = { language: 'sk' };
+Object.defineProperty(globalThis, 'localStorage', { configurable: true,
+  value: { getItem: () => null, setItem: () => {} } });
 const { reasonText, marksFor } = await import(
   '../../studio/app/js/resume.js');
 
