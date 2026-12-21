@@ -27,7 +27,7 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - [ ] Motory, smer, kalibrácia, referovanie.
 - [ ] Pracovná plocha, skúšobné rezy.
 - [ ] Tabuľka materiálov.
-- **Pred tým vrátiť v konfigu:** `estop_pin` na `^PC15` a `limit_pin` na `PE7` (teraz upravené pre test v rozvádzači).
+- **Pred tým vrátiť v konfigu:** `estop_pin` na `^PC15` a `limit_pin` na `PE7`.
 
 ## Poznámky k poradiu
 Odporúčané poradie bodu 2: terminál (0.5.0) → prevod STEP (0.6.0) → CM4 po prvom úspešnom teste na doske.
