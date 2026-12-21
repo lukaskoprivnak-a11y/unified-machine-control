@@ -193,12 +193,19 @@ export class Materials {
     args.push('CUT_HEIGHT=' + num(m.cut_height), 'MATERIAL="' + name + '"');
     // Feed, current and kerf are kept by the core for the interface; the
     // pierce cycle takes the touch values (only the ones that are set)
+    const defs = c.toolDefaults ? c.toolDefaults() : {};
     for (const [k, a] of [['feed', 'CUT_FEED'], ['amps', 'AMPS'],
       ['kerf', 'KERF'], ['touch_speed', 'TOUCH_SPEED'],
       ['safe_height', 'SAFE_HEIGHT'], ['switch_travel', 'SWITCH_TRAVEL']]) {
-      if (m[k] !== null && m[k] !== undefined && m[k] !== ''
-          && Number(m[k]) >= 0 && !(a === 'TOUCH_SPEED' && !Number(m[k]))) {
-        args.push(a + '=' + num(m[k]));
+      let v = m[k];
+      // A material without its own touch value uses the machine value, not
+      // the one of the previously used material
+      if ((v === null || v === undefined || v === '') && DEFAULTED.includes(k)) {
+        v = defs[k];
+      }
+      if (v !== null && v !== undefined && v !== '' && Number(v) >= 0
+          && !(a === 'TOUCH_SPEED' && !Number(v))) {
+        args.push(a + '=' + num(v));
       }
     }
     try {
@@ -456,7 +463,17 @@ function srcShort(s) {
     .replace(/ \d.*$/, '');
 }
 
+// Machine defaults (Settings -> Plasma) for fields a material leaves empty
+const DEFAULTED = ['touch_speed', 'safe_height', 'switch_travel'];
+
 function fieldValue(c, m, f) {
+  if (DEFAULTED.includes(f[0]) && (m[f[0]] === null || m[f[0]] === undefined
+      || m[f[0]] === '')) {
+    const d = (c.toolDefaults ? c.toolDefaults() : {})[f[0]];
+    if (d !== undefined && d !== null) {
+      return fmt(c, d, f) + ' (' + c.esc(t('mat_default')) + ')';
+    }
+  }
   if ((f[0] === 'pierce_height' || f[0] === 'pierce_delay')
       && m.edge_start && (m[f[0]] === null || m[f[0]] === undefined)) {
     return c.esc(t('mat_edge_short'));

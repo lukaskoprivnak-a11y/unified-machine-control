@@ -727,6 +727,7 @@ const T = {
   msg_igniting_t: ['Horák je zapnutý, čaká sa na signál zapálenia oblúka '
     + 'zo zdroja (max. {s} s).', 'The torch is on, waiting for the arc '
     + 'ignition signal from the source (max. {s} s).'],
+  mat_default: ['predvolené', 'default'],
   msg_touch: ['Hľadám povrch plechu…', 'Finding the sheet surface…'],
   msg_touch_t: ['Plávajúca hlava pomaly dosadá na plech (cyklus prepálenia).',
     'The floating head is slowly touching the sheet (pierce cycle).'],

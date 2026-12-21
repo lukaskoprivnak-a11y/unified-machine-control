@@ -76,6 +76,11 @@
 import logging, math
 from .cnc_motion import CycleStop
 
+def bi(sk, en):
+    # Message for the interface: Slovak and English ("sk || en"), the
+    # Studio shows the language of the user
+    return "%s || %s" % (sk, en)
+
 RELAY_MIN_TIME = 0.100
 ARC_POLL_TIME = 0.010
 
@@ -127,6 +132,11 @@ class CncTool:
         self.skip_distance = config.getfloat('touch_skip_distance', 0.,
                                              minval=0.)
         self.cut_feed = config.getfloat('cut_feed', 0., minval=0.)
+        # Machine values (Settings -> Plasma): a material without its own
+        # value uses them
+        self.touch_defaults = {'touch_speed': self.touch_speed,
+                               'safe_height': self.safe_height,
+                               'switch_travel': self.switch_travel}
         self.amps = self.kerf = None
         self.material = ''
         # Pierce cycle state
@@ -208,10 +218,11 @@ class CncTool:
         return self.reactor.NEVER
     def _arc_lost(self):
         self.arc_lost_count += 1
-        self.last_error = "Arc lost"
+        self.last_error = bi("Strata oblúka", "Arc lost")
         self.pause_reason = 'arc_lost'
         gcode = self.printer.lookup_object('gcode')
-        gcode.respond_info("Arc lost - feed hold")
+        gcode.respond_info(bi("Strata oblúka – posuv zastavený",
+                                "Arc lost - feed hold"))
         self.lift_z = None
         self.motion.request_hold()
         if self.arc_lost_lift > 0.:
@@ -265,7 +276,9 @@ class CncTool:
             if self.motion.hold_requested:
                 return 'held'
             if self.printer.is_shutdown():
-                raise self.printer.command_error("Shutdown while igniting")
+                raise self.printer.command_error(
+                    bi("Núdzové vypnutie počas zapaľovania",
+                       "Shutdown while igniting"))
             eventtime = self.reactor.pause(eventtime + ARC_POLL_TIME)
         return False
     def _ignite(self):
@@ -303,31 +316,33 @@ class CncTool:
             self._torch_off()
             self.ignite_fail_count += 1
             attempts += 1
-            self.last_error = ("Arc OK not received within %.1f s (attempt"
-                               " %d of %d)" % (self.arc_ok_timeout, attempts,
-                                               self.arc_retries + 1))
+            self.last_error = bi(
+                "Arc OK neprišlo do %.1f s (pokus %d z %d)"
+                % (self.arc_ok_timeout, attempts, self.arc_retries + 1),
+                "Arc OK not received within %.1f s (attempt %d of %d)"
+                % (self.arc_ok_timeout, attempts, self.arc_retries + 1))
             if attempts <= self.arc_retries:
-                gcode.respond_info(self.last_error + " - trying again")
+                gcode.respond_info(self.last_error + bi(" – skúšam znova",
+                                                         " - trying again"))
                 end = self.reactor.monotonic() + self.arc_retry_delay
                 eventtime = self.reactor.monotonic()
                 while eventtime < end and not self.motion.hold_requested:
                     if self.printer.is_shutdown():
                         raise self.printer.command_error(
-                            "Shutdown while igniting")
+                            bi("Núdzové vypnutie počas zapaľovania",
+                               "Shutdown while igniting"))
                     eventtime = self.reactor.pause(eventtime + 0.05)
                 continue
             # All attempts failed: pause, resume ignites again
             attempts = 0
             self.pause_reason = 'no_arc'
-            gcode.respond_info(self.last_error + " - paused")
+            gcode.respond_info(self.last_error + bi(" – pauza", " - paused"))
             self.motion.request_hold()
     def _move_z(self, z, feed=None):
         gcode = self.printer.lookup_object('gcode')
         move = 'G0 Z%.3f' % (z,) if feed is None else 'G1 Z%.3f F%.1f' % (
             z, feed)
-        gcode.run_script_from_command(
-            "SAVE_GCODE_STATE NAME=_cnc_tool\nG90\n%s\n"
-            "RESTORE_GCODE_STATE NAME=_cnc_tool" % (move,))
+        self._run_saved("G90\n%s" % (move,))
     # Pierce cycle with touch-off
     def _forget_surface(self):
         self.surface_z = self.touch_xy = None
@@ -336,17 +351,29 @@ class CncTool:
         gcode = self.printer.lookup_object('gcode')
         zmin, zmax = self._z_limits()
         if z > zmax + 1e-6 or z < zmin - 1e-6:
-            raise self.printer.command_error(
+            raise self.printer.command_error(bi(
+                "Cyklus prepálenia: Z %.2f je mimo rozsahu stroja"
+                " (%.2f..%.2f)" % (z, zmin, zmax),
                 "Pierce cycle: Z %.2f is outside the travel (%.2f..%.2f)"
-                % (z, zmin, zmax))
+                % (z, zmin, zmax)))
         z = min(max(z, zmin), zmax)
         if feed is None:
             cmd = 'G53 G0 Z%.3f' % (z,)
         else:
             cmd = 'G53 G1 Z%.3f F%.1f' % (z, feed)
-        gcode.run_script_from_command(
-            "SAVE_GCODE_STATE NAME=_cnc_cycle\nG90\n%s\n"
-            "RESTORE_GCODE_STATE NAME=_cnc_cycle" % (cmd,))
+        self._run_saved("G90\n%s" % (cmd,))
+    def _run_saved(self, script):
+        # Runs G-code and always restores the modal state (G90/G91, feed,
+        # offsets), also when the script fails
+        gcode = self.printer.lookup_object('gcode')
+        gm = self.printer.lookup_object('gcode_move')
+        gcode.run_script_from_command("SAVE_GCODE_STATE NAME=_cnc_cycle")
+        try:
+            gcode.run_script_from_command(script)
+        finally:
+            gcode.run_script_from_command(
+                "RESTORE_GCODE_STATE NAME=_cnc_cycle")
+            gm.reset_last_position()
     def _z_limits(self):
         toolhead = self.printer.lookup_object('toolhead')
         st = toolhead.get_kinematics().get_status(None)
@@ -358,11 +385,14 @@ class CncTool:
     def _touch_enabled(self):
         return self.touch and self.printer.lookup_object('cnc_probe', None) \
             is not None
-    def _lift_to_safe(self):
+    def _lift_to_safe(self, descend=False):
+        # Up to the safe height; with descend=True also down to it (a head
+        # parked high must come down before the slow touch)
         toolhead = self.printer.lookup_object('toolhead')
         toolhead.wait_moves()
         safe = self._safe_z()
-        if toolhead.get_position()[2] < safe - 0.001:
+        z = toolhead.get_position()[2]
+        if z < safe - 0.001 or (descend and z > safe + 0.001):
             self._machine_z(safe)
     def _touch_off(self):
         # Finds the surface with the floating head: returns its machine Z
@@ -381,31 +411,33 @@ class CncTool:
                 start = fast
         travel = min(self.touch_travel, start - zmin)
         if travel <= 0.:
-            raise self.printer.command_error(
-                "Touch: no room to descend for the touch")
+            raise self.printer.command_error(bi(
+                "Dotyk: hlava nemá kam zísť (je na spodnom okraji rozsahu)",
+                "Touch: no room to descend for the touch"))
         try:
-            gcode.run_script_from_command(
-                "SAVE_GCODE_STATE NAME=_cnc_touch\nG91\n"
-                "G38.2 Z-%.3f F%.1f\nRESTORE_GCODE_STATE NAME=_cnc_touch"
-                % (travel, self.touch_speed))
+            self._run_saved("G91\nG38.2 Z-%.3f F%.1f"
+                            % (travel, self.touch_speed))
         except self.printer.command_error as e:
-            raise self.printer.command_error(
-                "Touch: the floating head did not touch the sheet within"
-                " %.0f mm (%s)" % (travel, e))
+            raise self.printer.command_error(bi(
+                "Hlava nedosadla na plech do %.0f mm. Skontroluj plech,"
+                " nulu Z a spínač plávajúcej hlavy (%s)" % (travel, e),
+                "The floating head did not touch the sheet within %.0f mm"
+                " (%s)" % (travel, e)))
         trip = probe.last_result.get('position')
         if self.batch:
             # Batch mode (tests) has no switch: the contact is assumed at
             # the end of the descent
             trip = toolhead.get_position()
         elif not probe.last_result.get('success') or trip is None:
-            raise self.printer.command_error("Touch: no contact")
+            raise self.printer.command_error(
+                bi("Dotyk: bez kontaktu", "Touch: no contact"))
         return trip[2] + self.switch_travel, [trip[0], trip[1]]
     def _pierce_cycle(self):
         toolhead = self.printer.lookup_object('toolhead')
         toolhead.wait_moves()
         self.motion.wait_while_held()
         self.cycle = 'safe'
-        self._lift_to_safe()
+        self._lift_to_safe(descend=True)
         pos = toolhead.get_position()
         skip = (self.skip_distance > 0. and self.surface_z is not None
                 and self.touch_xy is not None
@@ -431,6 +463,18 @@ class CncTool:
             gm = self.printer.lookup_object('gcode_move')
             gm.speed = self.cut_feed / 60.
         self.cycle = 'cutting'
+        gcode = self.printer.lookup_object('gcode')
+        gcode.respond_info(bi(
+            "Prepálenie: Z%.1f, rez: Z%.1f (povrch Z%.2f%s)"
+            % (self.surface_z + pierce,
+               self.surface_z + (self.cut_height if self.cut_height
+                                 is not None else pierce),
+               self.surface_z, ", dotyk preskočený" if skip else ""),
+            "Pierce: Z%.1f, cut: Z%.1f (surface Z%.2f%s)"
+            % (self.surface_z + pierce,
+               self.surface_z + (self.cut_height if self.cut_height
+                                 is not None else pierce),
+               self.surface_z, ", touch skipped" if skip else "")))
     # Relight after a feed hold (runs before every segment)
     def _pre_move(self):
         if not self.needs_relight or self.motion.hold_requested:
@@ -438,7 +482,7 @@ class CncTool:
         self.needs_relight = False
         self.pause_reason = ''
         gcode = self.printer.lookup_object('gcode')
-        gcode.respond_info("Relighting torch")
+        gcode.respond_info(bi("Znovu zapaľujem horák", "Relighting torch"))
         z_cut = self.lift_z
         self.lift_z = None
         if z_cut is not None:
@@ -497,10 +541,11 @@ class CncTool:
                     self._move_z(self.cut_height, self.cut_height_feed)
         except CycleStop:
             self._handle_cycle_stop()
-        except self.printer.command_error:
+        except self.printer.command_error as e:
             self._torch_off()
             self.program_on = False
             self.cycle = ''
+            self.last_error = str(e)
             raise
     cmd_M5_help = "Torch off"
     def cmd_M5(self, gcmd):
@@ -516,7 +561,8 @@ class CncTool:
     cmd_SET_CNC_TOOL_help = "Set cut parameters (material) of a CNC tool"
     def cmd_SET_CNC_TOOL(self, gcmd):
         if self.output or self.program_on:
-            raise gcmd.error("SET_CNC_TOOL: not while the torch is on")
+            raise gcmd.error(bi("SET_CNC_TOOL: nie počas zapnutého horáka",
+                                 "SET_CNC_TOOL: not while the torch is on"))
         def height(name, cur):
             v = gcmd.get_float(name, -2. if cur is None else cur,
                                minval=-1.)
@@ -533,8 +579,9 @@ class CncTool:
             # The Z targets must lie inside the travel of the work Z0
             for v in (pierce, cut):
                 if v is not None and v > 100.:
-                    raise gcmd.error("SET_CNC_TOOL: height %.1f above 100 mm"
-                                     % (v,))
+                    raise gcmd.error(bi(
+                        "SET_CNC_TOOL: výška %.1f je nad 100 mm" % (v,),
+                        "SET_CNC_TOOL: height %.1f above 100 mm" % (v,)))
         self.arc_ok_timeout = gcmd.get_float('ARC_TIMEOUT',
                                              self.arc_ok_timeout, above=0.,
                                              maxval=30.)
@@ -597,6 +644,7 @@ class CncTool:
                 'arc_lost_lift': self.arc_lost_lift,
                 'safe_height': self.safe_height,
                 'touch_speed': self.touch_speed,
+                'touch_defaults': self.touch_defaults,
                 'switch_travel': self.switch_travel,
                 'touch_skip_distance': self.skip_distance,
                 'cut_feed': self.cut_feed, 'amps': self.amps,

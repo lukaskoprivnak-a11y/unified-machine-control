@@ -5,7 +5,8 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import { Api } from './api.js';
 import * as settings from './settings.js';
-import { t, applyTo } from './i18n.js';
+import { splitLines } from './console-input.js';
+import { t, applyTo, loc } from './i18n.js';
 import { parse, lineAt } from './gcode.js';
 import { Preview } from './preview.js';
 import { Files } from './files.js';
@@ -668,7 +669,7 @@ function renderJobMsg(state) {
   } else if (ps.state === 'error' && ps.filename === ui.dismissedErr) {
     $('pv-msg').hidden = true;
   } else if (ps.state === 'error') {
-    showJobMsg('bad', t('msg_job_err'), ps.message || tl.last_error,
+    showJobMsg('bad', t('msg_job_err'), loc(ps.message || tl.last_error),
                hintFor(ps.message || tl.last_error));
   } else if (ok() && tl.pause_reason === 'no_arc') {
     showJobMsg('bad', t('msg_noarc'), t('msg_noarc_t'), '');
@@ -876,7 +877,7 @@ function renderTool(ok) {
     }
     if (tl.last_error) {
       html += '<div class="tile tile-wide"><div '
-        + 'class="v bad">' + esc(tl.last_error) + '</div></div>';
+        + 'class="v bad">' + esc(loc(tl.last_error)) + '</div></div>';
     }
   }
   $('tool-title').textContent = title;
@@ -1140,7 +1141,7 @@ function showTab(tab) {
 function log(text, cls) {
   const el = $('console');
   const line = document.createElement('div');
-  line.textContent = text;
+  line.textContent = loc(text);
   if (cls) line.className = cls;
   else if (String(text).startsWith('!!')) line.className = 'err';
   el.appendChild(line);
@@ -1282,11 +1283,13 @@ function renderSettings() {
           === 'in' ? ' in/min' : ' mm/min') : '–')
       + infoRow(t('sp_cycle'), t(tl.touch ? 'sp_cycle_touch'
         : 'sp_cycle_simple'))
-      + (tl.touch ? infoRow(t('sp_safe'), mm(tl.safe_height))
-        + infoRow(t('sp_touch_speed'), tl.touch_speed !== undefined
-          ? Math.round(toUnits(tl.touch_speed)) + (settings.get('units')
-            === 'in' ? ' in/min' : ' mm/min') : '–')
-        + infoRow(t('sp_switch'), mm(tl.switch_travel))
+      + (tl.touch ? infoRow(t('sp_safe'), mm((tl.touch_defaults
+          || {}).safe_height))
+        + infoRow(t('sp_touch_speed'), (tl.touch_defaults
+          || {}).touch_speed !== undefined
+          ? Math.round(toUnits(tl.touch_defaults.touch_speed))
+          + (settings.get('units') === 'in' ? ' in/min' : ' mm/min') : '–')
+        + infoRow(t('sp_switch'), mm((tl.touch_defaults || {}).switch_travel))
         + infoRow(t('sp_skip'), tl.touch_skip_distance ? mm(
           tl.touch_skip_distance) : t('sm_inactive'))
         + infoRow(t('sp_touches'), (tl.touch_count || 0) + ' / '
@@ -1764,6 +1767,17 @@ function bind() {
       keypadInput(k);
     }
   });
+  $('console-input').addEventListener('paste', async (ev) => {
+    const text = (ev.clipboardData || window.clipboardData).getData('text');
+    const lines = splitLines(text);
+    if (!/[\r\n]/.test(text.trim()) || lines.length < 2) return;
+    ev.preventDefault();
+    // Several lines: each one is a separate command, in order; the first
+    // failure stops the rest
+    for (const line of lines) {
+      try { await api.gcode(line); } catch (e) { break; }
+    }
+  });
   $('console-form').onsubmit = (ev) => {
     ev.preventDefault();
     const v = $('console-input').value.trim();
@@ -1850,10 +1864,10 @@ function bind() {
     // A refused start is reported by the start request itself
     if (line.startsWith('!! ') && ui.starting && !jobRunning()) return;
     if (line.startsWith('!! ') && (jobRunning() || ui.starting)) {
-      ui.jobError = { title: t('msg_job_err'), text: line.slice(3) };
+      ui.jobError = { title: t('msg_job_err'), text: loc(line.slice(3)) };
       render();
     } else if (line.startsWith('!! ')) {
-      showToast(t('msg_cmd_err') + ': ' + line.slice(3));
+      showError(t('msg_cmd_err') + ': ' + loc(line.slice(3)));
     }
   });
   $('pv-msg-close').onclick = () => {
@@ -1874,6 +1888,23 @@ function feedStep(delta) {
   const cur = (api.status.cnc_motion || {}).feed_override || 100;
   const v = Math.min(200, Math.max(10, Math.round(cur / 10) * 10 + delta));
   send('M220 S' + v);
+}
+
+// An error of a command stays until it is closed (a toast of 3 s is easy
+// to miss while looking at the machine)
+function showError(text) {
+  document.querySelectorAll('.toast-err').forEach((x) => x.remove());
+  const el = document.createElement('div');
+  el.className = 'toast toast-err';
+  const span = document.createElement('span');
+  span.textContent = text;
+  const b = document.createElement('button');
+  b.textContent = '✕';
+  b.setAttribute('aria-label', t('close'));
+  b.onclick = () => el.remove();
+  el.append(span, b);
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 30000);
 }
 
 function showToast(text) {
@@ -2028,7 +2059,9 @@ async function edgeStartOk(file) {
 }
 
 materials = new Materials(Object.assign({}, ctx, { store,
-  can: (a) => access.can(a) }));
+  can: (a) => access.can(a),
+  toolDefaults: () => (api.status[api.toolName()] || {}).touch_defaults
+    || {} }));
 prepare = new Prepare(Object.assign({}, ctx, { store,
   goRun: () => showTab('run'), can: (a) => access.can(a) }));
 workLog = new History(Object.assign({}, ctx, {

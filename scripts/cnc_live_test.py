@@ -498,9 +498,13 @@ def test_pierce_cycle():
           ' SWITCH_TRAVEL=1 SKIP_DISTANCE=30 CUT_FEED=1200 PIERCE_HEIGHT=3.8'
           ' CUT_HEIGHT=1.5 PIERCE_DELAY=0.3 MATERIAL="Steel 5 mm"')
     gcode('SIM_SHEET Z=12 WARP=0')
-    gcode('G0 X100 Y100\nM3\nM400')
+    # The head parked far above the probe range: it comes down to the safe
+    # height first
+    gcode('G53 G0 Z120\nG0 X100 Y100\nM3\nM400')
     t = torch()
     res['surface_z'] = t['surface_z']
+    res['summary'] = any('Prepálenie' in m['message'] for m in api(
+        'GET', '/server/gcode_store', {'count': 8})['gcode_store'])
     res['cut_z'] = round(live_pos()[2], 3)
     res['on'] = t['output'] == 1 and t['phase'] == 'cutting'
     res['touch_count'] = t['touch_count']
@@ -527,6 +531,12 @@ def test_pierce_cycle():
         res['no_sheet_error'] = str(e)[:120]
     t = torch()
     res['no_sheet_off'] = t['output'] == 0
+    # The modal state is back after the failed cycle (no G91 left over)
+    res['modal_ok'] = query('gcode_move')['gcode_move'][
+        'absolute_coordinates'] is True
+    res['bilingual_error'] = ' || ' in res['no_sheet_error'] or 'Hlava' in str(
+        torch()['last_error'])
+    gcode('G0 X810 Y100')
     gcode('SIM_SHEET OFF=1\nSET_CNC_TOOL TOOL=torch TOUCH=0 CUT_FEED=0')
     wait_idle()
     gcode('G10 L2 P1 X0 Y0 Z0')
@@ -537,7 +547,9 @@ def test_pierce_cycle():
                      and res['touch_count_2'] == 1
                      and abs(res['cut_z_2'] - 14.5) < 0.1
                      and res['touch_count_3'] == 2
-                     and res['no_sheet_error'] and res['no_sheet_off'])
+                     and res['no_sheet_error'] and res['no_sheet_off']
+                     and res['summary'] and res['modal_ok']
+                     and res['bilingual_error'])
     return res
 
 

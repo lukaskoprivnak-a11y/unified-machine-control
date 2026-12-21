@@ -24,6 +24,19 @@ Pri „Použiť“ pošle Studio `SET_CNC_TOOL` s: výškou prepálenia, časom 
 `KERF` (šírka rezu), `AMPS` (prúd, len informatívne), `TOUCH_SPEED`, `SAFE_HEIGHT`, `SWITCH_TRAVEL`. Posledné tri polia
 sú nepovinné (prázdne = hodnota stroja z konfigu). Pole `touch_skip_distance` je nastavenie stroja.
 
+## Doplnky po teste na VM (rc.5)
+- **Hlava parkovaná vysoko:** cyklus najprv rýchlo zíde na bezpečnú výšku (aj zhora), potom ide pomalý dotyk. Predpoklad:
+  bezpečná výška (Z0 + `safe_height`) je nad plechom, preto sa nula Z nastavuje na plech.
+- **Stav G-kódu sa vždy obnoví** (G90/G91, posuv, offset), aj po zlyhaní cyklu (`try/finally`, test v `cnc_live_test.py`).
+- **Hlásenia po slovensky:** jadro posiela správy v tvare `slovensky || English`, Studio ukáže jazyk používateľa
+  (Konzola, upozornenie, správa v náhľade). Chyba dotyku sa píše do Konzoly a zobrazí sa pevné upozornenie, kým ho
+  nezatvoríš (krátky toast sa dal prehliadnuť). Horák ostáva vypnutý a `last_error` ukazuje poslednú chybu.
+- **Výška po dotyku:** Konzola vypíše napr. „Prepálenie: Z16.8, rez: Z14.5 (povrch Z13.00)“.
+- **Predvolené hodnoty:** prázdna rýchlosť dotyku, bezpečná výška a dráha spínača v materiáli = hodnoty stroja
+  (`touch_defaults` v stave nástroja, Nastavenie → Plazma). Materiály ich ukazujú ako „(predvolené)“ a pri „Použiť“
+  sa pošle hodnota stroja, aby nezostala hodnota predošlého materiálu.
+- **Viac riadkov v Konzole:** vloženie viac riadkov pošle každý ako samostatný príkaz, prvé zlyhanie zastaví zvyšok.
+
 ## Rozhodnutia
 - **Výšky voči nájdenému povrchu, bezpečná výška voči Z0.** Povrch sa mení s plechom, kým Z0 určuje obsluha.
 - **Žiadne G92/G10 pri dotyku.** Pracovné súradnice zostávajú, povrch je len stav nástroja (`surface_z`), preto sa program
