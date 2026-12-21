@@ -25,14 +25,16 @@
 # change the setup need an admin session. Reading is always allowed.
 # Emergency stop, restart after an E-stop and all job control stay open
 # for everybody. An admin session ends after admin_timeout seconds
-# without activity. Logins, logouts, refused calls and every change made
+# without activity only when configured (default 0 = never). A login of
+# the Studio is "remembered": it survives a reload and a restart of the
+# server until the user logs out. Logins, logouts, refused calls and every change made
 # by an admin go to an audit log (who, when, what).
 #
 # This is an access control of the interface, not a safety function: the
 # E-stop and all safety circuits are hardware.
 #
 # [studio_access]
-# admin_timeout: 300          # seconds of inactivity until logout
+# admin_timeout: 0            # seconds of inactivity until logout, 0 = never
 # admin_gcode: ...            # G-code commands only for admins (list)
 from __future__ import annotations
 import hashlib
@@ -81,6 +83,8 @@ OPERATOR_CALLS = {
     '/server/studio_access/login', '/server/studio_access/resume',
     '/server/studio_access/logout', '/server/studio_access/touch',
     '/server/studio_access/status',
+    # power menu (refuses itself while a job runs or the machine moves)
+    '/server/studio_power/action', '/server/studio_power/status',
     # work log: recording hints, notes and "replaced" (deleting records,
     # the limits and the backup stay admin only)
     '/server/studio_history/prepare', '/server/studio_history/update',
@@ -110,7 +114,8 @@ class StudioAccess:
     def __init__(self, config: ConfigHelper) -> None:
         self.server = config.get_server()
         self.eventloop = self.server.get_event_loop()
-        self.admin_timeout = config.getfloat('admin_timeout', 300., above=30.)
+        self.admin_timeout = config.getfloat('admin_timeout', 0., minval=0.)
+        self.remembered: Dict[str, Dict[str, str]] = {}
         gl = config.getlist('admin_gcode', None)
         self.admin_gcode: Set[str] = set(
             g.upper() for g in (gl if gl is not None else DEFAULT_ADMIN_GCODE))
@@ -130,6 +135,8 @@ class StudioAccess:
                 ('resume', RequestType.POST, self._handle_resume),
                 ('logout', RequestType.POST, self._handle_logout),
                 ('touch', RequestType.POST, self._handle_touch),
+                ('settings', RequestType.GET | RequestType.POST,
+                 self._handle_settings),
                 ('users', RequestType.GET | RequestType.POST
                  | RequestType.DELETE, self._handle_users),
                 ('audit', RequestType.GET, self._handle_audit)]:
@@ -141,6 +148,10 @@ class StudioAccess:
     async def component_init(self) -> None:
         self.users = await self.db.get('users', [])
         self.audit = await self.db.get('audit', [])
+        self.remembered = await self.db.get('remembered', {})
+        saved = await self.db.get('admin_timeout', None)
+        if isinstance(saved, (int, float)) and saved >= 0:
+            self.admin_timeout = float(saved)
         self.expire_timer.start(EXPIRE_POLL)
 
     # ------------------------------------------------------------ roles
@@ -150,7 +161,33 @@ class StudioAccess:
     def _session(self, token: Optional[str]) -> Optional[Dict[str, Any]]:
         if not token:
             return None
-        return self.sessions.get(token)
+        sess = self.sessions.get(token)
+        if sess is None:
+            sess = self._restore(token)
+        return sess
+
+    @staticmethod
+    def _token_key(token: str) -> str:
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def _restore(self, token: str) -> Optional[Dict[str, Any]]:
+        # A "stay logged in" session after a restart of the server; only
+        # while the user still exists with the same role
+        rec = self.remembered.get(self._token_key(token))
+        if rec is None:
+            return None
+        if not any(u['name'] == rec['user'] and u['role'] == rec['role']
+                   for u in self.users):
+            self._forget(token)
+            return None
+        sess = {'user': rec['user'], 'role': rec['role'],
+                'last': time.monotonic(), 'remember': True}
+        self.sessions[token] = sess
+        return sess
+
+    def _forget(self, token: str) -> None:
+        if self.remembered.pop(self._token_key(token), None) is not None:
+            self.db['remembered'] = self.remembered
 
     def _caller(self, transport: Any, token: Optional[str]
                 ) -> Dict[str, Any]:
@@ -324,13 +361,15 @@ class StudioAccess:
     def _end(self, token: str, reason: str = 'logout') -> None:
         self._notify(token, reason)
         self.sessions.pop(token, None)
+        self._forget(token)
         for uid in [u for u, t in self.conn_tokens.items() if t == token]:
             del self.conn_tokens[uid]
 
     def _expire(self, eventtime: float) -> float:
         now = time.monotonic()
         for token, sess in list(self.sessions.items()):
-            if sess['role'] == 'admin' and \
+            if sess['role'] == 'admin' and self.admin_timeout > 0 and \
+                    not sess.get('remember') and \
                     now - sess['last'] > self.admin_timeout:
                 self.log(sess, 'logout', 'inactivity timeout', None)
                 self._end(token, 'timeout')
@@ -342,11 +381,13 @@ class StudioAccess:
 
     def _status(self, caller: Dict[str, Any]) -> Dict[str, Any]:
         remaining = None
-        if caller['role'] == 'admin' and 'last' in caller:
+        if caller['role'] == 'admin' and 'last' in caller and \
+                self.admin_timeout > 0 and not caller.get('remember'):
             remaining = max(0., self.admin_timeout
                             - (time.monotonic() - caller['last']))
         return {'role': caller['role'], 'user': caller.get('user', ''),
                 'logged_in': 'last' in caller,
+                'remember': bool(caller.get('remember')),
                 'setup_mode': self.setup_mode(),
                 'admin_timeout': self.admin_timeout,
                 'remaining': remaining,
@@ -388,6 +429,11 @@ class StudioAccess:
             self._end(old)
         token = secrets.token_urlsafe(24)
         sess = {'user': user['name'], 'role': user['role'], 'last': now}
+        if web_request.get_boolean('remember', False):
+            sess['remember'] = True
+            self.remembered[self._token_key(token)] = {
+                'user': user['name'], 'role': user['role']}
+            self.db['remembered'] = self.remembered
         self.sessions[token] = sess
         self._bind(web_request, token)
         self.log(sess, 'login', 'PIN login', ip)
@@ -418,6 +464,20 @@ class StudioAccess:
         if 'last' in caller:
             caller['last'] = time.monotonic()
         return self._status(caller)
+
+    async def _handle_settings(self, web_request: WebRequest
+                               ) -> Dict[str, Any]:
+        if web_request.get_request_type() == RequestType.POST:
+            self._require_admin(web_request)
+            value = web_request.get_float('admin_timeout')
+            if value < 0 or value > 7 * 86400:
+                raise self.server.error("admin_timeout out of range", 400)
+            self.admin_timeout = value
+            self.db['admin_timeout'] = value
+            self.log(self._req_caller(web_request), 'change',
+                     'admin_timeout %d s' % (value,),
+                     self._ip(web_request))
+        return {'admin_timeout': self.admin_timeout}
 
     def _require_admin(self, web_request: WebRequest) -> Dict[str, Any]:
         caller = self._req_caller(web_request)

@@ -39,7 +39,8 @@ trap 'rm -f "${TMP}"' EXIT
     printf '%s ALL=(root) NOPASSWD: ' "${UN}"
     SEP=""
     for a in check apt-install-base enable-services \
-            "restart core" "restart link" "restart web" "restart kiosk"; do
+            "restart core" "restart link" "restart web" "restart kiosk" \
+            poweroff reboot; do
         printf '%s%s %s' "${SEP}" "${H}" "${a}"
         SEP=", "
     done

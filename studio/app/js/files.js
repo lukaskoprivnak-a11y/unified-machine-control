@@ -47,6 +47,7 @@ export class Files {
     $('file-delete').onclick = async () => {
       if (!this.sel) return;
       if (c.jobRunning()) { c.toast(t('busy_job')); return; }
+      if (c.need && !await c.need('files_delete')) return;
       if (!await c.confirmBox(t('confirm_delete') + ' ' + this.sel + '?')) {
         return;
       }
@@ -115,7 +116,6 @@ export class Files {
     for (const id of ['file-load', 'file-check-btn', 'file-delete']) {
       $(id).disabled = !f;
     }
-    if (c.can && !c.can('files_delete')) $('file-delete').disabled = true;
     if (!f) {
       $('file-info').textContent = t('file_none');
       c.setHtml($('file-check'), '');

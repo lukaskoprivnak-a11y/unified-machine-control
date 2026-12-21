@@ -447,6 +447,13 @@ button svg { flex-shrink: 0; }
 #mat-editor { display: flex; flex-direction: column; gap: 12px; }
 #mat-editor[hidden] { display: none; }
 .role-chip { font-size: 13px; white-space: nowrap; }
+.power-btn { font-size: 18px; padding: 0 12px; }
+.power-modal .col { display: flex; flex-direction: column; gap: 10px; }
+.power-screen { z-index: 90; background: #000d; }
+.role-chip.role-login { font-size: 15px; font-weight: 600; padding: 0 18px; }
+.kp-extra { display: flex; align-items: center; gap: 10px; margin: 8px 2px 0;
+  font-size: 14px; }
+.kp-extra input { width: 22px; height: 22px; flex: none; }
 .set-val.mono { font-family: 'JetBrains Mono', monospace; }
 
 /* Updates and backups */
@@ -511,7 +518,8 @@ button svg { flex-shrink: 0; }
     --dro-font: 20px; --btn-h: 52px; --cycle-h: 64px;
   }
   .topbar { gap: 8px; padding: 0 8px; }
-  .topbar .meta, .brand-name, .role-chip { display: none; }
+  .topbar .meta, .brand-name, .role-chip:not(.role-login):not(.power-btn)
+    { display: none; }
   .logo { width: 26px; height: 26px; }
   .state-pill { min-width: 0; overflow: hidden; padding: 6px 10px; }
   .state-pill span { overflow: hidden; text-overflow: ellipsis; }

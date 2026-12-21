@@ -40,14 +40,18 @@ export class MillPanel {
       if (!b) return;
       this.select(Number(b.dataset.tl));
     });
-    $('tl-fields').addEventListener('click', (ev) => {
+    $('tl-fields').addEventListener('click', async (ev) => {
       const b = ev.target.closest('[data-tf]');
       if (!b || !this.edit) return;
       ev.stopPropagation();
-      this.editField(b.dataset.tf, b);
+      if (!await this.ctx.need('tools', b)) return;
+      if (this.edit) this.editField(b.dataset.tf, b);
     });
+    $('tl-name').onclick = async () => {
+      if (!this.ctx.can('tools')) await this.ctx.need('tools', $('tl-name'));
+    };
     $('tl-name').oninput = () => {
-      if (this.edit) this.edit.name = $('tl-name').value;
+      if (this.edit && this.ctx.can('tools')) this.edit.name = $('tl-name').value;
     };
     $('tl-add').onclick = () => this.add();
     $('tl-save').onclick = () => this.save();
@@ -194,8 +198,8 @@ export class MillPanel {
     this.render();
   }
 
-  add() {
-    if (!this.ctx.can('tools')) return;
+  async add() {
+    if (!await this.ctx.need('tools')) return;
     const used = this.tools().map((x) => x.tool);
     let n = 1;
     while (used.includes(n)) n++;
@@ -228,7 +232,7 @@ export class MillPanel {
   async save() {
     const c = this.ctx;
     const e = this.edit;
-    if (!e || !c.can('tools')) return;
+    if (!e || !await c.need('tools')) return;
     try {
       await c.api.gcode('CNC_TOOL_SET T=' + e.tool + ' LENGTH='
         + Number(e.length || 0).toFixed(4) + ' DIAMETER='
@@ -242,7 +246,7 @@ export class MillPanel {
   async remove() {
     const c = this.ctx;
     const e = this.edit;
-    if (!e || e.isNew || !c.can('tools')) return;
+    if (!e || e.isNew || !await c.need('tools')) return;
     if (!await c.confirmBox(t('ml_confirm_delete') + ' T' + e.tool + '?')) {
       return;
     }
@@ -295,7 +299,6 @@ export class MillPanel {
         ? '<span class="badge">' + c.esc(t('ml_in_spindle')) + '</span>' : '')
       + '</button>').join('') : '<p class="muted">' + c.esc(t('ml_empty'))
       + '</p>');
-    $('tl-add').disabled = !canEdit;
     const ref = cc.tool_reference;
     const lm = tc.last_measure;
     c.setHtml($('tl-info'), tile(t('ml_tool'), this.toolLabel(current))
@@ -312,17 +315,16 @@ export class MillPanel {
     $('tl-empty').hidden = !!e;
     if (!e) return;
     if (document.activeElement !== $('tl-name')) $('tl-name').value = e.name;
-    $('tl-name').disabled = !canEdit;
+    $('tl-name').readOnly = !canEdit;
     // The number of a stored tool is fixed (a new number = a new tool)
     const f = (key, val) => '<button class="param" data-tf="' + key + '"'
-      + (canEdit && (key !== 'tool' || e.isNew) ? '' : ' disabled') + '><small>' + c.esc(t('ml_f_' + key))
+      + (key !== 'tool' || e.isNew ? '' : ' disabled') + '><small>' + c.esc(t('ml_f_' + key))
       + '</small><b>' + val + '</b><small>' + (key === 'tool' ? ''
         : (c.unitName() === 'in' ? 'in' : 'mm')) + '</small></button>';
     c.setHtml($('tl-fields'), f('tool', 'T' + e.tool)
       + f('diameter', c.fmtLen(e.diameter)) + f('length', c.fmtLen(e.length)));
     const ok = c.ready() && !c.jobRunning() && !tc.waiting;
-    $('tl-save').disabled = !canEdit;
-    $('tl-delete').disabled = !canEdit || !!e.isNew;
+    $('tl-delete').disabled = !!e.isNew;
     $('tl-load').disabled = !ok || e.isNew || e.tool === current;
     $('tl-measure').disabled = !ok || !tc.has_setter || !current
       || e.tool !== current;

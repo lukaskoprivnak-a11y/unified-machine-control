@@ -22,6 +22,7 @@ import { ConfigEditor } from './config.js';
 import { SheetMap } from './sheetmap.js';
 import { PrinterPanel } from './printer.js';
 import { MillPanel } from './mill.js';
+import { PowerMenu } from './power.js';
 import { SetupWizard } from './setup.js';
 import { Boot } from './boot.js';
 import { initKiosk } from './kiosk.js';
@@ -48,6 +49,7 @@ let plasmaMarkup = '';
 let sheetMap = null;
 let printer = null;
 let mill = null;
+let power = null;
 const store = new Store(api);
 initKiosk();       // kiosk: no pointer until a real mouse moves
 const access = new Access(store, api);
@@ -416,8 +418,15 @@ function renderLock(ok) {
   }
   const chip = $('hdr-role');
   chip.textContent = locked ? t('locked_cutting') : roleChipText();
+  $('hdr-power').disabled = locked;
   chip.disabled = locked || !access.installed;
   chip.classList.toggle('b-orange', locked);
+  // Not logged in: a prominent button instead of a quiet label
+  const loginBtn = !locked && access.installed && !access.setupMode()
+    && !access.loggedIn();
+  chip.classList.toggle('b-accent', loginBtn);
+  chip.classList.toggle('b-dim', !loginBtn);
+  chip.classList.toggle('role-login', loginBtn);
   if (!ok) return;
 }
 
@@ -432,17 +441,50 @@ function showTabForced(tab) {
   closeKeypad();
 }
 
-function askPin(anchor, title, then) {
+function askPin(anchor, title, then, extra) {
   openKeypad({ label: 'PIN', title, anchor, mask: true, raw: true,
-               start: '', onOk: then });
+               start: '', onOk: then, extra });
+}
+
+// PIN dialog with the "stay logged in on this device" choice; resolves
+// true after a successful login, false when cancelled or wrong
+function askLogin(anchor, title) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    openKeypad({
+      label: 'PIN', title: title || t('pin_enter'), anchor, mask: true,
+      raw: true, start: '', oncancel: () => finish(false),
+      onOk: (pin) => {
+        // A login stays until the user logs out (also after a reload or
+        // a restart of the system), for an operator and an admin alike
+        access.login(pin, true).then((r) => {
+          showToast(t('logged_in') + ': ' + r.user);
+          finish(true);
+        }).catch((e) => {
+          showToast(t('pin_wrong') + ' (' + e.message + ')');
+          finish(false);
+        });
+      } });
+  });
+}
+
+// An action that needs a role the panel does not have: say so, ask for
+// the PIN at once and carry on with the action after the login
+async function need(action, anchor) {
+  if (access.can(action)) return true;
+  if (!api.connected || !access.installed) return false;
+  showToast(t(access.loggedIn() ? 'no_right' : 'login_to_edit'));
+  const ok = await askLogin(anchor || $('hdr-role'), t('pin_enter'));
+  return ok && access.can(action);
 }
 
 function roleChipText() {
   if (!access.installed) return t('role_admin') + ' · ' + t('acc_open');
   if (access.setupMode()) return t('role_admin') + ' · ' + t('acc_setup');
+  if (!access.loggedIn()) return '🔒 ' + t('login');
   const who = access.user() ? access.user() + ' · ' : '';
-  return who + t('role_' + access.role())
-    + ' · ' + t(access.loggedIn() ? 'logout' : 'login');
+  return who + t('role_' + access.role()) + ' · ' + t('logout');
 }
 
 function accessChanged() {
@@ -465,11 +507,7 @@ function roleChipClick() {
     access.logout().then(() => showToast(t('logged_out')));
     return;
   }
-  askPin($('hdr-role'), t('pin_enter'), (pin) => {
-    access.login(pin).then((r) => {
-      showToast(t('logged_in') + ': ' + r.user);
-    }).catch((e) => showToast(t('pin_wrong') + ' (' + e.message + ')'));
-  });
+  askLogin($('hdr-role'), t('pin_enter'));
 }
 
 // Why the machine cannot be operated right now, in plain words: the
@@ -937,6 +975,11 @@ function openKeypad(opts) {
   $('kp-keys').hidden = !keypadKeys();
   $('kp-title').textContent = opts.title || t('set_value');
   $('kp-hint').textContent = opts.hint || '';
+  $('kp-extra').hidden = !opts.extra;
+  if (opts.extra) {
+    $('kp-extra-lbl').textContent = opts.extra.label;
+    $('kp-extra-cb').checked = !!opts.extra.checked;
+  }
   $('kp-modes').hidden = !opts.mode;
   $('kp-mode-help').hidden = !opts.mode;
   if (opts.mode) setKeypadMode(opts.mode);
@@ -1029,8 +1072,10 @@ function keypadInput(key) {
 
 function keypadOk() {
   const k = ui.kp;
+  const extra = $('kp-extra-cb').checked;
+  k.accepted = true;
   closeKeypad();
-  if (k.raw) { k.onOk(k.text); return; }
+  if (k.raw) { k.onOk(k.text, extra); return; }
   let v = parseFloat(k.text);
   if (isNaN(v)) return;
   if (k.units !== false && settings.get('units') === 'in') v *= MM_PER_IN;
@@ -1038,7 +1083,9 @@ function keypadOk() {
 }
 
 function closeKeypad() {
+  const k = ui.kp;
   ui.kp = null;
+  if (k && k.oncancel && !k.accepted) k.oncancel();
   $('keypad').hidden = true;
 }
 
@@ -1468,6 +1515,8 @@ function renderAccess() {
       + (access.loggedIn() ? 'logout' : 'login') + '">'
       + esc(t(access.loggedIn() ? 'logout' : 'login')) + '</button>' : '')
     + '</div>'
+    + (access.loggedIn() ? '<p class="muted">' + esc(t('acc_stay_note'))
+      + '</p>' : '')
     + setRow('lock', admin ? toggleBtn('data-store-toggle',
       'lock_cutting', access.lockWhileCutting(), t('sa_lock'))
       : '<span class="set-val">' + esc(access.lockWhileCutting()
@@ -1834,6 +1883,7 @@ function bind() {
     if (ui.tab === 'materials') materials.render();
   });
   $('hdr-role').onclick = (ev) => { ev.stopPropagation(); roleChipClick(); };
+  $('hdr-power').onclick = (ev) => { ev.stopPropagation(); power.open(); };
   $('hdr-map').onclick = async () => {
     if (await confirmBox(t('sm_off_q'))) send('SHEET_MAP_OFF');
   };
@@ -2012,8 +2062,9 @@ function watchVersion() {
 settings.apply();
 applyTo(document);
 const ctx = { api, esc, setHtml, fmtTime, toUnits, fmtLen, positions, ready,
-  jobRunning, selectFile, confirmBox, openKeypad, log,
+  jobRunning, selectFile, confirmBox, openKeypad, log, need,
   toast: (m) => showToast(m), unitName: () => settings.get('units') };
+power = new PowerMenu(ctx);
 files = new Files(Object.assign({}, ctx, { can: (a) => access.can(a) }));
 probe = new Probe(Object.assign({}, ctx, { can: (a) => access.can(a) }));
 updates = new Updates(Object.assign({}, ctx, {

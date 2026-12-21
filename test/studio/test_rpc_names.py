@@ -60,6 +60,7 @@ class RpcNames(unittest.TestCase):
         names = rpc_names()
         self.assertIn('server.studio_access.post_users', names)
         self.assertIn('server.studio_access.login', names)
+        self.assertIn('server.studio_access.post_settings', names)
         self.assertNotIn('server.studio_access.users', names)
 
     def test_web_interface_calls_exist(self):

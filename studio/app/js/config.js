@@ -334,7 +334,7 @@ export class ConfigEditor {
 
   async open(path) {
     const c = this.ctx;
-    if (!c.can('settings')) { c.toast(t('cfg_admin_only')); return; }
+    if (!await c.need('settings')) { c.toast(t('cfg_admin_only')); return; }
     this.bind();
     if (!this.loaded) await this.loadFiles();
     try {

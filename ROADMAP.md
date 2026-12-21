@@ -1,7 +1,7 @@
 # ROADMAP – Unimo
 
 Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-21 (krok 1 etapy: rozpracované)
-(stav softvéru: testovacia verzia v0.4.0-rc.3, poslednú stabilnú je v0.3.4).
+(stav softvéru: testovacia verzia v0.4.0-rc.5, poslednú stabilnú je v0.3.4).
 
 ## Verzie
 - **0.x** priebežne (PATCH = opravy, MINOR = nové funkcie), kandidáti `-rc.N` iba ako pre-release na VM.
@@ -31,7 +31,7 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 
 ## 2b. Etapa po História (rozpracované, kroky 1–8; každý krok ako -rc na VM, len simulácia)
 - [x] 1. Cyklus prepálenia (v0.4.0-rc.4): bezpečná výška, dotyk plávajúcej hlavy, výška prepálenia, čas prepálenia, výška rezu, rezný posuv, preskočenie dotyku.
-- [~] 2. Arc OK: pohyb až po Arc OK, opakovanie, pauza, strata oblúka s filtrom a zdvihom, zápis do Histórie, stav v UI.
+- [x] 2. Arc OK (v0.4.0-rc.5): pohyb až po Arc OK, opakovanie, pauza, strata oblúka s filtrom a zdvihom, zápis do Histórie, stav v UI.
 - [ ] 3. Pokračovanie po prerušení (pauza, strata oblúka, STOP, E-STOP).
 - [ ] 4. Postprocesor `.cps` pre Fusion 360.
 - [ ] 5. Lepšie rozkladanie na plech (skutočný tvar, otáčanie, poradie rezov).
@@ -42,3 +42,9 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 ## Poznámky k poradiu
 Odporúčané poradie bodu 2: terminál (0.5.0) → prevod STEP (0.6.0) → CM4 po prvom úspešnom teste na doske.
 Nič z toho sa nevydáva ako stabilné bez LuKovho „schvaľujem“.
+
+## Opravy z testovania rc.4 (v0.4.0-rc.5)
+- [x] Konzola: viacriadkové vkladanie, dotyk z výšky, predvolené hodnoty dotyku, slovenské hlásenia, obnova G90/G91 po zlyhaní.
+- [x] Prihlásenie trvalé (bez automatického odhlásenia), tlačidlo Prihlásiť, PIN pri akcii a dokončenie akcie.
+- [x] Materiály len pre Správcu („Na úpravu sa prihlás“).
+- [x] Tlačidlo napájania: vypnúť / reštartovať systém (root helper, simulácia na VM).

@@ -286,7 +286,7 @@ export class History {
 
   async deleteRun(id) {
     const c = this.ctx;
-    if (!c.can('settings')) return;
+    if (!await c.need('settings')) return;
     if (!await c.confirmBox(t('hist_confirm_delete'))) return;
     try {
       await c.api.call('server.studio_history.delete_runs',

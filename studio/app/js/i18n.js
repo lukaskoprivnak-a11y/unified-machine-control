@@ -577,12 +577,50 @@ const T = {
   login: ['Prihlásiť', 'Log in'],
   logout: ['Odhlásiť', 'Log out'],
   logged_in: ['Prihlásený', 'Logged in'],
+  pw_title: ['Vypnutie systému', 'System power'],
+  pw_shutdown: ['Vypnúť systém', 'Shut down'],
+  pw_reboot: ['Reštartovať systém', 'Restart system'],
+  pw_confirm_shutdown: ['Vypnúť celý systém? Horák sa vypne, motory sa '
+    + 'odpoja a uloží sa stav. Potom môžeš vypnúť hlavný vypínač.',
+    'Shut the whole system down? The torch is switched off, the motors '
+    + 'are released and the state is saved. Then you can switch off the '
+    + 'main switch.'],
+  pw_confirm_reboot: ['Reštartovať celý systém? Trvá to asi minútu.',
+    'Restart the whole system? It takes about a minute.'],
+  pw_busy_job: ['Beží úloha alebo pohyb – najprv ju zastav.', 'A job or '
+    + 'motion is running – stop it first.'],
+  pw_no_helper: ['Chýba pomocník na vypnutie (spusti '
+    + 'scripts/install-root-helper.sh na stroji).', 'The power helper is '
+    + 'missing (run scripts/install-root-helper.sh on the machine).'],
+  pw_sim_note: ['Simulácia: systém sa skutočne nevypne.', 'Simulation: '
+    + 'the system is not really shut down.'],
+  pw_unavailable: ['Server nemá ponuku vypnutia.', 'The server has no '
+    + 'power menu.'],
+  pw_simulated: ['SIMULÁCIA: všetky kroky prebehli, systém sa nevypol.',
+    'SIMULATION: all steps ran, the system was not shut down.'],
+  pw_going_down: ['Systém sa vypína…', 'The system is shutting down…'],
+  pw_going_reboot: ['Systém sa reštartuje…', 'The system is restarting…'],
+  pw_off: ['Systém je vypnutý, môžeš vypnúť hlavný vypínač.', 'The '
+    + 'system is off, you can switch off the main switch.'],
+  pw_off_h: ['Pred opätovným zapnutím chvíľu počkaj.', 'Wait a moment '
+    + 'before switching on again.'],
+  stay_logged_in: ['Zostať prihlásený na tomto zariadení', 'Stay logged in '
+    + 'on this device'],
+  login_to_edit: ['Na úpravu sa prihlás (PIN).', 'Log in to edit (PIN).'],
+  mat_login_hint: ['Materiály môže upravovať a overovať len Správca. '
+    + 'Na úpravu sa prihlás tlačidlom Prihlásiť (vpravo hore).', 'Only an '
+    + 'admin may edit and verify materials. Log in with the Log in button '
+    + '(top right) to edit.'],
+  acc_stay_note: ['Toto zariadenie zostáva prihlásené (aj po obnovení '
+    + 'stránky a reštarte systému), kým sa neodhlásiš.', 'This device '
+    + 'stays logged in (also after a reload and a restart) until you log '
+    + 'out.'],
   logged_out: ['Odhlásené', 'Logged out'],
   acc_open: ['bez ochrany', 'unprotected'],
   acc_setup: ['nastav Správcu', 'create an admin'],
   acc_note: ['Role kontroluje server (Unimo Link): operátor nezmení '
     + 'nastavenia ani priamym volaním API. E-STOP funguje vždy, aj bez '
-    + 'prihlásenia. Správca sa po nečinnosti odhlási sám.', 'Roles are '
+    + 'prihlásenia. Prihlásenie platí, kým sa neodhlásiš.', 'Roles are '
     + 'checked by the server (Unimo Link): an operator cannot change the '
     + 'settings even by calling the API directly. E-STOP always works, '
     + 'also without logging in. An admin is logged out after inactivity.'],

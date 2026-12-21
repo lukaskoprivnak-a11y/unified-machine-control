@@ -17,6 +17,7 @@ const LEVEL = { operator: 0, admin: 1 };
 const NEED = { files_delete: 1, materials: 1, probe: 0, tools: 1,
   settings: 1 };
 const TOKEN_KEY = 'studio_access_token';
+const STAY_KEY = 'studio_stay_logged_in';   // device choice (kiosk, tablet)
 const TOUCH_MS = 20000;            // activity ping at most this often
 
 export class Access extends EventTarget {
@@ -30,15 +31,35 @@ export class Access extends EventTarget {
   }
 
   token() {
-    try { return sessionStorage.getItem(TOKEN_KEY) || ''; }
-    catch (e) { return ''; }
+    try {
+      return sessionStorage.getItem(TOKEN_KEY)
+        || localStorage.getItem(TOKEN_KEY) || '';
+    } catch (e) { return ''; }
   }
 
-  setToken(tok) {
+  // persist: keep the login on this device (survives closing the tab)
+  setToken(tok, persist) {
     try {
-      if (tok) sessionStorage.setItem(TOKEN_KEY, tok);
-      else sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(TOKEN_KEY);
+      if (tok) (persist ? localStorage : sessionStorage)
+        .setItem(TOKEN_KEY, tok);
     } catch (e) { /* private mode */ }
+  }
+
+  // The last choice of "stay logged in" on this device
+  stayPreferred() {
+    try { return localStorage.getItem(STAY_KEY) === '1'; }
+    catch (e) { return false; }
+  }
+
+  setStayPreferred(on) {
+    try { localStorage.setItem(STAY_KEY, on ? '1' : '0'); }
+    catch (e) { /* private mode */ }
+  }
+
+  remembered() {
+    return !!(this.state && this.state.remember);
   }
 
   changed() {
@@ -100,9 +121,11 @@ export class Access extends EventTarget {
     return LEVEL[this.role()] >= (NEED[action] || 0);
   }
 
-  async login(pin) {
-    const r = await this.api.call('server.studio_access.login', { pin });
-    this.setToken(r.token);
+  async login(pin, remember) {
+    const r = await this.api.call('server.studio_access.login',
+                                  { pin, remember: !!remember });
+    this.setToken(r.token, !!remember);
+    this.setStayPreferred(!!remember);
     this.state = r;
     this.changed();
     return r;
@@ -114,6 +137,18 @@ export class Access extends EventTarget {
     } catch (e) { /* refresh below */ }
     this.setToken('');
     await this.refresh();
+  }
+
+  // Inactivity logout of an admin, seconds (0 = never)
+  timeoutSec() {
+    return this.state ? this.state.admin_timeout : null;
+  }
+
+  async setTimeoutSec(sec) {
+    const r = await this.api.call('server.studio_access.post_settings',
+                                  { admin_timeout: sec });
+    await this.refresh();
+    return r;
   }
 
   // Keeps an admin session alive while somebody uses this panel

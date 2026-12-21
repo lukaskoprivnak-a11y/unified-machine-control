@@ -42,6 +42,8 @@ This file may be distributed under the terms of the GNU GPLv3 license.
   <span class="grow"></span>
   <span class="meta" id="hdr-conn"></span>
   <button id="hdr-role" class="role-chip b-dim"></button>
+  <button id="hdr-power" class="role-chip b-dim power-btn"
+          data-i18n-aria="pw_title">⏻</button>
   <button id="btn-menu" class="b-dim icon menu-btn" aria-expanded="false"
           data-i18n-aria="menu">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"
@@ -293,6 +295,7 @@ This file may be distributed under the terms of the GNU GPLv3 license.
     <div class="row-between"><span class="panel-title"
       data-i18n="mat_library"></span>
       <button id="mat-add" class="b-accent" data-i18n="mat_add"></button></div>
+    <p id="mat-lock" class="acc-warn" hidden data-i18n="mat_login_hint"></p>
     <div id="mat-filter" class="seg mat-filter"></div>
     <button id="mat-chart" class="b-dim" data-i18n="mat_chart" hidden></button>
     <div id="mat-list" class="file-list"></div>
@@ -474,6 +477,9 @@ This file may be distributed under the terms of the GNU GPLv3 license.
   <div id="kp-mode-help" class="kp-help muted" hidden></div>
   <div id="kp-display" class="kp-display"></div>
   <div class="kp-keys" id="kp-keys"></div>
+  <label id="kp-extra" class="kp-extra" hidden>
+    <input type="checkbox" id="kp-extra-cb"><span id="kp-extra-lbl"></span>
+  </label>
   <div class="kp-actions">
     <button data-kp="back" data-i18n-aria="backspace">⌫</button>
     <button data-kp="cancel" data-i18n="cancel"></button>

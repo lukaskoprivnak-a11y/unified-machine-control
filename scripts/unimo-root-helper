@@ -25,12 +25,14 @@
 #   enable-services        enables unimo-core and moonraker at boot
 #   restart core|web|kiosk restarts the core service, reloads nginx, restarts
 #                          the kiosk (applies a new browser wrapper)
+#   poweroff | reboot      stops / restarts the whole system 3 s LATER (the
+#                          panel shows its message first)
 #   restart link           restarts the API server 3 s LATER (so the
 #                          caller, the updater, can finish and write its
 #                          result first)
 set -eu
 
-VERSION=3
+VERSION=4
 CORE_UNIT="unimo-core.service"
 LINK_UNIT="moonraker.service"
 WEB_UNIT="nginx.service"
@@ -61,6 +63,10 @@ case "${CMD}" in
     enable-services)
         [ $# -eq 0 ] || die "enable-services takes no arguments"
         systemctl enable "${CORE_UNIT}" "${LINK_UNIT}";;
+    poweroff|reboot)
+        [ $# -eq 0 ] || die "${CMD} takes no arguments"
+        exec systemd-run --unit "unimo-${CMD}-$(date +%s)" --collect \
+            --on-active=3 systemctl "${CMD}";;
     restart)
         [ $# -eq 1 ] || die "restart needs core, link, web or kiosk"
         case "$1" in

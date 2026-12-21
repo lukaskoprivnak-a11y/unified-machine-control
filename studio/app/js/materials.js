@@ -63,20 +63,30 @@ export class Materials {
       this.filter = b.dataset.matf;
       this.render();
     });
-    $('mat-fields').addEventListener('click', (ev) => {
+    $('mat-fields').addEventListener('click', async (ev) => {
       const b = ev.target.closest('[data-mf]');
       if (!b || !this.edit) return;
       ev.stopPropagation();
-      this.editField(b.dataset.mf, b);
+      // Not logged in: ask for the PIN now, then go on with the field
+      if (!await this.ctx.need('materials', b)) return;
+      if (this.edit) this.editField(b.dataset.mf, b);
     });
-    $('mat-test').addEventListener('click', (ev) => {
+    $('mat-test').addEventListener('click', async (ev) => {
       const b = ev.target.closest('[data-mt]');
       if (!b || !this.test) return;
       ev.stopPropagation();
-      this.testAction(b.dataset.mt, b);
+      if (!await this.ctx.need('materials', b)) return;
+      if (this.test) this.testAction(b.dataset.mt, b);
     });
     $('mat-name').oninput = () => {
-      if (this.edit) this.edit.name = $('mat-name').value;
+      if (this.edit && this.ctx.can('materials')) {
+        this.edit.name = $('mat-name').value;
+      }
+    };
+    $('mat-name').onclick = async () => {
+      if (!this.ctx.can('materials')) {
+        if (await this.ctx.need('materials', $('mat-name'))) this.render();
+      }
     };
     $('mat-add').onclick = () => this.add();
     $('mat-chart').onclick = () => this.addChart();
@@ -84,7 +94,8 @@ export class Materials {
     $('mat-delete').onclick = () => this.remove();
     $('mat-use').onclick = () => this.use();
     $('mat-verify').onclick = () => this.verify();
-    $('mat-test-open').onclick = () => {
+    $('mat-test-open').onclick = async () => {
+      if (!await this.ctx.need('materials', $('mat-test-open'))) return;
       this.test = this.test ? null : Object.assign({}, TEST_DEFAULTS, {
         z: this.probeDefault() });
       this.render();
@@ -110,8 +121,8 @@ export class Materials {
     }
   }
 
-  add() {
-    if (!this.ctx.can('materials')) return;
+  async add() {
+    if (!await this.ctx.need('materials', $('mat-add'))) return;
     const list = this.list().slice();
     const base = this.edit || list.find((m) => m.material === 's235'
       && m.thickness === 3) || list[0] || {};
@@ -127,7 +138,7 @@ export class Materials {
   }
 
   async addChart() {
-    if (!this.ctx.can('materials')) return;
+    if (!await this.ctx.need('materials', $('mat-chart'))) return;
     const r = mergeChart(this.list());
     if (!r.added) { this.ctx.toast(t('mat_chart_none')); return; }
     await this.saveList(r.list);
@@ -136,7 +147,9 @@ export class Materials {
   }
 
   async save() {
-    if (!this.edit || !this.ctx.can('materials')) return;
+    if (!this.edit) return;
+    if (!await this.ctx.need('materials', $('mat-save'))) return;
+    if (!this.edit) return;
     const list = this.list().slice();
     this.edit.name = (this.edit.name || '').trim().slice(0, 40)
       || t('mat_new');
@@ -147,8 +160,10 @@ export class Materials {
 
   // Verified on my machine (today), or back to the orientation values
   async verify() {
+    if (!this.edit) return;
+    if (!await this.ctx.need('materials', $('mat-verify'))) return;
     const m = this.edit;
-    if (!m || !this.ctx.can('materials')) return;
+    if (!m) return;
     if (m.status === 'verified') {
       if (!await this.ctx.confirmBox(t('mat_unverify_q'))) return;
       m.status = m.material ? 'orient' : 'own';
@@ -164,7 +179,9 @@ export class Materials {
   }
 
   async remove() {
-    if (this.sel === null || !this.ctx.can('materials')) return;
+    if (this.sel === null) return;
+    if (!await this.ctx.need('materials', $('mat-delete'))) return;
+    if (this.sel === null) return;
     const list = this.list().slice();
     if (!await this.ctx.confirmBox(t('mat_confirm_delete') + ' '
                                    + list[this.sel].name + '?')) return;
@@ -260,8 +277,8 @@ export class Materials {
 
   async makeTest() {
     const c = this.ctx;
+    if (!this.edit || !await c.need('materials', $('mat-test-open'))) return;
     const m = this.edit;
-    if (!m || !c.can('materials')) return;
     const r = speedTest(m, this.test);
     if (r.errors.length) {
       c.toast(r.errors.map((e) => t(e)).join(' '));
@@ -305,7 +322,7 @@ export class Materials {
       + (m.name === active ? '<span class="badge">'
         + c.esc(t('mat_active')) + '</span>' : '') + '</button>').join(''));
     const canEdit = c.can('materials');
-    $('mat-add').disabled = !canEdit;
+    $('mat-lock').hidden = canEdit;
     $('mat-chart').hidden = !canEdit || !this.ctx.store.get('materials', null)
       || mergeChart(list).added === 0;
     const m = this.edit;
@@ -313,20 +330,16 @@ export class Materials {
     $('mat-empty').hidden = !!m;
     if (!m) return;
     if (document.activeElement !== $('mat-name')) $('mat-name').value = m.name;
-    $('mat-name').disabled = !canEdit;
+    $('mat-name').readOnly = !canEdit;
     const src = m.src || {};
     c.setHtml($('mat-fields'), FIELDS.map((f) => '<button class="param" '
-      + 'data-mf="' + f[0] + '"' + (canEdit ? '' : ' disabled') + '><small>'
+      + 'data-mf="' + f[0] + '"><small>'
       + c.esc(t(f[1])) + '</small><b>' + fieldValue(c, m, f) + '</b><small>'
       + unit(c, f) + (src[f[0]] ? ' · ' + c.esc(srcShort(src[f[0]]))
         : '') + '</small></button>').join(''));
     c.setHtml($('mat-state'), stateHtml(c, m));
-    $('mat-save').disabled = !canEdit;
-    $('mat-delete').disabled = !canEdit;
-    $('mat-verify').disabled = !canEdit;
     $('mat-verify').textContent = t(m.status === 'verified' ? 'mat_unverify'
       : 'mat_verify');
-    $('mat-test-open').disabled = !canEdit;
     $('mat-test-open').setAttribute('aria-pressed', String(!!this.test));
     this.renderTest();
     // FluidNC: the program carries its own heights and delays
