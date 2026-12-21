@@ -274,6 +274,8 @@ export class Updates {
                                  { path: 'config/' + BACKUP_DIR });
       this.backups = (d.files || []).filter((f) => f.filename
         .endsWith('.zip')).sort((a, b) => b.modified - a.modified);
+      this.histBackups = (d.files || []).map((f) => f.filename)
+        .filter((n) => n.endsWith('.history.sqlite3'));
     } catch (e) {
       this.backups = [];
     }
@@ -308,6 +310,9 @@ export class Updates {
       items, dest: 'config/' + BACKUP_DIR + '/' + name + '.zip' });
     await c.api.call('server.database.post_backup',
                      { filename: name + '.db' });
+    // work log (SQLite): a consistent snapshot next to the zip
+    await c.api.call('server.studio_history.backup', { name })
+      .catch(() => { /* component not installed */ });
     await this.loadBackups();
     return name;
   }
@@ -371,7 +376,23 @@ export class Updates {
         .catch(() => {});
       await c.api.call('server.database.delete_backup',
                        { filename: name + '.db' }).catch(() => {});
+      await c.api.call('server.files.delete_file', {
+        path: 'config/' + BACKUP_DIR + '/' + name + '.history.sqlite3' })
+        .catch(() => {});
       return this.loadBackups();
+    }
+    if (kind === 'bak-restore-hist') {
+      if (c.jobRunning()) { c.toast(t('busy_job')); return; }
+      if (!await c.confirmBox(t('bak_confirm_restore_hist'))) return;
+      try {
+        const r = await c.api.call('server.studio_history.restore',
+                                   { name });
+        c.toast(t('bak_hist_restored').replace('{n}', r.runs));
+      } catch (e) {
+        c.log('!! ' + e.message);
+        c.toast(t('upd_failed') + ' ' + loc(e.message));
+      }
+      return;
     }
     if (kind === 'bak-restore-db') {
       if (c.jobRunning()) { c.toast(t('busy_job')); return; }
@@ -519,16 +540,22 @@ export class Updates {
     for (const f of this.backups) {
       const name = f.filename.replace(/\.zip$/, '');
       const hasDb = this.dbBackups.includes(name + '.db');
+      const hasHist = (this.histBackups || [])
+        .includes(name + '.history.sqlite3');
       const d = new Date(f.modified * 1000);
       html += '<div class="set-row"><div class="lbl"><b class="mono">'
         + c.esc(name) + '</b><span>' + c.esc(d.toLocaleString()) + ' · '
         + (f.size / 1024).toFixed(0) + ' kB' + (hasDb ? ' · '
-          + c.esc(t('bak_with_db')) : '') + '</span></div><div class="seg">'
+          + c.esc(t('bak_with_db')) : '') + (hasHist ? ' · '
+          + c.esc(t('bak_with_hist')) : '') + '</span></div><div class="seg">'
         + '<a class="btn-link" href="/server/files/config/' + BACKUP_DIR
         + '/' + encodeURIComponent(f.filename) + '" download>'
         + c.esc(t('bak_download')) + '</a>'
         + (hasDb ? '<button data-act="bak-restore-db" data-name="'
           + c.esc(name) + '">' + c.esc(t('bak_restore_db')) + '</button>'
+          : '')
+        + (hasHist ? '<button data-act="bak-restore-hist" data-name="'
+          + c.esc(name) + '">' + c.esc(t('bak_restore_hist')) + '</button>'
           : '')
         + '<button class="b-dim" data-act="bak-delete" data-name="'
         + c.esc(name) + '">' + c.esc(t('file_delete')) + '</button>'

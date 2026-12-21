@@ -14,6 +14,7 @@ import { Store } from './store.js';
 import { Access } from './access.js';
 import { Materials } from './materials.js';
 import { Prepare } from './prepare.js';
+import { History } from './history.js';
 import { isEdgeStartProgram } from './speed-test.js';
 import { Updates } from './updates.js';
 import { ConfigEditor } from './config.js';
@@ -38,6 +39,7 @@ let files = null;
 let probe = null;
 let materials = null;
 let prepare = null;
+let workLog = null;
 let updates = null;
 let cfgEditor = null;
 let wizard = null;
@@ -1067,7 +1069,7 @@ const VIEWS = { run: 'view-run', console: 'view-console',
                 settings: 'view-settings', files: 'view-files',
                 probe: 'view-probe', materials: 'view-materials',
                 print: 'view-print', tools: 'view-tools',
-                prepare: 'view-prepare' };
+                prepare: 'view-prepare', history: 'view-history' };
 
 // Tabs that only make sense for some machine types
 function tabAllowed(tab) {
@@ -1113,6 +1115,7 @@ function showTab(tab) {
   if (tab === 'materials') { materials.render(); store.load(); }
   if (tab === 'tools') mill.render();
   if (tab === 'prepare') { prepare.open(); store.load(); }
+  if (tab === 'history') workLog.open();
   if (tab === 'settings') store.load();
   if (tab === 'print') {
     printer.render();
@@ -1621,6 +1624,8 @@ function bind() {
     if (!file) { log(t('pick_file'), 'err'); showToast(t('pick_file'));
                  return; }
     if (!await edgeStartOk(file)) return;
+    // work log: optional job number (cancel = do not start)
+    if (!await workLog.askStart()) return;
     ui.jobError = null;
     ui.dismissedErr = null;
     ui.starting = true;
@@ -1996,6 +2001,17 @@ materials = new Materials(Object.assign({}, ctx, { store,
   can: (a) => access.can(a) }));
 prepare = new Prepare(Object.assign({}, ctx, { store,
   goRun: () => showTab('run'), can: (a) => access.can(a) }));
+workLog = new History(Object.assign({}, ctx, {
+  can: (a) => access.can(a), user: () => access.user(),
+  material: () => ({ name: (api.status[api.toolName()] || {}).material
+    || '' }) }));
+workLog.onStatus = (st) => {
+  const b = document.querySelector('#tabs [data-tab="history"]');
+  if (b) b.classList.toggle('warn', !!(st && st.warn));
+};
+// the warning of a consumable over its limit shows on the tab even when
+// the tab is not open
+setInterval(() => { if (api.connected) workLog.refreshStatus(); }, 60000);
 printer = new PrinterPanel(Object.assign({}, ctx, { send,
   can: (a) => access.can(a) }));
 mill = new MillPanel(Object.assign({}, ctx, { send,
@@ -2024,4 +2040,4 @@ api.connect();
 // Expose for tests and debugging in the browser console
 window.studio = { api, ui, settings, preview, files, probe, materials,
   store, access, updates, cfgEditor, sheetMap, printer, mill, wizard,
-  prepare };
+  prepare, workLog };

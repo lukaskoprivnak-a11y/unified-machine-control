@@ -1,0 +1,143 @@
+// Unimo Studio: texts of the "História" tab (SK / EN)
+//
+// Copyright (C) 2026  Lukáš Koprivňák
+//
+// This file may be distributed under the terms of the GNU GPLv3 license.
+
+export const HIST = {
+  tab_history: ['História', 'History'],
+  hist_s_runs: ['Záznamy', 'Records'],
+  hist_s_summary: ['Prehľady', 'Summaries'],
+  hist_s_cons: ['Spotrebný materiál', 'Consumables'],
+  hist_s_set: ['Nastavenia', 'Settings'],
+  hist_no_component: ['Denník práce nie je na tomto stroji dostupný '
+    + '(chýba komponent studio_history; spusti aktualizáciu).',
+    'The work log is not available on this machine (component '
+    + 'studio_history missing; run the update).'],
+  hist_warn: ['Spotrebný materiál sa blíži k limitu alebo ho prekročil – '
+    + 'pozri Spotrebný materiál.', 'A consumable is close to its limit '
+    + 'or over it – see Consumables.'],
+  hist_p_today: ['Dnes', 'Today'],
+  hist_p_week: ['Tento týždeň', 'This week'],
+  hist_p_month: ['Tento mesiac', 'This month'],
+  hist_p_all: ['Všetko', 'All'],
+  hist_search: ['Hľadať', 'Search'],
+  hist_search_ph: ['zákazka, program, operátor, poznámka',
+    'job, program, operator, note'],
+  hist_result: ['Výsledok', 'Result'],
+  hist_all_results: ['všetky', 'all'],
+  hist_from: ['Od', 'From'],
+  hist_to: ['Do', 'To'],
+  hist_job_filter: ['Zákazka:', 'Job:'],
+  hist_clear: ['Zrušiť filter', 'Clear filter'],
+  hist_csv: ['Export CSV', 'Export CSV'],
+  hist_exported: ['Exportované záznamy: {n}', 'Exported records: {n}'],
+  hist_count: ['Zobrazené {n} z {total}', 'Showing {n} of {total}'],
+  hist_sum: ['Spolu: čas {time}, rezanie {cut}, kusov {pieces}, rez '
+    + '{len} m', 'Total: time {time}, cutting {cut}, pieces {pieces}, '
+    + 'cut {len} m'],
+  hist_empty: ['Žiadne záznamy.', 'No records.'],
+  hist_c_start: ['Začiatok', 'Start'],
+  hist_c_job: ['Zákazka', 'Job'],
+  hist_c_prog: ['Program / diely', 'Program / parts'],
+  hist_c_mat: ['Materiál', 'Material'],
+  hist_c_time: ['Čas', 'Time'],
+  hist_c_pieces: ['Kusov', 'Pieces'],
+  hist_c_len: ['Dĺžka rezu', 'Cut length'],
+  hist_c_pierces: ['Prepálení', 'Pierces'],
+  hist_c_result: ['Výsledok', 'Result'],
+  hist_c_op: ['Operátor', 'Operator'],
+  hist_cut_short: ['rezanie', 'cutting'],
+  hist_idle_short: ['prestoje', 'stops'],
+  hist_r_running: ['beží', 'running'],
+  hist_r_completed: ['dokončené', 'completed'],
+  hist_r_aborted: ['prerušené', 'aborted'],
+  hist_r_estop: ['E-STOP', 'E-STOP'],
+  hist_r_error: ['chyba', 'error'],
+  hist_r_interrupted: ['prerušené (výpadok)', 'interrupted (outage)'],
+  hist_d_end: ['Koniec', 'End'],
+  hist_d_arc: ['Čas oblúka', 'Arc time'],
+  hist_d_paused: ['Pozastavené', 'Paused'],
+  hist_d_line: ['Riadok programu', 'Program line'],
+  hist_d_machine: ['Typ stroja', 'Machine type'],
+  hist_d_detail: ['Detail', 'Detail'],
+  hist_d_source: ['Zdroj', 'Source'],
+  hist_seed: ['testovacie dáta', 'test data'],
+  hist_note: ['Poznámka', 'Note'],
+  hist_save: ['Uložiť', 'Save'],
+  hist_saved: ['Záznam uložený', 'Record saved'],
+  hist_err: ['Chyba:', 'Error:'],
+  hist_job_runs: ['Behy tejto zákazky', 'Runs of this job'],
+  hist_delete: ['Zmazať záznam', 'Delete record'],
+  hist_confirm_delete: ['Naozaj zmazať tento záznam? Nedá sa vrátiť späť '
+    + '(len z zálohy).', 'Really delete this record? It cannot be undone '
+    + '(only from a backup).'],
+  hist_by_job: ['Podľa zákazky', 'By job'],
+  hist_by_day: ['Podľa dňa', 'By day'],
+  hist_by_week: ['Podľa týždňa', 'By week'],
+  hist_by_month: ['Podľa mesiaca', 'By month'],
+  hist_sm_runs: ['Behov', 'Runs'],
+  hist_sm_mat: ['Materiál (behov)', 'Material (runs)'],
+  hist_sm_period: ['Obdobie', 'Period'],
+  hist_sm_util: ['Využitie stroja', 'Machine use'],
+  hist_no_job: ['(bez zákazky)', '(no job)'],
+  hist_util_note: ['Využitie = čas behov programov voči zmene {h} h.',
+    'Use = program run time against a shift of {h} h.'],
+  hist_loading: ['Načítavam…', 'Loading…'],
+  hist_k_electrode: ['Elektróda', 'Electrode'],
+  hist_k_nozzle: ['Tryska', 'Nozzle'],
+  hist_since: ['Od výmeny: {d} (zapísal {u})',
+    'Since replaced: {d} (logged by {u})'],
+  hist_since_none: ['Výmena zatiaľ nezapísaná – počíta sa od prvého záznamu.',
+    'No replacement logged yet – counted from the first record.'],
+  hist_no_limit: ['Limit nie je nastavený (Nastavenia).',
+    'No limit set (Settings).'],
+  hist_w_ok: ['V poriadku', 'OK'],
+  hist_w_near: ['Blíži sa limit – priprav náhradu', 'Close to the limit – '
+    + 'prepare a spare'],
+  hist_w_over: ['Limit prekročený – vymeň', 'Limit exceeded – replace'],
+  hist_replaced_btn: ['Vymenené', 'Replaced'],
+  hist_replaced_both: ['Vymenené obe (elektróda aj tryska)',
+    'Both replaced (electrode and nozzle)'],
+  hist_cnote: ['Poznámka k výmene (voliteľná)', 'Replacement note (optional)'],
+  hist_confirm_replace_electrode: ['Zapísať výmenu elektródy? Počítadlo '
+    + 'sa vynuluje.', 'Log the electrode replacement? The counter resets.'],
+  hist_confirm_replace_nozzle: ['Zapísať výmenu trysky? Počítadlo sa '
+    + 'vynuluje.', 'Log the nozzle replacement? The counter resets.'],
+  hist_confirm_replace_both: ['Zapísať výmenu elektródy aj trysky? '
+    + 'Počítadlá sa vynulujú.', 'Log the replacement of the electrode and '
+    + 'the nozzle? Both counters reset.'],
+  hist_replaced: ['Výmena zapísaná', 'Replacement logged'],
+  hist_events: ['História výmen', 'Replacement history'],
+  hist_no_events: ['Zatiaľ žiadna výmena.', 'No replacement yet.'],
+  hist_set_h: ['Nastavenia denníka', 'Log settings'],
+  hist_admin_only: ['Nastavenia môže meniť iba Správca.',
+    'Only an Admin can change the settings.'],
+  hist_ask_setting: ['Pýtať číslo zákazky pri štarte',
+    'Ask for the job number at start'],
+  hist_on: ['áno', 'yes'],
+  hist_off: ['vypnuté', 'off'],
+  hist_shift: ['Dĺžka zmeny', 'Shift length'],
+  hist_limits_h: ['Limity spotrebného materiálu', 'Consumable limits'],
+  hist_lim_el_p: ['Elektróda: prepálení', 'Electrode: pierces'],
+  hist_lim_el_a: ['Elektróda: čas oblúka', 'Electrode: arc time'],
+  hist_lim_nz_p: ['Tryska: prepálení', 'Nozzle: pierces'],
+  hist_lim_nz_a: ['Tryska: čas oblúka', 'Nozzle: arc time'],
+  hist_limits_note: ['0 = bez limitu. Upozornenie sa ukáže od 80 % limitu. '
+    + 'Hodnoty závisia od zdroja a spotrebného materiálu (pozri návod '
+    + 'výrobcu).', '0 = no limit. The warning shows from 80 % of the limit. '
+    + 'The values depend on the power source and consumables (see the '
+    + 'maker\'s manual).'],
+  hist_ask_title: ['Číslo zákazky', 'Job number'],
+  hist_ask_label: ['Zákazka (voliteľné)', 'Job (optional)'],
+  hist_ask_recent: ['Posledné:', 'Recent:'],
+  hist_ask_skip: ['Preskočiť', 'Skip'],
+  hist_ask_start: ['Spustiť', 'Start'],
+  bak_with_hist: ['s históriou práce', 'with work log'],
+  bak_restore_hist: ['Obnoviť históriu', 'Restore work log'],
+  bak_confirm_restore_hist: ['Obnoviť históriu práce zo zálohy? Terajšie '
+    + 'záznamy sa nahradia zálohou.', 'Restore the work log from the '
+    + 'backup? The current records are replaced by the backup.'],
+  bak_hist_restored: ['História obnovená, záznamov: {n}',
+    'Work log restored, records: {n}'],
+};

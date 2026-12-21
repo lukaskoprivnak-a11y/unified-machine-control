@@ -81,6 +81,10 @@ OPERATOR_CALLS = {
     '/server/studio_access/login', '/server/studio_access/resume',
     '/server/studio_access/logout', '/server/studio_access/touch',
     '/server/studio_access/status',
+    # work log: recording hints, notes and "replaced" (deleting records,
+    # the limits and the backup stay admin only)
+    '/server/studio_history/prepare', '/server/studio_history/update',
+    '/server/studio_history/consumables',
 }
 # Never refused, whatever the session (the E-stop of the interface and
 # getting the machine back after it)

@@ -874,5 +874,43 @@ button svg { flex-shrink: 0; }
 @media (max-width: 900px) { .cam-sh { grid-template-columns: 1fr; }
   .cam-sh-view { position: static; } }
 
+/* History tab */
+.tabs button.warn { color: var(--orange, #E0A030); font-weight: 700; }
+.hist-warn { background: var(--orange-soft); padding: 10px 14px;
+  border-radius: var(--radius-s); margin: 8px 0; }
+.hist-scroll { overflow-x: auto; }
+.hist-table tr[data-h="row"] { cursor: pointer; }
+.hist-table tr.sel td { background: var(--accent-soft); }
+.hist-table td, .hist-table th { white-space: nowrap; }
+.hist-table td:nth-child(3) { white-space: normal; min-width: 150px; }
+.hist-detail > td { background: var(--field); white-space: normal !important; }
+.hist-kv { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 8px 0; }
+.hist-res { padding: 3px 10px; border-radius: 999px; font-size: 13px;
+  background: var(--raised); }
+.hist-res.hist-ok { background: var(--green-soft, #1d3a26); }
+.hist-res.hist-bad { background: var(--accent-soft);
+  color: var(--accent-soft-text); }
+.hist-note { grid-column: 1 / -1; }
+.hist-note textarea, .hist-ask input { width: 100%; box-sizing: border-box;
+  padding: 8px 10px; }
+.hist-ask input { height: var(--btn-h); font-size: 20px; }
+.hist-recent { margin: 10px 0; align-items: center; }
+.hist-recent button { min-width: 0; height: var(--btn-h-s); padding: 0 14px; }
+.hist-cards { display: grid; gap: var(--gap);
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  margin: var(--gap-s) 0; }
+.hist-card { border: 1px solid var(--line); border-radius: var(--radius-s);
+  padding: 14px; display: grid; gap: 8px; align-content: start; }
+.hist-card.hist-w-near { border-color: var(--orange, #E0A030); }
+.hist-card.hist-w-over { border-color: var(--accent); }
+.hist-bar { height: 10px; border-radius: 6px; background: var(--raised);
+  overflow: hidden; min-width: 80px; }
+.hist-bar i { display: block; height: 100%; background: var(--green, #3BA55D); }
+.hist-w-near .hist-bar i { background: var(--orange, #E0A030); }
+.hist-w-over .hist-bar i { background: var(--accent); }
+.hist-w-text { margin: 0; font-weight: 700; }
+.hist-events { padding-left: 20px; }
+.hist-flt input, .hist-flt select { min-width: 0; }
+
 /* Kiosk touch screen: no pointer until a real mouse moves */
 html.no-cursor, html.no-cursor * { cursor: none !important; }

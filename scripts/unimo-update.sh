@@ -101,6 +101,18 @@ BK="${DATA}/update-backups/${TS}-${PREV:-unknown}"
 mkdir -p "${BK}" || fail "nedá sa vytvoriť ${BK} || cannot create ${BK}"
 tar -C "${DATA}" -czf "${BK}/config.tgz" config 2> /dev/null \
     || fail "záloha konfigurácie zlyhala || backup of the configuration failed"
+# work log (SQLite): a consistent snapshot; a failure does not stop the update
+if [ -f "${DATA}/unimo_history/history.sqlite3" ]; then
+    python3 - "${DATA}/unimo_history/history.sqlite3" "${BK}/history.sqlite3" \
+        <<'PY' || echo "history snapshot failed (the update goes on)"
+import sqlite3, sys
+src = sqlite3.connect(sys.argv[1])
+dst = sqlite3.connect(sys.argv[2])
+src.backup(dst)
+dst.close()
+src.close()
+PY
+fi
 git rev-parse HEAD > "${BK}/commit.txt"
 echo "${PREV}" > "${BK}/tag.txt"
 st "backup=${BK}"
