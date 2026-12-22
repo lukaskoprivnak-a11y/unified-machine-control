@@ -1,7 +1,7 @@
 # ROADMAP – Unimo
 
-Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (oprava v0.4.1-rc.1 na VM; kroky 7 a 8 pôjdu do verzie 0.5.0)
-(posledná stabilná verzia je v0.4.0).
+Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (v0.4.1 stabilná; kroky 7 a 8 pôjdu do verzie 0.5.0)
+(posledná stabilná verzia je v0.4.1).
 
 ## Verzie
 - **0.x** priebežne (PATCH = opravy, MINOR = nové funkcie), kandidáti `-rc.N` iba ako pre-release na VM.
@@ -60,7 +60,7 @@ Nič z toho sa nevydáva ako stabilné bez LuKovho „schvaľujem“.
 - [x] Oprava návratu na predošlú verziu: vráti iba migráciu z poslednej aktualizácie, starú zálohu z premenovania `printer.cfg` nechá tak.
 - [x] Aktualizácia z v0.3.4 na skutočnom Raspberry prebehla v poriadku (2026-12-22).
 
-## Oprava v0.4.1 (z v0.4.0, bez kalkulácie; v0.4.1-rc.1 na VM, čaká na „schvaľujem“)
+## Vydanie v0.4.1 (stabilná, opravy v0.4.0, bez kalkulácie; schválené po teste na iPade v Safari)
 - [x] Vypnutie: Studio volá pomocníka správnym príkazom `poweroff` (pomocník sa znova neinštaluje); test, že každý príkaz cez sudo je v sudoers aj v pomocníkovi.
 - [x] Vypnutie a reštart kontroluje server: iba prihlásený používateľ, nikdy počas úlohy, pohybu alebo so zapnutým horákom.
 - [x] Kontrola ostatných chránených akcií: G-kód pre Správcu bez medzery alebo v nahranom programe, zálohy bez prihlásenia, nahrávanie iba s dokladom o prihlásení.
