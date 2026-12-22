@@ -1023,7 +1023,10 @@ class Bridge:
             await self.wait_idle()
             if '38.2' in up or '38.4' in up:
                 if self.probe_count == before or self.last_alarm == 5:
-                    raise BridgeError('Probe did not make contact')
+                    raise BridgeError(
+                        'Sonda sa nedotkla plechu na celej dráhe. Skontroluj'
+                        ' plech, výšku hlavy a zapojenie snímača.'
+                        ' || Probe did not make contact')
             self.probe_result['code'] = probe.group(0)
 
     async def wait_idle(self, timeout=600.):
@@ -1075,7 +1078,10 @@ class Bridge:
         finally:
             await self.gcode_line('G90')
         if self.probe_count == before:
-            raise BridgeError('Touch-off: no contact with the sheet')
+            raise BridgeError(
+                'Dotyk: hlava nedosadla na plech. Skontroluj plech, výšku'
+                ' hlavy a snímač.'
+                ' || Touch-off: no contact with the sheet')
         await self.gcode_line('G10 L20 P0 Z%g' % (self.touch_offset,))
         await self.gcode_line('G0 Z%g' % (self.touch_offset
                                           + self.touch_retract,))

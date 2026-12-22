@@ -14,9 +14,12 @@ import argparse, json, math, os, sys, threading, time, uuid
 import urllib.error, urllib.parse, urllib.request
 
 BASE = 'http://localhost:7125'
+TOKEN = None                 # login of the Studio (--pin)
 
 def api(method, path, params=None, body=None, headers=None):
     url = BASE + path
+    if TOKEN:
+        params = dict(params or {}, studio_token=TOKEN)
     if params:
         url += '?' + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, data=body, method=method,
@@ -675,9 +678,18 @@ def set_probe_later(value, delay):
 def probe_result():
     return query('cnc_probe')['cnc_probe']['last_result']
 
+def verify_probe():
+    # The input check by hand: open, contact, open
+    for value in (0, 1, 0):
+        gcode('SIM_INPUT PIN=%s VALUE=%d' % (PROBE_PIN, value))
+        time.sleep(0.1)
+        gcode('QUERY_CNC_PROBE VERIFY=1')
+    return query('cnc_probe')['cnc_probe']['input_verified']
+
 def test_probe():
     res = {'test': 'probe'}
     gcode('SIM_INPUT PIN=%s VALUE=0' % (PROBE_PIN,))
+    res['input_verified'] = verify_probe()
     gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90\nG0 X100 Y100 Z50\nM400')
     # G38.2 down at 5 mm/s, contact after 1 s: stops on the MCU
     t = set_probe_later(1, 1.0)
@@ -1047,16 +1059,22 @@ TESTS = {'coords': test_coords,
          'stop_while_held': test_stop_while_held}
 
 def main():
-    global BASE
+    global BASE, TOKEN
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--url', default=BASE)
+    ap.add_argument('--pin', help='PIN of the Studio, once users exist')
     ap.add_argument('--horizon', type=float, default=None,
                     help='commit horizon to set before the tests')
     ap.add_argument('tests', nargs='*', default=sorted(TESTS))
     args = ap.parse_args()
     BASE = args.url
+    if args.pin:
+        TOKEN = api('POST', '/server/studio_access/login',
+                    {'pin': args.pin})['token']
     check_ready()
     gcode('G28')
+    if 'cnc_probe' in api('GET', '/printer/objects/list')['objects']:
+        verify_probe()
     if args.horizon is not None:
         gcode('CNC_HORIZON HORIZON=%.3f' % (args.horizon,))
     ok = True

@@ -66,19 +66,24 @@ export function fakeApi(opt) {
     motion_report: { live_position: [10, 20, 30, 0], live_velocity: 0 },
     gcode_move: { speed_factor: 1, speed: 1000,
       gcode_position: [10, 20, 30, 0], homing_origin: [0, 0, 0, 0] },
-    print_stats: { state: opt.resume ? 'cancelled' : 'standby',
+    print_stats: { state: opt.job ? 'printing' : opt.resume ? 'cancelled'
+      : 'standby',
       filename: '', message: '' },
     virtual_sdcard: { progress: 0, is_active: false, file_position: 0 },
-    cnc_motion: { state: 'idle', feed_override: 1, rapid_override: 1 },
+    cnc_motion: { state: opt.job ? 'run' : 'idle', feed_override: 1, rapid_override: 1 },
     cnc_coords: { active: 'G54', offsets: { G54: [0, 0, 0] },
       wcs: { G54: [0, 0, 0] }, g92: [0, 0, 0], tool: 0, tool_offset: 0 },
     cnc_safety: { state: 'ok', reason: '' },
+    cnc_probe: { last_result: {}, probe_count: 0,
+      input_verified: opt.probe !== 'unverified' },
     'cnc_tool torch': { phase: 'off', output: 0, material: '' },
     cnc_resume: opt.resume ? { available: true, running: false,
       state: 'stopped', reason: '', position_trusted: true,
       record: opt.resume.record }
       : { available: false, running: false, record: null },
   };
+  if (opt.probe === 'none') delete status.cnc_probe;
+  const settings = { 'gcode_macro touch_off': {} };
   window.fake = { admin: !!opt.admin, calls: [], rest: {}, rates: null,
     quotes: {}, db: Object.assign({
     machine_type: 'plasma', setup_done: true }, opt.db) };
@@ -94,8 +99,23 @@ export function fakeApi(opt) {
     case 'printer.objects.list': return { objects: Object.keys(status) };
     case 'printer.objects.subscribe': return { status };
     case 'printer.objects.query': return { status: Object.assign({
-      configfile: { settings: {} } }, status) };
-    case 'printer.gcode.script': return 'ok';
+      configfile: { settings } }, status) };
+    case 'printer.print.start':
+    case 'printer.gcode.script':
+      // the rule of studio_access.py
+      if (!window.fake.admin && !['CNC_HOLD', 'CNC_STOP', 'CNC_JOG_STOP']
+        .includes(p.script)) {
+        throw new Error('Na toto sa treba prihlásiť PIN-om. || '
+          + 'Log in with a PIN to do this.');
+      }
+      return 'ok';
+    case 'printer.emergency_stop': return 'ok';
+    case 'printer.cnc.probe_check': {
+      // open, pressed, open: one step for each look
+      const n = window.fake.check = p.restart ? 1 : window.fake.check + 1;
+      if (n === 3) status.cnc_probe.input_verified = true;
+      return { contact: n === 2, step: n };
+    }
     case 'server.database.get_item':
       if (p.namespace === 'unimo_remnants') {
         if (!Object.keys(window.fake.rest).length) {

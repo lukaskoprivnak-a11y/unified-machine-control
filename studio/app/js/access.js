@@ -109,6 +109,12 @@ export class Access extends EventTarget {
     return !!(this.state && this.state.logged_in);
   }
 
+  // Anybody logged in may run the machine; without a login a panel only
+  // watches and stops (the server checks it, see studio_access.py)
+  mayAct() {
+    return !this.installed || this.setupMode() || this.loggedIn();
+  }
+
   setupMode() {
     return !!(this.state && this.state.setup_mode);
   }

@@ -3,7 +3,7 @@
 // Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
-import { Api } from './api.js';
+import { Api, needsLogin } from './api.js';
 import * as settings from './settings.js';
 import { splitLines } from './console-input.js';
 import { t, applyTo, loc } from './i18n.js';
@@ -470,7 +470,7 @@ function askLogin(anchor, title) {
           showToast(t('logged_in') + ': ' + r.user);
           finish(true);
         }).catch((e) => {
-          showToast(t('pin_wrong') + ' (' + e.message + ')');
+          showToast(loc(e.message) || t('pin_wrong'));
           finish(false);
         });
       } }), 0);
@@ -490,13 +490,46 @@ async function need(action, anchor) {
 // An action for any logged in user (operator or admin): the server
 // refuses it without a login, so ask for the PIN first
 async function needLogin(anchor) {
-  if (!access.installed || access.setupMode() || access.loggedIn()) {
-    return true;
-  }
+  if (access.mayAct()) return true;
   if (!api.connected) return false;
   showToast(t('login_first'));
   return await askLogin(anchor || $('hdr-role'), t('pin_enter'))
     && access.loggedIn();
+}
+
+// Everything that moves the machine or fires the torch needs a login. The
+// tap that asked for it is over after the PIN: nothing starts by itself,
+// the user taps again. (The server refuses it as well; E-STOP, STOP and
+// Pause are not here and work always.)
+const GUARDED = '#btn-start, #btn-home, #btn-alarm-home, #btn-alarm-setpos,'
+  + ' #btn-zero-all, #btn-goto-zero, #btn-touch, #feed-down, #feed-up,'
+  + ' #resume-open, #hdr-map, [data-jog], [data-zero], [data-axis],'
+  + ' [data-rapid], [data-heat], [data-heat-off], [data-extrude],'
+  + ' #probe-cycles [data-cycle]:not([data-cycle=map]),'
+  + ' #sm-actions button, #file-check-btn, #console-form button';
+let lastTap = 0;
+
+async function loginOnly(anchor) {
+  if (ui.kp || !api.connected) return;
+  if (await needLogin(anchor)) showToast(t('login_tap_again'));
+}
+
+function guardTaps() {
+  for (const n of ['pointerdown', 'click', 'keydown']) {
+    document.addEventListener(n, (ev) => {
+      lastTap = Date.now();
+      const el = n !== 'keydown' && !access.mayAct() && ev.target.closest
+        && ev.target.closest(GUARDED);
+      if (!el) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      if (n === 'click') loginOnly();
+    }, true);
+  }
+  // A control that is not in the list: the server refused it
+  api.addEventListener('login-needed', () => {
+    if (!access.mayAct() && Date.now() - lastTap < 3000) loginOnly();
+  });
 }
 
 // Narrow window: only the icon, the text is the tooltip
@@ -734,6 +767,12 @@ function hintFor(msg) {
 
 function showJobMsg(cls, title, text, hint) {
   const box = $('pv-msg');
+  ui.msgKey = title + '|' + (text || '');
+  if (cls === 'bad' && ui.closedMsg === ui.msgKey) {
+    box.hidden = true;
+    return;
+  }
+  ui.closedMsg = null;
   box.hidden = false;
   box.className = 'pv-msg ' + cls;
   $('pv-msg-title').textContent = title;
@@ -775,6 +814,7 @@ function renderJobMsg(state) {
     showJobMsg('warn', t('msg_held'), t('msg_held_t'), '');
   } else {
     $('pv-msg').hidden = true;
+    ui.closedMsg = null;             // over: the next one shows again
   }
 }
 
@@ -1235,7 +1275,11 @@ function showTab(tab) {
 function log(text, cls) {
   const el = $('console');
   const line = document.createElement('div');
-  line.textContent = loc(text);
+  // An error keeps its original text here: "!! translated" + original
+  const msg = loc(text);
+  const orig = String(text).split(' || ')[1];
+  line.textContent = msg + (orig && msg.startsWith('!!') && orig !== msg
+    ? '\n   ' + orig.trim() : '');
   if (cls) line.className = cls;
   else if (String(text).startsWith('!!')) line.className = 'err';
   el.appendChild(line);
@@ -1713,6 +1757,7 @@ function trySleep() {
 
 // ------------------------------------------------------------ binding
 function bind() {
+  guardTaps();
   $('btn-estop').onclick = async () => {
     // The real E-stop is the hardware circuit; this is a software stop
     if (await confirmBox(t('confirm_estop'))) {
@@ -1738,6 +1783,7 @@ function bind() {
     if (type === 'printer') {
       send(api.objects.includes('bed_mesh') ? 'BED_MESH_CALIBRATE' : 'G28');
     } else if ((api.settings || {})['gcode_macro touch_off']) {
+      if (!probe.allowed()) { showTab('probe'); return; }
       send('TOUCH_OFF');
     } else {
       showTab('probe');
@@ -1879,6 +1925,7 @@ function bind() {
     const lines = splitLines(text);
     if (!/[\r\n]/.test(text.trim()) || lines.length < 2) return;
     ev.preventDefault();
+    if (!access.mayAct()) { loginOnly(); return; }
     // Several lines: each one is a separate command, in order; the first
     // failure stops the rest
     for (const line of lines) {
@@ -1889,6 +1936,7 @@ function bind() {
     ev.preventDefault();
     const v = $('console-input').value.trim();
     if (!v) return;
+    if (!access.mayAct()) { loginOnly(); return; }   // the text stays
     $('console-input').value = '';
     send(v);
   };
@@ -1975,12 +2023,13 @@ function bind() {
     if (line.startsWith('!! ') && (jobRunning() || ui.starting)) {
       ui.jobError = { title: t('msg_job_err'), text: loc(line.slice(3)) };
       render();
-    } else if (line.startsWith('!! ')) {
+    } else if (line.startsWith('!! ') && !needsLogin(line)) {
       showError(t('msg_cmd_err') + ': ' + loc(line.slice(3)));
     }
   });
   $('pv-msg-close').onclick = () => {
     ui.jobError = null;
+    ui.closedMsg = ui.msgKey;
     ui.dismissedErr = (api.status.print_stats || {}).filename;
     render();
   };
@@ -2001,28 +2050,46 @@ function feedStep(delta) {
 
 // An error of a command stays until it is closed (a toast of 3 s is easy
 // to miss while looking at the machine)
-function showError(text) {
-  document.querySelectorAll('.toast-err').forEach((x) => x.remove());
+const NOTE_MS = 4000;
+const NOTE_AGAIN_MS = 2000;      // the same error twice (event and answer)
+let closedNote = { text: '', at: 0 };
+
+// Error: stays until it is closed, the same text only once
+function showError(message) {
+  const text = loc(message).trim();
+  const same = [...document.querySelectorAll('.toast-err')]
+    .some((x) => x.firstChild.textContent === text);
+  if (same || (closedNote.text === text
+               && Date.now() - closedNote.at < NOTE_AGAIN_MS)) return;
   const el = document.createElement('div');
   el.className = 'toast toast-err';
+  el.setAttribute('role', 'alert');
   const span = document.createElement('span');
   span.textContent = text;
   const b = document.createElement('button');
   b.textContent = '✕';
   b.setAttribute('aria-label', t('close'));
-  b.onclick = () => el.remove();
+  b.onclick = (ev) => {
+    ev.stopPropagation();
+    closedNote = { text, at: Date.now() };
+    el.remove();
+  };
   el.append(span, b);
-  document.body.appendChild(el);
-  setTimeout(() => el.remove(), 30000);
+  $('notes').appendChild(el);
 }
 
-function showToast(text) {
-  document.querySelectorAll('.toast').forEach((x) => x.remove());
+// Plain message: the newest one, goes away by itself; errors stay
+function showToast(message) {
+  const text = loc(message);
+  if ([...document.querySelectorAll('.toast-err')].some((x) =>
+    x.firstChild.textContent.endsWith(text))) return;   // already an error
+  document.querySelectorAll('.toast:not(.toast-err)')
+    .forEach((x) => x.remove());
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = text;
-  document.body.appendChild(el);
-  setTimeout(() => el.remove(), 3000);
+  $('notes').appendChild(el);
+  setTimeout(() => el.remove(), NOTE_MS);
 }
 
 // Machine illustration: the user's own image (Settings -> Appearance,
@@ -2122,7 +2189,8 @@ settings.apply();
 applyTo(document);
 const ctx = { api, esc, setHtml, fmtTime, toUnits, fmtLen, positions, ready,
   jobRunning, selectFile, confirmBox, openKeypad, log, need,
-  needLogin,
+  needLogin, error: (m) => showError(m),
+  probeAllowed: () => probe.allowed(),
   toast: (m) => showToast(m), unitName: () => settings.get('units') };
 power = new PowerMenu(ctx);
 api.addEventListener('power', (ev) => power.going(ev.detail));
@@ -2225,4 +2293,4 @@ api.connect();
 // Expose for tests and debugging in the browser console
 window.studio = { api, ui, settings, preview, files, probe, materials,
   store, access, updates, cfgEditor, sheetMap, printer, mill, wizard,
-  prepare, workLog };
+  prepare, workLog, toast: showToast };

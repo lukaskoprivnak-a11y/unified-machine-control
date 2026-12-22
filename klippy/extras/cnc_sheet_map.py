@@ -34,6 +34,7 @@
 # maps_dir: unimo_sheet_maps   # below the configuration directory
 import json, logging, math, os, re, time
 from . import bed_mesh
+from .cnc_text import bi, wrap
 
 NAME_RE = re.compile(r'^[\w .-]{1,40}$', re.UNICODE)
 
@@ -163,7 +164,8 @@ class CncSheetMap:
         self._run("G91\nG38.2 Z-%.4f F%.1f\nG90" % (dist, feed))
         res = probe.last_result
         if not res.get('success'):
-            raise self.gcode.error("Sheet map: no contact")
+            raise self.gcode.error(bi("Mapa plechu: bez dotyku",
+                                      "Sheet map: no contact"))
         return res['position']
     def _work_to_machine(self, x, y):
         gm = self.gcode_move
@@ -178,12 +180,18 @@ class CncSheetMap:
     def cmd_SHEET_MAP_MEASURE(self, gcmd):
         homed = self.toolhead.get_kinematics().get_status(None)['homed_axes']
         if not all(a in homed for a in 'xyz'):
-            raise gcmd.error("Sheet map: home all axes first")
+            raise gcmd.error(bi("Mapa plechu: najprv referuj všetky osi",
+                                "Sheet map: home all axes first"))
         sd = self.printer.lookup_object('virtual_sdcard', None)
         if sd is not None and sd.is_active():
-            raise gcmd.error("Sheet map: not while a program runs")
-        if self.printer.lookup_object('cnc_probe', None) is None:
-            raise gcmd.error("Sheet map needs a [cnc_probe]")
+            raise gcmd.error(bi("Mapa plechu: nie počas behu programu",
+                                "Sheet map: not while a program runs"))
+        probe = self.printer.lookup_object('cnc_probe', None)
+        if probe is None:
+            raise gcmd.error(bi("Mapa plechu: v konfigurácii chýba sonda"
+                                " [cnc_probe]",
+                                "Sheet map needs a [cnc_probe]"))
+        probe.check_input()
         nx = gcmd.get_int('NX', 5, minval=2, maxval=30)
         ny = gcmd.get_int('NY', 5, minval=2, maxval=30)
         x0, y0 = self._work_to_machine(gcmd.get_float('X0'),
@@ -193,12 +201,17 @@ class CncSheetMap:
         x0, x1 = sorted((x0, x1))
         y0, y1 = sorted((y0, y1))
         if x1 - x0 < 1. or y1 - y0 < 1.:
-            raise gcmd.error("Sheet map: area too small")
+            raise gcmd.error(bi("Mapa plechu: plocha je príliš malá",
+                                "Sheet map: area too small"))
         kin_st = self.toolhead.get_kinematics().get_status(None)
         lo, hi = kin_st['axis_minimum'], kin_st['axis_maximum']
         if x0 < lo[0] or y0 < lo[1] or x1 > hi[0] or y1 > hi[1]:
-            raise gcmd.error("Sheet map: area X%.1f..%.1f Y%.1f..%.1f"
-                             " outside the machine" % (x0, x1, y0, y1))
+            area = (x0, x1, y0, y1)
+            raise gcmd.error(bi(
+                "Mapa plechu: plocha X%.1f..%.1f Y%.1f..%.1f je mimo"
+                " rozsahu stroja" % area,
+                "Sheet map: area X%.1f..%.1f Y%.1f..%.1f outside the"
+                " machine" % area))
         feed = gcmd.get_float('FEED', self.probe_feed, above=0.)
         max_dist = gcmd.get_float('MAX_DIST', self.max_distance, above=0.)
         # A new map replaces the old one; measure without compensation
@@ -234,7 +247,8 @@ class CncSheetMap:
                                             top + self.travel_height),))
         except self.printer.command_error as e:
             self.measuring = None
-            raise gcmd.error("Sheet map aborted: %s" % (str(e),))
+            raise gcmd.error(wrap("Mapa plechu sa prerušila: %s",
+                                  "Sheet map aborted: %s", e))
         self.measuring = None
         self._build(x0, y0, x1, y1, nx, ny, z, '',
                     round(time.time() - t_start, 1))
@@ -280,7 +294,9 @@ class CncSheetMap:
     cmd_SHEET_MAP_ON_help = "Use the sheet map for Z compensation"
     def cmd_SHEET_MAP_ON(self, gcmd):
         if self.mesh is None:
-            raise gcmd.error("Sheet map: no map measured or loaded")
+            raise gcmd.error(bi("Mapa plechu: žiadna mapa nie je zmeraná"
+                                " ani načítaná",
+                                "Sheet map: no map measured or loaded"))
         self.toolhead.wait_moves()
         self._set_active(True)
         gcmd.respond_info("Sheet map on")

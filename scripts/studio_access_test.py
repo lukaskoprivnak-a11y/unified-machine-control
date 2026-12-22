@@ -86,6 +86,145 @@ def wait_ready(limit=30.):
         time.sleep(1.)
     return False
 
+# Move, torch and work zero: a login on the server
+MOVES = ('G28', 'G0 X10', 'G1 X10 F600', 'G92 X0', 'G10 L20 P1 X0',
+         'M3 S1000', 'M106 S255', 'TOUCH_OFF', 'G38.2 Z-5 F100',
+         'CNC_JOG X=1 SPEED=10', 'CNC_RESUME', 'RESUME', 'TORCH_TEST',
+         'SET_PIN PIN=x VALUE=1', 'M112\nG0 X10', 'CNC_HOLD\nG0 X10',
+         'M112 G0 X10')
+
+def raw_ways(admin):
+    """Websocket and core socket; None without tornado."""
+    try:
+        from tornado import httpclient, ioloop, websocket
+    except ImportError:
+        return None
+    base = URL.replace('http', 'ws', 1)
+    async def ask(ws, method, params, end=''):
+        msg = {'id': 77, 'method': method, 'params': params}
+        if not end:
+            msg['jsonrpc'] = '2.0'
+        await ws.write_message(json.dumps(msg) + end)
+        stop = time.time() + 10.
+        while time.time() < stop:
+            r = await ws.read_message()
+            if r is None:
+                return 'closed'
+            r = json.loads(r.strip('\x03'))
+            if r.get('id') == 77:
+                e = r.get('error')
+                return (e.get('code') or e.get('message')) if e else 'ok'
+        return 'no answer'
+    async def run():
+        res = {}
+        ws = await websocket.websocket_connect(base + '/websocket')
+        for g in MOVES:
+            res['ws ' + g] = await ask(ws, 'printer.gcode.script',
+                                       {'script': g})
+        for m, par in (('printer.print.start', {'filename': 'a.nc'}),
+                       ('printer.print.resume', {}),
+                       ('printer.cnc.jog_step', {'axis': 'X'}),
+                       ('printer.cnc.resume', {}),
+                       ('machine.reboot', {}), ('machine.shutdown', {})):
+            res['ws ' + m] = await ask(ws, m, par)
+        ok = await ask(ws, 'printer.objects.query',
+                       {'objects': {'toolhead': None}})
+        ws.close()
+        try:
+            ks = await websocket.websocket_connect(base + '/klippysocket')
+            res['klippysocket'] = await ask(
+                ks, 'gcode/script', {'script': 'G0 X10'}, '\x03')
+            ks.close()
+        except httpclient.HTTPError as e:
+            res['klippysocket'] = e.code
+        return res, ok
+    return ioloop.IOLoop.current().run_sync(run)
+
+def login_checks(op, adm):
+    for g in MOVES:
+        code = gcode(g)
+        check('anon_no_gcode', code == 403, '%r %s' % (g, code))
+    for path, args in (('/printer/print/start', {'filename': 'a.nc'}),
+                       ('/printer/print/resume', {}),
+                       ('/printer/cnc/resume', {}),
+                       ('/printer/cnc/jog_start', {'axis': 'X'}),
+                       ('/printer/cnc/jog_step', {'axis': 'X'}),
+                       ('/printer/cnc/probe_check', {})):
+        for m in ('GET', 'POST'):
+            code = call(m, path, args)[0]
+            check('anon_no_call', code in (403, 405),
+                  '%s %s %s' % (m, path, code))
+    check('anon_no_program_upload',
+          upload('gcodes', 'access_test.nc', 'G0 X1\n') == 403)
+    for g in ('CNC_HOLD', 'CNC_STOP', 'PAUSE'):
+        code = gcode(g)
+        check('anon_may_stop', code != 403, '%s %s' % (g, code))
+    for path in ('/printer/print/pause', '/printer/print/cancel',
+                 '/printer/cnc/hold', '/printer/cnc/stop',
+                 '/printer/cnc/jog_stop'):
+        code = call('POST', path)[0]
+        check('anon_may_stop', code != 403, '%s %s' % (path, code))
+    check('anon_may_watch', call(
+        'GET', '/printer/objects/query', {'toolhead': ''})[0] == 200)
+    raw = raw_ways(adm)
+    if raw is None:
+        print('SKIP websocket (no tornado)')
+        return
+    res, ok = raw
+    for k, v in res.items():
+        check('anon_no_' + k.split()[0], v == 403, '%r %s' % (k, v))
+    check('ws_may_watch', ok == 'ok', str(ok))
+
+def job_checks(op):
+    """A program of the simulated plasma table (--job): stopping it needs
+    no login, a logout does not stop it."""
+    def state():
+        r = call('GET', '/printer/objects/query',
+                 {'print_stats': '', 'cnc_motion': ''})[1]['result']
+        return (r['status']['print_stats']['state'],
+                r['status']['cnc_motion']['state'])
+    def start(tok):
+        gcode('G28', tok)
+        gcode('G90\nG0 X100 Y100 Z20 F9000\nM400', tok)
+        up = upload('gcodes', 'access_job.gcode', '\n'.join(
+            'G1 X%d F1500' % (x,) for x in (400, 100) * 4) + '\n', tok)
+        code = call('POST', '/printer/print/start',
+                    {'filename': 'access_job.gcode'}, tok)[0]
+        time.sleep(3.)
+        return up == 201 and code == 200 and state()[0] == 'printing'
+    tok = login(OP_PIN)
+    check('job_runs', start(tok), str(state()))
+    code = call('POST', '/server/studio_access/logout', {}, tok)[0]
+    time.sleep(1.)
+    check('job_goes_on_after_logout', code == 200
+          and state() == ('printing', 'run'), str(state()))
+    check('job_anon_no_power', call(
+        'POST', '/server/studio_power/action', {'action': 'shutdown'})[0]
+          == 403)
+    check('job_op_no_power', call(
+        'POST', '/server/studio_power/action', {'action': 'shutdown'},
+        op)[0] == 409)
+    code = call('POST', '/printer/cnc/hold')[0]
+    time.sleep(1.5)
+    check('job_anon_pause', code == 200 and state()[1] == 'held',
+          str(state()))
+    check('job_anon_no_resume', call('POST', '/printer/cnc/resume')[0]
+          == 403 and gcode('CNC_RESUME') == 403)
+    check('job_op_resume', gcode('CNC_RESUME', op) == 200)
+    time.sleep(1.)
+    code = call('POST', '/printer/cnc/stop')[0]
+    time.sleep(3.)
+    check('job_anon_stop', code == 200 and state()[0] != 'printing',
+          str(state()))
+    check('job_again', start(op))
+    code = call('POST', '/printer/emergency_stop')[0]
+    time.sleep(1.)
+    check('job_anon_estop', code == 200 and call(
+        'GET', '/printer/info')[1]['result']['state'] == 'shutdown')
+    call('POST', '/printer/firmware_restart')
+    check('job_ready_again', wait_ready())
+    call('DELETE', '/server/files/gcodes/access_job.gcode', {}, op)
+
 def main():
     global URL
     ap = argparse.ArgumentParser()
@@ -93,6 +232,8 @@ def main():
     ap.add_argument('--admin-pin', default='1234')
     ap.add_argument('--timeout', action='store_true',
                     help='also wait for the admin inactivity logout')
+    ap.add_argument('--job', action='store_true',
+                    help='run programs on the simulated plasma table')
     a = ap.parse_args()
     URL = a.url.rstrip('/')
 
@@ -144,6 +285,10 @@ def main():
     check('op_ui_layout', call(
         'POST', '/server/database/item', {'namespace': 'mainsail',
         'key': 'access_test', 'value': 1}, op)[0] == 200)
+
+    login_checks(op, adm)
+    if a.job:
+        job_checks(op)
 
     # Ways around the interface, with an operator and without a login
     code, r = call('GET', '/server/studio_power/status')

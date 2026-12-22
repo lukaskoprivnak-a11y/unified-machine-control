@@ -16,9 +16,12 @@
 #             that does not change the machine setup.
 #   admin     ("setter") additionally configuration, tool and material
 #             tables, firmware, updates, backups, users and PINs.
-# Users log in with a PIN. A connection without a login is an operator.
-# Switching the system off or restarting it needs a login (either role)
-# and an idle machine, also when it is asked for past the interface.
+# Users log in with a PIN. Without a login a connection may only watch
+# the state, and stop: E-STOP, STOP, Pause (and the end of a jog) work
+# always, on every device. Everything that moves the machine, fires the
+# torch or decides what will be cut (start, resume, jog, homing, zero,
+# touch, probing, console, program upload) needs a login.
+# Switching the system off or restarting it also needs an idle machine.
 # As long as no admin user exists the machine is in setup mode and every
 # connection is an admin (first start, nothing to protect yet).
 #
@@ -27,12 +30,13 @@
 # change the setup need an admin session. Reading is allowed, except the
 # backups (they hold the work log). Programs uploaded without an admin
 # session must not contain the G-code commands reserved for admins.
-# Emergency stop, restart after an E-stop and all job control stay open
-# for everybody. An admin session ends after admin_timeout seconds
-# without activity only when configured (default 0 = never). A login of
-# the Studio is "remembered": it survives a reload and a restart of the
-# server until the user logs out. Logins, logouts, refused calls and every change made
-# by an admin go to an audit log (who, when, what).
+# A call this file does not know needs an admin. The restart of the core
+# after an E-stop stays open for everybody. An admin session ends after
+# admin_timeout seconds without activity only when configured (default
+# 0 = never) and never while a job runs. The end of a session never
+# touches a running job. A login of the Studio is "remembered": it
+# survives a reload and a restart of the server until the user logs out.
+# Logins, logouts, refused calls and every change made by an admin go to an audit log (who, when, what).
 #
 # This is an access control of the interface, not a safety function: the
 # E-stop and all safety circuits are hardware.
@@ -44,11 +48,12 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+import math
 import os
 import re
 import secrets
 import time
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple
 
 from ..common import APIDefinition, RequestType, WebRequest
 
@@ -62,8 +67,11 @@ PIN_RE = re.compile(r'^\d{4,8}$')
 PASSWORD_RE = re.compile(r'^\d{8,12}$')
 PBKDF2_ROUNDS = 100000
 AUDIT_MAX = 500
-FAIL_LIMIT = 5             # failed logins per address ...
-FAIL_LOCK = 30.            # ... lock it for this many seconds
+FAIL_LIMIT = 5             # failed logins of one address ...
+FAIL_LIMIT_ALL = 20        # ... or of all together (an address can be made up)
+FAIL_LOCK = 30.            # then wait this long, twice as long next time
+FAIL_LOCK_MAX = 300.
+FAIL_FORGET = 900.         # without another wrong PIN
 EXPIRE_POLL = 5.
 
 DEFAULT_ADMIN_GCODE = [
@@ -72,21 +80,31 @@ DEFAULT_ADMIN_GCODE = [
     'CNC_HORIZON', 'SET_TMC_CURRENT', 'SET_TMC_FIELD', 'FIRMWARE_UPDATE',
     'FLUIDNC_RAW']
 
+# What works without a login besides plain reads: stopping and watching
+OPEN_CALLS = {
+    '/printer/emergency_stop', '/printer/print/pause',
+    '/printer/print/cancel', '/printer/pause_resume/pause',
+    '/printer/pause_resume/cancel', '/printer/cnc/hold',
+    '/printer/cnc/stop', '/printer/cnc/jog_stop',
+    # getting the core back after an E-stop (nothing moves by itself)
+    '/printer/restart', '/printer/firmware_restart',
+    '/printer/objects/subscribe', '/printer/objects/query',
+    '/printer/objects/list', '/printer/info', '/printer/gcode/help',
+    '/printer/query_endstops/status', '/printer/fluidnc/info',
+    '/server/connection/identify', '/server/websocket/id',
+    OWN_PREFIX + 'login', OWN_PREFIX + 'resume', OWN_PREFIX + 'logout',
+    OWN_PREFIX + 'touch', OWN_PREFIX + 'status',
+}
+# The same as G-code; the bare word, alone on its line
+OPEN_GCODE = {'M112', 'CNC_HOLD', 'CNC_STOP', 'CNC_JOG_STOP', 'PAUSE',
+              'CANCEL_PRINT'}
 # Calls that change something and are open to operators. Everything else
 # that is not a plain read (GET) needs an admin.
 OPERATOR_CALLS = {
-    '/printer/gcode/script',          # filtered by admin_gcode
-    '/printer/print/start', '/printer/print/pause', '/printer/print/resume',
-    '/printer/print/cancel', '/printer/emergency_stop', '/printer/restart',
-    '/printer/firmware_restart', '/printer/objects/subscribe',
-    '/printer/objects/query', '/printer/objects/list', '/printer/info',
-    '/server/connection/identify', '/server/websocket/id',
     '/server/files/metascan', '/server/job_queue/job',
     '/server/job_queue/start', '/server/job_queue/pause',
     '/server/job_queue/jump',
-    '/server/studio_access/login', '/server/studio_access/resume',
-    '/server/studio_access/logout', '/server/studio_access/touch',
-    '/server/studio_access/status',
+    '/server/studio_power/action',
     # resume of an interrupted job (the machine is started by the operator)
     '/server/studio_resume/state', '/server/studio_resume/prepare',
     '/server/studio_resume/clear', '/server/studio_resume/trust',
@@ -95,22 +113,17 @@ OPERATOR_CALLS = {
     '/server/studio_history/prepare', '/server/studio_history/update',
     '/server/studio_history/consumables',
 }
-# Open to operators too, but only after a login: not to anybody who just
-# opens the page from a phone on the same network
-LOGIN_CALLS = ('/server/studio_power/action',)
 # Refused while a job runs or the machine moves, whoever asks (the
 # studio_power component knows the state of the machine and checks its
 # own action itself)
 IDLE_CALLS = ('/machine/reboot', '/machine/shutdown',
               '/machine/services/stop', '/machine/services/restart',
               '/server/studio_setup/fw_flash')
+# Calls of operators that go to the change log
+LOGGED_CALLS = ('/server/studio_power/action',)
 # Folder in the config root with the backups (work log, settings)
 BACKUP_DIR = 'unimo_backups'
 TOKEN_HEADER = 'X-Studio-Token'
-# Never refused, whatever the session (the E-stop of the interface and
-# getting the machine back after it)
-ALWAYS_OPEN = ('/printer/emergency_stop', '/printer/firmware_restart',
-               '/printer/restart')
 # Reads that would hand out a way around the roles
 ADMIN_READS = ('/access/api_key', '/access/oneshot_token',
                '/access/users/list', '/server/studio_access/users',
@@ -179,7 +192,8 @@ class StudioAccess:
         # token -> {'user', 'role', 'last'}; connection uid -> token
         self.sessions: Dict[str, Dict[str, Any]] = {}
         self.conn_tokens: Dict[int, str] = {}
-        self.failed: Dict[str, List[float]] = {}
+        # address (or '' for all) -> wrong PINs, waiting time, end of it
+        self.failed: Dict[str, Dict[str, float]] = {}
         self.expire_timer = self.eventloop.register_timer(self._expire)
         for ep, rtypes, cb in [
                 ('status', RequestType.GET, self._handle_status),
@@ -260,25 +274,34 @@ class StudioAccess:
         return m.group(1) if m else None
 
     def required(self, endpoint: str, rtype: RequestType,
-                 args: Dict[str, Any]) -> Optional[str]:
-        # None = open to operators, else a short reason for the log
-        if endpoint in ALWAYS_OPEN:
-            return None
+                 args: Dict[str, Any]) -> Tuple[str, str]:
+        """Who may do it ('open', 'login', 'admin') and what it is."""
+        if endpoint in OPEN_CALLS:
+            return 'open', endpoint
         if endpoint in ADMIN_READS or endpoint.startswith(ADMIN_PREFIXES):
-            return endpoint
+            return 'admin', endpoint
         if endpoint == '/printer/gcode/script':
-            cmd = self._gcode_needs_admin(args.get('script', ''))
-            return 'G-code ' + cmd if cmd else None
-        if endpoint == '/server/database/item':
-            ns = args.get('namespace', '')
-            if rtype == RequestType.GET:
-                return None
-            return ('database ' + ns) if ns in PROTECTED_NAMESPACES else None
-        if endpoint == '/server/database/list' or rtype == RequestType.GET:
-            return None
+            script = str(args.get('script', ''))
+            cmd = self._gcode_needs_admin(script)
+            if cmd:
+                return 'admin', 'G-code ' + cmd
+            lines = [x.strip().upper() for x in script.split('\n')]
+            if all(x in OPEN_GCODE for x in lines if x):
+                return 'open', endpoint
+            return 'login', endpoint
+        if endpoint.startswith('/printer/'):
+            # Calls of the core: the API server knows no "read" and
+            # "write" for them, a GET would start a jog as well
+            return 'login', endpoint
         if endpoint in OPERATOR_CALLS:
-            return None
-        return endpoint
+            return ('open' if rtype == RequestType.GET else 'login'), endpoint
+        if rtype == RequestType.GET or endpoint == '/server/database/list':
+            return 'open', endpoint
+        if endpoint == '/server/database/item':
+            ns = str(args.get('namespace', ''))
+            return ('admin' if ns in PROTECTED_NAMESPACES else 'login',
+                    'database ' + ns)
+        return 'admin', endpoint
 
     def _install_checks(self) -> None:
         access = self
@@ -313,25 +336,27 @@ class StudioAccess:
         orig_delete = FileRequestHandler.delete
         orig_get = FileRequestHandler.get
 
-        def file_check(handler, what: str) -> None:
+        def file_check(handler, what: str, level: str = 'admin') -> None:
             # Only a token proves the login: the id of a websocket is not
             # a secret (the server writes it to its log)
             token = handler.request.headers.get(TOKEN_HEADER) or \
                 handler.get_argument('studio_token', None)
             try:
-                access.check(what, RequestType.POST, {}, None, token,
-                             handler.request.remote_ip)
+                access.check_level(level, what, what, None, token,
+                                   handler.request.remote_ip)
             except access.server.error as e:
-                raise tornado.web.HTTPError(e.status_code, reason=str(e))
+                # (the reason of an HTTP status takes only plain letters)
+                raise tornado.web.HTTPError(
+                    e.status_code, reason=str(e).split(' || ')[-1])
 
         async def checked_post(handler) -> None:
             target = handler._targets.get('root')
             root = (target.value.decode() if target is not None
                     and target.value else 'gcodes')
             try:
-                if root != 'gcodes':
-                    file_check(handler, '/server/files/upload ' + root)
-                elif not handler.parse_failed:
+                file_check(handler, '/server/files/upload ' + root,
+                           'login' if root == 'gcodes' else 'admin')
+                if root == 'gcodes' and not handler.parse_failed:
                     why = await access.program_needs_admin(
                         handler._file.multipart_filename,
                         handler._file.filename)
@@ -353,6 +378,16 @@ class StudioAccess:
                     handler.root, handler.parse_url_path(path)):
                 file_check(handler, '/server/files/read ' + path)
             await orig_get(handler, path, *args, **kwargs)
+
+        # The bridge to the socket of the core knows no calls, only bytes:
+        # it would go around every check in this file
+        from .websockets import BridgeSocket
+        orig_bridge = BridgeSocket.get
+
+        async def checked_bridge(handler, *args, **kwargs) -> None:
+            file_check(handler, '/klippysocket')
+            await orig_bridge(handler, *args, **kwargs)
+        BridgeSocket.get = checked_bridge  # type: ignore
         FileUploadHandler.post = checked_post  # type: ignore
         FileRequestHandler.get = checked_get  # type: ignore
         FileRequestHandler.delete = checked_delete  # type: ignore
@@ -381,37 +416,39 @@ class StudioAccess:
 
     def check(self, endpoint: str, rtype: RequestType, args: Dict[str, Any],
               transport: Any, token: Optional[str], ip: str) -> None:
-        if endpoint in LOGIN_CALLS:
-            caller = self._caller(transport, token)
-            if 'last' not in caller and not caller.get('setup'):
-                self.log(caller, 'refused', endpoint + ' (not logged in)', ip)
-                raise self.server.error(
-                    "Na toto sa treba prihlásiť PIN-om. || "
-                    "Log in with a PIN to do this.", 403)
-            if 'last' in caller:
-                caller['last'] = time.monotonic()
-            self.log(caller, 'change', self._describe(endpoint, args), ip)
-            return
         try:
-            why = self.required(endpoint, rtype, args)
+            level, why = self.required(endpoint, rtype, args)
         except Exception:
             logging.exception("studio_access: classification failed")
-            why = endpoint
-        if why is None:
+            level, why = 'admin', endpoint
+        what = '' if endpoint.startswith(OWN_PREFIX) or (
+            level != 'admin' and endpoint not in LOGGED_CALLS) \
+            else self._describe(endpoint, args)
+        if endpoint.startswith(COST_PREFIX) and rtype == RequestType.GET:
+            what = ''
+        # (user management logs its own entries)
+        self.check_level(level, why, what, transport, token, ip)
+
+    def check_level(self, level: str, why: str, what: str, transport: Any,
+                    token: Optional[str], ip: str) -> None:
+        """Refuses the call, or notes it in the change log (what)."""
+        if level == 'open':
             return
         caller = self._caller(transport, token)
-        if caller['role'] != 'admin':
+        if 'last' not in caller and not caller.get('setup'):
+            self.log(caller, 'refused', why + ' (not logged in)', ip)
+            raise self.server.error(
+                "Na toto sa treba prihlásiť PIN-om. || "
+                "Log in with a PIN to do this.", 403)
+        if level == 'admin' and caller['role'] != 'admin':
             self.log(caller, 'refused', why, ip)
             raise self.server.error(
                 "Only an administrator may do this (%s). Log in with an"
                 " administrator PIN." % (why,), 403)
         if 'last' in caller:
             caller['last'] = time.monotonic()
-        if not endpoint.startswith(OWN_PREFIX) and not (
-                endpoint.startswith(COST_PREFIX)
-                and rtype == RequestType.GET):
-            # (user management logs its own entries)
-            self.log(caller, 'change', self._describe(endpoint, args), ip)
+        if what:
+            self.log(caller, 'change', what, ip)
 
     def _describe(self, endpoint: str, args: Dict[str, Any]) -> str:
         if endpoint == '/printer/gcode/script':
@@ -430,6 +467,11 @@ class StudioAccess:
         entry = {'time': time.time(), 'user': caller.get('user', ''),
                  'role': caller.get('role', ''), 'kind': kind, 'what': what,
                  'ip': ip or ''}
+        last = self.audit[-1] if self.audit else {}
+        if kind == 'refused' and entry['time'] - last.get('time', 0.) < 10. \
+                and all(last.get(k) == entry[k]
+                        for k in ('kind', 'what', 'ip', 'user')):
+            return            # a held button repeats itself
         logging.info("studio_access: %s", entry)
         self.audit.append(entry)
         del self.audit[:-AUDIT_MAX]
@@ -463,6 +505,10 @@ class StudioAccess:
 
     def _expire(self, eventtime: float) -> float:
         now = time.monotonic()
+        if self.admin_timeout > 0 and self._job_active():
+            for sess in self.sessions.values():
+                sess['last'] = now
+            return eventtime + EXPIRE_POLL
         for token, sess in list(self.sessions.items()):
             if sess['role'] == 'admin' and self.admin_timeout > 0 and \
                     not sess.get('remember') and \
@@ -470,6 +516,15 @@ class StudioAccess:
                 self.log(sess, 'logout', 'inactivity timeout', None)
                 self._end(token, 'timeout')
         return eventtime + EXPIRE_POLL
+
+    def _job_active(self) -> bool:
+        try:
+            kconn = self.server.lookup_component('klippy_connection')
+            stats = self.server.lookup_component('job_state')
+            return kconn.is_ready() and stats.get_last_stats().get(
+                'state') in ('printing', 'paused')
+        except Exception:
+            return False
 
     def _client_removed(self, conn: Any) -> None:
         # The session stays (a reconnect resumes it with its token)
@@ -499,15 +554,34 @@ class StudioAccess:
     async def _handle_status(self, web_request: WebRequest) -> Dict[str, Any]:
         return self._status(self._req_caller(web_request))
 
+    def _login_wait(self, ip: str, now: float) -> int:
+        for key, f in list(self.failed.items()):
+            if now - f['time'] > FAIL_FORGET:
+                del self.failed[key]
+        until = max([self.failed[k]['until'] for k in (ip, '')
+                     if k in self.failed] or [0.])
+        return int(math.ceil(max(0., until - now)))
+
+    def _login_failed(self, ip: str, now: float) -> None:
+        for key, limit in ((ip, FAIL_LIMIT), ('', FAIL_LIMIT_ALL)):
+            f = self.failed.setdefault(
+                key, {'count': 0, 'lock': FAIL_LOCK, 'until': 0.})
+            f['time'] = now
+            f['count'] += 1
+            if f['count'] >= limit:
+                f['count'] = 0
+                f['until'] = now + f['lock']
+                f['lock'] = min(f['lock'] * 2., FAIL_LOCK_MAX)
+
     async def _handle_login(self, web_request: WebRequest) -> Dict[str, Any]:
         pin = web_request.get_str('pin')
         ip = self._ip(web_request)
         now = time.monotonic()
-        fails = [t for t in self.failed.get(ip, []) if now - t < FAIL_LOCK]
-        self.failed[ip] = fails
-        if len(fails) >= FAIL_LIMIT:
+        wait = self._login_wait(ip, now)
+        if wait > 0:
             raise self.server.error(
-                "Too many wrong PINs, wait %d s" % (FAIL_LOCK,), 429)
+                "Príliš veľa nesprávnych PIN-ov, počkaj %d s. || "
+                "Too many wrong PINs, wait %d s." % (wait, wait), 429)
         user = None
         for u in self.users:
             if hmac.compare_digest(hash_pin(pin, bytes.fromhex(u['salt'])),
@@ -515,10 +589,11 @@ class StudioAccess:
                 user = u
                 break
         if user is None:
-            fails.append(now)
+            self._login_failed(ip, now)
             self.log({'user': '', 'role': ''}, 'login_failed', 'wrong PIN',
                      ip)
-            raise self.server.error("Wrong PIN", 401)
+            raise self.server.error("Nesprávny PIN || Wrong PIN", 401)
+        self.failed.pop(ip, None)
         old = self.conn_tokens.get(getattr(
             web_request.get_client_connection(), 'uid', None))
         if old:

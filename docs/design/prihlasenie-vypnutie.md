@@ -18,7 +18,9 @@ Rozhranie iba pomáha, rozhoduje vždy server (`studio_access`), aj keď niekto 
 
 | Akcia | Neprihlásený | Operátor | Správca |
 | --- | --- | --- | --- |
-| Program, posun, nulovanie, STOP, E-STOP, reštart jadra | áno | áno | áno |
+| Sledovanie stavu, E-STOP, STOP, Pozastaviť, zastavenie posunu, reštart jadra | áno | áno | áno |
+| Štart a pokračovanie programu, posun, referovanie, nulovanie, dotyk, sondovanie, horák, Konzola | nie | áno | áno |
+| Nahratie programu | nie | áno | áno |
 | Vypnutie a reštart systému | nie | áno, iba v pokoji | áno, iba v pokoji |
 | Nastavenia, nástroje, materiály, mazanie, aktualizácia, firmvér, používatelia | nie | nie | áno |
 | Stiahnutie zálohy (`config/unimo_backups`) | nie | nie | áno |
@@ -29,6 +31,18 @@ Rozhranie iba pomáha, rozhoduje vždy server (`studio_access`), aj keď niekto 
   (`connection_id`) už nestačí, lebo server ho zapisuje do logu, ktorý si vie prečítať každý v sieti.
 - `/machine/reboot`, `/machine/shutdown`, zastavenie služieb a zápis firmvéru odmietne server aj
   Správcovi, kým stroj pracuje.
+
+- Bez prihlásenia prejdú iba holé príkazy `M112`, `CNC_HOLD`, `CNC_STOP`, `CNC_JOG_STOP`, `PAUSE`
+  a `CANCEL_PRINT` (nič iné na riadku ani na ďalších riadkoch) a ich volania v API.
+- Všetko ostatné pod `/printer/` vyžaduje prihlásenie bez ohľadu na GET/POST, rovnako cez websocket
+  aj na porte Moonrakera. Priamy kanál do jadra `/klippysocket` je iba pre Správcu.
+- Staré panely (napr. Mainsail) na tom istom serveri preto vedia iba sledovať a zastaviť.
+- Kým nie je vytvorený žiadny Správca (prvé nastavenie), kontrola neplatí.
+- Neprihlásený po ťuknutí dostane okno s PIN. Po prihlásení sa pohyb **nespustí**, treba ťuknúť znova.
+- Odhlásenie nezastaví bežiaci program; automatické odhlásenie sa počas úlohy odkladá.
+- Po 5 nesprávnych PIN-och z jednej adresy (20 zo všetkých) sa čaká 30 s, pri ďalších dvojnásobok,
+  najviac 5 minút. Už prihlásených ani E-STOP, STOP a Pozastaviť sa to netýka.
+- Overenie: `scripts/studio_access_test.py --job` na simulovanom stole.
 
 ## Vypnutie / reštart
 - Vypnúť a reštartovať môže iba prihlásený používateľ (operátor alebo Správca); Studio si PIN vypýta.

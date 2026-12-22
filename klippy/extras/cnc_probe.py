@@ -24,7 +24,17 @@
 # position does not depend on host timing. The result is reported and
 # kept in the status (cnc_probe.last_result) for macros and the UI.
 #
+# The input must be verified once before the first probe move (again after
+# a change of the pin): pressed and released by hand while the machine
+# stands (Studio: Probing -> Verify the input, or QUERY_CNC_PROBE VERIFY=1
+# before, during and after the contact). A disconnected or inverted switch
+# would otherwise let the head run into the sheet. The result is kept in
+# cnc_probe_input.json next to the configuration.
+#
 # A probe is no safety function: limits and E-stop stay in hardware.
+import json, logging, os
+from .cnc_text import bi, parts, wrap
+
 AXES = 'XYZ'
 
 class CncProbe:
@@ -42,6 +52,16 @@ class CncProbe:
         self.printer.load_object(config, 'homing')
         self.last_result = {}
         self.probe_count = 0
+        # Input check: 0 = wait for open, 1 = for contact, 2 = open again,
+        # 3 = verified
+        start_args = self.printer.get_start_args()
+        self.input_file = os.path.join(os.path.dirname(os.path.abspath(
+            start_args.get('config_file', 'printer.cfg'))),
+            'cnc_probe_input.json')
+        self.input_state = None
+        # Batch mode (klippy -o, tests) has no inputs and stores nothing
+        self.batch = start_args.get('debugoutput') is not None
+        self.verify_step = 3 if self.batch or self._load_verified() else 0
         self.printer.register_event_handler('klippy:mcu_identify',
                                             self._handle_mcu_identify)
         gcode = self.printer.lookup_object('gcode')
@@ -57,6 +77,60 @@ class CncProbe:
                                     " to the machine travel)")
         gcode.register_command('QUERY_CNC_PROBE', self.cmd_QUERY_CNC_PROBE,
                                desc="Report the state of the probe input")
+        webhooks = self.printer.lookup_object('webhooks')
+        webhooks.register_endpoint('cnc/probe_check', self._handle_check)
+    # Check of the input by hand, without any move
+    def _load_verified(self):
+        try:
+            with open(self.input_file, 'r') as f:
+                return json.load(f).get('pin') == self.pin_desc
+        except (IOError, OSError, ValueError, AttributeError):
+            return False
+    def _store_verified(self):
+        try:
+            with open(self.input_file + '.tmp', 'w') as f:
+                json.dump({'pin': self.pin_desc}, f)
+                f.write('\n')
+            os.rename(self.input_file + '.tmp', self.input_file)
+        except (IOError, OSError):
+            logging.exception("cnc_probe: unable to write %s",
+                              self.input_file)
+    def _forget_verified(self):
+        try:
+            os.remove(self.input_file)
+        except (IOError, OSError):
+            pass
+    def _check_step(self):
+        self.input_state = self._query()
+        if self.verify_step < 3 and self.input_state == (
+                self.verify_step == 1):
+            self.verify_step += 1
+            if self.verify_step == 3:
+                self._store_verified()
+                logging.info("cnc_probe: input %s verified", self.pin_desc)
+    def _handle_check(self, web_request):
+        # One look at the input; restart=1 begins the check again. The
+        # lock keeps it away from a running command
+        sd = self.printer.lookup_object('virtual_sdcard', None)
+        if sd is not None and sd.is_active():
+            raise web_request.error(bi(
+                "Vstup sondy sa počas behu programu neoveruje.",
+                "The probe input is not checked while a program runs."))
+        with self.printer.lookup_object('gcode').get_mutex():
+            if web_request.get_int('restart', 0) and not self.batch:
+                self.verify_step = 0
+                self._forget_verified()
+            self._check_step()
+        web_request.send({'contact': self.input_state,
+                          'step': self.verify_step})
+    def check_input(self):
+        if self.verify_step < 3:
+            raise self.printer.command_error(bi(
+                "Vstup sondy nie je overený, sondovanie sa nespustí. Otvor"
+                " Sondovanie, ťukni na Overiť vstup a stlač snímač rukou.",
+                "The probe input is not verified, no probe move. Open"
+                " Probing, tap Verify the input and press the switch by"
+                " hand."))
     def _handle_mcu_identify(self):
         kin = self.printer.lookup_object('toolhead').get_kinematics()
         for stepper in kin.get_steppers():
@@ -81,7 +155,10 @@ class CncProbe:
         gcode_move = self.printer.lookup_object('gcode_move')
         homed = toolhead.get_kinematics().get_status(None)['homed_axes']
         if not all(a in homed for a in 'xyz'):
-            raise gcmd.error("%s: home all axes first" % (label,))
+            raise gcmd.error(bi(
+                "Najprv referuj všetky osi, potom sonduj.",
+                "%s: home all axes first" % (label,)))
+        self.check_input()
         feed = gcmd.get_float('F', None, above=0.)
         if feed is None:
             feed = gcode_move.speed * 60.
@@ -90,8 +167,11 @@ class CncProbe:
                               " mm/min" % (label, feed, self.max_speed))
             feed = self.max_speed
         if feed > self.max_speed:
-            raise gcmd.error("%s: F%.0f above the probe limit of %.0f"
-                             " mm/min" % (label, feed, self.max_speed))
+            raise gcmd.error(bi(
+                "Rýchlosť sondovania F%.0f je nad limitom %.0f mm/min."
+                % (feed, self.max_speed),
+                "%s: F%.0f above the probe limit of %.0f mm/min"
+                % (label, feed, self.max_speed)))
         # Wait until any feed hold is released, then for queued motion
         self.motion.wait_while_held()
         toolhead.wait_moves()
@@ -118,15 +198,26 @@ class CncProbe:
         # Avoid "-0.000 out of range" from float noise at the limits
         target[:3] = [round(v, 6) for v in target[:3]]
         if not moved:
-            raise gcmd.error("%s needs a target (X, Y or Z)" % (label,))
+            raise gcmd.error(bi("%s potrebuje cieľ (X, Y alebo Z)" % (label,),
+                                "%s needs a target (X, Y or Z)" % (label,)))
         speed = feed / 60.
         # Same limit check as every other CNC move
-        self.motion.check_move(start, target, speed)
+        try:
+            self.motion.check_move(start, target, speed)
+        except self.printer.command_error as e:
+            raise gcmd.error(wrap(
+                "Sondovanie by išlo mimo rozsahu stroja (%s)", label + ": %s",
+                e))
         state = self._query()
         if toward and state:
-            raise gcmd.error("%s: probe already in contact" % (label,))
+            raise gcmd.error(bi(
+                "Sonda je už v dotyku. Zdvihni hlavu alebo skontroluj"
+                " zapojenie snímača.",
+                "%s: probe already in contact" % (label,)))
         if not toward and not state:
-            raise gcmd.error("%s: probe not in contact" % (label,))
+            raise gcmd.error(bi(
+                "Sonda nie je v dotyku, nie je odkiaľ odísť.",
+                "%s: probe not in contact" % (label,)))
         from . import homing as homing_mod
         hmove = homing_mod.HomingMove(self.printer,
                                       [(self.mcu_endstop, 'probe')])
@@ -139,8 +230,10 @@ class CncProbe:
             self.last_result = {'code': label, 'success': False,
                                 'error': str(e)}
             if self.printer.is_shutdown():
-                raise gcmd.error("Probing failed due to printer shutdown")
-            raise gcmd.error("%s: %s" % (label, str(e)))
+                raise gcmd.error(bi(
+                    "Sondovanie zlyhalo, jadro sa zastavilo.",
+                    "Probing failed due to printer shutdown"))
+            raise gcmd.error(self._move_error(label, toward, e))
         # Did the contact change? (probe now in contact for G38.2/3, open
         # for G38.4/5)
         success = self._query() == toward
@@ -166,12 +259,28 @@ class CncProbe:
                 % ((label,) + tuple(trigpos[:3]) + tuple(work[:3])))
         else:
             gcmd.respond_info("%s: no contact change" % (label,))
+    def _move_error(self, label, toward, e):
+        en = "%s: %s" % (label, parts(e)[1])
+        if 'No trigger' not in en:
+            return wrap("Sondovanie zlyhalo: %s", label + ": %s", e)
+        if toward:
+            return bi("Sonda sa nedotkla plechu na celej dráhe. Skontroluj"
+                      " plech, výšku hlavy a zapojenie snímača.", en)
+        return bi("Kontakt sondy sa na celej dráhe nerozopol. Skontroluj"
+                  " snímač a jeho zapojenie.", en)
     def cmd_QUERY_CNC_PROBE(self, gcmd):
+        if gcmd.get_int('VERIFY', 0, minval=0, maxval=1):
+            self._check_step()
+            gcmd.respond_info("probe input: %s" % (
+                "verified" if self.verify_step == 3 else
+                ("waiting for an open contact", "press the switch",
+                 "release the switch")[self.verify_step],))
         gcmd.respond_info("probe: %s" % (
             "TRIGGERED" if self._query() else "open",))
     def get_status(self, eventtime=None):
         return {'last_result': self.last_result,
-                'probe_count': self.probe_count}
+                'probe_count': self.probe_count,
+                'input_verified': self.verify_step == 3}
 
 def load_config(config):
     return CncProbe(config)
