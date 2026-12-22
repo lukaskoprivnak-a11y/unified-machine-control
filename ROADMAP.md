@@ -1,7 +1,7 @@
 # ROADMAP – Unimo
 
-Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (krok 4 etapy na VM, čaká na test vo Fusione)
-(stav softvéru: testovacia verzia v0.4.0-rc.8, poslednú stabilnú je v0.3.4).
+Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (krok 3 etapy potvrdený, krok 4 čaká na overenie vo Fusione, krok 5 na VM ako rc.9)
+(stav softvéru: testovacia verzia v0.4.0-rc.9, poslednú stabilnú je v0.3.4).
 
 ## Verzie
 - **0.x** priebežne (PATCH = opravy, MINOR = nové funkcie), kandidáti `-rc.N` iba ako pre-release na VM.
@@ -32,9 +32,9 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 ## 2b. Etapa po História (rozpracované, kroky 1–8; každý krok ako -rc na VM, len simulácia)
 - [x] 1. Cyklus prepálenia (v0.4.0-rc.4): bezpečná výška, dotyk plávajúcej hlavy, výška prepálenia, čas prepálenia, výška rezu, rezný posuv, preskočenie dotyku.
 - [x] 2. Arc OK (v0.4.0-rc.5): pohyb až po Arc OK, opakovanie, pauza, strata oblúka s filtrom a zdvihom, zápis do Histórie, stav v UI.
-- [x] 3. Pokračovanie po prerušení (v0.4.0-rc.6): pauza, strata oblúka, STOP, E-STOP; späť po dráhe, od riadku/dielu, obnova modálneho stavu, náhľad bodu.
-- [x] 4. Postprocesor `.cps` pre Fusion 360 (v0.4.0-rc.8): stiahnutie v Príprave, návod `docs/FUSION360.md`; zostáva overiť na diele zo skutočného Fusionu.
-- [ ] 5. Lepšie rozkladanie na plech (skutočný tvar, otáčanie, poradie rezov).
+- [x] 3. Pokračovanie po prerušení (v0.4.0-rc.6): pauza, strata oblúka, STOP, E-STOP; späť po dráhe, od riadku/dielu, obnova modálneho stavu, náhľad bodu. Potvrdené LuKom na rc.8 (iPad, Safari).
+- [ ] 4. Postprocesor `.cps` pre Fusion 360 (v0.4.0-rc.8): hotový, **čaká na overenie** v skutočnom Fusione. Stiahnutie v Príprave, návod `docs/FUSION360.md`.
+- [x] 5. Lepšie rozkladanie na plech (v0.4.0-rc.9, čaká na test): skutočný tvar, otáčanie, diely v otvoroch, medzera = rez + odstup, poradie rezov, nábehy mimo rohov, ručné posúvanie, využitie v %.
 - [ ] 6. Zvyšky plechu (knižnica).
 - [ ] 7. Kalkulácia ceny (ponuka PDF/CSV).
 - [ ] 8. Návod pre operátora (pomocník v Studiu + PDF SK/EN).

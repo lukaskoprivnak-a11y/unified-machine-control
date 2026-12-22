@@ -10,7 +10,7 @@
 // is in cam-*.js (no DOM, unit tested).
 import { t } from './i18n.js';
 import { parseDxf, buildParts } from './cam-dxf.js';
-import { nest } from './cam-nest.js';
+import { nest, layoutStats, moved, collisions, ROTATIONS } from './cam-nest.js';
 import { buildCuts, toGcode, cutLength, DEFAULT_TORCH } from './cam-post.js';
 import { orientationChart } from './cut-chart.js';
 import * as G from './cam-geom.js';
@@ -44,11 +44,16 @@ export class Prepare {
     this.units = 'mm';
     this.parts = [];
     this.warnings = [];
-    this.sheet = { w: 1250, h: 2500, margin: 10, gap: 6, rotate: true };
+    this.sheet = { w: 1250, h: 2500, margin: 10, gap: 6, rot: 90,
+      in_holes: true };
     this.material = '';
     this.nozzle = '';
     this.torch = Object.assign({}, DEFAULT_TORCH);
     this.result = null;
+    this.layout = null;        // {key, r, bad, undo, manual}: the finished one
+    this.job = null;           // {key, worker}: the one being computed
+    this.pick = -1;            // part chosen in the drawing
+    this.whole = false;        // draw the whole sheet
     this.fname = 'unimo-cam';
     this.shape = defaultShape('rect');
     this.shapeEdit = null;
@@ -66,6 +71,15 @@ export class Prepare {
       const fl = ev.dataTransfer && ev.dataTransfer.files;
       if (fl && fl.length) this.loadMany(Array.from(fl));
     });
+    root.addEventListener('pointerdown', (ev) => this.dragStart(ev));
+    root.addEventListener('pointermove', (ev) => this.dragMove(ev));
+    root.addEventListener('pointerup', (ev) => this.dragEnd(ev));
+    root.addEventListener('pointercancel', (ev) => this.dragEnd(ev));
+    // a finger on a part moves the part, anywhere else it scrolls the page
+    root.addEventListener('touchstart', (ev) => {
+      if (this.sub === 'nest' && ev.touches.length === 1
+        && this.hit(ev.touches[0]) >= 0) ev.preventDefault();
+    }, { passive: false });
     ctx.store.addEventListener('change', () => {
       if (!root.hidden && this.sub !== 'torch') this.render();
     });
@@ -90,6 +104,10 @@ export class Prepare {
         material: s.material || '',
         nozzle: s.nozzle || '', fname: s.fname || 'unimo-cam' });
       Object.assign(this.sheet, s.sheet || {});
+      if (this.sheet.rotate !== undefined) {   // before v0.4.0-rc.9
+        this.sheet.rot = this.sheet.rotate ? 90 : 0;
+        delete this.sheet.rotate;
+      }
       Object.assign(this.torch, s.torch || {});
       if (s.shape && SHAPE_TYPES.includes(s.shape.type)) {
         this.shape = Object.assign(defaultShape(s.shape.type), s.shape);
@@ -152,6 +170,7 @@ export class Prepare {
     else if (a.startsWith('sh-') || a === 'num' || a === 'edit-part') {
       this.clickShape(a, b);
     } else if (a === 'download') this.download();
+    else if (a.startsWith('lay-')) this.clickLayout(a, b);
     else if (a === 'save') this.upload(false);
     else if (a === 'save-open') this.upload(true);
   }
@@ -551,20 +570,179 @@ export class Prepare {
         : '<p class="muted">' + e(t('cam_sh_tpl_none')) + '</p>');
   }
 
+  // ---- layout on the sheet --------------------------------------------
+  // Part to part = the width of the cut + the chosen spacing
+  gap() {
+    const m = this.mat();
+    return this.sheet.gap + (m ? Number(m.kerf) || 0 : 0);
+  }
+
+  nestInput() {
+    const s = this.sheet;
+    return { parts: this.parts.map((p) => ({ name: p.name, outer: p.outer,
+      holes: p.holes, bb: p.bb, qty: p.qty || 1 })),
+    opts: { width: s.w, height: s.h, margin: s.margin, gap: this.gap(),
+      rot: s.rot, in_holes: s.in_holes, min_hole: this.torch.min_hole } };
+  }
+
+  // The finished layout, or null while it is computed in the background
+  getLayout() {
+    const input = this.nestInput();
+    const key = JSON.stringify(input);
+    if (this.layout && this.layout.key === key) return this.layout;
+    if (this.job && this.job.key === key) return null;
+    if (this.job && this.job.worker) this.job.worker.terminate();
+    if (this.layout && this.layout.manual) {
+      this.ctx.toast(t('cam_lay_lost'));
+    }
+    this.layout = null;
+    this.pick = -1;
+    const job = { key, worker: null };
+    this.job = job;
+    const done = (r) => {
+      if (this.job !== job) return;
+      if (job.worker) job.worker.terminate();
+      this.job = null;
+      this.layout = { key, r, bad: [], undo: [], manual: false };
+      this.result = null;
+      if (!$('view-prepare').hidden) this.render();
+    };
+    const here = () => setTimeout(() => {      // no workers: shorter search
+      if (this.job === job) {
+        input.opts.budget = 1000;
+        done(nest(input.parts, input.opts));
+      }
+    }, 30);
+    try {
+      job.worker = new Worker(new URL('./cam-nest-worker.js',
+        import.meta.url), { type: 'module' });
+      job.worker.onmessage = (ev) => done(ev.data);
+      job.worker.onerror = () => here();
+      job.worker.postMessage(input);
+    } catch (e) { here(); }
+    return null;
+  }
+
+  // A change made by hand; parts that collide stay red until moved away
+  setPlaced(placed, undo) {
+    const L = this.layout;
+    const o = this.nestInput().opts;
+    if (undo) {
+      L.undo.push(undo);
+      if (L.undo.length > 50) L.undo.shift();
+    }
+    L.manual = L.undo.length > 0;
+    L.r = Object.assign({}, L.r, { placed }, layoutStats(placed, o));
+    L.bad = collisions(placed, o);
+    this.result = null;
+    this.render();
+  }
+
+  clickLayout(a, b) {
+    if (a === 'lay-whole') {
+      this.whole = !this.whole;
+      this.render();
+      return;
+    }
+    const L = this.layout;
+    if (!L) return;
+    if (a === 'lay-undo') {
+      if (L.undo.length) this.setPlaced(L.undo.pop());
+    } else if (a === 'lay-reset') {
+      if (L.undo.length) {
+        const first = L.undo[0];
+        L.undo = [];
+        this.pick = -1;
+        this.setPlaced(first);
+      }
+    } else if (a === 'lay-turn' && L.r.placed[this.pick]) {
+      const placed = L.r.placed.slice();
+      placed[this.pick] = moved(placed[this.pick], 0, 0,
+        Number(b.dataset.deg));
+      this.setPlaced(placed, L.r.placed);
+    }
+  }
+
+  // Part under a finger or the mouse, -1 = none
+  hit(ev) {
+    const cv = $('cam-canvas');
+    const v = this.view;
+    if (!cv || !v || ev.target !== cv || !this.layout) return -1;
+    const [x, y] = this.sheetPoint(ev);
+    const list = this.layout.r.placed;
+    let best = -1;                            // the smallest one wins
+    list.forEach((p, i) => {
+      if (!G.inPart([x, y], p)) return;
+      if (best < 0 || p.w * p.h < list[best].w * list[best].h) best = i;
+    });
+    return best;
+  }
+
+  sheetPoint(ev) {
+    const r = $('cam-canvas').getBoundingClientRect();
+    const v = this.view;
+    return [(ev.clientX - r.left - 1) / v.k + v.vx,
+      (v.ch - (ev.clientY - r.top - 1)) / v.k + v.vy];
+  }
+
+  dragStart(ev) {
+    if (this.sub !== 'nest' || ev.button || !ev.isPrimary
+      || ev.target.id !== 'cam-canvas') return;
+    const i = this.hit(ev);
+    this.drag = { i, id: ev.pointerId, at: this.sheetPoint(ev),
+      x: ev.clientX, y: ev.clientY, moved: false, placed: null, bad: false };
+    if (i >= 0) {
+      this.pick = i;
+      try { ev.target.setPointerCapture(ev.pointerId); } catch (e) { /* gone */ }
+      this.draw();
+    }
+  }
+
+  dragMove(ev) {
+    const d = this.drag;
+    if (!d || d.id !== ev.pointerId || d.i < 0) return;
+    if (!d.moved && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 4) return;
+    d.moved = true;
+    const [x, y] = this.sheetPoint(ev);
+    const list = this.layout.r.placed;
+    d.placed = list.slice();
+    d.placed[d.i] = moved(list[d.i], x - d.at[0], y - d.at[1], 0);
+    if (d.frame) return;
+    d.frame = requestAnimationFrame(() => {
+      d.frame = 0;
+      if (this.drag !== d) return;
+      d.bad = collisions(d.placed, this.nestInput().opts, d.i).length > 0;
+      this.draw();
+    });
+  }
+
+  dragEnd(ev) {
+    const d = this.drag;
+    if (!d || d.id !== ev.pointerId) return;
+    this.drag = null;
+    if (ev.type === 'pointercancel') { this.render(); return; }
+    if (d.i < 0) this.pick = -1;
+    if (d.placed) this.setPlaced(d.placed, this.layout.r.placed);
+    else this.render();
+  }
+
   // ---- computation ---------------------------------------------------
   compute() {
     if (this.result) return this.result;
     const mat = this.mat();
     const warns = [];
     if (!this.parts.length) return null;
-    const n = nest(this.parts, { width: this.sheet.w, height: this.sheet.h,
-      margin: this.sheet.margin, gap: this.sheet.gap,
-      rotate: this.sheet.rotate });
+    const L = this.getLayout();
+    if (!L) return null;                      // still being computed
+    const n = L.r;
     let cuts = [];
-    if (!mat) warns.push({ key: 'cam_w_nomat' });
+    if (L.bad.length) {
+      warns.push({ key: 'cam_w_collide', args: { n: L.bad.length } });
+    } else if (!mat) warns.push({ key: 'cam_w_nomat' });
     else {
       if (mat.edge_start) warns.push({ key: 'cam_w_edge' });
-      const r = buildCuts(n.placed, mat, this.torch);
+      const r = buildCuts(n.placed, mat, this.torch,
+        { w: this.sheet.w, h: this.sheet.h });
       cuts = r.cuts;
       warns.push(...r.warnings);
     }
@@ -597,7 +775,7 @@ export class Prepare {
 
   download() {
     const g = this.gcode();
-    if (!g) { this.ctx.toast(t('cam_nothing')); return; }
+    if (!g) { this.ctx.toast(t(this.job ? 'cam_busy' : 'cam_nothing')); return; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([g], { type: 'text/plain' }));
     a.download = this.fileName();
@@ -607,7 +785,7 @@ export class Prepare {
 
   async upload(openRun) {
     const g = this.gcode();
-    if (!g) { this.ctx.toast(t('cam_nothing')); return; }
+    if (!g) { this.ctx.toast(t(this.job ? 'cam_busy' : 'cam_nothing')); return; }
     const c = this.ctx;
     const fd = new FormData();
     fd.append('file', new Blob([g], { type: 'text/plain' }),
@@ -625,6 +803,7 @@ export class Prepare {
 
   // ---- rendering -----------------------------------------------------
   render() {
+    if (this.drag) return;                    // the drawing is in use
     const c = this.ctx;
     const tabs = SUBS.map((s) => '<button data-cam="sub" data-sub="' + s
       + '"' + (s === this.sub ? ' class="sel"' : '') + '>'
@@ -715,8 +894,11 @@ export class Prepare {
     let info = '';
     const r = this.parts.length ? this.compute() : null;
     if (r) {
+      const st = r.nest.strip;
       info = '<p>' + e(f('cam_result', { n: r.nest.used,
-        u: (r.nest.utilization * 100).toFixed(1) })) + '</p>';
+        u: (r.nest.utilization * 100).toFixed(1) })) + ' '
+        + e(f('cam_strip', { h: st.h.toFixed(0), rest: st.rest.toFixed(0),
+          u: (st.utilization * 100).toFixed(1) })) + '</p>';
       if (r.nest.missing.length) {
         info += '<p class="cam-err">' + e(f('cam_missing', {
           list: r.nest.missing.map((m) => m.name + ' ×' + m.n).join(', ') }))
@@ -724,17 +906,42 @@ export class Prepare {
       }
       info += '<p>' + e(f('cam_len', { cut: r.len.cut.toFixed(0),
         rapid: r.len.rapid.toFixed(0) })) + '</p>' + this.warnList(r.warns);
-    } else info = '<p class="muted">' + e(t('cam_parts_empty')) + '</p>';
+    } else {
+      info = '<p class="muted">' + e(t(this.job && this.parts.length
+        ? 'cam_busy' : 'cam_parts_empty')) + '</p>';
+    }
+    const L = r && this.layout;
+    const p = L && L.r.placed[this.pick];
+    const btn = (act, label, on, extra) => '<button class="b-dim" data-cam="'
+      + act + '"' + (extra || '') + (on ? '' : ' disabled') + '>' + e(label)
+      + '</button>';
+    const tools = L ? '<div class="seg cam-lay">'
+      + btn('lay-turn', '⟲ 90°', p, ' data-deg="90"')
+      + btn('lay-turn', '⟳ 90°', p, ' data-deg="-90"')
+      + btn('lay-turn', '⟲ 15°', p, ' data-deg="15"')
+      + btn('lay-turn', '⟳ 15°', p, ' data-deg="-15"')
+      + btn('lay-undo', t('cam_lay_undo'), L.undo.length)
+      + btn('lay-reset', t('cam_lay_reset'), L.undo.length)
+      + btn('lay-whole', t(this.whole ? 'cam_lay_zoom' : 'cam_lay_whole'), 1)
+      + '</div><p class="muted">' + e(p ? f('cam_lay_sel', { n: p.name + ' #'
+        + p.index }) : t('cam_lay_note')) + '</p>' : '';
+    const rots = ROTATIONS.map((a) => '<option value="' + a + '"'
+      + (a === s.rot ? ' selected' : '') + '>' + e(t('cam_rot_' + a))
+      + '</option>').join('');
     return '<h3>' + e(t('cam_nest_h')) + '</h3><div class="cam-grid">'
       + this.field('cam_sheet_w', 'sheet.w', s.w) + this.field('cam_sheet_h',
         'sheet.h', s.h) + this.field('cam_margin', 'sheet.margin', s.margin)
       + this.field('cam_gap', 'sheet.gap', s.gap)
       + '<label class="cam-f"><span>' + e(t('cam_rotate')) + '</span>'
-      + '<input type="checkbox" data-k="sheet.rotate"'
-      + (s.rotate ? ' checked' : '') + '></label>'
+      + '<select data-k="sheet.rot">' + rots + '</select></label>'
+      + '<label class="cam-f"><span>' + e(t('cam_in_holes')) + '</span>'
+      + '<input type="checkbox" data-k="sheet.in_holes"'
+      + (s.in_holes ? ' checked' : '') + '></label>'
       + '<label class="cam-f"><span>' + e(t('cam_material')) + '</span>'
       + '<select data-k="material">' + opts + '</select></label></div>'
-      + info + '<canvas id="cam-canvas" class="cam-canvas"></canvas>';
+      + '<p class="muted">' + e(f('cam_gap_sum', { k: cur ? Number(cur.kerf)
+        || 0 : 0, s: s.gap, g: Math.round(this.gap() * 100) / 100 }))
+      + '</p>' + info + tools + '<canvas id="cam-canvas" class="cam-canvas"></canvas>';
   }
 
   r_torch() {
@@ -784,7 +991,7 @@ export class Prepare {
       + '<input data-k="fname" value="' + e(this.fname)
       + '" maxlength="60"></label></div>'
       + (r ? this.warnList(r.warns) : '<p class="muted">'
-        + e(t('cam_parts_empty')) + '</p>')
+        + e(t(this.job && this.parts.length ? 'cam_busy' : 'cam_parts_empty')) + '</p>')
       + '<div class="seg"><button class="b-dim" data-cam="download"'
       + (can ? '' : ' disabled') + '>' + e(t('cam_download')) + '</button>'
       + '<button class="b-dim" data-cam="save"' + (can ? '' : ' disabled')
@@ -801,6 +1008,14 @@ export class Prepare {
     const cv = $('cam-canvas');
     if (!cv || !this.parts.length) return;
     const r = this.compute();
+    if (!r) return;
+    const nestTab = this.sub === 'nest';
+    const drag = nestTab && this.drag && this.drag.placed ? this.drag : null;
+    const placed = drag ? drag.placed : r.nest.placed;
+    const bad = new Set(this.layout.bad);
+    if (drag) {
+      if (drag.bad) bad.add(drag.i); else bad.delete(drag.i);
+    }
     const css = getComputedStyle(document.documentElement);
     const col = (n) => css.getPropertyValue(n).trim() || '#888';
     // zoom to the placed parts (the sheet is much larger than the work)
@@ -808,13 +1023,24 @@ export class Prepare {
     r.nest.placed.forEach((q) => q.outer.forEach((pt) => all.push(pt)));
     const bb = all.length ? G.bbox(all) : { x0: 0, y0: 0, w: 100, h: 100 };
     const pad = 12;
-    const vx = Math.max(0, bb.x0 - pad);
-    const vy = Math.max(0, bb.y0 - pad);
-    const vw = Math.min(this.sheet.w, bb.x0 + bb.w + pad) - vx;
-    const vh = Math.min(this.sheet.h, bb.y0 + bb.h + pad) - vy;
     const cw = Math.max(280, cv.clientWidth || 600);
-    const k = Math.min(cw / vw, 520 / vh);
+    let vx = Math.max(0, bb.x0 - pad);
+    let vy = Math.max(0, bb.y0 - pad);
+    let vw = Math.min(this.sheet.w, bb.x0 + bb.w + pad) - vx;
+    let vh = Math.min(this.sheet.h, bb.y0 + bb.h + pad) - vy;
+    if (nestTab) {
+      // full width and some free sheet above, so that parts can be moved
+      vx = 0;
+      vy = 0;
+      vw = this.sheet.w;
+      vh = this.whole ? this.sheet.h : Math.min(this.sheet.h,
+        Math.max((bb.y0 + bb.h) * 1.25 + pad, 240 * vw / cw));
+    }
+    if (this.drag && this.view) ({ vx, vy, vw, vh } = this.view);
+    const k = Math.min(cw / vw, (nestTab ? Math.max(520,
+      window.innerHeight * 0.75) : 520) / vh);
     const ch = vh * k;
+    this.view = { vx, vy, vw, vh, k, ch };
     const dpr = window.devicePixelRatio || 1;
     cv.width = cw * dpr;
     cv.height = ch * dpr;
@@ -836,11 +1062,17 @@ export class Prepare {
     };
     g.lineWidth = 1;
     g.strokeStyle = col('--muted');
-    for (const p of r.nest.placed) {
+    placed.forEach((p, i) => {
+      const sel = nestTab && i === this.pick;
+      g.lineWidth = sel || bad.has(i) ? 2 : 1;
+      g.strokeStyle = col(bad.has(i) ? '--err' : (sel ? '--text'
+        : '--muted'));
       poly(p.outer);
       g.stroke();
       p.holes.forEach((h) => { poly(h); g.stroke(); });
-    }
+    });
+    g.lineWidth = 1;
+    if (drag) return;                         // the cuts follow the new place
     // cut paths and order
     g.font = '12px sans-serif';
     r.cuts.forEach((c, i) => {
@@ -849,6 +1081,7 @@ export class Prepare {
       c.pts.forEach(([x, y], j) => (j ? g.lineTo(X(x), Y(y))
         : g.moveTo(X(x), Y(y))));
       g.stroke();
+      if (k < 0.5 && c.kind === 'hole') return;   // too small to read
       g.fillStyle = col('--text');
       g.fillText(String(i + 1), X(c.pierce[0]) + 3, Y(c.pierce[1]) - 3);
     });

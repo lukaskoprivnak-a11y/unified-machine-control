@@ -200,3 +200,61 @@ test('prepare: the Fusion post can be downloaded', async () => {
   assert.equal(r.status(), 200);
   assert.match(await r.text(), /CAPABILITY_JET/);
 });
+
+for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
+  test('layout: a part is moved by dragging, collisions (' + s.name + ')',
+    async () => {
+      const u = await open(s, {});
+      const page = u.page;
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await u.tab('prepare');
+      await u.press('[data-cam=sub][data-sub=shapes]');
+      await u.press('[data-cam=sh-type][data-type=rect]');
+      await u.press('[data-cam=sh-add]');
+      await u.press('[data-cam=sh-add]');
+      await u.press('[data-cam=sub][data-sub=nest]');
+      const undo = '[data-cam=lay-undo]';
+      await page.waitForSelector(undo);       // the worker has finished
+      await page.locator('#cam-canvas').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(100);
+      assert.equal(await page.isDisabled(undo), true);
+      assert.equal(await page.isDisabled('[data-cam=lay-turn]'), true);
+      // the default rectangles lie side by side from the corner 10, 10
+      const drag = async (a, b) => {
+        const box = await page.locator('#cam-canvas').boundingBox();
+        const k = box.width / 1250;
+        const [from, to] = [a, b].map(([x, y]) => [box.x + x * k,
+          box.y + box.height - y * k]);
+        await page.mouse.move(...from);
+        await page.mouse.down();
+        await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2);
+        await page.mouse.move(...to, { steps: 4 });
+        await page.mouse.up();
+        await page.waitForTimeout(100);
+      };
+      const red = () => page.locator('.cam-warn').filter({
+        hasText: /Červené|Red parts/ }).count();
+      await drag([40, 40], [800, 40]);         // free sheet
+      assert.equal(await page.isDisabled(undo), false);
+      assert.equal(await page.isDisabled('[data-cam=lay-turn]'), false);
+      assert.equal(await red(), 0);
+      await drag([800, 40], [1240, 40]);       // over the border
+      assert.equal(await red(), 1);
+      await u.press('[data-cam=sub][data-sub=export]');
+      assert.equal(await page.isDisabled('[data-cam=save]'), true);
+      await u.press('[data-cam=sub][data-sub=nest]');
+      await u.press(undo);
+      assert.equal(await red(), 0);
+      await u.press('[data-cam=lay-reset]');
+      assert.equal(await page.isDisabled(undo), true);
+      await u.press('[data-cam=sub][data-sub=export]');
+      assert.equal(await page.isDisabled('[data-cam=save]'), false);
+      assert.deepEqual(errors, []);
+      if (process.env.SHOTS) {
+        await u.press('[data-cam=sub][data-sub=nest]');
+        await page.screenshot({ path: process.env.SHOTS + '/nest-'
+          + s.name.replace(/\W/g, '') + '.png', fullPage: false });
+      }
+    });
+}

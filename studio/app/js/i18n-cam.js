@@ -65,8 +65,37 @@ export const CAM = {
   cam_sheet_w: ['Šírka plechu', 'Sheet width'],
   cam_sheet_h: ['Výška plechu', 'Sheet height'],
   cam_margin: ['Okraj plechu', 'Sheet margin'],
-  cam_gap: ['Odstup kusov', 'Gap between parts'],
-  cam_rotate: ['Otáčať o 90°', 'Rotate by 90°'],
+  cam_gap: ['Odstup medzi rezmi', 'Spacing between cuts'],
+  cam_gap_sum: ['Medzera medzi dielmi = šírka rezu {k} + odstup {s} = {g} mm.',
+    'Gap between parts = kerf {k} + spacing {s} = {g} mm.'],
+  cam_in_holes: ['Diely do otvorov', 'Parts in holes'],
+  cam_rot_0: ['Neotáčať', 'As drawn'],
+  cam_rot_180: ['Iba o 180° (smer brúsenia)', 'By 180° only (grain)'],
+  cam_rot_90: ['Po 90°', 'In steps of 90°'],
+  cam_rot_45: ['Po 45°', 'In steps of 45°'],
+  cam_rot_15: ['Po 15° (najdlhší výpočet)', 'In steps of 15° (slowest)'],
+  cam_busy: ['Počítam rozloženie…', 'Computing the layout…'],
+  cam_strip: ['Použitý pás {h} mm z výšky plechu, v ňom využitie {u} %, '
+    + 'zostáva {rest} mm.', 'Used strip {h} mm of the sheet height, '
+    + 'utilisation in it {u} %, {rest} mm left.'],
+  cam_lay_note: ['Diel posunieš ťahaním. Ťuknutím ho vyberieš a potom ho '
+    + 'môžeš otočiť.', 'Drag a part to move it. Tap it to select it, then '
+    + 'it can be turned.'],
+  cam_lay_sel: ['Vybraný diel: {n}', 'Selected part: {n}'],
+  cam_lay_undo: ['Krok späť', 'Undo'],
+  cam_lay_reset: ['Zrušiť ručné úpravy', 'Discard manual changes'],
+  cam_lay_whole: ['Celý plech', 'Whole sheet'],
+  cam_lay_zoom: ['Priblížiť', 'Zoom in'],
+  cam_lay_lost: ['Rozloženie sa počíta znova, ručné úpravy sa zrušili.',
+    'The layout is computed again, the manual changes are discarded.'],
+  cam_w_collide: ['Červené diely ({n}) sú príliš blízko pri sebe alebo mimo '
+    + 'plechu. Posuň ich, dovtedy sa program nevytvorí.', 'Red parts ({n}) '
+    + 'are too close to each other or off the sheet. Move them, no program '
+    + 'is made until then.'],
+  cam_w_lead: ['{part}: na nábeh je málo miesta, je skrátený. Zväčši odstup '
+    + 'alebo skráť nábeh.', '{part}: little room for the lead-in, it is '
+    + 'shortened. Use a larger spacing or a shorter lead-in.'],
+  cam_rotate: ['Otáčanie dielov', 'Rotation of parts'],
   cam_material: ['Materiál', 'Material'],
   cam_result: ['Rozmiestnené {n} kusov, využitie {u} %.',
     'Placed {n} parts, utilisation {u} %.'],

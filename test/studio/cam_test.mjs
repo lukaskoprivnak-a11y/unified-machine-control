@@ -61,7 +61,7 @@ test('nesting places all copies without overlap', () => {
   const parts = sample();
   parts[0].qty = 6;
   const n = nest(parts, { width: 300, height: 200, margin: 5, gap: 4,
-    rotate: true });
+    rot: 90 });
   assert.equal(n.used, 6);
   assert.equal(n.missing.length, 0);
   for (let i = 0; i < n.placed.length; i++) {
@@ -83,7 +83,7 @@ test('nesting reports what did not fit', () => {
   const parts = sample();
   parts[0].qty = 10;
   const n = nest(parts, { width: 130, height: 60, margin: 5, gap: 4,
-    rotate: false });
+    rot: 0 });
   assert.ok(n.used < 10);
   assert.equal(n.missing[0].n, 10 - n.used);
 });
@@ -91,7 +91,7 @@ test('nesting reports what did not fit', () => {
 test('holes are cut before the outline, kerf offsets the path', () => {
   const parts = sample();
   const n = nest(parts, { width: 200, height: 100, margin: 5, gap: 4,
-    rotate: false });
+    rot: 0 });
   const mat = { name: 'steel', thickness: 3, feed: 2000, kerf: 1.5,
     pierce_height: 3.8, cut_height: 1.5, pierce_delay: 0.5 };
   const { cuts, warnings } = buildCuts(n.placed, mat, {});
@@ -113,7 +113,7 @@ test('holes are cut before the outline, kerf offsets the path', () => {
 test('G-code dialects', () => {
   const parts = sample();
   const n = nest(parts, { width: 200, height: 100, margin: 5, gap: 4,
-    rotate: false });
+    rot: 0 });
   const mat = { name: 'steel', thickness: 3, feed: 2000, kerf: 1.5,
     pierce_height: 3.8, cut_height: 1.5, pierce_delay: 0.5 };
   const { cuts } = buildCuts(n.placed, mat, {});

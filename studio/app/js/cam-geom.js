@@ -162,3 +162,74 @@ export function nearestIndex(points, pt) {
   });
   return best;
 }
+
+export function rotate(p, deg) {
+  // exact for quarter turns
+  const q = ((deg % 360) + 360) % 360;
+  const c = q === 90 || q === 270 ? 0 : Math.cos(q * Math.PI / 180);
+  const s = q === 180 ? 0 : Math.sin(q * Math.PI / 180);
+  return p.map(([x, y]) => [x * c - y * s, x * s + y * c]);
+}
+
+export function pointSeg(p, a, b) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const l = dx * dx + dy * dy;
+  const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx
+    + (p[1] - a[1]) * dy) / l)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+
+export function segSeg(a, b, c, d) {
+  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1])
+    - (q[1] - p[1]) * (r[0] - p[0]);
+  // a real crossing; segments on one line are left to the distances below
+  const cross = (u, v) => (u > EPS && v < -EPS) || (u < -EPS && v > EPS);
+  if (cross(o(a, b, c), o(a, b, d)) && cross(o(c, d, a), o(c, d, b))) return 0;
+  return Math.min(pointSeg(a, c, d), pointSeg(b, c, d), pointSeg(c, a, b),
+    pointSeg(d, a, b));
+}
+
+// Distance of a segment to a closed polygon line, `limit` = far enough
+export function segPoly(a, b, poly, limit) {
+  let m = limit;
+  const x0 = Math.min(a[0], b[0]);
+  const x1 = Math.max(a[0], b[0]);
+  const y0 = Math.min(a[1], b[1]);
+  const y1 = Math.max(a[1], b[1]);
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const p = poly[j];
+    const q = poly[i];
+    if (Math.min(p[0], q[0]) - x1 >= m || x0 - Math.max(p[0], q[0]) >= m
+      || Math.min(p[1], q[1]) - y1 >= m
+      || y0 - Math.max(p[1], q[1]) >= m) continue;
+    m = Math.min(m, segSeg(a, b, p, q));
+    if (m === 0) return 0;
+  }
+  return m;
+}
+
+// Is the point in the material of the part (inside, not in a hole)?
+export function inPart(pt, part) {
+  return pointInPolygon(pt, part.outer)
+    && !part.holes.some((h) => pointInPolygon(pt, h));
+}
+
+// Smallest distance of the material of two parts up to `limit`, 0 = they
+// overlap. A part in a hole of the other one does not overlap.
+export function partGap(p, q, limit) {
+  const a = bbox(p.outer);
+  const b = bbox(q.outer);
+  if (a.x0 - b.x1 >= limit || b.x0 - a.x1 >= limit || a.y0 - b.y1 >= limit
+    || b.y0 - a.y1 >= limit) return limit;
+  if (inPart(p.outer[0], q) || inPart(q.outer[0], p)) return 0;
+  let m = limit;
+  for (const u of [p.outer].concat(p.holes)) {
+    for (let i = 0, j = u.length - 1; i < u.length && m > 0; j = i++) {
+      for (const v of [q.outer].concat(q.holes)) {
+        m = segPoly(u[j], u[i], v, m);
+      }
+    }
+  }
+  return m;
+}

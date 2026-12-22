@@ -36,7 +36,7 @@ jobs:
       run: python3 -m unittest discover -s test/studio -v 2>&1
 
     - name: Studio wizard model and cut chart (node)
-      run: node --test test/studio/setup_model_test.mjs test/studio/wizard_model_test.mjs test/studio/cut_chart_test.mjs test/studio/updates_version_test.mjs test/studio/cam_test.mjs test/studio/shapes_test.mjs test/studio/shape_view_test.mjs test/studio/history_test.mjs test/studio/console_input_test.mjs test/studio/access_test.mjs test/studio/resume_test.mjs test/studio/kiosk_test.mjs test/studio/css_theme_test.mjs test/studio/fusion_post_test.mjs 2>&1
+      run: node --test test/studio/setup_model_test.mjs test/studio/wizard_model_test.mjs test/studio/cut_chart_test.mjs test/studio/updates_version_test.mjs test/studio/cam_test.mjs test/studio/nest_test.mjs test/studio/shapes_test.mjs test/studio/shape_view_test.mjs test/studio/history_test.mjs test/studio/console_input_test.mjs test/studio/access_test.mjs test/studio/resume_test.mjs test/studio/kiosk_test.mjs test/studio/css_theme_test.mjs test/studio/fusion_post_test.mjs 2>&1
 
     - name: Studio in a browser (keypad on every screen size, fake API)
       run: |

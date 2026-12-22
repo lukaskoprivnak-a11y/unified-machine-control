@@ -406,7 +406,7 @@ html[data-theme="light"].no-blur .panel, html[data-theme="light"].no-blur .su-fo
 .modal-back { z-index: 60; }
 /* above the dialogs: a number inside a dialog opens it too */
 .keypad { z-index: 62; }
-.toast { z-index: 65; }
+.toast { z-index: 65; pointer-events: none; }
 /* Phone: the keypad sits at the bottom, a message must not cover its keys */
 @media (max-width: 700px) {
   body:has(.keypad:not([hidden])) .toast { bottom: auto;

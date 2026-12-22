@@ -864,7 +864,8 @@ button svg { flex-shrink: 0; }
 .cam-grid { display: grid; gap: 10px;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .cam-f { display: grid; gap: 4px; color: var(--muted); }
-.cam-f input, .cam-f select { height: var(--btn-h-s); padding: 0 10px; }
+.cam-f input, .cam-f select { height: var(--btn-h-s); padding: 0 10px;
+  width: 100%; min-width: 0; box-sizing: border-box; }
 .cam-f input[type=checkbox] { width: 28px; height: 28px; }
 .cam-table { width: 100%; border-collapse: collapse; }
 .cam-table th, .cam-table td { text-align: left; padding: 8px 6px;
@@ -872,6 +873,7 @@ button svg { flex-shrink: 0; }
 .cam-qty { width: 84px; height: var(--btn-h-s); padding: 0 8px; }
 .cam-canvas { width: 100%; border: 1px solid var(--line);
   border-radius: var(--radius-s); margin-top: var(--gap-s); }
+.cam-lay { flex-wrap: wrap; margin: var(--gap-s) 0; }
 .cam-extra { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
 .cam-extra input { flex: 1; min-width: 140px; height: var(--btn-h-s);
   padding: 0 10px; }
