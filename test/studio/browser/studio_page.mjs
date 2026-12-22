@@ -79,7 +79,7 @@ export function fakeApi(opt) {
       record: opt.resume.record }
       : { available: false, running: false, record: null },
   };
-  window.fake = { admin: !!opt.admin, calls: [], db: Object.assign({
+  window.fake = { admin: !!opt.admin, calls: [], rest: {}, db: Object.assign({
     machine_type: 'plasma', setup_done: true }, opt.db) };
   const hist = { settings: { ask_job: false, shift_hours: 8,
     limit_nozzle: 0, limit_electrode: 0 } };
@@ -95,8 +95,22 @@ export function fakeApi(opt) {
     case 'printer.objects.query': return { status: Object.assign({
       configfile: { settings: {} } }, status) };
     case 'printer.gcode.script': return 'ok';
-    case 'server.database.get_item': return { value: window.fake.db };
+    case 'server.database.get_item':
+      if (p.namespace === 'unimo_remnants') {
+        if (!Object.keys(window.fake.rest).length) {
+          throw new Error("Namespace 'unimo_remnants' not found");
+        }
+        return { value: window.fake.rest };
+      }
+      return { value: window.fake.db };
+    case 'server.database.delete_item':
+      delete window.fake.rest[p.key];
+      return {};
     case 'server.database.post_item':
+      if (p.namespace === 'unimo_remnants') {
+        window.fake.rest[p.key] = p.value;
+        return { value: p.value };
+      }
       window.fake.db[p.key] = p.value;
       return { value: p.value };
     case 'server.studio_access.status': return access();

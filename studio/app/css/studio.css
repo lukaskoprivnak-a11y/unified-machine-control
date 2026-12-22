@@ -873,6 +873,14 @@ button svg { flex-shrink: 0; }
 .cam-qty { width: 84px; height: var(--btn-h-s); padding: 0 8px; }
 .cam-canvas { width: 100%; border: 1px solid var(--line);
   border-radius: var(--radius-s); margin-top: var(--gap-s); }
+.rest-row { flex-wrap: wrap; }
+.rest-txt { flex: 1 1 220px; display: grid; gap: 2px; }
+.rest-pic { width: 110px; height: 70px; flex: none; }
+.rest-pic.big { display: block; width: min(100%, 420px); height: 240px;
+  margin: var(--gap-s) 0; }
+.rest-pic path { fill: rgba(var(--wh), .22); stroke: var(--text);
+  vector-effect: non-scaling-stroke; }
+.rest-show { max-width: 260px; }
 .cam-lay { flex-wrap: wrap; margin: var(--gap-s) 0; }
 .cam-extra { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
 .cam-extra input { flex: 1; min-width: 140px; height: var(--btn-h-s);

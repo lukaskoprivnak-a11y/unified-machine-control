@@ -223,19 +223,22 @@ function travel(cuts, pos) {
 }
 
 // placed: output of nest(); mat: {kerf, feed, ...}; torch: options
-// sheet: {w, h}, the lead-ins stay on it (optional)
+// sheet: {w, h, blocks}, the lead-ins stay on it and off its openings
+// (optional)
 export function buildCuts(placed, mat, torchOpts, sheet) {
   const torch = Object.assign({}, DEFAULT_TORCH, torchOpts);
   const kerf = Number(mat.kerf) || 0;
   const warnings = [];
-  const boxes = placed.map((p) => G.bbox(p.outer));
+  const all = placed.concat(((sheet && sheet.blocks) || []).map((b) => ({
+    outer: b, holes: [] })));
+  const boxes = all.map((p) => G.bbox(p.outer));
   // The slot of the pierce must not touch another part nor its own part
   const need = kerf + 0.5;
   const freeOf = (own, hole) => (a, b) => {
     if (sheet && (a[0] < 0 || a[1] < 0 || a[0] > sheet.w
       || a[1] > sheet.h)) return 0;
     let m = need;
-    placed.forEach((q, i) => {
+    all.forEach((q, i) => {
       if (i === own) return;
       const o = boxes[i];
       if (Math.min(a[0], b[0]) - o.x1 >= m || o.x0 - Math.max(a[0], b[0]) >= m

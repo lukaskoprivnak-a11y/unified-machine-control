@@ -35,7 +35,7 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - [x] 3. Pokračovanie po prerušení (v0.4.0-rc.6): pauza, strata oblúka, STOP, E-STOP; späť po dráhe, od riadku/dielu, obnova modálneho stavu, náhľad bodu. Potvrdené LuKom na rc.8 (iPad, Safari).
 - [ ] 4. Postprocesor `.cps` pre Fusion 360 (v0.4.0-rc.8): hotový, **čaká na overenie** v skutočnom Fusione. Stiahnutie v Príprave, návod `docs/FUSION360.md`.
 - [x] 5. Lepšie rozkladanie na plech (v0.4.0-rc.9, čaká na test): skutočný tvar, otáčanie, diely v otvoroch, medzera = rez + odstup, poradie rezov, nábehy mimo rohov, ručné posúvanie, využitie v %.
-- [ ] 6. Zvyšky plechu (knižnica).
+- [x] 6. Zvyšky plechu (pripravené pre v0.4.0-rc.10, na VM až po potvrdení rc.9): uloženie zvyšku ako obdĺžnik, celý plech s otvormi alebo ručne; materiál, miesto, označenie; použitie ako plech; použité a vyradené.
 - [ ] 7. Kalkulácia ceny (ponuka PDF/CSV).
 - [ ] 8. Návod pre operátora (pomocník v Studiu + PDF SK/EN).
 

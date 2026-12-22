@@ -25,16 +25,22 @@ export const ROTATIONS = [0, 180, 90, 45, 15];
 
 // parts: [{name, outer, holes, bb, qty}]
 // opts: {width, height, margin, gap (part to part), rot (step of the
-//   angle in degrees, 0 = as drawn), in_holes, min_hole, tries, budget}
+//   angle in degrees, 0 = as drawn), in_holes, min_hole, tries, budget,
+//   blocks: [[[x, y], ...], ...] openings the sheet already has}
 // -> {placed: [{name, src, index, rot, x, y, w, h, outer, holes}],
 //     missing: [{name, n}], used, utilization, strip}
 export function nest(parts, opts) {
   const o = Object.assign({ margin: 5, gap: 4, rot: 90, in_holes: true,
-    min_hole: 0, tries: 60, budget: 4000 }, opts);
+    min_hole: 0, blocks: [], tries: 60, budget: 4000 }, opts);
   o.rotate = o.rot > 0 && 90 % o.rot === 0;
   const t0 = Date.now();
-  let best = shelfNest(parts, o);
-  score(best, parts);
+  // plain rows know nothing about openings in the sheet
+  let best = o.blocks.length ? { placed: [], missing: {} }
+    : shelfNest(parts, o);
+  if (o.blocks.length) {
+    parts.forEach((p) => { best.missing[p.name] = p.qty || 1; });
+  }
+  score(best);
   const job = prepare(parts, o);
   if (job) {
     const items = [];
@@ -70,7 +76,7 @@ export function nest(parts, opts) {
         }
       }
       const r = fill(job, order, slack, parts, o);
-      score(r, parts);
+      score(r);
       if (better(r, best)) { best = r; top = { order, slack }; }
     }
   }
@@ -109,7 +115,9 @@ export function collisions(placed, o, only) {
     if (only !== undefined && i !== only) return;
     if (p.x < o.margin - 0.01 || p.y < o.margin - 0.01
       || p.x + p.w > o.width - o.margin + 0.01
-      || p.y + p.h > o.height - o.margin + 0.01) bad.add(i);
+      || p.y + p.h > o.height - o.margin + 0.01
+      || (o.blocks || []).some((b) => G.partGap(p, { outer: b, holes: [] },
+        o.gap) < o.gap - 0.01)) bad.add(i);
     placed.forEach((q, j) => {
       if (i === j || (only === undefined && j < i)) return;
       if (G.partGap(p, q, o.gap) < o.gap - 0.01) { bad.add(i); bad.add(j); }
@@ -164,7 +172,9 @@ function prepare(parts, o) {
   const cols = Math.floor(W / cell + EPS);
   const rows = Math.floor(H / cell + EPS);
   if (cols < 1 || rows < 1) return null;
-  return { W, H, cell, cols, rows, parts: parts.map((p) => ({
+  const blocks = o.blocks.map((b) => raster([b.map(([x, y]) => [x - o.margin,
+    y - o.margin])], o.gap, cell));
+  return { W, H, cell, cols, rows, blocks, parts: parts.map((p) => ({
     area: netArea(p),
     turns: angles(p, o.rot).map((ang) => turn(p, ang, cell, W, H, o))
       .filter((x) => x) })) };
@@ -238,7 +248,7 @@ function segCell(a, b, x0, y0, x1, y1) {
 
 // Cells closer than gap to the shape (gap 0: cells the shape covers).
 // -> {y0, rows: [[from, to, from, to, ...], ...]}, inclusive cell numbers
-function raster(polys, gap, cell) {
+export function raster(polys, gap, cell) {
   const bb = G.bbox(polys[0]);
   const x0 = Math.floor((bb.x0 - gap) / cell) - 1;
   const y0 = Math.floor((bb.y0 - gap) / cell) - 1;
@@ -325,6 +335,21 @@ function fill(job, order, slack, parts, o) {
   const missing = {};
   const pits = [];                       // holes of the placed parts
   const inside = new Set();
+  const mark = (halo, x, y0) => halo.rows.forEach((s, r) => {
+    const y = y0 + halo.y0 + r;
+    if (y < 0 || y >= rows || !s.length) return;
+    const row = y * cols;
+    for (let i = 0; i < s.length; i += 2) {
+      const b = Math.min(cols - 1, x + s[i + 1]);
+      for (let c = Math.max(0, x + s[i]); c <= b; c++) used[row + c] = 1;
+    }
+    let last = -1;
+    for (let c = 0; c < cols; c++) {
+      if (used[row + c]) last = c;
+      left[row + c] = last;
+    }
+  });
+  job.blocks.forEach((b) => mark(b, 0, 0));
   for (const it of order) {
     let best = inPit(job, it.i, pits, left);
     if (best) inside.add(placed.length);
@@ -353,20 +378,7 @@ function fill(job, order, slack, parts, o) {
       continue;
     }
     const { T, at } = best;
-    T.halo.rows.forEach((s, r) => {
-      const y = at[1] + T.halo.y0 + r;
-      if (y < 0 || y >= rows || !s.length) return;
-      const row = y * cols;
-      for (let i = 0; i < s.length; i += 2) {
-        const b = Math.min(cols - 1, at[0] + s[i + 1]);
-        for (let c = Math.max(0, at[0] + s[i]); c <= b; c++) used[row + c] = 1;
-      }
-      let last = -1;
-      for (let c = 0; c < cols; c++) {
-        if (used[row + c]) last = c;
-        left[row + c] = last;
-      }
-    });
+    mark(T.halo, at[0], at[1]);
     const dx = o.margin + at[0] * cell;
     const dy = o.margin + at[1] * cell;
     const mv = (pts) => pts.map(([x, y]) => [x + dx, y + dy]);

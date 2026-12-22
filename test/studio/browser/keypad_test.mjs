@@ -258,3 +258,67 @@ for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
       }
     });
 }
+
+for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
+  test('remnants: store, use as the sheet, mark as used (' + s.name + ')',
+    async () => {
+      const u = await open(s, {});
+      const page = u.page;
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      const list = () => page.evaluate(() => Object.values(window.fake.rest));
+      await u.tab('prepare');
+      await u.press('[data-cam=sub][data-sub=shapes]');
+      await u.press('[data-cam=sh-type][data-type=rect]');
+      await u.press('[data-cam=sh-add]');
+      await u.press('[data-cam=sub][data-sub=rest]');
+      await page.waitForSelector('[data-kind=rect]');
+      await page.fill('[data-k="rest:place"]', 'regál 2');
+      await page.press('[data-k="rest:place"]', 'Tab');
+      await u.press('[data-cam=rest-save]');
+      await page.waitForSelector('[data-cam=rest-use]');
+      let r = (await list())[0];
+      assert.equal(r.label, 'Z-001');
+      assert.equal(r.place, 'regál 2');
+      assert.equal(r.w, 1250);
+      assert.ok(r.h > 2300 && r.h < 2500, 'height ' + r.h);
+      // it becomes the sheet of the next layout
+      await u.press('[data-cam=rest-use]');
+      await page.waitForSelector('[data-cam=lay-undo]');
+      assert.equal(Number(await page.inputValue('[data-k="sheet.h"]')), r.h);
+      if (process.env.SHOTS) {
+        await page.screenshot({ path: process.env.SHOTS + '/rest-nest-'
+          + s.name.replace(/\W/g, '') + '.png' });
+      }
+      // the whole sheet with the openings replaces the first remnant
+      await u.press('[data-cam=sub][data-sub=rest]');
+      await u.press('[data-kind=whole]');
+      await u.press('[data-cam=rest-save]');
+      await page.waitForFunction(() => Object.keys(window.fake.rest)
+        .length === 2);
+      await page.waitForTimeout(200);
+      r = await list();
+      assert.equal(r.find((x) => x.label === 'Z-001').state, 'used');
+      const z2 = r.find((x) => x.label === 'Z-002');
+      assert.equal(z2.blocks.length, 1);
+      assert.equal(z2.from, 'Z-001');
+      await u.press('[data-cam=rest-use]');
+      await page.waitForSelector('[data-cam=lay-undo]');
+      await u.press('[data-cam=sub][data-sub=export]');
+      assert.equal(await page.isDisabled('[data-cam=save]'), false);
+      await u.press('[data-cam=sub][data-sub=rest]');
+      if (process.env.SHOTS) {
+        await page.screenshot({ path: process.env.SHOTS + '/rest-'
+          + s.name.replace(/\W/g, '') + '.png', fullPage: true });
+      }
+      await u.press('[data-cam=rest-state][data-state=scrap]');
+      await page.waitForTimeout(200);
+      assert.equal((await list()).find((x) => x.label === 'Z-002').state,
+        'scrap');
+      // back to a new sheet with the former size
+      await u.press('[data-cam=sub][data-sub=nest]');
+      await page.selectOption('[data-k="rest-sheet"]', '');
+      assert.equal(await page.inputValue('[data-k="sheet.h"]'), '2500');
+      assert.deepEqual(errors, []);
+    });
+}

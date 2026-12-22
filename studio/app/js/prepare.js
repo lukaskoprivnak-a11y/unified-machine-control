@@ -4,8 +4,8 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //
-// Sub tabs: Import, Shapes, Parts, Layout, Torch / nozzle, Export. Every sub tab
-// has a Back button (the first one goes back to the Run tab). The
+// Sub tabs: Import, Shapes, Parts, Layout, Torch / nozzle, Export,
+// Remnants. Every sub tab has a Back button (the first one goes back to the Run tab). The
 // program is only saved; it is never started from here. Geometry work
 // is in cam-*.js (no DOM, unit tested).
 import { t } from './i18n.js';
@@ -16,10 +16,11 @@ import { orientationChart } from './cut-chart.js';
 import * as G from './cam-geom.js';
 import { buildShape, defaultShape, defaultHoleGroup, SHAPE_TYPES,
   HOLE_KINDS, shapeName } from './cam-shapes.js';
+import { Remnants } from './prepare-rest.js';
 import { previewSvg } from './cam-shape-view.js';
 
 const $ = (id) => document.getElementById(id);
-const SUBS = ['import', 'shapes', 'parts', 'nest', 'torch', 'export'];
+const SUBS = ['import', 'shapes', 'parts', 'nest', 'torch', 'export', 'rest'];
 const SHAPES_KEY = 'prep_shapes';
 const INT_FIELDS = new Set(['n', 'nx', 'ny', 'qty']);
 const PROJECT_KEY = 'unimo_prepare_project';
@@ -45,7 +46,7 @@ export class Prepare {
     this.parts = [];
     this.warnings = [];
     this.sheet = { w: 1250, h: 2500, margin: 10, gap: 6, rot: 90,
-      in_holes: true };
+      in_holes: true, blocks: [], rest: '' };
     this.material = '';
     this.nozzle = '';
     this.torch = Object.assign({}, DEFAULT_TORCH);
@@ -58,6 +59,7 @@ export class Prepare {
     this.shape = defaultShape('rect');
     this.shapeEdit = null;
     this.tname = '';
+    this.rest = new Remnants(this);
     this.restore();
     const root = $('view-prepare');
     root.addEventListener('click', (ev) => this.click(ev));
@@ -137,7 +139,10 @@ export class Prepare {
   }
 
   // ---- navigation ----------------------------------------------------
-  open() { this.render(); }
+  open() {
+    this.render();
+    this.rest.load();
+  }
 
   go(sub) {
     this.sub = sub;
@@ -170,6 +175,7 @@ export class Prepare {
     else if (a.startsWith('sh-') || a === 'num' || a === 'edit-part') {
       this.clickShape(a, b);
     } else if (a === 'download') this.download();
+    else if (a.startsWith('rest-')) this.rest.click(a, b.dataset);
     else if (a.startsWith('lay-')) this.clickLayout(a, b);
     else if (a === 'save') this.upload(false);
     else if (a === 'save-open') this.upload(true);
@@ -184,11 +190,20 @@ export class Prepare {
     }
     const k = el.dataset.k;
     if (!k) return;
+    if (k.startsWith('rest:')) { this.rest.change(k.slice(5), el.value); return; }
+    if (k === 'rest-sheet') {
+      if (el.value) this.rest.use(el.value); else this.rest.newSheet();
+      return;
+    }
     if (k === 'tname') { this.tname = el.value.slice(0, 40); return; }
     const v = el.type === 'checkbox' ? el.checked : el.value;
     if (k.startsWith('qty:')) {
       this.parts[Number(k.slice(4))].qty = Math.max(1, Math.floor(+v) || 1);
     } else if (k.startsWith('sheet.')) {
+      // other sizes: it is not that remnant any more
+      if (this.sheet.rest && (k === 'sheet.w' || k === 'sheet.h')) {
+        this.rest.newSheet();
+      }
       this.sheet[k.slice(6)] = el.type === 'checkbox' ? v : Math.max(0, +v);
     } else if (k.startsWith('torch.')) {
       const key = k.slice(6);
@@ -582,7 +597,8 @@ export class Prepare {
     return { parts: this.parts.map((p) => ({ name: p.name, outer: p.outer,
       holes: p.holes, bb: p.bb, qty: p.qty || 1 })),
     opts: { width: s.w, height: s.h, margin: s.margin, gap: this.gap(),
-      rot: s.rot, in_holes: s.in_holes, min_hole: this.torch.min_hole } };
+      rot: s.rot, in_holes: s.in_holes, blocks: s.blocks,
+      min_hole: this.torch.min_hole } };
   }
 
   // The finished layout, or null while it is computed in the background
@@ -742,8 +758,9 @@ export class Prepare {
     else {
       if (mat.edge_start) warns.push({ key: 'cam_w_edge' });
       const r = buildCuts(n.placed, mat, this.torch,
-        { w: this.sheet.w, h: this.sheet.h });
+        { w: this.sheet.w, h: this.sheet.h, blocks: this.sheet.blocks });
       cuts = r.cuts;
+      warns.push(...this.rest.warns());
       warns.push(...r.warnings);
     }
     this.result = { nest: n, cuts, warns, len: cutLength(cuts) };
@@ -759,6 +776,10 @@ export class Prepare {
       title: this.files.map((x) => x.name).join(', ') };
     let g = toGcode(r.cuts, mat, this.torch, info);
     const extra = [];
+    if (this.sheet.rest) {
+      extra.push('(sheet: ' + this.sheet.rest_label.replace(/[()]/g, '')
+        + ')');
+    }
     if (this.nozzle) extra.push('(nozzle: ' + this.nozzle.replace(/[()]/g, '') + ')');
     for (const e of p.extra) {
       if (e.k) extra.push('(' + (e.k + ': ' + e.v).replace(/[()]/g, '') + ')');
@@ -884,6 +905,8 @@ export class Prepare {
       + '</tr>' + rows + '</table>';
   }
 
+  r_rest() { return this.rest.render(); }
+
   r_nest() {
     const e = this.ctx.esc;
     const s = this.sheet;
@@ -929,6 +952,7 @@ export class Prepare {
       + (a === s.rot ? ' selected' : '') + '>' + e(t('cam_rot_' + a))
       + '</option>').join('');
     return '<h3>' + e(t('cam_nest_h')) + '</h3><div class="cam-grid">'
+      + this.rest.sheetSelect()
       + this.field('cam_sheet_w', 'sheet.w', s.w) + this.field('cam_sheet_h',
         'sheet.h', s.h) + this.field('cam_margin', 'sheet.margin', s.margin)
       + this.field('cam_gap', 'sheet.gap', s.gap)
@@ -1060,6 +1084,9 @@ export class Prepare {
         : g.moveTo(X(x), Y(y))));
       g.closePath();
     };
+    // openings a remnant already has
+    g.fillStyle = col('--line');
+    this.sheet.blocks.forEach((b) => { poly(b); g.fill(); });
     g.lineWidth = 1;
     g.strokeStyle = col('--muted');
     placed.forEach((p, i) => {

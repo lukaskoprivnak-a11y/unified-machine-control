@@ -2153,7 +2153,8 @@ materials = new Materials(Object.assign({}, ctx, { store,
   toolDefaults: () => (api.status[api.toolName()] || {}).touch_defaults
     || {} }));
 prepare = new Prepare(Object.assign({}, ctx, { store,
-  goRun: () => showTab('run'), can: (a) => access.can(a) }));
+  goRun: () => showTab('run'), can: (a) => access.can(a),
+  user: () => access.user() }));
 workLog = new History(Object.assign({}, ctx, {
   can: (a) => access.can(a), user: () => access.user(),
   material: () => ({ name: (api.status[api.toolName()] || {}).material
