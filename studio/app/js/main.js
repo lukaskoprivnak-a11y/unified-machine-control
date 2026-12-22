@@ -1790,11 +1790,18 @@ function bind() {
   document.querySelectorAll('#tabs [data-tab]').forEach((b) => {
     b.onclick = () => showTab(b.dataset.tab);
   });
+  // The keypad that was open before this click: only that one is closed by
+  // a click elsewhere, never the one a handler has just opened with the
+  // same click (it bubbles up to the body afterwards)
+  let kpBefore = null;
+  document.addEventListener('click', () => { kpBefore = ui.kp; }, true);
+  const clickedAway = (el) => ui.kp && ui.kp === kpBefore
+    && !el.closest('#keypad');
   // Delegated clicks for generated controls
   document.body.addEventListener('click', (ev) => {
     const el = ev.target.closest('button');
     if (!el) {
-      if (ui.kp && !ev.target.closest('#keypad')) closeKeypad();
+      if (clickedAway(ev.target)) closeKeypad();
       return;
     }
     const d = el.dataset;
@@ -1828,7 +1835,7 @@ function bind() {
     }
     else if (d.set) settings.set(d.set, d.v);
     else if (d.toggle) settings.set(d.toggle, !settings.get(d.toggle));
-    else if (ui.kp && !el.closest('#keypad')) closeKeypad();
+    else if (clickedAway(el)) closeKeypad();
   });
   document.addEventListener('keydown', (ev) => {
     if (!ui.kp) return;

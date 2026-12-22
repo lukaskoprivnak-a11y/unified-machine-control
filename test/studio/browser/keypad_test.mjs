@@ -1,0 +1,177 @@
+// Studio: a tap on a number opens the keypad, on top, and saves the value
+//
+// Copyright (C) 2026  Lukáš Koprivňák
+//
+// This file may be distributed under the terms of the GNU GPLv3 license.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { serve, launch, fakeApi } from './studio_page.mjs';
+
+const SCREENS = [
+  { name: 'iPhone', width: 390, height: 844, touch: true },
+  { name: 'iPad split view', width: 507, height: 1080, touch: true },
+  { name: 'iPad', width: 820, height: 1180, touch: true },
+  { name: 'iPad landscape', width: 1180, height: 820, touch: true },
+  { name: 'kiosk', width: 1280, height: 1024, touch: true },
+  { name: 'desktop mouse', width: 1280, height: 1024, touch: false },
+];
+const RESUME = { available: true, trusted: true, busy: false,
+  file_exists: true, file_rel: 'a.gcode', line: 5, lines: 20, parts: [],
+  record: { file: '/x/a.gcode', state: 'stopped', reason: '',
+    work: [10, 10, 5], position_trusted: true } };
+
+let srv;
+let browser;
+before(async () => { srv = await serve(); browser = await launch(); });
+after(async () => {
+  if (browser) await browser.close();
+  if (srv) srv.close();
+});
+
+async function open(screen, opt) {
+  const ctx = await browser.newContext({ hasTouch: screen.touch,
+    viewport: { width: screen.width, height: screen.height } });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(fakeApi, opt || {});
+  await page.goto('http://127.0.0.1:' + srv.address().port + '/studio/');
+  await page.waitForFunction(() => {
+    const b = document.querySelector('#tabs [data-tab=prepare]');
+    return b && !b.hidden && !document.querySelector('.boot:not([hidden])');
+  });
+  const press = async (sel) => {
+    const l = page.locator(sel).first();
+    await l.scrollIntoViewIfNeeded();
+    if (screen.touch) await l.tap(); else await l.click();
+  };
+  const tab = async (name) => {
+    if (await page.locator('#btn-menu').isVisible()) await press('#btn-menu');
+    await press('#tabs [data-tab=' + name + ']');
+  };
+  return { page, press, tab, errors, close: () => ctx.close() };
+}
+
+// The keypad is open and nothing lies above any of its buttons
+async function keypadOnTop(page) {
+  await page.waitForTimeout(150);
+  assert.equal(await page.isVisible('#keypad'), true, 'keypad is open');
+  const bad = await page.evaluate(() => [...document.querySelectorAll(
+    '#keypad button')].filter((b) => b.offsetParent).filter((b) => {
+    const r = b.getBoundingClientRect();
+    const el = document.elementFromPoint(r.x + r.width / 2,
+      r.y + r.height / 2);
+    return !(el && el.closest('#keypad'));
+  }).map((b) => b.textContent));
+  assert.deepEqual(bad, [], 'covered or off-screen keypad buttons');
+}
+
+// next: another keypad follows this one (PIN, then the value)
+async function enter(u, digits, next) {
+  await keypadOnTop(u.page);
+  for (const d of digits) {
+    if (await u.page.isVisible('#kp-keys')) {
+      await u.press('#kp-keys [data-key="' + d + '"]');
+    } else await u.page.keyboard.press(d);
+  }
+  await u.press('#keypad [data-kp=ok]');
+  await u.page.waitForTimeout(150);
+  if (next) return;
+  assert.equal(await u.page.isVisible('#keypad'), false, 'keypad closed');
+}
+
+for (const s of SCREENS) {
+  for (const admin of [false, true]) {
+    const who = s.name + (admin ? ', logged in' : ', not logged in');
+
+    test('shapes: a tap on a dimension edits it (' + who + ')', async () => {
+      const u = await open(s, { admin });
+      await u.tab('prepare');
+      await u.press('[data-cam=sub][data-sub=shapes]');
+      await u.press('[data-cam=sh-type][data-type=rect]');
+      const dim = '[data-cam=num][data-path=w]';
+      await u.press(dim);
+      await enter(u, '345');
+      assert.equal(await u.page.textContent(dim + ' b'), '345');
+      // and it is kept after a reload
+      await u.page.reload();
+      await u.page.waitForTimeout(500);
+      await u.tab('prepare');
+      await u.press('[data-cam=sub][data-sub=shapes]');
+      assert.equal(await u.page.textContent(dim + ' b'), '345');
+      assert.deepEqual(u.errors, []);
+      await u.close();
+    });
+
+    test('materials: a tap on a field edits it (' + who + ')', async () => {
+      const u = await open(s, { admin });
+      await u.tab('materials');
+      await u.press('#mat-list [data-mat]');
+      const field = '#mat-fields [data-mf]';
+      await u.press(field);
+      if (!admin) await enter(u, '1234', true);
+      await enter(u, '77');
+      assert.match(await u.page.textContent(field), /77/);
+      await u.close();
+    });
+
+    test('position: a tap on X opens the keypad (' + who + ')', async () => {
+      const u = await open(s, { admin });
+      await u.press('[data-axis=X]');
+      await keypadOnTop(u.page);
+      await u.press('#keypad [data-kpmode=set]');
+      await enter(u, '12');
+      const sent = await u.page.evaluate(() => window.fake.calls
+        .filter((c) => c[0] === 'printer.gcode.script')
+        .map((c) => c[1].script));
+      assert.ok(sent.includes('G10 L20 P0 X12'), sent.join('|'));
+      await u.close();
+    });
+
+    test('resume window: "back by" above the window (' + who + ')',
+      async () => {
+        const u = await open(s, { admin, resume: RESUME });
+        await u.press('#resume-open');
+        await u.press('[data-rs=mode][data-mode=back]');
+        await u.press('[data-rs=back]');
+        await enter(u, '8');
+        assert.equal(await u.page.textContent('[data-rs=back] b'), '8');
+        await u.close();
+      });
+  }
+
+  test('E-STOP is whole on the screen (' + s.name + ')', async () => {
+    const u = await open(s, {});
+    const r = await u.page.evaluate(() => {
+      const b = document.getElementById('btn-estop');
+      const q = b.getBoundingClientRect();
+      return { left: q.left, right: q.right, w: innerWidth,
+        cut: b.scrollWidth > b.clientWidth + 1 };
+    });
+    assert.ok(r.left >= 0 && r.right <= r.w && !r.cut, JSON.stringify(r));
+    await u.close();
+  });
+
+  test('history settings: a tap on a limit edits it (' + s.name + ')',
+    async () => {
+      const u = await open(s, { admin: true });
+      await u.tab('history');
+      await u.press('[data-h=sub][data-sub=set]');
+      const b = '[data-h=num][data-key=shift_hours]';
+      await u.press(b);
+      await enter(u, '6');
+      assert.equal(await u.page.textContent(b + ' b'), '6');
+      await u.close();
+    });
+}
+
+test('a tap outside still closes the keypad', async () => {
+  const u = await open(SCREENS[4], { admin: true });
+  await u.press('[data-axis=X]');
+  await keypadOnTop(u.page);
+  await u.page.touchscreen.tap(5, 1000);
+  await u.page.waitForTimeout(100);
+  assert.equal(await u.page.isVisible('#keypad'), false);
+  await u.close();
+});

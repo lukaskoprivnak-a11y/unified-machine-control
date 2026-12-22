@@ -110,6 +110,13 @@ class CncResume:
                     self.record['state'] = 'error'
             except Exception:
                 self.record['state'] = 'error'
+            # The E-STOP button of the interface and M112 are an E-STOP too,
+            # not a fault
+            msg = str(self.printer.get_state_message()[0])
+            if msg.startswith(('Shutdown due to webhooks request',
+                               'Shutdown due to M112')):
+                self.record['state'] = 'estop'
+                reason = 'E-STOP'
             self.record['reason'] = str(reason or 'shutdown')
             self.record['position_trusted'] = False
             self._save()
@@ -155,6 +162,11 @@ class CncResume:
         elif self.active:
             self.active = False
             self._finish(sd, pstate, mstate, eventtime)
+        elif (self.record is not None and pstate in ('cancelled', 'error')
+              and self.record['state'] in ('held', 'paused')):
+            # STOP pauses the program first and cancels it a moment later
+            self._stopped(pstate)
+            self._save(eventtime)
         if self.dirty and eventtime - self.last_save >= SAVE_EVERY:
             self._save(eventtime)
     def _begin(self, sd, eventtime):
@@ -220,6 +232,13 @@ class CncResume:
             rec['surface_z'] = tool.get('surface_z')
             rec['safe_height'] = tool.get('safe_height')
             rec['cut_height'] = tool.get('cut_height')
+    def _stopped(self, pstate):
+        # Cancelled while running, held or paused (keeps the reason, e.g. a
+        # lost arc before the STOP)
+        if self.record['state'] in ('running', 'held', 'paused'):
+            self.record['state'] = 'stopped'
+        if pstate == 'error':
+            self.record['state'] = 'error'
     def _finish(self, sd, pstate, mstate, eventtime):
         rec = self.record
         if rec is None:
@@ -229,11 +248,7 @@ class CncResume:
             return
         # Cancelled or failed: the machine stopped where it is now
         if pstate in ('cancelled', 'standby', 'error'):
-            if rec['state'] == 'running' or rec['state'] in ('held',
-                                                            'paused'):
-                rec['state'] = 'stopped'
-            if pstate == 'error':
-                rec['state'] = 'error'
+            self._stopped(pstate)
         th = self.printer.lookup_object('toolhead')
         try:
             machine = th.get_position()

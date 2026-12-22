@@ -404,8 +404,14 @@ html[data-theme="light"].no-blur .panel, html[data-theme="light"].no-blur .su-fo
 /* The setup wizard (z-index 40) hid every dialog, toast and keypad that
    opens above it (e.g. the confirmation of "Write to board" on step 12) */
 .modal-back { z-index: 60; }
-.keypad { z-index: 55; }
+/* above the dialogs: a number inside a dialog opens it too */
+.keypad { z-index: 62; }
 .toast { z-index: 65; }
+/* Phone: the keypad sits at the bottom, a message must not cover its keys */
+@media (max-width: 700px) {
+  body:has(.keypad:not([hidden])) .toast { bottom: auto;
+    top: calc(var(--bar-h) + 8px); }
+}
 
 /* Fields in a dialog (position, motor test): equal columns, no overflow */
 .modal .row { align-items: flex-end; }
@@ -418,3 +424,19 @@ html[data-theme="light"].no-blur .panel, html[data-theme="light"].no-blur .su-fo
    header of the wizard, which has its own E-STOP) stays uncovered */
 .modal-back { top: var(--bar-h); }
 body.wz-open .modal-back { top: 72px; }
+
+/* Phone: E-STOP is never cut off, choice buttons wrap instead of
+   overlapping their texts */
+@media (max-width: 700px) {
+  .estop, [data-size="compact"] .estop { white-space: nowrap; flex: none; }
+  .cam-panel .seg button { flex: 1 1 auto; padding: 0 12px; }
+}
+@media (max-width: 480px) {
+  .estop, [data-size="compact"] .estop { padding: 0 8px; font-size: 16px;
+    letter-spacing: 0; }
+  .topbar { gap: 6px; }
+  .topbar .logo { display: none; }
+  .topbar .role-chip, .topbar .menu-btn { padding: 0; width: 42px;
+    min-width: 0; flex: none; justify-content: center; }
+  .topbar .state-pill { flex: 0 1 auto; }
+}

@@ -1,0 +1,133 @@
+// Browser tests of Unimo Studio: static server, fake API and a page
+//
+// Copyright (C) 2026  Lukáš Koprivňák
+//
+// This file may be distributed under the terms of the GNU GPLv3 license.
+//
+// The real Studio runs in a real Chromium; only the websocket is replaced
+// by a small fake of the API (no core, no machine). Needs playwright-core
+// (PLAYWRIGHT_DIR = folder with its node_modules) and a Chrome/Chromium
+// (CHROME_PATH, or an installed Google Chrome).
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { join, normalize, extname, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript',
+  '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
+  '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
+
+export function serve() {
+  const srv = createServer(async (req, res) => {
+    const path = normalize(decodeURIComponent(
+      new URL(req.url, 'http://x').pathname));
+    const m = path.match(/^\/studio\/(.*)$/);
+    try {
+      if (!m) throw new Error('not found');
+      const file = m[1].startsWith('branding/') ? join(ROOT, m[1])
+        : join(ROOT, 'studio/app', m[1] || 'index.html');
+      const data = await readFile(file);
+      res.writeHead(200, { 'Content-Type': TYPES[extname(file)]
+        || 'application/octet-stream' });
+      res.end(data);
+    } catch (e) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end('{"error":{"message":"Not Found"}}');
+    }
+  });
+  return new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(srv)));
+}
+
+export async function launch() {
+  const base = process.env.PLAYWRIGHT_DIR;
+  const require = createRequire(base ? join(base, 'x.js')
+    : import.meta.url);
+  const { chromium } = require('playwright-core');
+  return chromium.launch(Object.assign({ args: ['--no-sandbox'] },
+    process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH }
+      : { channel: 'chrome' }));
+}
+
+// Runs in the page before Studio: a fake API behind window.WebSocket
+/* eslint-disable no-undef */
+export function fakeApi(opt) {
+  const role = () => (window.fake.admin
+    ? { role: 'admin', user: 'Test', logged_in: true }
+    : { role: 'operator', user: '', logged_in: false });
+  const access = () => Object.assign({ remember: false, setup_mode: false,
+    admin_timeout: 0, remaining: null, users: 1 }, role());
+  const status = {
+    webhooks: { state: 'ready', state_message: '' },
+    machine: { type: 'plasma', cnc_mode: true, kinematics: 'cartesian' },
+    toolhead: { homed_axes: 'xyz', position: [10, 20, 30, 0],
+      axis_minimum: [0, 0, 0, 0], axis_maximum: [2700, 1300, 280, 0] },
+    motion_report: { live_position: [10, 20, 30, 0], live_velocity: 0 },
+    gcode_move: { speed_factor: 1, speed: 1000,
+      gcode_position: [10, 20, 30, 0], homing_origin: [0, 0, 0, 0] },
+    print_stats: { state: opt.resume ? 'cancelled' : 'standby',
+      filename: '', message: '' },
+    virtual_sdcard: { progress: 0, is_active: false, file_position: 0 },
+    cnc_motion: { state: 'idle', feed_override: 1, rapid_override: 1 },
+    cnc_coords: { active: 'G54', offsets: { G54: [0, 0, 0] },
+      wcs: { G54: [0, 0, 0] }, g92: [0, 0, 0], tool: 0, tool_offset: 0 },
+    cnc_safety: { state: 'ok', reason: '' },
+    'cnc_tool torch': { phase: 'off', output: 0, material: '' },
+    cnc_resume: opt.resume ? { available: true, running: false,
+      state: 'stopped', reason: '', position_trusted: true,
+      record: opt.resume.record }
+      : { available: false, running: false, record: null },
+  };
+  window.fake = { admin: !!opt.admin, calls: [], db: Object.assign({
+    machine_type: 'plasma', setup_done: true }, opt.db) };
+  const hist = { settings: { ask_job: false, shift_hours: 8,
+    limit_nozzle: 0, limit_electrode: 0 } };
+  const answer = (method, p) => {
+    switch (method) {
+    case 'server.websocket.id': return { websocket_id: 1 };
+    case 'server.info': return { klippy_state: 'ready', components: [],
+      warnings: [], failed_components: [] };
+    case 'printer.info': return { state: 'ready', state_message: '',
+      software_version: 'test' };
+    case 'printer.objects.list': return { objects: Object.keys(status) };
+    case 'printer.objects.subscribe': return { status };
+    case 'printer.objects.query': return { status: Object.assign({
+      configfile: { settings: {} } }, status) };
+    case 'printer.gcode.script': return 'ok';
+    case 'server.database.get_item': return { value: window.fake.db };
+    case 'server.database.post_item':
+      window.fake.db[p.key] = p.value;
+      return { value: p.value };
+    case 'server.studio_access.status': return access();
+    case 'server.studio_access.login':
+      if (p.pin !== '1234') throw new Error('Wrong PIN');
+      window.fake.admin = true;
+      return Object.assign(access(), { token: 'tok' });
+    case 'server.studio_history.status':
+    case 'server.studio_history.get_settings': return hist;
+    case 'server.studio_history.post_settings':
+      Object.assign(hist.settings, p);
+      return hist;
+    case 'server.studio_resume.state': return opt.resume;
+    case 'server.files.list': return [];
+    default: throw new Error('Method not found');
+    }
+  };
+  window.WebSocket = class {
+    constructor() {
+      this.readyState = 0;
+      setTimeout(() => { this.readyState = 1; this.onopen(); }, 0);
+    }
+    send(text) {
+      const m = JSON.parse(text);
+      window.fake.calls.push([m.method, m.params]);
+      const r = { jsonrpc: '2.0', id: m.id };
+      try { r.result = answer(m.method, m.params); }
+      catch (e) { r.error = { code: -32601, message: e.message }; }
+      setTimeout(() => this.onmessage({ data: JSON.stringify(r) }), 0);
+    }
+    close() { this.readyState = 3; }
+  };
+  window.WebSocket.OPEN = 1;
+}

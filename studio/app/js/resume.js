@@ -23,7 +23,7 @@ export function reasonText(rec) {
   }
   const s = REASONS.includes(rec.state) ? rec.state : 'running';
   return t('rs_r_' + s) + (rec.reason && s === 'estop'
-    ? ' (' + rec.reason + ')' : '');
+    && rec.reason !== 'E-STOP' ? ' (' + rec.reason + ')' : '');
 }
 
 export function marksFor(st, prepared) {
