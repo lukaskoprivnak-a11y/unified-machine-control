@@ -365,6 +365,9 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 }
 [data-theme="light"] .alarm { color: #fff; }
 [data-theme="light"] .alarm.needs, [data-theme="light"] .alarm.offline { color: #1B1B24; }
+/* the user restarts or updates the system: information, no warning */
+.alarm.offline.expected, [data-theme="light"] .alarm.offline.expected {
+  background: var(--raised); color: var(--text); }
 [data-theme="light"] .fw-step.done .dot { color: #fff; background: #17803F; }
 [data-theme="light"] .fw-step.now .dot { color: #fff; }
 [data-theme="light"] .boot-steps .done i { background: #17803F; border-color: #17803F; }

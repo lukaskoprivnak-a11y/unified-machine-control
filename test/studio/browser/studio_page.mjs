@@ -128,13 +128,34 @@ export function fakeApi(opt) {
       start: { x: 1, y: 2, safe_z: 25 }, torch: true, lines: 9,
       warnings: [] };
     case 'server.files.list': return [];
+    case 'server.studio_power.status':
+      return { busy: null, helper: true, simulate: false };
+    case 'server.studio_power.action':
+      return { action: p.action, simulated: false };
+    case 'server.unimo_update.status':
+      return { current: 'v0.4.0', previous: '', helper: { ok: true },
+        available: [{ tag: 'v0.5.0', notes: '' }],
+        run: window.fake.run || { state: 'idle' } };
+    case 'server.unimo_update.start':
+      window.fake.run = { state: 'running', kind: 'update', tag: p.tag,
+        percent: 0, phase: 'start' };
+      return { started: true };
+    case 'server.files.get_directory': return { files: [], dirs: [] };
+    case 'server.files.post_directory':
+    case 'server.files.zip':
+    case 'server.database.post_backup':
+    case 'server.studio_history.backup': return {};
     default: throw new Error('Method not found');
     }
   };
   window.WebSocket = class {
     constructor() {
       this.readyState = 0;
-      setTimeout(() => { this.readyState = 1; this.onopen(); }, 0);
+      window.fake.ws = this;
+      // the server is gone: every new connection fails too
+      if (window.fake.down) {
+        setTimeout(() => { this.readyState = 3; this.onclose(); }, 0);
+      } else setTimeout(() => { this.readyState = 1; this.onopen(); }, 0);
     }
     send(text) {
       const m = JSON.parse(text);
@@ -142,9 +163,14 @@ export function fakeApi(opt) {
       const r = { jsonrpc: '2.0', id: m.id };
       try { r.result = answer(m.method, m.params); }
       catch (e) { r.error = { code: -32601, message: e.message }; }
-      setTimeout(() => this.onmessage({ data: JSON.stringify(r) }), 0);
+      const slow = (window.fake.slow || {})[m.method] || 0;
+      setTimeout(() => this.onmessage({ data: JSON.stringify(r) }), slow);
     }
     close() { this.readyState = 3; }
   };
   window.WebSocket.OPEN = 1;
+  window.fake.drop = () => { window.fake.down = true;
+    window.fake.ws.readyState = 3; window.fake.ws.onclose(); };
+  window.fake.notify = (method, params) => window.fake.ws.onmessage({
+    data: JSON.stringify({ jsonrpc: '2.0', method, params }) });
 }

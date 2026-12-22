@@ -156,6 +156,9 @@ export class Api extends EventTarget {
       case 'notify_studio_access_changed':
         this.emit('access', msg.params && msg.params[0]);
         break;
+      case 'notify_studio_power_going':
+        this.emit('power', msg.params && msg.params[0]);
+        break;
       case 'notify_filelist_changed':
         this.emit('files', msg.params[0]);
         break;

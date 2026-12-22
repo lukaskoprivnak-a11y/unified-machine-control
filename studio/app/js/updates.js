@@ -77,6 +77,17 @@ export class Updates {
     this.unimoErr = '';
     this.unimoPoll = 0;
     this.lostSince = 0;
+    // 'update' | 'rollback' from the tap until the updater runs (a backup
+    // is made first, that takes a while)
+    this.preparing = '';
+    this.checking = false;
+    this.finishedAt = 0;
+  }
+
+  // An update runs, or its last step restarts the services right now
+  updating() {
+    return !!this.preparing || ((this.unimo || {}).run || {}).state
+      === 'running' || Date.now() - this.finishedAt < 60000;
   }
 
   setResult(ok, text) {
@@ -169,6 +180,7 @@ export class Updates {
 
   unimoFinished(run) {
     if (!run || !run.tag) return;
+    if (run.state === 'done') this.finishedAt = Date.now();
     if (run.state === 'done') {
       this.setResult(true, t(run.kind === 'rollback' ? 'upd_back_done'
         : 'upd_done') + ': ' + run.tag + (run.message ? ' – ' + loc(run.message)
@@ -197,14 +209,16 @@ export class Updates {
     const u = this.unimo;
     if (!u) return '';
     const run = u.run || {};
-    const running = run.state === 'running';
+    const prep = this.preparing;
+    const running = run.state === 'running' || !!prep;
     const noHelper = !!(u.helper && u.helper.ok === false);
     const jobBusy = c.jobRunning() || !!u.busy || noHelper;
     let html = '<div class="upd-card"><div class="upd-head"><div><b>Unimo</b>'
       + '<span class="mono">' + c.esc(t('upd_current_ver')) + ': '
       + c.esc(u.current || '?') + '</span></div>'
-      + '<button data-act="upd-uni-check"' + (running || off ? ' disabled' : '')
-      + '>' + c.esc(t('upd_check')) + '</button></div>';
+      + '<button data-act="upd-uni-check"' + (running || off
+        || this.checking ? ' disabled' : '')
+      + '>' + c.esc(t(this.checking ? 'upd_checking' : 'upd_check')) + '</button></div>';
     if (settings.get('testing')) {
       html += '<p class="muted">' + c.esc(t('upd_testing_on')) + '</p>';
     }
@@ -217,10 +231,16 @@ export class Updates {
         + '</p><pre class="upd-notes mono">' + c.esc(u.helper.fix || '') + '</pre>';
     }
     if (running) {
-      const pct = Math.max(0, Math.min(100, run.percent || 0));
-      html += '<div class="upd-prog" role="progressbar" aria-valuenow="' + pct
+      const pct = prep ? 0
+        : Math.max(0, Math.min(100, run.percent || 0));
+      // 'start': the server started the updater, it has not reported yet
+      const phase = prep || run.phase === 'start' || !run.phase
+        ? t((prep || run.kind) === 'rollback' ? 'upd_prep_back' : 'upd_prep')
+        : loc(run.phase);
+      html += '<div class="upd-prog' + (prep ? ' prep' : '')
+        + '" role="progressbar" aria-valuenow="' + pct
         + '"><div class="upd-bar"><i style="width:' + pct + '%"></i></div>'
-        + '<div class="upd-pct"><b>' + pct + ' %</b> ' + c.esc(run.phase || '')
+        + '<div class="upd-pct"><b>' + pct + ' %</b> ' + c.esc(phase)
         + (this.lostSince ? ' – ' + c.esc(t('upd_restarting')) : '')
         + '</div><p class="muted">' + c.esc(t('upd_dont_close')) + '</p></div>';
     } else if (run.state === 'failed') {
@@ -324,7 +344,10 @@ export class Updates {
     if (kind === 'upd-refresh') return this.loadStatus(true);
     if (kind === 'upd-fw') { c.openFlash(); return; }
     if (kind === 'upd-uni-check') {
-      await this.loadUnimo(true);
+      if (this.checking) return;
+      this.checking = true;
+      c.rerender();
+      try { await this.loadUnimo(true); } finally { this.checking = false; }
       const av = ((this.unimo || {}).available || []).map((r) => r.tag);
       this.setResult(!(this.unimo || {}).error,
         loc((this.unimo || {}).error) || (av.length ? t('upd_found') + ' ' + av[0] : t('upd_all_current')));
@@ -337,11 +360,16 @@ export class Updates {
       return;
     }
     if (kind === 'upd-uni-start' || kind === 'upd-uni-back') {
+      if (this.preparing) return;
       if (c.jobRunning()) { c.toast(t('busy_job')); return; }
       const up = kind === 'upd-uni-start';
       const tag = up ? el.dataset.tag : (this.unimo || {}).previous;
       if (!await c.confirmBox(t(up ? 'upd_confirm_uni' : 'upd_confirm_back_uni')
                               + ' ' + tag + '?')) return;
+      // At once: the backup and the start of the updater take a while
+      this.preparing = up ? 'update' : 'rollback';
+      this.result = null;
+      c.rerender();
       try {
         // Backup of the configuration and of the database first
         await this.createBackup((up ? 'pred-' : 'spat-') + tag);
@@ -353,6 +381,8 @@ export class Updates {
         c.log('!! ' + e.message);
         this.setResult(false, t('upd_failed') + ' ' + loc(e.message));
       }
+      this.preparing = '';
+      c.rerender();
       return;
     }
     if (kind === 'bak-create') {

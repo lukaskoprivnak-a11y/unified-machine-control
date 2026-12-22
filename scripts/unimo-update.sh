@@ -56,6 +56,10 @@ import os
 os.replace(p + '.tmp', p)
 PY
 }
+# Names of the installer steps (this version's file, read before the
+# checkout replaces it; missing in the test repositories)
+phase_text() { echo "$1"; }
+[ ! -f "${REPO}/scripts/update-phases.sh" ] || . "${REPO}/scripts/update-phases.sh"
 prog() { echo "PROGRESS $1 $2"; st "percent=$1" "phase=$2" "pid=$$"; }
 fail() {
     echo "FAILED: $*"
@@ -86,7 +90,7 @@ fi
 # 1. refuse with local changes in tracked files, and without the root
 # helper (the update restarts services: that needs root, and a password
 # cannot be typed here). Nothing is changed before this check.
-prog 3 "Kontrola"
+prog 3 "Kontrola || Check"
 if [ -z "${UNIMO_SKIP_HELPER_CHECK:-}" ]; then
     if [ ! -x "${HELPER}" ] || ! sudo -n "${HELPER}" check > /dev/null 2>&1; then
         fail "chýba pomocník na root kroky alebo sudo pýta heslo; nič sa nezmenilo. Spusti raz na stroji: cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk (vypýta heslo a pomocníka nainštaluje) || the root helper is missing or sudo wants a password; nothing was changed. Run once on the machine: cd ${REPO} && ./scripts/install-unimo.sh --no-kiosk"
@@ -97,7 +101,7 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
 fi
 
 # 2. backup of configuration and version
-prog 10 "Záloha"
+prog 10 "Záloha || Backup"
 TS=$(date +%Y%m%d-%H%M%S)
 BK="${DATA}/update-backups/${TS}-${PREV:-unknown}"
 mkdir -p "${BK}" || fail "nedá sa vytvoriť ${BK} || cannot create ${BK}"
@@ -126,7 +130,7 @@ st "backup=${BK}"
 # the one that update made: an older one (e.g. printer.cfg -> machine.cfg of
 # an earlier version) belongs to the version we go back to as well
 if [ "${MODE}" = rollback ]; then
-    prog 20 "Návrat konfigurácie"
+    prog 20 "Návrat konfigurácie || Restoring the configuration"
     UNDO=$(ls -1dt "${DATA}"/migration-backup-*/UNDO.sh 2> /dev/null | head -n1)
     if [ -n "${UNDO}" ] && [ -n "${LAST_BK}" ] \
             && [ "${UNDO}" -nt "${LAST_BK}/tag.txt" ]; then
@@ -135,7 +139,7 @@ if [ "${MODE}" = rollback ]; then
 fi
 
 # 4. fetch and checkout
-prog 25 "Sťahovanie ${TAG}"
+prog 25 "Sťahovanie ${TAG} || Downloading ${TAG}"
 git tag -d "${TAG}" > /dev/null 2>&1 || true
 git fetch --depth 1 origin tag "${TAG}" || fail "stiahnutie ${TAG} zlyhalo || download of ${TAG} failed"
 KIOSK_CHANGED=n
@@ -148,20 +152,20 @@ git checkout -q "${TAG}" || fail "prepnutie na ${TAG} zlyhalo || checkout of ${T
 # 5. installer (without the kiosk step: the monitor settings stay as the
 # user has them, unless the kiosk script itself changed and the options
 # of the first install are known)
-prog 35 "Inštalácia"
+prog 35 "Inštalácia || Installing"
 # (the kiosk needs root steps: from the interface it is never touched)
 ARGS="--no-kiosk"
 N=0
 NEEDS="${STATE}/needs-root.txt"
 rm -f "${NEEDS}"
-"${REPO}/scripts/install-unimo.sh" ${ARGS} 2>&1 | while IFS= read -r line; do
+UNIMO_PHASES=1 "${REPO}/scripts/install-unimo.sh" ${ARGS} 2>&1 | while IFS= read -r line; do
     echo "${line}"
     case "${line}" in
         "UNIMO-NEEDS-ROOT: "*) echo "${line#UNIMO-NEEDS-ROOT: }" > "${NEEDS}";;
         "### "*)
             N=$((N + 1))
             P=$((35 + N * 5)); [ "${P}" -gt 90 ] && P=90
-            prog "${P}" "${line#\#\#\# }";;
+            prog "${P}" "$(phase_text "${line#\#\#\# }")";;
     esac
 done
 RC=${PIPESTATUS[0]}
@@ -176,7 +180,7 @@ if [ "${RC}" != 0 ]; then
 fi
 
 # 6. check that the core and the API server are up
-prog 93 "Kontrola"
+prog 93 "Kontrola po inštalácii || Check after the installation"
 OK=n
 for i in $(seq 1 40); do
     if curl -fsS "${API}/printer/info" 2> /dev/null | grep -q '"state": *"ready"'; then
@@ -184,14 +188,19 @@ for i in $(seq 1 40); do
     fi
     sleep 3
 done
-NOTE=""
+NOTE_SK=""; NOTE_EN=""
 if [ "${OK}" != y ]; then
-    NOTE="the core is not ready yet (check the machine, it may be waiting for a board)"
+    NOTE_SK="jadro ešte nie je pripravené (skontroluj stroj, možno čaká na dosku)."
+    NOTE_EN="the core is not ready yet (check the machine, it may be waiting for a board)."
 fi
-[ "${KIOSK_CHANGED}" = y ] && [ "${ARGS}" = "--no-kiosk" ] \
-    && NOTE="${NOTE} The kiosk script changed: run install-kiosk.sh once."
+if [ "${KIOSK_CHANGED}" = y ] && [ "${ARGS}" = "--no-kiosk" ]; then
+    NOTE_SK="${NOTE_SK} Skript kiosku sa zmenil: spusti raz install-kiosk.sh."
+    NOTE_EN="${NOTE_EN} The kiosk script changed: run install-kiosk.sh once."
+fi
+NOTE=""
+[ -z "${NOTE_SK}" ] || NOTE="${NOTE_SK# } || ${NOTE_EN# }"
 [ "${MODE}" = rollback ] && st "prev=" "prev_for=${TAG}"
-prog 100 "Hotovo"
+prog 100 "Hotovo || Done"
 st "state=done" "message=${NOTE}" "finished=$(date +%s)"
 echo "DONE ${TAG}"
 # Last step: restart the API server (this runner lives in its service, so

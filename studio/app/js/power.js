@@ -9,10 +9,30 @@
 // module is the menu, the confirmation and the messages that follow.
 import { t, loc } from './i18n.js';
 
+// A restart that takes longer is a problem: say it, and let the usual
+// warning about the lost connection come back
+const REBOOT_MAX_MS = 180000;
+// The API server ends early in a shutdown: wait before "it is off"
+const OFF_WAIT_MS = 15000;
+
 export class PowerMenu {
   // ctx: api, esc, confirmBox, jobRunning, toast
   constructor(ctx) {
     this.ctx = ctx;
+    this.pending = '';           // shutdown | reboot: the system goes down
+    this.since = 0;
+    this.off = false;
+  }
+
+  // Text for the banner instead of "connection lost" while the system
+  // goes down or restarts because the user wanted it
+  offlineText() {
+    if (!this.pending) return '';
+    if (this.pending === 'shutdown') {
+      return t(this.off ? 'pw_off' : 'pw_going_down');
+    }
+    return Date.now() - this.since < REBOOT_MAX_MS
+      ? t('pw_going_reboot') : '';
   }
 
   modal(html) {
@@ -71,6 +91,7 @@ export class PowerMenu {
 
   // Full screen message: the panel stops being usable now
   finish(action, simulated) {
+    if (this.pending) return;    // the notification was faster
     const c = this.ctx;
     const down = action === 'shutdown';
     const text = simulated ? t('pw_simulated')
@@ -83,28 +104,30 @@ export class PowerMenu {
       if (ev.target.dataset && ev.target.dataset.a === '') box.remove();
     });
     if (simulated) return;
+    this.pending = action;
+    this.since = Date.now();
     const sub = box.querySelector('#pw-sub');
-    if (down) {
-      // The connection ends when the system stops: then say it is safe
-      let lost = 0;
-      const timer = setInterval(() => {
-        if (!c.api.connected) lost++;
-        if (lost >= 2) {
-          clearInterval(timer);
-          box.querySelector('h3').textContent = t('pw_off');
-          sub.textContent = t('pw_off_h');
-        }
-      }, 2000);
-    } else {
-      // Restart: reload when the server answers again
-      let down_ = false;
-      const timer = setInterval(() => {
-        if (!c.api.connected) down_ = true;
-        else if (down_) {
-          clearInterval(timer);
-          location.reload();
-        }
-      }, 2000);
-    }
+    let lost = 0;                // when the connection ended (ms)
+    const timer = setInterval(() => {
+      if (c.api.connected) {
+        // the server answers again: load the page of the running system
+        if (lost) { clearInterval(timer); location.reload(); }
+        return;
+      }
+      lost = lost || Date.now();
+      if (down && !this.off && Date.now() - lost >= OFF_WAIT_MS) {
+        this.off = true;
+        box.querySelector('h3').textContent = t('pw_off');
+        sub.textContent = t('pw_off_h');
+      }
+      if (!down && !this.offlineText()) sub.textContent = t('pw_slow');
+    }, 1000);
+  }
+
+  // Started from another panel of the machine
+  going(ev) {
+    const action = ev && ev.action;
+    if (this.pending || !['shutdown', 'reboot'].includes(action)) return;
+    this.finish(action, false);
   }
 }

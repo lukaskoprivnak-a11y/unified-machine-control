@@ -90,6 +90,8 @@ chmod +x "${SB}/bin/dpkg-query"
 SUDO_MODE=fail UNIMO_UPDATE_STATE="${SB}/state" "${REPO}/scripts/install-unimo.sh" \
     --no-kiosk > "${SB}/p2.log" 2>&1
 RC=$?
+grep -q "^### Webové rozhranie$" "${SB}/p2.log" && ! grep -q "^### Web interface" "${SB}/p2.log" \
+    && ok "steps are Slovak for an older updater" || bad "steps are not translated"
 if [ "${RC}" = 0 ]; then ok "phase 2: update without a sudo password"; else bad "phase 2 rc=${RC}"; tail -20 "${SB}/p2.log"; fi
 grep -q "^BAD sudo" "${LOG}" && { bad "plain sudo was called in update mode:"; grep "^BAD" "${LOG}"; } \
     || ok "no plain sudo in update mode"

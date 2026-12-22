@@ -65,6 +65,7 @@ class StudioPower:
             PREFIX + 'status', RequestType.GET, self._handle_status)
         self.server.register_endpoint(
             PREFIX + 'action', RequestType.POST, self._handle_action)
+        self.server.register_notification('studio_power:studio_power_going')
 
     def _run_helper(self, action: str) -> None:
         r = subprocess.run(['sudo', '-n', self.helper, action],
@@ -139,6 +140,10 @@ class StudioPower:
         else:
             self._run_helper(action)
             self.pending = action
+            # the other panels of the machine say so too, instead of a
+            # warning about a lost connection
+            self.server.send_event('studio_power:studio_power_going',
+                                   {'action': action})
         logging.info('studio_power: %s requested, steps %s', action, steps)
         return {'action': action, 'simulated': self.simulate,
                 'steps': steps}

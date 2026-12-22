@@ -31,10 +31,11 @@ const T = {
   st_needs_homing: ['TREBA REFEROVAŤ', 'HOMING NEEDED'],
   st_offline: ['BEZ SPOJENIA', 'OFFLINE'],
   conn_server_down: ['Server Unimo ({host}) neodpovedá už {s} s – skúšam sa '
-    + 'pripojiť znova. Ovládanie je vypnuté. Ak to trvá: je tablet na tej '
-    + 'istej WiFi a beží server (VM)?', 'The Unimo server ({host}) has not '
+    + 'pripojiť znova. Ovládanie je vypnuté. Ak to trvá: je zariadenie na '
+    + 'tej istej sieti a je riadiaca jednotka stroja zapnutá?', 'The Unimo server ({host}) has not '
     + 'answered for {s} s – reconnecting. Controls are disabled. If it '
-    + 'lasts: is the tablet on the same WiFi and is the server (VM) up?'],
+    + 'lasts: is this device on the same network and is the control unit '
+    + 'of the machine switched on?'],
   conn_server_short: ['Server Unimo nie je pripojený – počkaj na '
     + 'spojenie (pruh hore).', 'The Unimo server is not connected – wait '
     + 'for the connection (banner on top).'],
@@ -597,6 +598,9 @@ const T = {
     + 'the system is not really shut down.'],
   pw_unavailable: ['Server nemá ponuku vypnutia.', 'The server has no '
     + 'power menu.'],
+  pw_slow: ['Trvá to dlhšie ako zvyčajne. Skontroluj, či je riadiaca '
+    + 'jednotka stroja zapnutá.', 'This takes longer than usual. Check '
+    + 'that the control unit of the machine is switched on.'],
   pw_simulated: ['SIMULÁCIA: všetky kroky prebehli, systém sa nevypol.',
     'SIMULATION: all steps ran, the system was not shut down.'],
   pw_going_down: ['Systém sa vypína…', 'The system is shutting down…'],
@@ -677,6 +681,11 @@ const T = {
   upd_prev_ver: ['Predošlá verzia', 'Previous version'],
   upd_back_btn: ['Vrátiť na predošlú verziu', 'Roll back to the previous version'],
   upd_testing_on: ['Zobrazujú sa aj testovacie verzie (-rc).', 'Test versions (-rc) are shown too.'],
+  upd_prep: ['Pripravujem aktualizáciu…', 'Preparing the update…'],
+  upd_prep_back: ['Pripravujem návrat…', 'Preparing the way back…'],
+  upd_banner: ['Unimo sa aktualizuje, služby sa reštartujú. Obrazovka sa '
+    + 'pripojí sama.', 'Unimo is being updated, the services are '
+    + 'restarting. The screen reconnects by itself.'],
   upd_restarting: ['služby sa reštartujú', 'the services are restarting'],
   upd_dont_close: ['Nevypínaj stroj a neprepínaj stránku. Po dokončení sa Studio samo načíta znova.',
     'Do not switch the machine off. When finished Studio reloads by itself.'],
@@ -910,10 +919,10 @@ const T = {
                 + 'error'],
   msg_cmd_err: ['Príkaz zlyhal', 'Command failed'],
   hint_arc: ['Čo s tým: skontroluj zdroj plazmy (zapnutý, vzduch, kostra, '
-    + 'spotrebné diely) a kábel Arc OK. V simulácii: SIM_ARC FAIL=0. Potom '
-    + 'ŠTART.', 'What to do: check the plasma source (on, air, ground, '
-    + 'consumables) and the Arc OK cable. In simulation: SIM_ARC FAIL=0. '
-    + 'Then START.'],
+    + 'spotrebné diely) a kábel Arc OK. Potom ŠTART.', 'What to do: check the plasma source (on, air, ground, '
+    + 'consumables) and the Arc OK cable. Then START.'],
+  hint_arc_sim: [' V simulácii najprv: SIM_ARC FAIL=0.',
+                 ' In simulation first: SIM_ARC FAIL=0.'],
   hint_limits: ['Čo s tým: program alebo výška horáka je mimo pojazdu. '
     + 'Skontroluj nulu – Z nastav na materiál (Dotyk materiálu), nie hore '
     + 'na stroji – a nulu XY. Potom ŠTART.', 'What to do: the program or '

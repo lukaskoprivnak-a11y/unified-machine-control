@@ -133,7 +133,19 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-say() { printf '\n### %s\n' "$*"; }
+# Steps of an update are shown in the interface. An updater that knows the
+# names translates them itself (UNIMO_PHASES); an older one, which runs
+# while it installs this version, shows the line as it is: Slovak then,
+# like its own steps
+. "${REPO}/scripts/update-phases.sh"
+say() {
+    if [ "${UPDATE}" = y ] && [ -z "${UNIMO_PHASES:-}" ]; then
+        _p=$(phase_text "$*")
+        printf '\n### %s\n' "${_p%% || *}"
+    else
+        printf '\n### %s\n' "$*"
+    fi
+}
 run() {
     if [ "${DRY}" = y ]; then
         printf '  [dry-run] %s\n' "$*"
@@ -748,7 +760,11 @@ if [ "${KIOSK_WRAPPER}" = y ]; then
     say "Kiosk: installed, kept as it is"
     # only the browser options (a user file, no root); the services, the
     # monitor and the touch settings are not touched
-    run "${REPO}/scripts/install-kiosk.sh" --wrapper-only
+    # (its own headings are details here, not steps of the update)
+    run "${REPO}/scripts/install-kiosk.sh" --wrapper-only > "${KLOG:=$(mktemp)}" \
+        && _krc=0 || _krc=$?
+    sed 's/^### /  /' "${KLOG}"; rm -f "${KLOG}"
+    [ "${_krc}" = 0 ] || exit "${_krc}"
     if [ "${UPDATE}" = y ]; then
         soft_root_step "reštart kiosku" restart kiosk
     else
