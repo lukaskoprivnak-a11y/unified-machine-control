@@ -57,7 +57,7 @@ ARC_PHASES = ('piercing', 'cutting', 'held')
 CHECKPOINT = 15.            # seconds between saves of a running record
 PENDING_TTL = 180.          # seconds a "prepare" waits for the start
 MAX_QUOTE = 128 * 1024      # bytes of one stored quote
-MAX_RATES = 64 * 1024
+MAX_RATES = 512 * 1024      # with the logo of the company
 DEFAULT_SETTINGS: Dict[str, Any] = {
     'ask_job': True,
     'shift_hours': 8.0,
@@ -846,6 +846,29 @@ def csv_export(runs: List[Dict[str, Any]]) -> str:
 
 
 # ----------------------------------------------------------- component
+# ------------------------------------------------------ private data
+def is_private_call(name: Any) -> bool:
+    # JSON-RPC method or HTTP path
+    n = str(name).replace('/', '.').strip('.')
+    return n.startswith('server.studio_access.') or (
+        n.startswith('server.studio_history.') and 'cost_' in n)
+
+
+def private_request(obj: Any) -> Any:
+    if isinstance(obj, dict) and is_private_call(obj.get('method')):
+        return dict(obj, params='<sanitized>')
+    return obj
+
+
+def private_response(obj: Any) -> Any:
+    # The answer does not say which method it belongs to
+    r = obj.get('result') if isinstance(obj, dict) else None
+    if isinstance(r, dict) and ('rates' in r or 'quotes' in r
+                                or 'token' in r):
+        return dict(obj, result='<sanitized>')
+    return obj
+
+
 class StudioHistory:
     def __init__(self, config: Any) -> None:
         from ..common import RequestType
@@ -865,6 +888,7 @@ class StudioHistory:
         self.tracker = RunTracker(self.db)
         self.tracker.materials = self._materials
         self.tracker.load_program = self._load_program
+        self._keep_out_of_the_log()
         self.timer = self.eventloop.register_timer(self._tick)
         self.sub_done = False
         self.mat_cache: List[Dict[str, Any]] = []
@@ -891,6 +915,31 @@ class StudioHistory:
                        ('server:klippy_shutdown', self._on_shutdown),
                        ('server:klippy_disconnect', self._on_disconnect)]:
             self.server.register_event_handler(ev, cb)
+
+    @staticmethod
+    def _keep_out_of_the_log() -> None:
+        # With verbose logging the API server writes requests and answers
+        # to its log. Rates, company data, logo and quotes must not get
+        # there (neither the PINs of studio_access).
+        from ..common import JsonRPC
+        from .application import DynamicRequestHandler
+        orig_req = JsonRPC._log_request
+        orig_resp = JsonRPC._log_response
+        orig_http = DynamicRequestHandler._log_debug
+
+        def log_request(rpc, obj, trtype):
+            return orig_req(rpc, private_request(obj), trtype)
+
+        def log_response(rpc, obj, trtype):
+            return orig_resp(rpc, private_response(obj), trtype)
+
+        def log_http(handler, header, args):
+            if is_private_call(handler.api_defintion.endpoint):
+                args = '<sanitized>'
+            return orig_http(handler, header, args)
+        JsonRPC._log_request = log_request
+        JsonRPC._log_response = log_response
+        DynamicRequestHandler._log_debug = log_http
 
     async def component_init(self) -> None:
         self.timer.start(CHECKPOINT)

@@ -875,6 +875,8 @@ button svg { flex-shrink: 0; }
   padding: 8px 10px; resize: vertical; font: inherit; }
 .cost-grid { align-items: end; }
 .cost-table { margin-top: var(--gap); }
+.cost-logo { height: 56px; max-width: 200px; object-fit: contain;
+  background: #fff; border-radius: var(--radius-s); }
 .cost-act { margin-top: var(--gap); }
 .cost-table .cost-n { text-align: right; white-space: nowrap; }
 .cost-sum td { font-weight: 700; }

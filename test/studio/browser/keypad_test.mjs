@@ -362,6 +362,9 @@ for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
       await fill('kg', '1.2');
       await fill('r.margin', '20');
       assert.equal(await page.locator('.cam-warn li').count(), 0);
+      await page.setInputFiles('#cost-logo', new URL(
+        '../../../branding/logo.svg', import.meta.url).pathname);
+      await page.waitForSelector('.cost-logo');
       await u.press('[data-cam=cost-rates]');
       await page.waitForFunction(() => window.fake.rates
         && window.fake.rates.hour === 60);
@@ -375,6 +378,9 @@ for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
       await u.press('[data-cam=cost-save]');
       await page.waitForFunction(() => window.fake.quotes['Z-77']);
       const q = await page.evaluate(() => window.fake.quotes['Z-77']);
+      assert.equal(q.rates.logo, null);     // kept once, with the rates
+      assert.ok(await page.evaluate(() => window.fake.rates.logo.jpeg.length)
+        > 100);
       assert.ok(q.calc.price > 0 && q.calc.price > q.calc.cost);
       const wide = await page.evaluate(() =>
         document.documentElement.scrollWidth - innerWidth);

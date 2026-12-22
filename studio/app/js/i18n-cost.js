@@ -31,8 +31,8 @@ export const COST = {
     + 'margin. Enter the same job number when you start the program and the '
     + 'work log compares the estimate with reality.'],
   cost_material: ['Materiál', 'Material'],
-  cost_material_n: ['{kg} kg, z toho diely {net} kg, odpad {w} %',
-    '{kg} kg, parts {net} kg, waste {w} %'],
+  cost_material_n: ['účtované {a} m² = {kg} kg, z toho diely {net} kg, odpad {w} %',
+    'charged {a} m² = {kg} kg, parts {net} kg, waste {w} %'],
   cost_machine: ['Stroj', 'Machine'],
   cost_machine_n: ['{t} (rez {c}, prejazdy {r}, prepaly {p})',
     '{t} (cutting {c}, travel {r}, piercing {p})'],
@@ -92,6 +92,16 @@ export const COST = {
   cost_f_address: ['Adresa', 'Address'],
   cost_f_ids: ['IČO, DIČ, IČ DPH', 'Company and VAT numbers'],
   cost_f_contact: ['Telefón, e-mail', 'Phone, e-mail'],
+  cost_logo: ['Logo', 'Logo'],
+  cost_logo_add: ['Pridať logo', 'Add a logo'],
+  cost_logo_new: ['Zmeniť logo', 'Change the logo'],
+  cost_logo_rm: ['Odstrániť logo', 'Remove the logo'],
+  cost_logo_bad: ['Obrázok sa nedá načítať.', 'The picture cannot be read.'],
+  cost_local: ['Sadzby, údaje firmy a logo sú uložené iba na tomto stroji. '
+    + 'Sú súčasťou záloh (Nastavenie, Zálohy) a obnovia sa s históriou.',
+  'Rates, company data and the logo are stored on this machine only. They '
+    + 'are part of the backups (Settings, Backups) and are restored with '
+    + 'the work log.'],
   cost_q_none: ['Žiadna uložená kalkulácia. Vytvoríš ju v Príprava → Cena.',
     'No saved quote. Make one in Prepare → Price.'],
   cost_q_hint: ['Skutočnosť sú záznamy s rovnakým číslom zákazky.',

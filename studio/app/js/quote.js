@@ -61,7 +61,8 @@ const size = (q, lang) => dec(q.w, 1, lang).replace(/[.,]0$/, '') + ' × '
 export const symbol = (c) => (c === 'EUR' ? '€' : c);
 
 // q: {job_no, ts, customer, note, material, calc, rates}
-export function quotePdf(q, lang, fonts) {
+// logo: {w, h, jpeg: base64} or nothing
+export function quotePdf(q, lang, fonts, logo) {
   const c = q.calc;
   const r = q.rates;
   const firm = r.firm || {};
@@ -72,11 +73,18 @@ export function quotePdf(q, lang, fonts) {
   const L = 18;
   const R = 192;
   const gray = [0.4, 0.4, 0.4];
-  p.text(L, 26, t('title'), { size: 20, bold: true });
-  p.text(R, 26, q.job_no, { size: 14, bold: true, align: 'right' });
-  p.line(L, 31, R, 31, 0.5);
+  let top = 0;
+  if (logo && logo.jpeg && logo.w > 0 && logo.h > 0) {
+    const k = Math.min(70 / logo.w, 20 / logo.h);
+    p.jpeg(Uint8Array.from(atob(logo.jpeg), (ch) => ch.charCodeAt(0)),
+      logo.w, logo.h, L, 12, logo.w * k, logo.h * k);
+    top = Math.max(0, logo.h * k - 4);
+  }
+  p.text(L, 26 + top, t('title'), { size: 20, bold: true });
+  p.text(R, 26 + top, q.job_no, { size: 14, bold: true, align: 'right' });
+  p.line(L, 31 + top, R, 31 + top, 0.5);
   // two addresses side by side
-  let y = 39;
+  let y = 39 + top;
   const column = (x, head, lines, first) => {
     let v = y;
     if (lines.length) p.text(x, v, head, { size: 8, color: gray });

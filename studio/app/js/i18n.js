@@ -729,9 +729,10 @@ const T = {
     + 'flashed from the interface – only by hand at the machine, after '
     + 'explicit confirmation.'],
   bak_note: ['Záloha = konfig stroja (zip) + databáza rozhrania (materiály, '
-    + 'prístup, história). Ukladá sa do priečinka unimo_backups v konfigu.',
+    + 'prístup) + história práce vrátane sadzieb, údajov firmy, loga a '
+    + 'kalkulácií. Ukladá sa do priečinka unimo_backups v konfigu.',
     'Backup = machine config (zip) + interface database (materials, '
-    + 'access, history). Stored in the unimo_backups config folder.'],
+    + 'access) + work log with the rates, company data, logo and quotes. Stored in the unimo_backups config folder.'],
   bak_create: ['Vytvoriť zálohu', 'Create backup'],
   bak_creating: ['Zálohujem…', 'Backing up…'],
   bak_done: ['Záloha vytvorená', 'Backup created'],

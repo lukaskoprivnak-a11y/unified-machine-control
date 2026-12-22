@@ -23,6 +23,7 @@ export const DEFAULT_RATES = {
   density: {},             // kg/m3 when other than DENSITY
   sheets: {},              // price of a whole sheet: {name: {price, w, h}}
   valid_days: 14,
+  logo: null,              // {w, h, jpeg: base64}, on the machine only
   firm: { name: '', address: '', ids: '', contact: '' },
 };
 export const AREAS = ['strip', 'sheet', 'net'];
@@ -48,6 +49,19 @@ export function density(mat, rates) {
 const num = (v) => Math.max(0, Number(v) || 0);
 export const cents = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
 
+// The part of a closed outline under the line y = top
+function below(poly, top) {
+  const out = [];
+  poly.forEach((b, i) => {
+    const a = poly[(i + poly.length - 1) % poly.length];
+    if ((a[1] <= top) !== (b[1] <= top)) {
+      out.push([a[0] + (b[0] - a[0]) * (top - a[1]) / (b[1] - a[1]), top]);
+    }
+    if (b[1] <= top) out.push(b);
+  });
+  return out;
+}
+
 // What the price is made of, from the layout and its cuts
 export function jobData(placed, cuts, len, sheet, strip) {
   const types = new Map();
@@ -65,14 +79,16 @@ export function jobData(placed, cuts, len, sheet, strip) {
     t.qty += 1;
     types.set(p.src, t);
   });
-  const holes = (sheet.blocks || []).reduce((s, b) => s
-    + Math.abs(G.signedArea(b)), 0);
+  // openings of a used sheet are neither charged nor paid again
+  const open = (top) => (sheet.blocks || []).reduce((s, b) => s
+    + Math.abs(G.signedArea(below(b, top))), 0);
+  const top = Math.min(sheet.h, strip.h);
   return {
     parts: Array.from(types.values()).map(({ name, qty, area, line, w, h }) =>
       ({ name, qty, area, line, w, h })),
     pierces: cuts.length, cut: len.cut, rapid: len.rapid,
-    sheet_area: Math.max(0, sheet.w * sheet.h - holes),
-    strip_area: Math.max(0, sheet.w * Math.min(sheet.h, strip.h)),
+    sheet_area: Math.max(0, sheet.w * sheet.h - open(sheet.h)),
+    strip_area: Math.max(0, sheet.w * top - open(top)),
     sheet_w: sheet.w, sheet_h: sheet.h,
   };
 }
@@ -138,7 +154,7 @@ export function calculate(job, mat, ratesIn, opts) {
   const vat = rates.vat_payer ? cents(price * num(rates.vat) / 100) : 0;
   return { repeat: n, time, seconds: time.total * n, costs, cost, by,
     margin: price - cost, price, vat, total: cents(price + vat), items,
-    missing, kg_net: kgOf(net) * n, kg: kgOf(area) * n,
+    missing, kg_net: kgOf(net) * n, kg: kgOf(area) * n, area: area * n,
     waste: area > 0 ? 1 - net / area : 0,
     pieces: items.reduce((s, q) => s + q.qty, 0),
     cut: job.cut * n, pierces: job.pierces * n, arc: time.arc * n };

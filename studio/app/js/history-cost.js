@@ -64,7 +64,11 @@ export class Quotes {
         await c.api.call('server.studio_history.delete_cost_quotes',
           { job_no: q.job_no });
         await this.load();
-      } else await quoteFile(q, a === 'q-csv' ? 'csv' : 'pdf');
+      } else if (a === 'q-csv') await quoteFile(q, 'csv');
+      else {
+        const r = await c.api.call('server.studio_history.get_cost_rates');
+        await quoteFile(q, 'pdf', r.rates && r.rates.logo);
+      }
     } catch (e) {
       c.toast(t('cost_fail').replace('{err}', e.message));
     }

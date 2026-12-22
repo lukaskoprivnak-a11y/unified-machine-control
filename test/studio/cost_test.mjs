@@ -115,6 +115,34 @@ test('data of the layout: the same parts together, openings not charged',
     assert.equal(j.pierces, 6);
   });
 
+test('a used sheet: only the used strip without the openings', () => {
+  const sq = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  const placed = [{ outer: sq(10, 10, 200, 90), holes: [], src: 0, name: 'p',
+    w: 200, h: 90, rot: 0 }];
+  // one opening half in the strip (Y 0..100), one above it
+  const sheet = { w: 1000, h: 800, blocks: [sq(500, 50, 200, 100),
+    sq(0, 400, 300, 300)] };
+  const j = jobData(placed, [1], { cut: 580, rapid: 0 }, sheet, { h: 100 });
+  assert.equal(j.strip_area, 1000 * 100 - 200 * 50);
+  assert.equal(j.sheet_area, 800000 - 20000 - 90000);
+  const price = (area) => calculate(j, MAT, Object.assign({}, RATES,
+    { area, sheets: { 'S235 10 mm': { price: 100, w: 1000, h: 1000 } } }))
+    .costs.material;
+  near(price('strip'), 9);                          // 0.09 of 1 m2
+  near(price('net'), 1.8);
+  near(price('sheet'), 69);
+});
+
+test('no company data, logo or prices are built in', () => {
+  const r = withDefaults(null);
+  assert.deepEqual(Object.values(r.firm), ['', '', '', '']);
+  assert.equal(r.logo, null);
+  for (const k of ['hour', 'setup', 'pierce', 'arc_min', 'margin']) {
+    assert.equal(r[k], 0, k);
+  }
+  assert.deepEqual([r.kg, r.sheets], [{}, {}]);
+});
+
 const quote = (over) => {
   const rates = withDefaults(RATES);
   return Object.assign({ job_no: 'Z-2026/014', ts: 1798000000,
@@ -177,6 +205,14 @@ test('PDF: valid structure and fonts with every Slovak letter', () => {
       .padStart(4, '0');
     assert.ok(new RegExp('<' + hex + '>', 'i').test(one), ch);
   }
+  // with a logo: the picture is in the file as it is
+  const jpeg = Buffer.from([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]);
+  const l = Buffer.from(quotePdf(quote(), 'sk', fonts(), { w: 400, h: 100,
+    jpeg: jpeg.toString('base64') })).toString('latin1');
+  assert.ok(/\/Width 400\/Height 100/.test(l) && /\/I1 Do/.test(l));
+  assert.ok(l.includes(jpeg.toString('latin1')));
+  const ref = Number(l.match(/\/I1 (\d+) 0 R/)[1]);
+  assert.ok(l.includes('\n' + ref + ' 0 obj\n<</Type/XObject'));
   // many parts: more pages
   const items = Array.from({ length: 90 }, (x, i) => Object.assign({},
     quote().calc.items[0], { name: 'diel ' + i }));

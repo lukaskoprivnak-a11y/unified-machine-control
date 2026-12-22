@@ -243,6 +243,24 @@ class Db(unittest.TestCase):
             self.assertIsNone(db.rates())
             db.save_quote({'job_no': 'Z-2', 'calc': {}}, '', 1.)
 
+    def test_rates_and_quotes_stay_out_of_a_verbose_log(self):
+        for n in ('server.studio_history.post_cost_rates',
+                  'server.studio_history.get_cost_quotes',
+                  '/server/studio_history/cost_rates',
+                  'server.studio_access.login'):
+            self.assertTrue(H.is_private_call(n), n)
+        for n in ('server.studio_history.runs', 'printer.info', None):
+            self.assertFalse(H.is_private_call(n), n)
+        req = {'method': 'server.studio_history.post_cost_rates', 'id': 1,
+               'params': {'rates': {'hour': 77}}}
+        self.assertNotIn('77', str(H.private_request(req)))
+        self.assertEqual(req['params']['rates']['hour'], 77)   # a copy
+        for r in ({'rates': {'hour': 77}}, {'quotes': [77]}, {'token': 77}):
+            self.assertNotIn('77', str(H.private_response(
+                {'id': 1, 'result': r})))
+        plain = {'id': 1, 'result': {'runs': [77]}}
+        self.assertIs(H.private_response(plain), plain)
+
     def test_summaries(self):
         db = H.HistoryDB(':memory:')
         day = 1_800_000_000.

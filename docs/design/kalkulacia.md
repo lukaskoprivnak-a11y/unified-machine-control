@@ -17,6 +17,10 @@ porovná so skutočnosťou.
 Účtovaná plocha: použitý pás plechu (predvolené), celý plech, alebo iba
 plocha dielov. Odpad je v prvých dvoch prípadoch zaplatený.
 
+**Zvyšok plechu:** pri použitom páse sa účtuje iba pás, ktorý zákazka zo
+zvyšku minie, bez otvorov po starších dieloch. „Celý plech“ znamená celý
+zvyšok, tiež bez otvorov. Nevyužitá časť sa pri použitom páse neúčtuje.
+
 Na diely sa materiál delí podľa plochy, ostatné náklady podľa dĺžky rezu.
 Zaokrúhľuje sa cena za kus; súčet ponuky je súčet riadkov, takže sedí na cent.
 
@@ -32,13 +36,21 @@ Zaokrúhľuje sa cena za kus; súčet ponuky je súčet riadkov, takže sedí na
   obnova ich zahŕňa a porovnanie so záznamami je jeden dotaz.
 - **Jedna kalkulácia na číslo zákazky**, prepísanie sa potvrdzuje. Kalkulácia
   si nesie kópiu sadzieb, neskoršia zmena sadzieb ju nezmení.
+- **Sadzby, údaje firmy a logo sú iba na stroji** (tabuľka `cost_rates`). Kód
+  neobsahuje žiadne predvolené údaje firmy a `.gitignore` vynecháva
+  `*.sqlite3`. Moonraker pri podrobnom logovaní (`-v`) zapisuje celé
+  požiadavky aj odpovede; `studio_history` preto pri volaniach `cost_*` nahradí
+  obsah značkou `<sanitized>` a audit zapíše iba to, že zmena nastala. Overené
+  na skutočnom Moonrakeri cez HTTP aj WebSocket.
+- **Logo** sa zmenší v prehliadači a uloží ako JPEG k sadzbám. Uložená
+  kalkulácia ho nenesie, PDF z Histórie použije aktuálne logo.
 - **V PDF a CSV nie sú náklady, sadzby ani marža.**
 - **PDF píše vlastný modul** (`pdf.js`), bez knižnice a internetu. Alternatíva
   bola tlač z prehliadača; na iPade a v kiosku nedáva rovnaký výsledok.
 
 ## Porovnanie so skutočnosťou
 Sčítajú sa ukončené záznamy s rovnakým číslom zákazky (aj prerušené; ukážkové
-nie). Čas, prepaly, dĺžka rezu a spotrebný materiál sú zo záznamov, materiál a
+nie). Kusy sa rátajú iba z dokončených. Čas, prepaly, dĺžka rezu a spotrebný materiál sú zo záznamov, materiál a
 príprava z odhadu, sadzby z uloženej kalkulácie.
 
 ## Písma v PDF

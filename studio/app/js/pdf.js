@@ -77,7 +77,16 @@ export class Pdf {
     this.fonts = [new Font(fonts.regular), new Font(fonts.bold)];
     this.info = info || {};
     this.pages = [];
+    this.images = [];
     this.newPage();
+  }
+
+  // A JPEG (RGB) of pw x ph pixels into the box w x h mm
+  jpeg(bytes, pw, ph, x, y, w, h) {
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error('no JPEG');
+    this.images.push({ bytes, pw, ph });
+    this.out.push('q ' + [w * MM, 0, 0, h * MM, x * MM, (H - y - h) * MM]
+      .map(f2).join(' ') + ' cm /I' + this.images.length + ' Do Q');
   }
 
   newPage() {
@@ -202,14 +211,20 @@ export class Pdf {
         + '1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n'
         + blocks.join('\n') + '\nendcmap\nend\nend');
     });
+    const img = first + this.pages.length * 2;
+    const xobj = this.images.length ? '/XObject<<' + this.images.map((_, i) =>
+      '/I' + (i + 1) + ' ' + (img + i) + ' 0 R').join('') + '>>' : '';
     this.pages.forEach((ops, i) => {
       const n = first + i * 2;
       obj(n, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 ' + f2(W * MM) + ' '
-        + f2(H * MM) + ']/Resources<</Font<</F1 4 0 R/F2 9 0 R>>>>/Contents '
+        + f2(H * MM) + ']/Resources<</Font<</F1 4 0 R/F2 9 0 R>>' + xobj + '>>/Contents '
         + (n + 1) + ' 0 R>>');
       obj(n + 1, '', ops.join('\n') || ' ');
     });
-    const count = first + this.pages.length * 2;
+    this.images.forEach((m, i) => obj(img + i, '/Type/XObject/Subtype/Image'
+      + '/Width ' + m.pw + '/Height ' + m.ph + '/ColorSpace/DeviceRGB'
+      + '/BitsPerComponent 8/Filter/DCTDecode', m.bytes));
+    const count = img + this.images.length;
     const xref = size;
     put('xref\n0 ' + count + '\n0000000000 65535 f \n');
     for (let n = 1; n < count; n++) {

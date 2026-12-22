@@ -145,8 +145,9 @@ export const HIST = {
   bak_with_hist: ['s históriou práce', 'with work log'],
   bak_restore_hist: ['Obnoviť históriu', 'Restore work log'],
   bak_confirm_restore_hist: ['Obnoviť históriu práce zo zálohy? Terajšie '
-    + 'záznamy sa nahradia zálohou.', 'Restore the work log from the '
-    + 'backup? The current records are replaced by the backup.'],
+    + 'záznamy, sadzby a kalkulácie sa nahradia zálohou.', 'Restore the work log from the '
+    + 'backup? The current records, rates and quotes are '
+    + 'replaced by the backup.'],
   bak_hist_restored: ['História obnovená, záznamov: {n}',
     'Work log restored, records: {n}'],
 };

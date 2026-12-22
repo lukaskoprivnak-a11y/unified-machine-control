@@ -39,7 +39,7 @@ export function saveBlob(data, name, type) {
 }
 
 // The files of a quote; used here and in the work log
-export async function quoteFile(q, kind) {
+export async function quoteFile(q, kind, logo) {
   const name = 'ponuka-' + String(q.job_no).replace(/[^\w.-]+/g, '_');
   if (kind === 'csv') {
     saveBlob(quoteCsv(q, q.lang), name + '.csv', 'text/csv;charset=utf-8');
@@ -50,8 +50,33 @@ export async function quoteFile(q, kind) {
     if (!r.ok) throw new Error('font ' + r.status);
     return r.arrayBuffer();
   }));
-  saveBlob(quotePdf(q, q.lang, { regular, bold }), name + '.pdf',
+  saveBlob(quotePdf(q, q.lang, { regular, bold }, logo), name + '.pdf',
     'application/pdf');
+}
+
+// Any picture the browser can show as a small JPEG on white
+export async function makeLogo(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = new Image();
+    await new Promise((ok, bad) => {
+      im.onload = ok;
+      im.onerror = () => bad(new Error(t('cost_logo_bad')));
+      im.src = url;
+    });
+    const w0 = im.naturalWidth || 800;
+    const h0 = im.naturalHeight || 300;
+    const k = Math.min(1, 800 / w0, 400 / h0);
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(w0 * k));
+    cv.height = Math.max(1, Math.round(h0 * k));
+    const g = cv.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, cv.width, cv.height);
+    g.drawImage(im, 0, 0, cv.width, cv.height);
+    return { w: cv.width, h: cv.height,
+      jpeg: cv.toDataURL('image/jpeg', 0.9).split(',')[1] };
+  } finally { URL.revokeObjectURL(url); }
 }
 
 export class Cost {
@@ -117,10 +142,23 @@ export class Cost {
     return { job_no: F.job_no.trim(), customer: F.customer.trim(),
       note: F.note.trim(), lang: F.lang, ts: Math.round(Date.now() / 1000),
       material: r.mat.name, thickness: Number(r.mat.thickness) || 0,
-      rates: this.draft, calc: r.calc };
+      // the logo is kept once, with the rates
+      rates: Object.assign({}, this.draft, { logo: null }), calc: r.calc };
+  }
+
+  async pickLogo(el) {
+    const file = el.files[0];
+    el.value = '';
+    if (!file) return;
+    try {
+      const logo = await makeLogo(file);
+      if (this.draft) this.draft.logo = logo;
+    } catch (e) { this.p.ctx.toast(f('cost_fail', { err: e.message })); }
+    this.p.render();
   }
 
   change(k, el) {
+    if (k === 'logo') { this.pickLogo(el); return; }
     const v = el.type === 'checkbox' ? el.checked : el.value;
     const pos = Math.max(0, Number(v) || 0);
     if (k in this.form) {
@@ -151,13 +189,16 @@ export class Cost {
     const c = this.p.ctx;
     this.busy = true;
     try {
-      if (a === 'cost-rates') await this.saveRates();
+      if (a === 'cost-logo') document.getElementById('cost-logo').click();
+      else if (a === 'cost-logo-rm') this.draft.logo = null;
+      else if (a === 'cost-rates') await this.saveRates();
       else {
         const q = this.quote();
         if (!q) return;
         if (!q.job_no) { c.toast(t('cost_need_job')); return; }
         if (a === 'cost-save') await this.save(q);
-        else await quoteFile(q, a === 'cost-csv' ? 'csv' : 'pdf');
+        else await quoteFile(q, a === 'cost-csv' ? 'csv' : 'pdf',
+          this.draft.logo);
       }
     } catch (e) {
       c.toast(f('cost_fail', { err: e.message }));
@@ -250,7 +291,8 @@ export class Cost {
       : '';
     return warn + '<div class="hist-scroll"><table class="cam-table '
       + 'cost-table">'
-      + row(t('cost_material'), f('cost_material_n', { kg: dec(c.kg, 1, 'sk'),
+      + row(t('cost_material'), f('cost_material_n', {
+        a: dec(c.area / 1e6, 3, 'sk'), kg: dec(c.kg, 1, 'sk'),
         net: dec(c.kg_net, 1, 'sk'), w: dec(c.waste * 100, 0, 'sk') }),
       c.costs.material)
       + row(t('cost_machine'), f('cost_machine_n', { t: hms(c.seconds),
@@ -310,6 +352,15 @@ export class Cost {
       + '<h4>' + e(t('cost_firm')) + '</h4><div class="cam-grid cost-grid">'
       + ['name', 'address', 'ids', 'contact'].map((k) => this.txt('firm.' + k,
         t('cost_f_' + k), d.firm[k], 200)).join('') + '</div>'
+      + '<input id="cost-logo" type="file" accept="image/*" hidden '
+      + 'data-k="cost:logo"><div class="seg cost-act">'
+      + (d.logo ? '<img class="cost-logo" alt="' + e(t('cost_logo'))
+        + '" src="data:image/jpeg;base64,' + e(d.logo.jpeg) + '">' : '')
+      + '<button class="b-dim" data-cam="cost-logo">'
+      + e(t(d.logo ? 'cost_logo_new' : 'cost_logo_add')) + '</button>'
+      + (d.logo ? '<button class="b-dim" data-cam="cost-logo-rm">'
+        + e(t('cost_logo_rm')) + '</button>' : '') + '</div><p class="muted">'
+      + e(t('cost_local')) + '</p>'
       + '<div class="seg"><button class="b-accent" data-cam="cost-rates"'
       + (this.dirty() ? '' : ' disabled') + '>' + e(t('cost_rates_save'))
       + '</button></div>';

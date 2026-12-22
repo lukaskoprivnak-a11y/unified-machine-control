@@ -6,3 +6,7 @@ out
 klippy/.version
 out-manta
 .config-manta
+# data of a machine (work log, rates, company data) never belong here
+*.sqlite3
+*.sqlite3-*
+*.history.sqlite3
