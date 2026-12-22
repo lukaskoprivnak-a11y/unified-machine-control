@@ -531,10 +531,20 @@ function roleChipClick() {
   askLogin($('hdr-role'), t('pin_enter'));
 }
 
+// The connection is gone because the user restarts, switches off or
+// updates the system: no warning, only what happens
+function expectedOffline() {
+  if (api.connected) return '';
+  return (power && power.offlineText())
+    || (updates && updates.updating() ? t('upd_banner') : '');
+}
+
 // Why the machine cannot be operated right now, in plain words: the
 // server of this panel, the core / bridge behind it, or the board
 function linkProblem() {
   if (!api.connected) {
+    const known = expectedOffline();
+    if (known) return known;
     const ago = api.offlineSince ? Math.round((Date.now()
       - api.offlineSince) / 1000) : 0;
     return t('conn_server_down').replace('{host}', location.host)
@@ -573,7 +583,8 @@ function renderAlarm(state) {
   const wh = api.status.webhooks || {};
   const alarm = $('alarm');
   const link = linkProblem();
-  $('btn-alarm-retry').hidden = !!api.connected;
+  const known = expectedOffline();
+  $('btn-alarm-retry').hidden = !!api.connected || !!known;
   const hi = homingInfo();
   const why = hi && hi.block ? homeBlockedText(hi.block) : '';
   $('btn-alarm-home').disabled = !!why;
@@ -581,7 +592,7 @@ function renderAlarm(state) {
   $('btn-alarm-setpos').hidden = true;
   if (link) {
     alarm.hidden = false;
-    alarm.className = 'alarm offline';
+    alarm.className = known ? 'alarm offline expected' : 'alarm offline';
     $('alarm-text').textContent = link;
     $('btn-alarm-restart').hidden = true;
     $('btn-alarm-home').hidden = true;
@@ -698,7 +709,9 @@ function selectFile(path) {
 // Advice for an error text of the core
 function hintFor(msg) {
   const m = String(msg || '');
-  if (/Arc OK|arc/i.test(m)) return t('hint_arc');
+  if (/Arc OK|arc/i.test(m)) {
+    return t('hint_arc') + (api.status.sim_io ? t('hint_arc_sim') : '');
+  }
   if (/out of range|outside machine limits|limit/i.test(m)) {
     return t('hint_limits');
   }
@@ -2098,6 +2111,7 @@ const ctx = { api, esc, setHtml, fmtTime, toUnits, fmtLen, positions, ready,
   jobRunning, selectFile, confirmBox, openKeypad, log, need,
   toast: (m) => showToast(m), unitName: () => settings.get('units') };
 power = new PowerMenu(ctx);
+api.addEventListener('power', (ev) => power.going(ev.detail));
 resume = new ResumePanel(Object.assign({}, ctx, {
   preview: { setMarks: (m) => preview.setMarks(m) },
   showFile: (rel) => { if (ui.file !== rel) selectFile(rel); },

@@ -412,3 +412,69 @@ for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
       assert.deepEqual(errors, []);
     });
 }
+
+const PC = SCREENS[4];
+const banner = (u) => u.page.textContent('#alarm-text');
+
+test('connection lost: general text, no VM and no tablet', async () => {
+  const u = await open(PC, {});
+  await u.page.evaluate(() => window.fake.drop());
+  await u.page.waitForTimeout(300);
+  const text = await banner(u);
+  assert.match(text, /na tej istej sieti a je riadiaca jednotka stroja zapnutá/);
+  assert.doesNotMatch(text, /VM|tablet/i);
+  assert.equal(await u.page.isVisible('#btn-alarm-retry'), true);
+  await u.close();
+});
+
+for (const from of ['this panel', 'another panel']) {
+  test('restart from ' + from + ': no connection warning', async () => {
+    const u = await open(PC, { admin: true });
+    if (from === 'this panel') {
+      await u.press('#hdr-power');
+      await u.press('.power-modal [data-a=reboot]');
+      await u.press('.modal-back [data-a="1"]');
+    } else {
+      await u.page.evaluate(() => window.fake.notify(
+        'notify_studio_power_going', [{ action: 'reboot' }]));
+    }
+    await u.page.waitForSelector('.power-screen');
+    await u.page.evaluate(() => window.fake.drop());
+    await u.page.waitForTimeout(300);
+    assert.equal(await banner(u), 'Systém sa reštartuje…');
+    assert.match(await u.page.textContent('.power-screen h3'),
+                 /Systém sa reštartuje/);
+    assert.equal(await u.page.isVisible('#btn-alarm-retry'), false);
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
+}
+
+test('update: the tap is answered at once, steps are Slovak', async () => {
+  const u = await open(PC, { admin: true });
+  await u.page.evaluate(() => { window.fake.slow = {
+    'server.files.zip': 1500 }; });
+  await u.tab('settings');
+  await u.press('#settings-menu [data-sec=updates]');
+  await u.press('[data-act=upd-uni-start]');
+  await u.press('.modal-back [data-a="1"]');
+  await u.page.waitForTimeout(200);
+  // the backup still runs: the message is there, the button is gone
+  assert.match(await u.page.textContent('.upd-prog'),
+               /Pripravujem aktualizáciu…/);
+  assert.equal(await u.page.locator('[data-act=upd-uni-start]').count(), 0);
+  assert.equal(await u.page.isDisabled('[data-act=upd-uni-check]'), true);
+  await u.page.waitForFunction(() => window.fake.run);
+  await u.page.evaluate(() => { window.fake.run.percent = 70;
+    window.fake.run.phase = 'Webové rozhranie || Web interface'; });
+  await u.page.waitForFunction(() => /70 % *Webové rozhranie/.test(
+    document.querySelector('.upd-pct').textContent));
+  assert.doesNotMatch(await u.page.textContent('.upd-prog'), /Web interface/);
+  await u.page.evaluate(() => window.fake.drop());
+  await u.page.waitForTimeout(300);
+  assert.match(await banner(u), /Unimo sa aktualizuje/);
+  assert.equal(await u.page.evaluate(() => window.fake.calls.filter((c) =>
+    c[0] === 'server.unimo_update.start').length), 1);
+  assert.deepEqual(u.errors, []);
+  await u.close();
+});

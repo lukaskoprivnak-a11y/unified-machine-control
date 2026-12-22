@@ -4,6 +4,7 @@
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -38,6 +39,28 @@ class UpdateNoSudo(unittest.TestCase):
                            capture_output=True, text=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-1000:])
         self.assertIn('ALL OK', r.stdout)
+
+    def phase(self, heading):
+        r = subprocess.run(['bash', '-c', '. "$1"; phase_text "$2"', '-',
+                            os.path.join(ROOT, 'scripts', 'update-phases.sh'),
+                            heading], capture_output=True, text=True)
+        return r.stdout.strip()
+
+    @unittest.skipUnless(shutil.which('bash'), 'needs bash')
+    def test_every_step_of_an_update_has_a_slovak_name(self):
+        with open(os.path.join(ROOT, 'scripts', 'install-unimo.sh'),
+                  encoding='utf-8') as f:
+            heads = re.findall(r'^\s*say "([^"]+)"', f.read(), re.M)
+        # steps of a manual installation only
+        manual = ('CM4', 'Fixed address', 'Firmware for')
+        heads = [h for h in heads if not h.startswith(manual)]
+        self.assertGreater(len(heads), 9)
+        for h in heads:
+            sk, sep, en = self.phase(h).partition(' || ')
+            self.assertTrue(sep and sk and en, h)
+            self.assertNotIn('nginx', sk + en)
+        self.assertEqual(self.phase('Web interface (nginx)'),
+                         'Webové rozhranie || Web interface')
 
 
 if __name__ == '__main__':
