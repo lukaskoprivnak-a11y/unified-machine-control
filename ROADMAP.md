@@ -67,3 +67,7 @@ Nič z toho sa nevydáva ako stabilné bez LuKovho „schvaľujem“.
 - [x] Všeobecná hláška pri strate spojenia, bez zmienky o VM.
 - [x] „Pripravujem aktualizáciu…“ hneď po ťuknutí, kroky aktualizácie po slovensky.
 - [x] „Systém sa vypína / reštartuje…“ namiesto varovania o strate spojenia, na všetkých paneloch.
+- [x] Prihlásenie (Operátor alebo Správca) na všetko, čo hýbe strojom alebo zapaľuje horák, kontroluje server; E-STOP, STOP a Pozastaviť vždy bez prihlásenia; čakanie po nesprávnych PIN-och.
+- [x] Hlásenia: krížik sa dá ťuknúť, chyba ostane do zavretia a iba raz, bežné hlásenie zmizne samo.
+- [x] Sondovanie: chyby po slovensky, bez sondy alebo s neovereným vstupom sa nespustí, overenie vstupu rukou v Sondovaní.
+- [x] iPad na výšku: ŠTART, POZASTAVIŤ a STOP v plnej veľkosti.

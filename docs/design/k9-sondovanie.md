@@ -36,6 +36,21 @@ max_speed: 1200           # [mm/min] najvyšší povolený F pri sondovaní
 sonduje dole najviac po strojovú Z0, v mieste dotyku nastaví G92 Z na
 `z_offset` (zdvih plávajúcej hlavy) a prejde na výšku prepálenia.
 
+## Overenie vstupu (v0.4.1)
+
+Pred prvým sondovaním treba vstup raz overiť rukou, stroj pri tom stojí:
+rozopnutý → stlačený → rozopnutý (Studio: Sondovanie → Overiť vstup, alebo
+trikrát `QUERY_CNC_PROBE VERIFY=1`). Odpojený alebo obrátený snímač by
+inak nechal hlavu naraziť do plechu. Bez overenia sa nespustí G38.x,
+dotyk, mapa plechu ani cyklus prepálenia s dotykom.
+
+- Výsledok je v `cnc_probe_input.json` vedľa konfigurácie, spolu s pinom.
+  Po zmene pinu sa overuje znova.
+- Počas behu programu sa vstup neoveruje.
+- Chyby sú „slovensky || anglicky“ (`cnc_text.py`), pôvodný text je
+  v Konzole.
+- Nie je to bezpečnostná funkcia, overí iba stav pri poslednej kontrole.
+
 ## Rozhodnutia
 
 - **Zastavenie robí MCU**, rovnaký mechanizmus ako homing (`HomingMove`,

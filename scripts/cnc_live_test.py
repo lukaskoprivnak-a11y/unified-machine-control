@@ -14,9 +14,12 @@ import argparse, json, math, os, sys, threading, time, uuid
 import urllib.error, urllib.parse, urllib.request
 
 BASE = 'http://localhost:7125'
+TOKEN = None                 # login of the Studio (--pin)
 
 def api(method, path, params=None, body=None, headers=None):
     url = BASE + path
+    if TOKEN:
+        params = dict(params or {}, studio_token=TOKEN)
     if params:
         url += '?' + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, data=body, method=method,
@@ -1056,16 +1059,22 @@ TESTS = {'coords': test_coords,
          'stop_while_held': test_stop_while_held}
 
 def main():
-    global BASE
+    global BASE, TOKEN
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--url', default=BASE)
+    ap.add_argument('--pin', help='PIN of the Studio, once users exist')
     ap.add_argument('--horizon', type=float, default=None,
                     help='commit horizon to set before the tests')
     ap.add_argument('tests', nargs='*', default=sorted(TESTS))
     args = ap.parse_args()
     BASE = args.url
+    if args.pin:
+        TOKEN = api('POST', '/server/studio_access/login',
+                    {'pin': args.pin})['token']
     check_ready()
     gcode('G28')
+    if 'cnc_probe' in api('GET', '/printer/objects/list')['objects']:
+        verify_probe()
     if args.horizon is not None:
         gcode('CNC_HORIZON HORIZON=%.3f' % (args.horizon,))
     ok = True
