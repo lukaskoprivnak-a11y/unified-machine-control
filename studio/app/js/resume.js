@@ -15,6 +15,13 @@ const $ = (id) => document.getElementById(id);
 const REASONS = ['paused', 'held', 'stopped', 'estop', 'error',
   'interrupted', 'running'];
 
+// Name of a program for the operator: the continuation keeps the name of the
+// interrupted program (the server writes _resume/<name>_resume.gcode)
+export function programName(path) {
+  const m = /^_resume\/(.+)_resume(\.\w+)$/.exec(String(path || ''));
+  return m ? m[1] + ' (' + t('pr_resumed') + ')' : String(path || '');
+}
+
 // Why the program is not running: pause reasons of the torch first
 export function reasonText(rec) {
   if (!rec) return '';
@@ -133,7 +140,7 @@ export class ResumePanel {
     let h = '<div class="modal rs-modal" role="dialog" aria-modal="true">'
       + '<h3>' + c.esc(t('rs_title')) + '</h3>'
       + '<div class="rs-info"><div><span class="muted">' + c.esc(t('rs_file'))
-      + '</span> <b>' + c.esc(st.file_rel || rec.file || '') + '</b> · '
+      + '</span> <b>' + c.esc(programName(st.file_rel || rec.file)) + '</b> · '
       + c.esc(t('rs_at_line').replace('{n}', st.line).replace('{m}', st.lines))
       + '</div><div><span class="muted">' + c.esc(t('rs_why')) + '</span> <b>'
       + c.esc(reasonText(rec)) + '</b> · <span class="muted">'
@@ -179,7 +186,8 @@ export class ResumePanel {
         + c.esc(t(p.torch ? 'rs_relight'
           : p.torch_later ? 'rs_light_cut' : 'rs_no_relight')) + ' · '
         + c.esc(t('rs_lines')) + ' ' + p.lines + '<br><span class="muted">'
-        + c.esc(t('rs_file_out')) + ': ' + c.esc(p.file) + '</span>'
+        + c.esc(t('rs_file_out')) + ': ' + c.esc(programName(p.file))
+        + '</span>'
         + p.warnings.map((x) => '<p class="acc-warn">'
           + c.esc(this.warnText(x)) + '</p>').join('') + '</div>';
     }

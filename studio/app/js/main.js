@@ -9,6 +9,8 @@ import { splitLines } from './console-input.js';
 import { t, applyTo, loc } from './i18n.js';
 import { parse, lineAt, segAt, setTiming, segDone } from './gcode.js';
 import { machineParams, toolParams, timeLeft } from './job-time.js';
+import { atPierce, isEstop, phaseKey, plainReason, standsStill }
+  from './torch-state.js';
 import { Preview } from './preview.js';
 import { Files } from './files.js';
 import { Probe } from './probe.js';
@@ -24,10 +26,11 @@ import { SheetMap } from './sheetmap.js';
 import { PrinterPanel } from './printer.js';
 import { MillPanel } from './mill.js';
 import { PowerMenu } from './power.js';
-import { ResumePanel } from './resume.js';
+import { ResumePanel, programName } from './resume.js';
 import { SetupWizard } from './setup.js';
 import { Boot } from './boot.js';
 import { bindEstop, StopDialog } from './stop.js';
+import { StartCheck } from './start-check.js';
 import { initKiosk } from './kiosk.js';
 
 const AXES = ['X', 'Y', 'Z'];
@@ -154,7 +157,35 @@ function ready() {
 // STOP of a program: holds the machine, then asks
 const stopDialog = new StopDialog(api, { esc, cnc: () => isCnc(),
   plasma: () => machineType() === 'plasma', send: (s) => send(s),
-  mayAct: () => access.mayAct(), askLogin: () => loginOnly() });
+  mayAct: () => access.mayAct(), askLogin: () => loginOnly(),
+  goOn: () => goOn() });
+
+// Material and simulated sheet before a start or a resume
+const startCheck = new StartCheck({ api, esc, type: () => machineType(),
+  len: (mm) => (settings.get('units') === 'in'
+    ? Number(toUnits(mm).toFixed(3)) + ' in' : Number(mm.toFixed(2)) + ' mm'),
+  speed: (v) => Math.round(toUnits(v))
+    + (settings.get('units') === 'in' ? ' in/min' : ' mm/min'),
+  materials: () => materials.list().map((m) => m.name).filter(Boolean),
+  applyMaterial: (name) => useMaterial(name), toast: (x) => showError(x) });
+
+// Sets a material and waits until the core reports it
+async function useMaterial(name) {
+  if (!await materials.applyByName(name)) return false;
+  const want = name.replace(/"/g, "'").slice(0, 64);
+  for (let i = 0; i < 20; i += 1) {
+    if ((api.status[api.toolName()] || {}).material === want) return true;
+    await new Promise((ok) => { setTimeout(ok, 100); });
+  }
+  return false;
+}
+
+// Resume of the held program
+async function goOn() {
+  if (!await startCheck.resume()) return;
+  stopDialog.close();
+  send(isCnc() ? 'CNC_RESUME' : 'RESUME');
+}
 
 function send(script) {
   return api.gcode(script).catch(() => {});
@@ -329,7 +360,8 @@ function machineState() {
   const cm = st.cnc_motion || {};
   if (!api.connected) return 'offline';
   if (wh.state === 'shutdown' || wh.state === 'error') {
-    return cs.state === 'estop' ? 'estop' : 'alarm';
+    return cs.state === 'estop' || isEstop(wh.state_message)
+      ? 'estop' : 'alarm';
   }
   if (wh.state !== 'ready') return 'startup';
   if (cs.state === 'needs_homing') return 'needs_homing';
@@ -567,6 +599,15 @@ function accessChanged() {
   if (workLog) workLog.quotes.accessChanged();
 }
 
+// Only the icon is visible in a narrow window: say what the tap does
+async function logoutChip() {
+  const long = $('hdr-role').querySelector('.rc-long');
+  if (long && !long.offsetWidth
+      && !await confirmBox(roleChipText() + '?')) return;
+  await access.logout();
+  showToast(t('logged_out'));
+}
+
 function roleChipClick() {
   if (!api.connected) {
     showToast(t('conn_server_short'));
@@ -578,7 +619,7 @@ function roleChipClick() {
   }
   if (!access.installed) return;
   if (access.loggedIn()) {
-    access.logout().then(() => showToast(t('logged_out')));
+    logoutChip();
     return;
   }
   askLogin($('hdr-role'), t('pin_enter'));
@@ -643,17 +684,27 @@ function renderAlarm(state) {
   $('btn-alarm-home').disabled = !!why;
   $('btn-alarm-home').title = why;
   $('btn-alarm-setpos').hidden = true;
+  const steps = $('alarm-steps');
+  steps.hidden = true;
   if (link) {
     alarm.hidden = false;
     alarm.className = known ? 'alarm offline expected' : 'alarm offline';
     $('alarm-text').textContent = link;
     $('btn-alarm-restart').hidden = true;
     $('btn-alarm-home').hidden = true;
-  } else if (state === 'estop' || state === 'alarm') {
+  } else if (state === 'estop') {
+    alarm.hidden = false;
+    alarm.className = 'alarm estop-on';
+    $('alarm-text').textContent = t(machineType() === 'plasma'
+      ? 'estop_text' : 'estop_text_any');
+    steps.hidden = false;
+    $('btn-alarm-restart').hidden = false;
+    $('btn-alarm-home').hidden = true;
+  } else if (state === 'alarm') {
     alarm.hidden = false;
     alarm.className = 'alarm';
-    $('alarm-text').textContent = t('st_' + state) + ': ' + (cs.reason
-      || (wh.state_message || '').split('\n')[0]);
+    $('alarm-text').textContent = t('st_alarm') + ': ' + plainReason(cs.reason
+      || (wh.state_message || '').split('\n')[0], t);
     $('btn-alarm-restart').hidden = false;
     $('btn-alarm-home').hidden = true;
   } else if (state === 'needs_homing') {
@@ -796,6 +847,7 @@ function hintFor(msg) {
 
 function showJobMsg(cls, title, text, hint) {
   const box = $('pv-msg');
+  $('pv-msgs').classList.toggle('float', cls !== 'bad');
   ui.msgKey = title + '|' + (text || '');
   if (cls === 'bad' && ui.closedMsg === ui.msgKey) {
     box.hidden = true;
@@ -803,11 +855,27 @@ function showJobMsg(cls, title, text, hint) {
   }
   ui.closedMsg = null;
   box.hidden = false;
-  box.className = 'pv-msg ' + cls;
+  if (ui.msgOpen !== ui.msgKey) ui.msgOpen = null;
+  box.className = 'pv-msg ' + cls + (ui.msgOpen ? ' open' : '');
+  $('pv-msg-more').setAttribute('aria-expanded', String(!!ui.msgOpen));
   $('pv-msg-title').textContent = title;
   $('pv-msg-text').textContent = text || '';
   $('pv-msg-hint').textContent = hint || '';
   $('pv-msg-close').hidden = cls !== 'bad';
+}
+
+function hideJobMsg() {
+  $('pv-msg').hidden = true;
+  $('pv-msgs').classList.remove('float');
+}
+
+// Removes the note with the text of a message that is shown elsewhere
+function dropNote(message) {
+  const text = loc(message).trim();
+  if (!text) return;
+  document.querySelectorAll('.toast-err').forEach((x) => {
+    if (x.firstChild.textContent.endsWith(text)) x.remove();
+  });
 }
 
 // Never a silent stop: what the machine is waiting for, or why it stopped
@@ -820,8 +888,10 @@ function renderJobMsg(state) {
   if (err) {
     showJobMsg('bad', err.title, err.text, hintFor(err.text));
   } else if (ps.state === 'error' && ps.filename === ui.dismissedErr) {
-    $('pv-msg').hidden = true;
+    hideJobMsg();
   } else if (ps.state === 'error') {
+    // the same text is not shown a second time
+    dropNote(ps.message);
     showJobMsg('bad', t('msg_job_err'), loc(ps.message || tl.last_error),
                hintFor(ps.message || tl.last_error));
   } else if (ok() && tl.pause_reason === 'no_arc') {
@@ -842,12 +912,25 @@ function renderJobMsg(state) {
   } else if (state === 'held' || state === 'hold') {
     showJobMsg('warn', t('msg_held'), t('msg_held_t'), '');
   } else {
-    $('pv-msg').hidden = true;
+    hideJobMsg();
     ui.closedMsg = null;             // over: the next one shows again
   }
 }
 
+// A new start or a resume, from this panel or elsewhere: the errors of the
+// last run stay in the history only
+function clearOldErrors() {
+  ui.jobError = null;
+  ui.dismissedErr = null;
+  document.querySelectorAll('.toast-err').forEach((x) => x.remove());
+}
+
 function renderJob(state) {
+  const js = (api.status.print_stats || {}).state;
+  if (js === 'printing' && ui.jobWas !== undefined && ui.jobWas !== js) {
+    clearOldErrors();
+  }
+  if (js) ui.jobWas = js;
   renderJobMsg(state);
   const st = api.status;
   const ps = st.print_stats || {};
@@ -864,7 +947,7 @@ function renderJob(state) {
       setTiming(prog, tm.machine, tm.tool);
     }
   }
-  $('pv-file').textContent = file || t('no_file');
+  $('pv-file').textContent = programName(file) || t('no_file');
   const info = [];
   if (prog) {
     info.push(prog.parts.length + ' ' + t('parts_count'));
@@ -890,7 +973,7 @@ function renderJob(state) {
   if (prog && cur >= 0 && prog.totalTime > 0) {
     // the pierce cycle runs before the next cut: count its time down
     const cy = (st[api.toolName()] || {}).cycle;
-    if (!cy || cy === 'cutting') ui.cycleAt = null;
+    if (!atPierce({ cycle: cy })) ui.cycleAt = null;
     else if (!ui.cycleAt) ui.cycleAt = Date.now();
     const wait = ui.cycleAt ? (Date.now() - ui.cycleAt) / 1000 : null;
     // (the program waits at its M3, so the next segment is known exactly;
@@ -916,7 +999,10 @@ function renderJob(state) {
   // Current G-code line (of the segment being executed)
   let lines = ['', '', ''];
   if (prog && active) {
-    const off = cur >= 0 ? prog.segOff[cur] - 1 : (sd.file_position || 0);
+    // while the torch ignites and pierces the program stands at its M3
+    const tool = st[api.toolName()] || {};
+    const off = cur >= 0 && !atPierce(tool) ? prog.segOff[cur] - 1
+      : (sd.file_position || 0);
     const li = lineAt(prog, off);
     const L = (i) => (i >= 0 && i < prog.lines.length
       ? (i + 1) + '  ' + prog.lines[i].trim() : '');
@@ -952,9 +1038,14 @@ function renderOverrides() {
   const feed = cm.feed_override !== undefined ? cm.feed_override
     : Math.round((gm.speed_factor || 1) * 100);
   $('feed-val').textContent = Math.round(feed) + ' %';
-  const v = (api.status.motion_report || {}).live_velocity || 0;
+  const tl = api.status[api.toolName()] || {};
+  // (the speed is reported a moment late; the core ignites at standstill)
+  const v = standsStill(tl) ? 0
+    : (api.status.motion_report || {}).live_velocity || 0;
   $('feed-sub').textContent = Math.round(toUnits(v * 60))
-    + (settings.get('units') === 'in' ? ' in/min' : ' mm/min');
+    + (settings.get('units') === 'in' ? ' in/min' : ' mm/min')
+    // the pierce cycle moves the head only up and down
+    + (atPierce(tl) && v > 0 ? ' (Z)' : '');
   const rapid = cm.rapid_override !== undefined ? cm.rapid_override : 100;
   document.querySelectorAll('[data-rapid]').forEach((b) => {
     b.classList.toggle('sel', Number(b.dataset.rapid) === Math.round(rapid));
@@ -1029,8 +1120,11 @@ function renderTool(ok) {
       ? [t('torch_on'), 'on'] : [t('torch_off'), '']);
     const [arc, arcc] = live(tl.arc_ok, (v) => v
       ? [t('yes'), 'ok'] : [t('no'), '']);
-    const phase = ok && tl.phase ? t(tl.cycle && tl.cycle !== 'cutting'
-      ? 'cy_' + tl.cycle : 'ph_' + tl.phase) : '–';
+    const held = ['held', 'hold'].includes(machineState())
+      && !!tl.program_on;
+    const phase = ok && tl.phase ? t(phaseKey(tl, held)) : '–';
+    const failed = ok && !!tl.last_error && tl.phase === 'off'
+      && !atPierce(tl);
     if (!feature('arc_ok')) {
       // FluidNC: the torch is only switched, no Arc OK / THC / phases
       html = tile('torch', out, outc)
@@ -1043,14 +1137,11 @@ function renderTool(ok) {
         + tile('arc_voltage', typeof tl.arc_voltage === 'number' && ok
           ? Math.round(tl.arc_voltage) + ' V' : '–')
         + tile('thc', t('thc_none'))
-        + tile('phase', phase + (tl.phase === 'igniting'
+        // (the text of the error is in the message over the preview)
+        + tile('phase', failed ? t('ph_error') : phase + (tl.phase === 'igniting'
           && tl.ignite_attempts > 1 ? ' ' + tl.ignite_attempt + '/'
-          + tl.ignite_attempts : ''))
+          + tl.ignite_attempts : ''), failed ? 'bad' : '')
         + tile('pierces', String(tl.pierce_count || 0));
-    }
-    if (tl.last_error) {
-      html += '<div class="tile tile-wide"><div '
-        + 'class="v bad">' + esc(loc(tl.last_error)) + '</div></div>';
     }
   }
   $('tool-title').textContent = title;
@@ -1839,7 +1930,7 @@ function bind() {
   $('btn-start').onclick = async () => {
     const s = machineState();
     if (s === 'held' || s === 'hold') {
-      send(isCnc() ? 'CNC_RESUME' : 'RESUME');
+      goOn();
       return;
     }
     const file = shownFile();
@@ -1848,11 +1939,12 @@ function bind() {
     startFile(file);
   };
   async function startFile(file) {
+    const prog = ui.progFile === file ? ui.prog : null;
+    if (!await startCheck.start(prog ? prog.time.pierces : null)) return;
     if (!await edgeStartOk(file)) return;
     // work log: optional job number (cancel = do not start)
     if (!await workLog.askStart()) return;
-    ui.jobError = null;
-    ui.dismissedErr = null;
+    clearOldErrors();
     ui.starting = true;
     setTimeout(() => { ui.starting = false; }, 8000);
     api.call('printer.print.start', { filename: file })
@@ -1994,6 +2086,8 @@ function bind() {
     document.addEventListener(n, wake, true);
   }
   window.addEventListener('resize', drawPreview);
+  // (a message above the preview changes its size too)
+  new ResizeObserver(drawPreview).observe($('preview'));
   $('pv-top').onclick = () => setPreviewView('top');
   $('pv-3d').onclick = () => setPreviewView('3d');
   $('pv-follow').onclick = () => {
@@ -2074,9 +2168,17 @@ function bind() {
       ui.jobError = { title: t('msg_job_err'), text: loc(line.slice(3)) };
       render();
     } else if (line.startsWith('!! ') && !needsLogin(line)) {
+      // (a program that failed shows it over the preview)
+      const pm = loc((api.status.print_stats || {}).message).trim();
+      if ((api.status.print_stats || {}).state === 'error' && pm
+          && loc(line.slice(3)).trim() === pm) return;
       showError(t('msg_cmd_err') + ': ' + loc(line.slice(3)));
     }
   });
+  $('pv-msg-more').onclick = () => {
+    ui.msgOpen = ui.msgOpen ? null : ui.msgKey;
+    render();
+  };
   $('pv-msg-close').onclick = () => {
     ui.jobError = null;
     ui.closedMsg = ui.msgKey;

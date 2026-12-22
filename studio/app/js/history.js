@@ -11,6 +11,7 @@
 // the job number before a program starts. Formatting helpers are pure
 // (test/studio/history_test.mjs).
 import { t } from './i18n.js';
+import { programName } from './resume.js';
 import * as settings from './settings.js';
 import { Quotes } from './history-cost.js';
 
@@ -543,7 +544,7 @@ export class History {
       let h = '<tr data-h="row" data-id="' + r.id + '"'
         + (this.sel === r.id ? ' class="sel"' : '') + '><td>'
         + e(fmtDate(r.start_ts)) + '</td><td>' + e(r.job_no || '–')
-        + '</td><td>' + e(r.filename || '') + (r.parts ? '<br><span '
+        + '</td><td>' + e(programName(r.filename)) + (r.parts ? '<br><span '
           + 'class="muted">' + e(r.parts) + '</span>' : '') + '</td><td>'
         + e(matText(r.material, r.thickness)) + '</td><td>' + fmtDur(r.duration_s)
         + (r.cut_s ? '<br><span class="muted">' + e(t('hist_cut_short')) + ' '

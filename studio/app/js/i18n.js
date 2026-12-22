@@ -12,6 +12,7 @@ import { CUT } from './i18n-cut.js';
 import { CAM } from './i18n-cam.js';
 import { HIST } from './i18n-history.js';
 import { RESUME } from './i18n-resume.js';
+import { START } from './i18n-start.js';
 import { COST } from './i18n-cost.js';
 
 const T = {
@@ -57,7 +58,24 @@ const T = {
     + '(tlačidlo s rolou vpravo hore).', 'Only an administrator can run '
     + 'updates – log in with a PIN (role button top right).'],
   st_startup: ['ŠTARTUJE', 'STARTING'],
-  alarm_restart: ['Reštartovať firmvér', 'Restart firmware'],
+  alarm_restart: ['Reštartovať riadenie', 'Restart the controller'],
+  estop_text: ['Núdzové zastavenie: stroj stojí, horák je vypnutý',
+    'Emergency stop: the machine stands still, the torch is off'],
+  estop_text_any: ['Núdzové zastavenie: stroj stojí, výstupy sú vypnuté',
+    'Emergency stop: the machine stands still, the outputs are off'],
+  estop_steps: ['Ako ďalej: 1. Odstráň príčinu a skontroluj stroj. '
+    + '2. Uvoľni tlačidlo E-STOP na stroji, ak je stlačené. '
+    + '3. Ťukni na „Reštartovať riadenie“. 4. Zreferuj stroj. '
+    + '5. V lište „Program bol prerušený“ ťukni na „Pokračovať…“.',
+    'What next: 1. Remove the cause and check the machine. '
+    + '2. Release the E-STOP button of the machine if it is pressed. '
+    + '3. Tap “Restart the controller”. 4. Home the machine. '
+    + '5. Tap “Resume…” in the bar “The program was interrupted”.'],
+  board: ['doska', 'board'],
+  why_limit: ['Stroj narazil na koncový spínač.',
+    'The machine hit a limit switch.'],
+  why_link: ['Stratilo sa spojenie s riadiacou doskou.',
+    'The connection to the control board was lost.'],
   alarm_home: ['Referovať (G28)', 'Home (G28)'],
   alarm_not_homed: ['Stroj nie je zreferovaný.', 'Machine is not homed.'],
   st_unhomed: ['NEREFEROVANÉ', 'NOT HOMED'],
@@ -587,6 +605,7 @@ const T = {
   cy_touch: ['dotyk', 'touch'],
   cy_pierce_height: ['výška prepálenia', 'pierce height'],
   cy_ignite: ['zapaľuje', 'igniting'],
+  ph_retry: ['čaká na ďalší pokus', 'waiting for the next try'],
   cy_cut_height: ['výška rezu', 'cut height'],
   cy_cutting: ['rez', 'cutting'],
   sn_host: ['Názov stroja v sieti', 'Host name'],
@@ -947,8 +966,7 @@ const T = {
   msg_held_t: ['ŠTART pokračuje, STOP ukončí program.',
                'START continues, STOP ends the program.'],
   msg_start_err: ['Program sa nespustil', 'Program not started'],
-  msg_job_err: ['Program sa zastavil s chybou', 'Program stopped with an '
-                + 'error'],
+  msg_job_err: ['Chyba programu', 'Program error'],
   msg_cmd_err: ['Príkaz zlyhal', 'Command failed'],
   hint_arc: ['Čo s tým: skontroluj zdroj plazmy (zapnutý, vzduch, kostra, '
     + 'spotrebné diely) a kábel Arc OK. Potom ŠTART.', 'What to do: check the plasma source (on, air, ground, '
@@ -1009,7 +1027,7 @@ const T = {
               'Select a program in the Files tab first.'],
 };
 
-Object.assign(T, CUT, SETUP, CAM, HIST, RESUME, COST);
+Object.assign(T, CUT, SETUP, CAM, HIST, RESUME, COST, START);
 
 export function t(key) {
   const v = T[key];

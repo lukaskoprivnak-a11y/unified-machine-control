@@ -66,7 +66,12 @@ Rozhranie iba pomáha, rozhoduje vždy server (`studio_access`), aj keď niekto 
   Okná nikdy nezakrývajú lištu s E-STOPom, pri stmavenej obrazovke ostáva svietiť iba on.
 - Posiela sa naraz cez websocket aj HTTP, lebo websocket môže vyzerať otvorený a byť mŕtvy. Keď neprejde ani
   jedno, ukáže sa chyba s výzvou použiť hardvérové tlačidlo. Tlačidlo sa preto pri strate spojenia nevypína.
+- Po E-STOPe (z ovládania, `M112` aj hardvérového vstupu) je v lište „Núdzové zastavenie: stroj stojí, horák je vypnutý“
+  a postup na obnovenie. Názvy z firmvéru sa neukazujú, plný text je v logu.
 - Potvrdzuje sa až reštart po E-STOPe.
+- **Pred ŠTARTom aj Pokračovať** (`start-check.js`): pri plazme bez materiálu treba vybrať materiál alebo potvrdiť hodnoty
+  horáka. Pri pokračovaní toho istého behu sa na rovnaké hodnoty pýta iba raz. V simulácii sa ohlási aj vypnutý plech.
+  Tlačidlo Štart na stroji sa nepýta.
 - **STOP** pri programe pošle hneď `CNC_HOLD` (dobrzdenie, horák vypnutý) a potom sa opýta. „Ukončiť“ = `CNC_STOP`,
   „Pokračovať v reze“ = `CNC_RESUME` s novým zapálením (treba prihlásenie). Ťuknutie vedľa okna ani Enter nič
   nerozhodnú. Okno zmizne, keď program skončí alebo ho niekto obnoví inde. Bez programu STOP hneď zastaví.

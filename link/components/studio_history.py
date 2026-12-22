@@ -51,6 +51,10 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 OWN_PREFIX = '/server/studio_history/'
 CONSUMABLES = ('electrode', 'nozzle')
+# The E-STOP button of the interface and M112 stop the core with these texts
+SOFT_ESTOP = re.compile(r'webhooks request|M112')
+ESTOP = re.compile(r'e-?stop|emergency|webhooks request|M112', re.I)
+
 RESULTS = ('running', 'completed', 'aborted', 'estop', 'error',
            'interrupted')
 ARC_PHASES = ('piercing', 'cutting', 'held')
@@ -721,6 +725,8 @@ class RunTracker:
             safety = self.status.get('cnc_safety', {})
             reason = str(safety.get('reason') or ps.get('message') or '')
             if safety.get('state') == 'estop':
+                if SOFT_ESTOP.search(reason):
+                    reason = 'E-STOP'
                 self._finish(now, 'estop', reason)
             else:
                 self._finish(now, 'error', reason)
@@ -747,7 +753,9 @@ class RunTracker:
         if self.cur is None:
             return
         if estop is None:
-            estop = bool(re.search(r'e-?stop|emergency', reason, re.I))
+            estop = bool(ESTOP.search(reason))
+        if SOFT_ESTOP.search(reason):
+            reason = 'E-STOP'           # not the words of the firmware
         self._finish(now, 'estop' if estop else 'error', reason)
 
     def checkpoint(self, now: Optional[float] = None) -> None:

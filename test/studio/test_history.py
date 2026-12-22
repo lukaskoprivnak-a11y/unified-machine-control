@@ -361,6 +361,15 @@ class Tracking(unittest.TestCase):
         self.assertIn('E-stop', r['detail'])
         self.assertEqual(r['cut_s'], 3)
 
+    def test_estop_of_the_interface(self):
+        # the core only says "webhooks request": no fault, and no such words
+        tr, db, clock = tracker()
+        self.feed_start(tr, clock)
+        clock.adv(3)
+        tr.shutdown('Shutdown due to webhooks request\nOnce the underlying')
+        r = db.list_runs({})[0][0]
+        self.assertEqual((r['result'], r['detail']), ('estop', 'E-STOP'))
+
     def test_error_state_with_estop_alarm(self):
         tr, db, clock = tracker()
         self.feed_start(tr, clock)

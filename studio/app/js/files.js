@@ -4,6 +4,7 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import { t } from './i18n.js';
+import { programName } from './resume.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -103,7 +104,7 @@ export class Files {
       const d = new Date(f.modified * 1000);
       return '<button class="file-row' + (f.path === this.sel ? ' sel' : '')
         + '" data-file="' + c.esc(f.path) + '"><span class="grow fname">'
-        + c.esc(f.path) + '</span><span class="fcol">'
+        + c.esc(programName(f.path)) + '</span><span class="fcol">'
         + d.toLocaleDateString() + ' ' + d.toLocaleTimeString([],
           { hour: '2-digit', minute: '2-digit' }) + '</span><span '
         + 'class="fcol-s">' + fmtSize(f.size) + '</span></button>';
@@ -138,7 +139,7 @@ export class Files {
       c.setHtml($('file-check'), '');
       return;
     }
-    $('file-info').textContent = f.path + ' · ' + fmtSize(f.size);
+    $('file-info').textContent = programName(f.path) + ' · ' + fmtSize(f.size);
     const lc = ((c.api.status.cnc_program || {}).last_check) || {};
     if (lc.filename !== f.path) {
       c.setHtml($('file-check'), '');

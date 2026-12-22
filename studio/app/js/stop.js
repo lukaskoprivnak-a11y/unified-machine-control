@@ -29,7 +29,7 @@ export function bindEstop(api, showError) {
 
 export class StopDialog {
   // ctx: esc, cnc() - CNC machine, plasma(), send(script), mayAct(),
-  // askLogin()
+  // askLogin(), goOn() - resume of the program
   constructor(api, ctx) {
     this.api = api;
     this.ctx = ctx;
@@ -62,8 +62,7 @@ export class StopDialog {
       } else if (!this.ctx.mayAct()) {
         this.ctx.askLogin();         // the window stays, tap again after it
       } else {
-        this.close();
-        this.ctx.send(cnc ? 'CNC_RESUME' : 'RESUME');
+        this.ctx.goOn();             // asks about the material if needed
       }
     });
     document.body.appendChild(box);

@@ -200,14 +200,14 @@ export class Materials {
   applyByName(name) {
     const m = this.list().find((x) => x.name === name);
     if (!m) return Promise.resolve(false);
-    return this.apply(m).then(() => true);
+    return this.apply(m);
   }
 
   async apply(m) {
     const c = this.ctx;
     const tool = c.api.toolName();
-    if (!m || !tool) return;
-    if (c.jobRunning()) { c.toast(t('busy_job')); return; }
+    if (!m || !tool) return false;
+    if (c.jobRunning()) { c.toast(t('busy_job')); return false; }
     const name = (m.name || '').replace(/"/g, "'");
     const args = ['SET_CNC_TOOL TOOL=' + tool.split(' ')[1]];
     // An edge start row has no pierce values: keep those of the torch
@@ -238,7 +238,8 @@ export class Materials {
     try {
       await c.api.gcode(args.join(' '));
       c.toast(t('mat_applied') + ': ' + m.name);
-    } catch (e) { /* in the console */ }
+      return true;
+    } catch (e) { return false; /* in the console */ }
   }
 
   editField(key, anchor) {

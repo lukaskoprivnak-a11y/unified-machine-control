@@ -51,6 +51,15 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - [x] Po neúspešnom dotyku sa horák vypne a Z sa zdvihne na bezpečnú výšku (okrem E-STOPu a chyby dosky/pohonu). Pozastaviť a STOP zastavia stroj aj počas dotyku.
 - [x] Hláška o nedosadnutí hlavy je jedna veta bez opakovania.
 - [x] Jeden odhad času (dotyky, prepaly, zdvihy, rozbeh osí) v hlavičke programu, zostávajúcom čase, kontrole súboru aj v cene.
+- [x] Stará chyba na karte Plazma zmizne po ŠTARTe alebo Pokračovať, ostáva v Histórii.
+- [x] Test vo fronte pohybov: rez v XY nezačne pred Arc OK a koncom prepálenia. Opravené: šikmá dráha po strate oblúka, pozastavenie tesne pred M3/M5 a počas prepaľovania.
+- [x] Fáza, horák, riadok programu a rýchlosť na obrazovke spolu súhlasia.
+- [x] Pred ŠTARTom aj Pokračovať: bez materiálu treba vybrať materiál alebo potvrdiť hodnoty horáka.
+- [x] iPad v rozdelenej obrazovke: chyba na jeden riadok cez celú šírku s podrobnosťami po ťuknutí, iba raz; ikona používateľa sa neprekrýva s napájaním.
+- [x] Pokračovanie ukazuje pôvodný názov programu s „(pokračovanie)“.
+- [x] Simulácia: vypnutý plech sa ohlási pred štartom a dá sa hneď zapnúť.
+- [x] Po E-STOPe ukáže ponuka Pokračovať správny dôvod (predtým mohol byť „chyba“ alebo „prerušený“).
+- [x] Texty E-STOPu bez slov z firmvéru a s postupom na obnovenie.
 
 ## Poznámky k poradiu
 Odporúčané poradie bodu 2: návod pre operátora (0.6.0) → terminál (0.7.0) → prevod STEP (0.8.0) → CM4 po prvom úspešnom teste na doske.

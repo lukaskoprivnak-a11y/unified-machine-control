@@ -125,6 +125,10 @@ input, select { font: inherit; color: var(--text); background: var(--field);
 .alarm.unhomed span { font-weight: 700; }
 .alarm.offline { background: var(--orange); color: var(--orange-ink); }
 .alarm span { flex: 1; }
+.alarm-body b { display: block; font-weight: inherit; }
+.alarm-body small { display: block; font-size: 14px; font-weight: 500;
+  line-height: 1.4; margin-top: 2px; }
+.alarm-body small[hidden] { display: none; }
 .alarm button { min-height: 44px; }
 .alarm button { background: #0003; color: inherit; }
 
@@ -453,9 +457,13 @@ button svg { flex-shrink: 0; }
 #mat-editor[hidden] { display: none; }
 .role-chip { font-size: 13px; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; }
-@media (max-width: 1100px) {
+/* narrower window: only the icon of the user, never under the next button */
+.topbar .role-chip, .topbar .estop { flex: none; }
+@media (max-width: 1360px) {
   .role-chip .rc-long { display: none; }
-  .role-chip { padding: 0 12px; }
+  .role-chip { padding: 0 12px; min-width: 48px; }
+}
+@media (max-width: 1100px) {
   .topbar .meta { display: none; }
 }
 .power-btn { font-size: 18px; padding: 0 12px; }
@@ -486,30 +494,53 @@ button svg { flex-shrink: 0; }
 .tiles > button { min-height: 48px; }
 
 /* Job state message over the preview */
-/* One below the other: a bar over the message covered its close button */
-.pv-msgs { position: absolute; z-index: 3; left: 16px; top: 64px;
-  max-width: min(560px, calc(100% - 220px)); display: flex;
-  flex-direction: column; align-items: flex-start; gap: 8px;
-  pointer-events: none; }
+/* Errors and the offer to continue stand over the full width above the
+ * preview, never over its buttons. The short states of a running program
+ * (igniting, touch) float over the preview: it must not jump at every pierce */
+.pv-msgs { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.pv-msgs:not(:has(.pv-msg:not([hidden]))) { display: none; }
+.pv-msgs.float { position: absolute; z-index: 3; left: 72px; right: 190px;
+  top: 64px; pointer-events: none; align-items: flex-start; }
+.col-center { position: relative; }
 .pv-msg { max-width: 100%; display: flex; gap: 10px; pointer-events: auto;
-  align-items: flex-start; padding: 12px 14px; border-radius: 12px;
-  border: 1px solid var(--line); background: var(--panel);
-  box-shadow: 0 8px 24px #0006; }
+  align-items: center; padding: 6px 8px 6px 14px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--panel); }
+.pv-msgs.float .pv-msg { box-shadow: 0 8px 24px #0006; }
 .pv-msg b { font-size: 17px; }
-#pv-msg-text { white-space: pre-line; }
+/* one line, the rest after a tap */
+.pv-more { flex: 1; min-width: 0; height: auto; min-height: 48px;
+  display: flex; align-items: center; gap: 10px; padding: 0 2px; border: 0;
+  background: none; color: inherit; text-align: left; font-weight: 400;
+  line-height: 1.4; }
+.pv-line { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.pv-more i { font-style: normal; font-size: 18px; }
+.pv-hint { display: none; color: var(--muted); font-size: 14px; }
+.pv-msg.open .pv-more { padding: 6px 2px; }
+.pv-msg.open .pv-line { white-space: normal; }
+.pv-msg.open .pv-line > * { display: block; }
+.pv-msg.open .pv-hint { margin-top: 6px; }
+.pv-msg.open #pv-msg-text { white-space: pre-line; }
+.pv-msg.open .pv-more i { transform: rotate(180deg); }
 .pv-msg.warn { border-color: var(--orange); }
 .pv-msg.warn b { color: var(--orange); }
 .pv-msg.bad { border-color: var(--red); background: var(--red-soft); }
 .pv-msg.bad b { color: var(--bad); }
 .resume-bar { align-items: center; background: var(--toast-bg, var(--panel)); }
+.resume-bar .grow { min-width: 0; }
 .resume-bar button { width: auto; padding: 0 16px; font-size: 16px;
-  height: 44px; }
+  height: 48px; flex: none; white-space: nowrap; }
+.sc-vals { margin: 10px 0; }
+.sc-row { display: flex; justify-content: space-between; gap: 12px;
+  padding: 6px 0; border-bottom: 1px solid var(--line); }
+.start-check .row { flex-wrap: wrap; }
+.start-check .row button { min-height: 56px; height: auto;
+  padding: 6px 14px; }
 .rs-modal { width: min(640px, 94vw); max-height: 92vh; overflow: auto; }
 .rs-info > div { margin: 4px 0; }
 .rs-prep { margin: 10px 0; padding: 10px 12px; border-radius: 10px;
   border: 1px solid var(--green, #2ecc71); }
 .rs-modal select { height: var(--btn-h, 48px); font-size: 16px; }
-.pv-hint { margin-top: 6px; color: var(--muted); font-size: 14px; }
 #pv-msg-close { flex-shrink: 0; font-size: 20px; padding: 0; width: 48px;
   height: 48px; }
 .kp-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -542,8 +573,7 @@ button svg { flex-shrink: 0; }
     --dro-font: 20px; --btn-h: 52px; --cycle-h: 64px;
   }
   .topbar { gap: 8px; padding: 0 8px; }
-  .topbar .meta, .brand-name, .role-chip:not(.role-login):not(.power-btn)
-    { display: none; }
+  .topbar .meta, .brand-name { display: none; }
   .logo { width: 26px; height: 26px; }
   .state-pill { min-width: 0; overflow: hidden; padding: 6px 10px; }
   .state-pill span { overflow: hidden; text-overflow: ellipsis; }
@@ -579,8 +609,7 @@ button svg { flex-shrink: 0; }
   .gcode-lines { display: none; }
   .progress-box { width: 100%; }
   .pv-zoom { left: 8px; }
-  .pv-msgs { left: 8px; right: 8px; top: 110px; max-width: none;
-    align-items: stretch; }
+  .pv-msgs.float { left: 64px; right: 112px; top: 110px; }
   .cycle { position: sticky; bottom: 0; z-index: 4; padding: 8px 0;
     background: var(--bg); }
   .cycle button { font-size: 16px; padding: 0 6px; gap: 6px; }

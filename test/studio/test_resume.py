@@ -54,6 +54,13 @@ def lines(res):
 
 
 class ParseTest(unittest.TestCase):
+    def test_name_of_the_continuation(self):
+        self.assertEqual(R.safe_name('/x/Príruba 5 mm (2).gcode'),
+                         'Príruba 5 mm (2)_resume.gcode')
+        self.assertEqual(R.safe_name('/x/a_resume.gcode'), 'a_resume.gcode')
+        self.assertEqual(R.safe_name('/x/a"b;c#d*.nc'), 'a_b_c_d_resume.gcode')
+        self.assertEqual(R.safe_name('/x/_._.nc'), 'program_resume.gcode')
+
     def test_positions_and_state(self):
         segs = R.parse_program(PROG)
         kinds = [s.kind for s in segs]

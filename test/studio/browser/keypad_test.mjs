@@ -927,3 +927,311 @@ test('the header and the remaining time are the same estimate', async () => {
   assert.deepEqual(u.errors, []);
   await u.close();
 });
+
+// ------------------------------------------- plasma card and E-STOP texts
+const tileText = (u, key) => u.page.evaluate((k) => {
+  const x = [...document.querySelectorAll('#tool-tiles .tile')]
+    .find((e) => e.querySelector('.k') && e.querySelector('.k').textContent
+      .trim() === k);
+  return x ? x.querySelector('.v').textContent.trim() : null;
+}, key);
+
+test('while the torch ignites the phase, torch, line and speed agree',
+  async () => {
+    const u = await open(PC, { admin: true, job: true });
+    const TEXT = 'G21 G90\nG0 X100 Y0\nM3\nG1 X400 F1200\nM5\nM30\n';
+    await u.page.route('**/server/files/gcodes/a.gcode', (r) =>
+      r.fulfill({ status: 200, body: TEXT }));
+    const at = async (tl, v, more) => {
+      await status(u, Object.assign({ 'cnc_tool torch': tl,
+        motion_report: { live_position: [100, 0, 20], live_velocity: v },
+        gcode_move: { position: [0, 0, 0, 0], gcode_position: [0, 0, 0, 0] },
+        virtual_sdcard: { file_position: TEXT.indexOf('M3'),
+          is_active: true } }, more));
+      await u.page.waitForTimeout(250);
+      return { phase: await tileText(u, 'Fáza'),
+        torch: await tileText(u, 'Horák'),
+        line: await u.page.textContent('#gl-cur'),
+        speed: await u.page.textContent('#feed-sub') };
+    };
+    await status(u, { print_stats: { state: 'printing',
+      filename: 'a.gcode' } });
+    await u.page.waitForFunction(() => /~/.test(document.getElementById(
+      'pv-info').textContent));
+    const B = { program_on: true, output: 0, arc_ok: false,
+      ignite_attempts: 3, ignite_attempt: 0 };
+    let r = await at({ ...B, phase: 'off', cycle: 'pierce_height' }, 13.2);
+    assert.equal(r.phase, 'výška prepálenia');
+    assert.equal(r.torch, 'vypnutý');
+    assert.match(r.line, /M3/);
+    assert.equal(r.speed, '792 mm/min (Z)');
+    r = await at({ ...B, phase: 'igniting', cycle: 'ignite', output: 1,
+      ignite_attempt: 1 }, 13.2);
+    assert.match(r.phase, /^zapaľuje/);
+    assert.equal(r.torch, 'ZAPNUTÝ');
+    assert.match(r.line, /M3/);
+    assert.equal(r.speed, '0 mm/min');
+    r = await at({ ...B, phase: 'off', cycle: 'ignite', ignite_attempt: 1 },
+                 0);
+    assert.equal(r.phase, 'čaká na ďalší pokus');
+    r = await at({ ...B, phase: 'piercing', cycle: 'ignite', output: 1,
+      arc_ok: true }, 0);
+    assert.equal(r.phase, 'prepaľuje');
+    assert.match(r.line, /M3/);
+    r = await at({ ...B, phase: 'held', cycle: 'ignite' }, 0,
+                 { cnc_motion: { state: 'held', hold: true } });
+    assert.equal(r.phase, 'pozastavený');
+    r = await at({ ...B, phase: 'cutting', cycle: 'cutting', output: 1,
+      arc_ok: true }, 20, { cnc_motion: { state: 'run', hold: false },
+      motion_report: { live_position: [200, 0, 20], live_velocity: 20 } });
+    assert.equal(r.phase, 'rez');
+    assert.match(r.line, /G1 X400/);
+    assert.equal(r.speed, '1200 mm/min');
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
+
+test('an old error goes away with a new start or a resume', async () => {
+  const say = (u, x) => u.page.evaluate((v) => window.fake.notify(
+    'notify_gcode_response', [v]), x);
+  for (const from of ['error', 'paused']) {
+    const u = await open(PC, { admin: true, job: true });
+    await say(u, '!! Hlava nedosadla na plech do 40 mm. || No touch');
+    await status(u, { print_stats: { state: from, filename: 'a.gcode',
+      message: from === 'error' ? 'Hlava nedosadla na plech do 40 mm.' : '' },
+    'cnc_tool torch': { last_error: 'Hlava nedosadla na plech do 40 mm.' } });
+    await u.page.waitForTimeout(250);
+    const seen = () => u.page.evaluate(() => /nedosadla/.test(
+      document.getElementById('tool-tiles').textContent
+      + (document.getElementById('pv-msg').hidden ? ''
+        : document.getElementById('pv-msg').textContent)
+      + document.getElementById('notes').textContent));
+    assert.equal(await seen(), true, from);
+    await status(u, { print_stats: { state: 'printing', message: '' },
+      'cnc_tool torch': { last_error: '' } });
+    await u.page.waitForTimeout(250);
+    assert.equal(await seen(), false, from);
+    await u.close();
+  }
+});
+
+for (const s of SCREENS) {
+  test('E-STOP says what happened and what to do, without firmware words ('
+    + s.name + ')', async () => {
+    const u = await open(s, { admin: true });
+    for (const why of ['Shutdown due to webhooks request',
+      'E-stop input active']) {
+      await status(u, { webhooks: { state: 'shutdown',
+        state_message: "MCU 'mcu' shutdown: " + why + '\nOnce the underlying'
+          + ' issue is corrected, use the FIRMWARE_RESTART command' },
+      cnc_safety: { state: 'estop', reason: why } });
+      await u.page.waitForTimeout(250);
+      assert.equal(await u.page.textContent('#alarm-text'),
+                   'Núdzové zastavenie: stroj stojí, horák je vypnutý');
+      assert.equal(await u.page.isVisible('#alarm-steps'), true);
+      const all = await u.page.textContent('#alarm');
+      assert.match(all, /Reštartovať riadenie/);
+      assert.match(all, /Zreferuj stroj/);
+      assert.doesNotMatch(await u.page.evaluate(() =>
+        document.body.innerText), /MCU|firmware_restart|webhooks/i);
+    }
+    // the button to go on is whole on the screen
+    const b = await u.page.locator('#btn-alarm-restart').boundingBox();
+    const vp = u.page.viewportSize();
+    assert.ok(b.x >= 0 && b.x + b.width <= vp.width && b.height >= 44,
+              JSON.stringify(b));
+    if (process.env.SHOTS) {
+      await u.page.screenshot({ path: process.env.SHOTS + '/estop-text-'
+        + s.name.replace(/\W/g, '') + '.png' });
+    }
+    // another stop is no E-STOP and has no firmware words either
+    await status(u, { cnc_safety: { state: 'alarm',
+      reason: "Lost communication with MCU 'mcu'" }, webhooks: {
+      state: 'shutdown', state_message: 'x' } });
+    await u.page.waitForTimeout(250);
+    assert.equal(await u.page.textContent('#alarm-text'),
+                 'ALARM: Stratilo sa spojenie s riadiacou doskou.');
+    assert.equal(await u.page.isVisible('#alarm-steps'), false);
+    await u.close();
+  });
+}
+
+// ----------------------------------------------- iPad in a split window
+const WIDTHS = [390, 507, 678, 820, 981, 1112, 1194, 1280, 1366, 1600];
+
+test('header: no button lies over another in any width', async () => {
+  const u = await open({ name: 'w', width: 1366, height: 1024, touch: true },
+                       { admin: true });
+  for (const w of WIDTHS) {
+    await u.page.setViewportSize({ width: w, height: 1024 });
+    await u.page.waitForTimeout(100);
+    const r = await u.page.evaluate(() => {
+      const el = [...document.querySelectorAll('.topbar > *')].filter((x) =>
+        x.offsetWidth && !x.classList.contains('grow'));
+      const b = el.map((x) => [x.id || x.className, x.getBoundingClientRect(),
+        x.scrollWidth - x.clientWidth]);
+      const bad = [];
+      b.forEach(([n, a, over], i) => {
+        if (a.right > innerWidth + 0.5) bad.push(n + ' outside');
+        if (/role-chip|estop/.test(el[i].className) && over > 1) {
+          bad.push(n + ' cut');
+        }
+        b.slice(i + 1).forEach(([m, c]) => {
+          if (a.right > c.left + 0.5) bad.push(n + ' over ' + m);
+        });
+      });
+      const chip = document.getElementById('hdr-role');
+      return { bad, icon: /👤/.test(chip.innerText) && chip.offsetWidth > 0 };
+    });
+    assert.deepEqual(r.bad, [], w + ' px');
+    assert.equal(r.icon, true, w + ' px');
+    if (process.env.SHOTS) {
+      await u.page.screenshot({ path: process.env.SHOTS + '/hdr-' + w
+        + '.png' });
+    }
+  }
+  await u.close();
+});
+
+for (const s of SCREENS.concat([{ name: 'iPad half', width: 678,
+  height: 1024, touch: true }])) {
+  test('error message: one line over the full width, covers nothing ('
+    + s.name + ')', async () => {
+    const u = await open(s, { admin: true, resume: RESUME });
+    const msg = 'Hlava nedosadla na plech do 40 mm. Skontroluj plech, nulu Z '
+      + 'a spínač plávajúcej hlavy.';
+    await u.page.evaluate((m) => window.fake.notify('notify_gcode_response',
+      ['!! ' + m]), msg);
+    await status(u, { print_stats: { state: 'error', filename: 'a.gcode',
+      message: msg }, 'cnc_tool torch': { phase: 'off', last_error: msg } });
+    await u.page.waitForTimeout(400);
+    const look = () => u.page.evaluate(() => {
+      const R = (q) => document.querySelector(q).getBoundingClientRect();
+      const m = R('#pv-msg');
+      const col = R('.col-center');
+      const hit = [];
+      const cross = (n, a, b) => {
+        if (a.width && b.width && a.left < b.right && b.left < a.right
+            && a.top < b.bottom && b.top < a.bottom) hit.push(n);
+      };
+      for (const q of ['#pv-zin', '#pv-zout', '#pv-fit', '#pv-top',
+        '#pv-follow', '#ring', '#btn-start']) {
+        cross(q, m, R(q));
+        cross('resume ' + q, R('#resume-bar'), R(q));
+      }
+      const b = document.getElementById('resume-open');
+      return { w: m.width / col.width, h: m.height, hit,
+        over: b.scrollWidth - b.clientWidth,
+        n: document.body.innerText.split('Hlava nedosadla').length - 1,
+        notes: document.querySelectorAll('.toast-err').length,
+        hint: document.getElementById('pv-msg-hint').offsetWidth };
+    });
+    let r = await look();
+    assert.ok(r.w > 0.98, JSON.stringify(r));
+    assert.ok(r.h <= 70, JSON.stringify(r));
+    assert.deepEqual(r.hit, []);
+    assert.ok(r.over <= 0, JSON.stringify(r));
+    assert.equal(r.notes, 0);
+    assert.equal(r.hint, 0);
+    assert.equal(await tileText(u, 'Fáza'), 'chyba');
+    if (process.env.SHOTS) {
+      await u.page.screenshot({ path: process.env.SHOTS + '/msg-'
+        + s.name.replace(/\W/g, '') + '.png' });
+    }
+    await u.press('#pv-msg-more');
+    r = await look();
+    assert.ok(r.hint > 0);
+    assert.deepEqual(r.hit, []);
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
+}
+
+const TORCH = { touch: true, pierce_height: 3.8, pierce_delay: 0.5,
+  cut_height: 1.5, cut_feed: 0, amps: 0, material: '', phase: 'off' };
+const starts = async (u) => (await sent(u)).filter((c) =>
+  c === 'printer.print.start').length;
+
+for (const s of [SCREENS[1], PC]) {
+  test('START of plasma without a material asks first (' + s.name + ')',
+    async () => {
+      const u = await open(s, { admin: true });
+      await status(u, { 'cnc_tool torch': TORCH,
+        print_stats: { filename: 'a.gcode' } });
+      await u.press('#btn-start');
+      await u.page.waitForSelector('.start-check');
+      assert.equal(await starts(u), 0);
+      assert.match(await u.page.textContent('.sc-vals'), /3\.8 mm/);
+      if (process.env.SHOTS) {
+        await u.page.screenshot({ path: process.env.SHOTS + '/mat-'
+          + s.name.replace(/\W/g, '') + '.png' });
+      }
+      await u.press('.start-check [data-a=no]');
+      await u.page.waitForTimeout(200);
+      assert.equal(await starts(u), 0);
+      // confirmed values: starts, and the resume of this run does not ask
+      await u.press('#btn-start');
+      await u.press('.start-check [data-a=vals]');
+      await u.page.waitForTimeout(500);
+      assert.equal(await starts(u), 1);
+      await status(u, HELD);
+      await u.page.waitForTimeout(200);
+      await u.press('#btn-start');
+      await u.page.waitForTimeout(200);
+      assert.equal(await u.page.locator('.start-check').count(), 0);
+      assert.ok((await sent(u)).includes('CNC_RESUME'));
+      await u.close();
+    });
+}
+
+test('a material chosen before START is set and then it starts', async () => {
+  const u = await open(PC, { admin: true });
+  await status(u, { 'cnc_tool torch': TORCH,
+    print_stats: { filename: 'a.gcode' } });
+  await u.press('#btn-start');
+  assert.equal(await u.page.isDisabled('.start-check [data-a=use]'), true);
+  await u.page.selectOption('.start-check select', { index: 1 });
+  const name = await u.page.inputValue('.start-check select');
+  await u.press('.start-check [data-a=use]');
+  await u.page.waitForTimeout(200);
+  assert.equal(await starts(u), 0);              // waits for the core
+  await status(u, { 'cnc_tool torch': { material: name } });
+  await u.page.waitForTimeout(500);
+  assert.ok((await sent(u)).some((c) => c.startsWith('SET_CNC_TOOL')
+    && c.includes('MATERIAL="' + name + '"')));
+  assert.equal(await starts(u), 1);
+  await u.close();
+});
+
+test('resume without a material asks, START button and STOP window',
+  async () => {
+    const u = await open(PC, { admin: true, job: true });
+    await status(u, Object.assign({ 'cnc_tool torch': TORCH }, HELD));
+    await u.press('#btn-start');
+    await u.press('.start-check [data-a=no]');
+    await u.press('#btn-stop');
+    await u.press('.stop-ask [data-a=on]');
+    await u.page.waitForSelector('.start-check');
+    assert.ok(!(await sent(u)).includes('CNC_RESUME'));
+    assert.equal(await u.page.locator('.start-check select').count(), 0);
+    await u.press('.start-check [data-a=vals]');
+    await u.page.waitForTimeout(200);
+    assert.ok((await sent(u)).includes('CNC_RESUME'));
+    assert.equal(await asks(u), 0);
+    await u.close();
+  });
+
+test('simulated sheet off: offers to switch it on', async () => {
+  const u = await open(PC, { admin: true });
+  await status(u, { 'cnc_tool torch': Object.assign({}, TORCH,
+    { material: 'S235' }), sim_io: { sheet: null },
+  print_stats: { filename: 'a.gcode' } });
+  await u.press('#btn-start');
+  await u.page.waitForSelector('.start-check');
+  assert.equal(await starts(u), 0);
+  await u.press('.start-check [data-a=on]');
+  await u.page.waitForTimeout(500);
+  assert.ok((await sent(u)).some((c) => c.startsWith('SIM_SHEET Z=')));
+  assert.equal(await starts(u), 1);
+  await u.close();
+});

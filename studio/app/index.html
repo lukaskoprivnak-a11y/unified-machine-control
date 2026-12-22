@@ -53,7 +53,8 @@ This file may be distributed under the terms of the GNU GPLv3 license.
 </header>
 
 <div id="alarm" class="alarm" hidden>
-  <span id="alarm-text"></span>
+  <span class="alarm-body"><b id="alarm-text"></b>
+    <small id="alarm-steps" data-i18n="estop_steps" hidden></small></span>
   <button id="btn-alarm-restart" data-i18n="alarm_restart"></button>
   <button id="btn-alarm-home" data-i18n="alarm_home"></button>
   <button id="btn-alarm-setpos" data-i18n="kp_set" hidden></button>
@@ -87,6 +88,21 @@ This file may be distributed under the terms of the GNU GPLv3 license.
   </section>
 
   <section class="col-center">
+    <div id="pv-msgs" class="pv-msgs">
+      <div id="pv-msg" class="pv-msg" hidden role="status" aria-live="polite">
+        <button id="pv-msg-more" class="pv-more" aria-expanded="false">
+          <span class="pv-line"><b id="pv-msg-title"></b>
+            <span id="pv-msg-text"></span>
+            <span id="pv-msg-hint" class="pv-hint"></span></span>
+          <i aria-hidden="true">▾</i></button>
+        <button id="pv-msg-close" class="b-dim" data-i18n-aria="close">×</button>
+      </div>
+      <div id="resume-bar" class="pv-msg warn resume-bar" hidden>
+        <div class="grow"><b></b></div>
+        <button id="resume-open" class="b-accent"
+                data-i18n="rs_bar_btn"></button>
+      </div>
+    </div>
     <div class="preview" id="preview">
       <div class="preview-top">
         <span class="file"><b id="pv-file"></b>
@@ -111,19 +127,6 @@ This file may be distributed under the terms of the GNU GPLv3 license.
           <svg viewBox="0 0 18 18" aria-hidden="true"><rect x="3" y="3"
             width="12" height="12" rx="1" fill="none" stroke="currentColor"
             stroke-width="2" stroke-dasharray="3 2"/></svg></button>
-      </div>
-      <div class="pv-msgs">
-      <div id="pv-msg" class="pv-msg" hidden role="status" aria-live="polite">
-        <div class="grow"><b id="pv-msg-title"></b>
-          <div id="pv-msg-text"></div>
-          <div id="pv-msg-hint" class="pv-hint"></div></div>
-        <button id="pv-msg-close" class="b-dim" data-i18n-aria="close">×</button>
-      </div>
-      <div id="resume-bar" class="pv-msg warn resume-bar" hidden>
-        <div class="grow"><b></b></div>
-        <button id="resume-open" class="b-accent"
-                data-i18n="rs_bar_btn"></button>
-      </div>
       </div>
       <div class="ring" id="ring">
         <div class="ring-in"><b id="ring-val">–</b>

@@ -10,6 +10,7 @@
 // warning above an adjustable limit, on / off, a new sheet (delete) and
 // named maps. The compensation itself runs in the core.
 import { t } from './i18n.js';
+import { SIM_SHEET_ON } from './start-check.js';
 import * as settings from './settings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -51,7 +52,7 @@ export class SheetMap {
     $('probe-sim-sheet').onclick = () => {
       const on = !!(this.ctx.api.status.sim_io || {}).sheet;
       this.ctx.api.gcode(on ? 'SIM_SHEET OFF=1'
-        : 'SIM_SHEET Z=20 WARP=3 SHAPE=bowl');
+        : SIM_SHEET_ON);
     };
   }
 

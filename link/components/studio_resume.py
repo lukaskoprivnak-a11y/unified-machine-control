@@ -520,7 +520,9 @@ def list_parts(text: str) -> List[Dict[str, Any]]:
 
 def safe_name(path: str) -> str:
     base = os.path.splitext(os.path.basename(path))[0]
-    base = re.sub(r'[^A-Za-z0-9._-]+', '_', base).strip('._') or 'program'
+    # The operator sees this name: spaces and diacritics stay. Only what
+    # would end a G-code parameter or a path is replaced
+    base = re.sub(r'[\x00-\x1f"\\/;#*]+', '_', base).strip('._ ') or 'program'
     if base.endswith('_resume'):
         base = base[:-7]
     return base + '_resume.gcode'
