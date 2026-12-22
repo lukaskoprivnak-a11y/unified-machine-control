@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # CNC mode: the exception that ends a cycle on a cycle stop
 #
 # Copyright (C) 2026  Lukáš Koprivňák
