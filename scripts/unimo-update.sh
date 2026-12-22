@@ -73,6 +73,8 @@ fi
 
 cd "${REPO}" || fail "repozitár ${REPO} sa nenašiel || repository ${REPO} not found"
 PREV=$(git describe --tags --abbrev=0 2>/dev/null || true)
+# backup folder of the last run (made right before its installer started)
+LAST_BK=$(python3 -c "import json;print(json.load(open('${STATE}/state.json')).get('backup',''))" 2>/dev/null || true)
 st "state=running" "kind=${MODE}" "tag=${TAG}" "pid=$$" "message="
 
 # the FluidNC bridge install is not updated from here
@@ -116,13 +118,18 @@ fi
 git rev-parse HEAD > "${BK}/commit.txt"
 echo "${PREV}" > "${BK}/tag.txt"
 st "backup=${BK}"
-[ "${MODE}" = update ] && st "prev=${PREV}" "prev_for=${TAG}"
+# (the same version again, e.g. after a failed run: the way back stays)
+[ "${MODE}" = update ] && [ "${PREV}" != "${TAG}" ] \
+    && st "prev=${PREV}" "prev_for=${TAG}"
 
-# 3. in a rollback the migration of the last update is undone first
+# 3. in a rollback the migration of the last update is undone first. Only
+# the one that update made: an older one (e.g. printer.cfg -> machine.cfg of
+# an earlier version) belongs to the version we go back to as well
 if [ "${MODE}" = rollback ]; then
     prog 20 "Návrat konfigurácie"
     UNDO=$(ls -1dt "${DATA}"/migration-backup-*/UNDO.sh 2> /dev/null | head -n1)
-    if [ -n "${UNDO}" ]; then
+    if [ -n "${UNDO}" ] && [ -n "${LAST_BK}" ] \
+            && [ "${UNDO}" -nt "${LAST_BK}/tag.txt" ]; then
         bash "${UNDO}" || fail "UNDO.sh zlyhal (${UNDO}) || UNDO.sh failed (${UNDO})"
     fi
 fi

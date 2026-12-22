@@ -30,6 +30,15 @@ class UpdateNoSudo(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-1000:])
         self.assertIn('ALL OK', r.stdout)
 
+    @unittest.skipUnless(shutil.which('bash') and shutil.which('git'),
+                         'needs bash and git')
+    def test_rollback_undoes_only_the_last_migration(self):
+        r = subprocess.run(['bash', os.path.join(ROOT, 'test', 'update',
+                                                 'rollback_undo_test.sh')],
+                           capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-1000:])
+        self.assertIn('ALL OK', r.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()
