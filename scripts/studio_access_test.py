@@ -145,6 +145,33 @@ def main():
         'POST', '/server/database/item', {'namespace': 'mainsail',
         'key': 'access_test', 'value': 1}, op)[0] == 200)
 
+    # Ways around the interface, with an operator and without a login
+    code, r = call('GET', '/server/studio_power/status')
+    sim = code == 200 and r['result']['simulate']
+    for who, tok in (('op', op), ('anon', None)):
+        check(who + '_gcode_no_space', gcode('N1SAVE_CONFIG', tok) == 403
+              and gcode('CNC_TOOL_SET*1 T=99', tok) == 403)
+        check(who + '_program_with_admin_gcode', upload(
+            'gcodes', 'access_bad.nc', 'G0 X1\nSAVE_CONFIG\n', tok) == 403)
+        check(who + '_no_backup_download', call(
+            'GET', '/server/files/config/unimo_backups/x.zip', {},
+            tok)[0] == 403)
+        check(who + '_no_reboot_of_api', all(
+            call('POST', '/machine/' + x, {}, tok)[0] == 403
+            for x in ('reboot', 'shutdown', 'services/restart')))
+        check(who + '_no_update', all(
+            call('POST', '/server/unimo_update/' + x, {}, tok)[0] == 403
+            for x in ('start', 'rollback', 'dismiss')))
+    # (only where the server would not really switch anything off)
+    if sim:
+        for act in ('shutdown', 'reboot'):
+            check('anon_no_' + act, call(
+                'POST', '/server/studio_power/action', {'action': act})[0]
+                  == 403)
+            check('op_' + act, call(
+                'POST', '/server/studio_power/action', {'action': act},
+                op)[0] == 200)
+
     # The admin may change the settings
     check('admin_tool_table', gcode('CNC_TOOL_SET T=99 LENGTH=1', adm) == 200
           and gcode('CNC_TOOL_DELETE T=99', adm) == 200)
