@@ -37,6 +37,16 @@ sú nepovinné (prázdne = hodnota stroja z konfigu). Pole `touch_skip_distance`
   sa pošle hodnota stroja, aby nezostala hodnota predošlého materiálu.
 - **Viac riadkov v Konzole:** vloženie viac riadkov pošle každý ako samostatný príkaz, prvé zlyhanie zastaví zvyšok.
 
+## Keď dotyk zlyhá alebo ho niekto zastaví (v0.5.0-rc.3)
+- **Bez kontaktu:** horák sa vypne a Z ide rýchloposuvom na bezpečnú výšku (alebo tam, kde dotyk začal, ak je to
+  vyššie), až potom sa vypíše chyba. Platí pre `M3` aj pre `G38.2`/`G31` nadol, teda aj pre makro `TOUCH_OFF`
+  z existujúceho konfigu. Hlava by inak ostala zapretá do roštu.
+- **Bez zdvihu:** E-STOP (jadro stojí) a chyba dosky alebo spojenia počas dotyku.
+- **Pozastaviť/STOP počas dotyku** zastaví os hneď. Predtým dotyk dobehol. Pokračovanie ide k tomu istému cieľu,
+  STOP zruší celý cyklus vrátane zapálenia, aj keď príde medzi dvoma pohybmi cyklu.
+- Prerušené makro nenastaví nulu (`G92`) a nenechá zapnutý relatívny režim `G91`.
+- Test: `scripts/cnc_live_test.py touch`.
+
 ## Rozhodnutia
 - **Výšky voči nájdenému povrchu, bezpečná výška voči Z0.** Povrch sa mení s plechom, kým Z0 určuje obsluha.
 - **Žiadne G92/G10 pri dotyku.** Pracovné súradnice zostávajú, povrch je len stav nástroja (`surface_z`), preto sa program

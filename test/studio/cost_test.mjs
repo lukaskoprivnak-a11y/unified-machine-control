@@ -18,9 +18,10 @@ const MAT = { name: 'S235 10 mm', material: 's235', thickness: 10,
 const JOB = { parts: [{ name: 'príruba', qty: 4, area: 40000, line: 800,
   w: 200, h: 200 }], pierces: 4, cut: 4000, rapid: 3000,
 sheet_area: 1000 * 2000, strip_area: 1000 * 500, sheet_w: 1000,
-sheet_h: 2000 };
+sheet_h: 2000,
+time: { cut: 120, rapid: 30, pierce: 16, total: 166, arc: 122 } };
 const RATES = { hour: 60, setup: 10, pierce: 0.1, arc_min: 0.5, margin: 25,
-  vat: 23, vat_payer: true, rapid: 6000, extra_s: 3.5, kg: { s235: 1 },
+  vat: 23, vat_payer: true, kg: { s235: 1 },
   firm: { name: 'Dielňa s.r.o.' } };
 
 test('hand calculated price', () => {
@@ -107,7 +108,8 @@ test('data of the layout: the same parts together, openings not charged',
       src, name: 'p' + src, w: 100, h: 100, rot: 0 });
     const j = jobData([p(0, 0), p(200, 0), p(400, 1)], [1, 2, 3, 4, 5, 6],
       { cut: 1440, rapid: 500 }, { w: 1000, h: 1000,
-        blocks: [sq(800, 800, 100)] }, { h: 110 });
+        blocks: [sq(800, 800, 100)] }, { h: 110 }, JOB.time);
+    assert.deepEqual(j.time, JOB.time);
     assert.deepEqual(j.parts.map((x) => [x.name, x.qty, x.area, x.line]),
       [['p0', 2, 9600, 480], ['p1', 1, 9600, 480]]);
     assert.equal(j.sheet_area, 990000);
@@ -122,7 +124,8 @@ test('a used sheet: only the used strip without the openings', () => {
   // one opening half in the strip (Y 0..100), one above it
   const sheet = { w: 1000, h: 800, blocks: [sq(500, 50, 200, 100),
     sq(0, 400, 300, 300)] };
-  const j = jobData(placed, [1], { cut: 580, rapid: 0 }, sheet, { h: 100 });
+  const j = jobData(placed, [1], { cut: 580, rapid: 0 }, sheet, { h: 100 },
+    JOB.time);
   assert.equal(j.strip_area, 1000 * 100 - 200 * 50);
   assert.equal(j.sheet_area, 800000 - 20000 - 90000);
   const price = (area) => calculate(j, MAT, Object.assign({}, RATES,

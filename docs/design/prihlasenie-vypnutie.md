@@ -60,3 +60,15 @@ Rozhranie iba pomáha, rozhoduje vždy server (`studio_access`), aj keď niekto 
 - Existujúce inštalácie: raz spustiť `sudo scripts/install-root-helper.sh <používateľ>` (nová verzia pomocníka 4).
 - Uloženie polohy pre pokračovanie po prerušení príde s krokom 3 etapy.
 - Nie je to bezpečnostná funkcia: E-STOP a hlavný vypínač ostávajú hardvérové.
+
+## E-STOP a STOP v Studiu (v0.5.0-rc.3, `studio/app/js/stop.js`)
+- **E-STOP** sa pošle pri dotyku (`pointerdown`), nie až po pustení prsta. Nič sa nepýta, prihlásenie netreba.
+  Okná nikdy nezakrývajú lištu s E-STOPom, pri stmavenej obrazovke ostáva svietiť iba on.
+- Posiela sa naraz cez websocket aj HTTP, lebo websocket môže vyzerať otvorený a byť mŕtvy. Keď neprejde ani
+  jedno, ukáže sa chyba s výzvou použiť hardvérové tlačidlo. Tlačidlo sa preto pri strate spojenia nevypína.
+- Potvrdzuje sa až reštart po E-STOPe.
+- **STOP** pri programe pošle hneď `CNC_HOLD` (dobrzdenie, horák vypnutý) a potom sa opýta. „Ukončiť“ = `CNC_STOP`,
+  „Pokračovať v reze“ = `CNC_RESUME` s novým zapálením (treba prihlásenie). Ťuknutie vedľa okna ani Enter nič
+  nerozhodnú. Okno zmizne, keď program skončí alebo ho niekto obnoví inde. Bez programu STOP hneď zastaví.
+- Hardvérové tlačidlo STOP ostáva bez otázky.
+- **Alternatíva** (zamietnutá): opýtať sa skôr, než stroj zastane. Horák by zatiaľ rezal ďalej.

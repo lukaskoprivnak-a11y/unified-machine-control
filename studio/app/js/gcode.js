@@ -6,7 +6,8 @@
 //
 // Turns a program into flat XY segments with the byte offset of the line
 // that produced them, cut/rapid flags, parts (one part = one tool-on
-// period, M3..M5) and an estimated time per segment.
+// period, M3..M5) and what the time estimate (job-time.js) needs.
+import { jobTime, machineParams } from './job-time.js';
 
 const ARC_MAX_SEG = 1.0;     // mm, chord length of arc segments
 const MM_PER_IN = 25.4;
@@ -32,13 +33,18 @@ function words(line) {
 }
 
 export function parse(text, opts) {
-  const rapidF = (opts && opts.rapidMmS) || 150;
+  // opts: {machine, tool} of job-time.js, printer: G0 has a feed too
+  const o = opts || {};
   const cap = 1 << 16;
   let n = 0;
   let seg = new Float32Array(cap * 4);
   let segOff = new Uint32Array(cap);
   let segCut = new Uint8Array(cap);
-  let segTime = new Float32Array(cap);
+  let segLen = new Float32Array(cap);
+  let segDz = new Float32Array(cap);
+  let segFeed = new Float32Array(cap);    // see jobTime()
+  const events = [];
+  let feedOld = false;                    // no F since the last M3
   let segPart = new Int32Array(cap);
   let segZ = new Float32Array(cap * 2);   // z0, z1 per segment
   const lineStarts = [];
@@ -63,7 +69,8 @@ export function parse(text, opts) {
     const g = (A, k) => { const b = new A.constructor(c * k); b.set(A);
                           return b; };
     seg = g(seg, 4); segOff = g(segOff, 1); segCut = g(segCut, 1);
-    segTime = g(segTime, 1); segPart = g(segPart, 1); segZ = g(segZ, 2);
+    segLen = g(segLen, 1); segDz = g(segDz, 1); segFeed = g(segFeed, 1);
+    segPart = g(segPart, 1); segZ = g(segZ, 2);
   }
 
   // f0, f1: fraction of the move at the segment ends (Z of helices)
@@ -82,7 +89,9 @@ export function parse(text, opts) {
     const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
     segOff[n] = off;
     segCut[n] = cut ? 1 : 0;
-    segTime[n] = len / (cut ? feed : rapidF);
+    segLen[n] = len;
+    segDz[n] = z1 - z0;
+    segFeed[n] = motion === 0 && !o.printer ? 0 : feedOld ? -feed : feed;
     segPart[n] = cut ? part : -1;
     if (cut) {
       cutLen += len;
@@ -123,13 +132,37 @@ export function parse(text, opts) {
     }
     for (const m of w.M) {
       if (m === 3 || m === 4) {
-        if (!toolOn) startPart();
+        if (!toolOn) {
+          startPart();
+          events.push({ at: n, type: 'on', x, y });
+          feedOld = true;
+        }
         toolOn = true;
       } else if (m === 5 || m === 2 || m === 30) {
+        if (toolOn) events.push({ at: n, type: 'off' });
         toolOn = false;
       }
     }
-    if (w.F !== undefined) feed = Math.max(0.1, w.F * scale / 60);
+    if (w.F !== undefined) {
+      feed = Math.max(0.1, w.F * scale / 60);
+      feedOld = false;
+    }
+    if (w.G.includes(4)) {
+      // seconds in a CNC program (cnc_program.py), ms for a 3D printer
+      const sec = w.P !== undefined ? (o.printer ? w.P / 1000 : w.P)
+        : w.S !== undefined && o.printer ? w.S : w.X || 0;
+      if (sec > 0) events.push({ at: n, type: 'dwell', sec });
+      off = lineEnd;
+      continue;
+    }
+    if (w.Z !== undefined && w.G.some((g) => g === 31
+                                      || Math.floor(g) === 38)) {
+      // A probe: ends on the sheet, where the program expects its Z0
+      if (z > 0) events.push({ at: n, type: 'probe', z, speed: feed });
+      z = Math.min(z, 0);
+      off = lineEnd;
+      continue;
+    }
     const moves = w.X !== undefined || w.Y !== undefined
       || w.Z !== undefined;
     const isMoveG = w.G.some((g) => g <= 3 && g >= 0) || moves;
@@ -207,16 +240,34 @@ export function parse(text, opts) {
       if (py > pt.maxY) pt.maxY = py;
     }
   }
-  // Remaining time after each segment (suffix sums)
-  const timeLeft = new Float32Array(n + 1);
-  for (let i = n - 1; i >= 0; i--) timeLeft[i] = timeLeft[i + 1] + segTime[i];
-  return {
-    n, seg, segOff, segCut, segPart, timeLeft,
+  const raw = { n, seg, dz: segDz, len: segLen, feed: segFeed, cut: segCut,
+    events };
+  const prog = {
+    n, seg, segOff, segCut, segPart, raw,
     parts: parts.filter((p) => p.last >= p.first),
-    lines, lineStarts, cutLen, totalTime: timeLeft[0],
+    lines, lineStarts, cutLen,
     bounds: n ? bounds : null,
     segZ, zRange: n ? zRange : [0, 0],
   };
+  setTiming(prog, o.machine || machineParams(), o.tool || null);
+  return prog;
+}
+
+// (Re)computes the times, also after a change of the torch parameters
+export function setTiming(prog, machine, tool) {
+  prog.time = jobTime(prog.raw, machine, tool);
+  prog.totalTime = prog.time.total;
+}
+
+// How much of the segment i lies behind the tool (0..1)
+export function segDone(prog, i, x, y) {
+  const s = prog.seg;
+  const dx = s[i * 4 + 2] - s[i * 4];
+  const dy = s[i * 4 + 3] - s[i * 4 + 1];
+  const d = dx * dx + dy * dy;
+  if (!(d > 0)) return 0;
+  return Math.min(1, Math.max(0, ((x - s[i * 4]) * dx
+    + (y - s[i * 4 + 1]) * dy) / d));
 }
 
 // Index of the first segment whose line ends after byte offset pos
@@ -247,9 +298,14 @@ export function lineAt(prog, pos) {
 // Segment near index k (searching back from the read-ahead position) that
 // lies closest to the tool position.
 export function segNear(prog, k, x, y, back) {
-  let best = Math.min(k, prog.n - 1);
+  // an arc is one line with many segments: all of them can be running
+  let last = Math.min(k, prog.n - 1);
+  while (last + 1 < prog.n && prog.segOff[last + 1] === prog.segOff[k]) {
+    last += 1;
+  }
+  let best = last;
   let bestD = Infinity;
-  for (let i = Math.min(k, prog.n - 1); i >= 0 && i >= k - back; i--) {
+  for (let i = last; i >= 0 && i >= k - back; i--) {
     const d = distToSeg(prog.seg, i, x, y);
     if (d < bestD - 1e-6) { bestD = d; best = i; }
   }

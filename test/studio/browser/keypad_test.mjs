@@ -893,3 +893,37 @@ test('update: the tap is answered at once, steps are Slovak', async () => {
   assert.deepEqual(u.errors, []);
   await u.close();
 });
+
+test('the header and the remaining time are the same estimate', async () => {
+  const u = await open(PC, { admin: true, job: true });
+  const TEXT = 'G21 G90\nG0 X100 Y0\nM3\nG1 X400 F1200\nM5\nG0 X0 Y200\nM30\n';
+  await u.page.route('**/server/files/gcodes/a.gcode', (r) =>
+    r.fulfill({ status: 200, body: TEXT }));
+  const tool = (sp) => ({ 'cnc_tool torch': { touch: true, safe_height: 20,
+    touch_speed: sp, switch_travel: 0, pierce_height: 4, cut_height: 1.5,
+    pierce_delay: 1, cycle: '' } });
+  await status(u, Object.assign({ motion_report: { live_position: [0, 0, 20] },
+    gcode_move: { position: [10, 20, 30, 0] },
+    print_stats: { state: 'printing', filename: 'a.gcode' } }, tool(120)));
+  await u.page.waitForFunction(() => /~/.test(document.getElementById(
+    'pv-info').textContent));
+  const sec = (s) => { const m = s.match(/(\d+):(\d\d)/);
+    return m[1] * 60 + Number(m[2]); };
+  const head = async () => sec((await u.page.textContent('#pv-info'))
+    .split('~')[1]);
+  const left = async () => sec(await u.page.textContent('#pg-remaining'));
+  const a = await head();
+  assert.ok(a > 15 + 10 + 1, String(a));      // cut, touch, pierce delay
+  assert.ok(Math.abs(await left() - a) <= 1, a + ' ' + await left());
+  // another torch setting: both change at once
+  await status(u, tool(60));
+  assert.ok(await head() >= a + 9);
+  assert.ok(Math.abs(await left() - await head()) <= 1);
+  // the middle of the cut
+  await status(u, { motion_report: { live_position: [250, 0, 1.5] },
+    virtual_sdcard: { file_position: TEXT.indexOf('M5') } });
+  const mid = await left();
+  assert.ok(mid > 7 && mid < 14, String(mid));
+  assert.deepEqual(u.errors, []);
+  await u.close();
+});

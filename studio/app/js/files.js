@@ -112,6 +112,21 @@ export class Files {
     this.renderDetail();
   }
 
+  // The same estimate as in the header of the program
+  time(f) {
+    const key = f.path + '|' + f.modified + this.ctx.timingKey();
+    if (this.timeKey !== key) {
+      this.timeKey = key;
+      this.timeS = null;
+      this.ctx.programTime(f.path).then((s) => {
+        if (this.timeKey !== key || s === null) return;
+        this.timeS = s;
+        this.renderDetail();
+      });
+    }
+    return this.timeS === null ? '…' : this.ctx.fmtTime(this.timeS);
+  }
+
   renderDetail() {
     const c = this.ctx;
     const f = this.list.find((x) => x.path === this.sel);
@@ -136,7 +151,7 @@ export class Files {
       + tile(c, 'check_cut', (c.toUnits(st.cut_mm || 0) / 1000).toFixed(2)
              + (c.unitName() === 'in' ? ' kin' : ' m'))
       + tile(c, 'check_pierces', String(st.pierces || 0))
-      + tile(c, 'check_time', c.fmtTime(st.time_s || 0)) + '</div>';
+      + tile(c, 'check_time', this.time(f)) + '</div>';
     for (const e of lc.errors || []) {
       html += '<div class="check-err">' + c.esc(e) + '</div>';
     }

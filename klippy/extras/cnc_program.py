@@ -534,10 +534,9 @@ class CncProgram:
         lines = ["Program check %s: %s" % (
             res['filename'], 'OK' if not res['errors'] else
             '%d error(s)' % (len(res['errors']),))]
-        lines.append("lines %d, cut %.0f mm, rapid %.0f mm, pierces %d,"
-                     " estimated %.1f min" % (
-                         st['lines'], st['cut_mm'], st['rapid_mm'],
-                         st['pierces'], st['time_s'] / 60.))
+        lines.append("lines %d, cut %.0f mm, rapid %.0f mm, pierces %d"
+                     % (st['lines'], st['cut_mm'], st['rapid_mm'],
+                        st['pierces']))
         if bb[0][0] is not None:
             lines.append("machine area X %.1f..%.1f Y %.1f..%.1f" % (
                 bb[0][0], bb[0][1], bb[1][0], bb[1][1]))

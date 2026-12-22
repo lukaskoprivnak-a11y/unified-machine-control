@@ -91,6 +91,9 @@ Projekt je odvodený od Klippera, ktorý je pod licenciou **GNU GPL v3 (alebo no
 - **Zmeny sa nasadzujú iba na VM Studio** (`http://192.168.1.170:8084/studio/`) ako testovacie verzie `vX.Y.Z-rc.N`. Na GitHube sa vydávajú **výhradne ako Pre-release** (`--prerelease`), aby ich Pi bez zapnutých testovacích verzií neponúkalo. Overiť: `gh release view <tag> --json isPrerelease`.
 - **Po každom nasadení na VM** pošli LuKovi stručný zoznam, čo testovať (po slovensky, konkrétne kroky v UI).
 - **Stabilnú verziu (Latest) vydaj až na LuKovo výslovné „schvaľujem“.** Stabilná verzia zahrnie všetky zmeny od poslednej stabilnej (všetky -rc medzitým). Bez „schvaľujem“ nikdy nevydávaj ako Latest ani nepovyšuj rc na stabilnú.
+- **Jedna rozpracovaná verzia (LuKo, 2026-12-22, platí trvalo):** Vždy je len jedna rozpracovaná verzia. Na VM je `vX.Y.Z-rc.N` a po LuKovom „schvaľujem“ vyjde presne tá istá ako stabilná `vX.Y.Z` pre Raspberry, bez zmien v kóde.
+  - Opravy idú do rozpracovanej verzie. Samostatnú opravnú verziu urob len pri vážnej bezpečnostnej chybe na skutočnom stroji a najprv sa LuKa opýtaj.
+  - Novú verziu začni, až keď je predošlá vydaná.
 - CI pravidlá (nižšie v časti Git) platia ako doteraz.
 
 - **ROADMAP.md (LuKo, 2026-12-21, platí trvalo):** plán prác v koreni repozitára (po slovensky). Pri KAŽDOM vydaní (aj rc) a pri zmene plánu ho aktualizuj: odškrtni hotové, doplň novú verziu a dátum. Vydanie bez aktualizovaného ROADMAP.md nie je hotové.

@@ -7,7 +7,8 @@ import { Api, needsLogin } from './api.js';
 import * as settings from './settings.js';
 import { splitLines } from './console-input.js';
 import { t, applyTo, loc } from './i18n.js';
-import { parse, lineAt } from './gcode.js';
+import { parse, lineAt, segAt, setTiming, segDone } from './gcode.js';
+import { machineParams, toolParams, timeLeft } from './job-time.js';
 import { Preview } from './preview.js';
 import { Files } from './files.js';
 import { Probe } from './probe.js';
@@ -719,19 +720,41 @@ function jobActive() {
     && !!ui.prog && ps.filename === ui.progFile;
 }
 
+async function fetchProgram(file) {
+  const r = await fetch('/server/files/gcodes/'
+    + file.split('/').map(encodeURIComponent).join('/'));
+  if (!r.ok) throw new Error(r.status);
+  return r.text();
+}
+
+// What the time of a program depends on: the machine and the torch with
+// the applied material (one estimate everywhere, see job-time.js)
+function timing() {
+  const name = api.toolName();
+  return { machine: machineParams(api.status, api.settings),
+    tool: name ? toolParams(api.status[name],
+      (api.settings || {})[name.toLowerCase()]) : null,
+    printer: machineType() === 'printer' };
+}
+
+// Seconds of a file for the check in Files, null when it cannot be read
+async function programTime(file) {
+  try {
+    if (ui.prog && ui.progFile === file) return ui.prog.totalTime;
+    return parse(await fetchProgram(file), timing()).totalTime;
+  } catch (e) { return null; }
+}
+
 async function loadProgram(file) {
   ui.progFile = file;
   ui.prog = null;
   preview.setProgram(null);
   if (!file) return;
   try {
-    const r = await fetch('/server/files/gcodes/'
-      + file.split('/').map(encodeURIComponent).join('/'));
-    if (!r.ok) throw new Error(r.status);
-    const text = await r.text();
+    const text = await fetchProgram(file);
     if (ui.progFile !== file) return;
-    const pr = (api.settings.printer || {}).max_velocity;
-    ui.prog = parse(text, { rapidMmS: pr || 150 });
+    ui.prog = parse(text, timing());
+    ui.progKey = JSON.stringify(timing());
     preview.setProgram(ui.prog);
     render();
   } catch (e) {
@@ -832,6 +855,15 @@ function renderJob(state) {
   const file = shownFile();
   if (file !== ui.progFile && api.connected) loadProgram(file);
   const prog = ui.prog;
+  if (prog) {
+    // another material or torch setting: the same program takes longer
+    const tm = timing();
+    const key = JSON.stringify(tm);
+    if (key !== ui.progKey) {
+      ui.progKey = key;
+      setTiming(prog, tm.machine, tm.tool);
+    }
+  }
   $('pv-file').textContent = file || t('no_file');
   const info = [];
   if (prog) {
@@ -856,8 +888,18 @@ function renderJob(state) {
               : ps.total_duration) || 0;
   const feed = ((st.cnc_motion || {}).feed_override || 100) / 100;
   if (prog && cur >= 0 && prog.totalTime > 0) {
-    prog01 = 1 - prog.timeLeft[cur] / prog.totalTime;
-    remaining = prog.timeLeft[cur] / Math.max(0.1, feed);
+    // the pierce cycle runs before the next cut: count its time down
+    const cy = (st[api.toolName()] || {}).cycle;
+    if (!cy || cy === 'cutting') ui.cycleAt = null;
+    else if (!ui.cycleAt) ui.cycleAt = Date.now();
+    const wait = ui.cycleAt ? (Date.now() - ui.cycleAt) / 1000 : null;
+    // (the program waits at its M3, so the next segment is known exactly;
+    // by the position a closed contour would match with its end too)
+    const at = wait === null ? cur : segAt(prog, sd.file_position || 0);
+    const done = wait === null && cur < prog.n
+      ? segDone(prog, cur, p[0].work, p[1].work) : 0;
+    prog01 = 1 - timeLeft(prog.time, at, done, wait, 1) / prog.totalTime;
+    remaining = timeLeft(prog.time, at, done, wait, feed);
   } else if (prog01 > 0.01) {
     remaining = el / prog01 - el;
   }
@@ -2211,7 +2253,8 @@ resume = new ResumePanel(Object.assign({}, ctx, {
     api.status.toolhead || {}).homed_axes || '')),
   toolMaterial: () => (api.status[api.toolName()] || {}).material || '',
   applyMaterial: (name) => materials.applyByName(name) }));
-files = new Files(Object.assign({}, ctx, { can: (a) => access.can(a) }));
+files = new Files(Object.assign({}, ctx, { can: (a) => access.can(a),
+  programTime, timingKey: () => JSON.stringify(timing()) }));
 probe = new Probe(Object.assign({}, ctx, { can: (a) => access.can(a) }));
 updates = new Updates(Object.assign({}, ctx, {
   can: (a) => access.can(a),

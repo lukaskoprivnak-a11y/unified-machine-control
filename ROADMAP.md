@@ -1,7 +1,11 @@
 # ROADMAP – Unimo
 
-Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (v0.4.1 stabilná; v0.5.0-rc.2 s kalkuláciou a opravami z v0.4.1 na VM)
-(posledná stabilná verzia je v0.4.1; v0.5.0-rc.2 čaká na test).
+Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (v0.4.1 stabilná; v0.5.0-rc.3 s kalkuláciou a opravami z testu rc.2 na VM)
+(posledná stabilná verzia je v0.4.1; v0.5.0-rc.3 čaká na test).
+
+**Pravidlo verzií (LuKo, 2026-12-22):** Vždy je len jedna rozpracovaná verzia. Na VM je vX.Y.Z-rc.N a po LuKovom „schvaľujem“ vyjde presne tá istá ako stabilná vX.Y.Z pre Raspberry, bez zmien v kóde.
+- Opravy idú do rozpracovanej verzie. Samostatná opravná verzia iba pri vážnej bezpečnostnej chybe na skutočnom stroji a až po otázke LuKovi.
+- Nová verzia sa začne, až keď je predošlá vydaná.
 
 ## Verzie
 - **0.x** priebežne (PATCH = opravy, MINOR = nové funkcie), kandidáti `-rc.N` iba ako pre-release na VM.
@@ -36,11 +40,18 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - [ ] 4. Postprocesor `.cps` pre Fusion 360 (v0.4.0-rc.8): hotový, **čaká na overenie** v skutočnom Fusione. Stiahnutie v Príprave, návod `docs/FUSION360.md`.
 - [x] 5. Lepšie rozkladanie na plech (v0.4.0-rc.9): skutočný tvar, otáčanie, diely v otvoroch, medzera = rez + odstup, poradie rezov, nábehy mimo rohov, ručné posúvanie, využitie v %. Potvrdené LuKom (iPad, Safari).
 - [x] 6. Zvyšky plechu (v0.4.0-rc.10, potvrdené LuKom na iPade v Safari): uloženie zvyšku ako obdĺžnik, celý plech s otvormi alebo ručne; materiál, miesto, označenie; použitie ako plech; použité a vyradené.
-- [ ] 7. Kalkulácia ceny (v0.5.0-rc.2, čaká na test): materiál, stroj, spotrebný materiál, príprava, marža, DPH; ponuka PDF/CSV s logom; sadzby, firma a logo iba na stroji a pre Správcu; odhad a skutočnosť v Histórii.
-- [ ] 8. Návod pre operátora (pomocník v Studiu + PDF SK/EN): ďalšia verzia, na VM po potvrdení kroku 7.
+- [ ] 7. Kalkulácia ceny (v0.5.0-rc.3, čaká na test): materiál, stroj, spotrebný materiál, príprava, marža, DPH; ponuka PDF/CSV s logom; sadzby, firma a logo iba na stroji a pre Správcu; odhad a skutočnosť v Histórii.
+- [ ] 8. Návod pre operátora (pomocník v Studiu + PDF SK/EN): **v0.6.0**, začne sa po vydaní stabilnej v0.5.0.
+
+## Opravy z testu v0.5.0-rc.2 (v0.5.0-rc.3; samostatná v0.4.2 sa nerobí)
+- [x] E-STOP zareaguje hneď na dotyk, bez potvrdenia a bez PIN-u, aj pri otvorenom okne a stmavenej obrazovke. Potvrdzuje sa až reštart po E-STOPe.
+- [x] STOP najprv zastaví pohyb a vypne horák, až potom sa pýta „Naozaj ukončiť program?“ (Ukončiť / Pokračovať v reze).
+- [x] Po neúspešnom dotyku sa horák vypne a Z sa zdvihne na bezpečnú výšku (okrem E-STOPu a chyby dosky/pohonu). Pozastaviť a STOP zastavia stroj aj počas dotyku.
+- [x] Hláška o nedosadnutí hlavy je jedna veta bez opakovania.
+- [x] Jeden odhad času (dotyky, prepaly, zdvihy, rozbeh osí) v hlavičke programu, zostávajúcom čase, kontrole súboru aj v cene.
 
 ## Poznámky k poradiu
-Odporúčané poradie bodu 2: terminál (0.6.0) → prevod STEP (0.7.0) → CM4 po prvom úspešnom teste na doske.
+Odporúčané poradie bodu 2: návod pre operátora (0.6.0) → terminál (0.7.0) → prevod STEP (0.8.0) → CM4 po prvom úspešnom teste na doske.
 Nič z toho sa nevydáva ako stabilné bez LuKovho „schvaľujem“.
 
 ## Opravy z testovania rc.4 (v0.4.0-rc.5)

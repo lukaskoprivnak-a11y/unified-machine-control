@@ -16,8 +16,6 @@ export const DEFAULT_RATES = {
   pierce: 0, arc_min: 0,   // consumables: per pierce, per minute of arc
   margin: 0,               // on top of the costs, %
   vat: 23, vat_payer: true,
-  rapid: 6000,             // travel speed, mm/min
-  extra_s: 4,              // touch-off, lifts: seconds per pierce
   area: 'strip',           // which sheet area is charged, see AREAS
   kg: {},                  // price per kg: {s235: 1.2, ...}
   density: {},             // kg/m3 when other than DENSITY
@@ -34,6 +32,9 @@ export function withDefaults(r) {
   for (const k of ['kg', 'density', 'sheets', 'firm']) {
     o[k] = Object.assign({}, DEFAULT_RATES[k], (r && r[k]) || {});
   }
+  // before v0.5.0-rc.3 the time was guessed from these two
+  delete o.rapid;
+  delete o.extra_s;
   return o;
 }
 
@@ -62,8 +63,9 @@ function below(poly, top) {
   return out;
 }
 
-// What the price is made of, from the layout and its cuts
-export function jobData(placed, cuts, len, sheet, strip) {
+// What the price is made of, from the layout and its cuts. time = jobTime()
+// of the program, the one the header of the program shows as well.
+export function jobData(placed, cuts, len, sheet, strip, time) {
   const types = new Map();
   placed.forEach((p) => {
     const area = Math.abs(G.signedArea(p.outer)) - p.holes.reduce((s, h) =>
@@ -87,19 +89,12 @@ export function jobData(placed, cuts, len, sheet, strip) {
     parts: Array.from(types.values()).map(({ name, qty, area, line, w, h }) =>
       ({ name, qty, area, line, w, h })),
     pierces: cuts.length, cut: len.cut, rapid: len.rapid,
+    time: { cut: time.cut, rapid: time.rapid, pierce: time.pierce,
+      total: time.total, arc: time.arc },
     sheet_area: Math.max(0, sheet.w * sheet.h - open(sheet.h)),
     strip_area: Math.max(0, sheet.w * top - open(top)),
     sheet_w: sheet.w, sheet_h: sheet.h,
   };
-}
-
-// Seconds of one run of the program
-export function runTime(job, mat, rates) {
-  const cut = mat.feed > 0 ? job.cut / mat.feed * 60 : 0;
-  const rapid = rates.rapid > 0 ? job.rapid / rates.rapid * 60 : 0;
-  const pierce = job.pierces * (num(mat.pierce_delay) + num(rates.extra_s));
-  return { cut, rapid, pierce, total: cut + rapid + pierce,
-    arc: cut + job.pierces * num(mat.pierce_delay) };
 }
 
 // opts: {repeat: how many sheets like this}
@@ -125,7 +120,7 @@ export function calculate(job, mat, ratesIn, opts) {
     material = kgOf(area) * need(rates.kg[group(mat)], 'material');
     by = 'kg';
   }
-  const time = runTime(job, mat, rates);
+  const { time } = job;                     // seconds of one run
   if (!(mat.feed > 0)) missing.push('feed');
   const costs = {
     material: material * n,

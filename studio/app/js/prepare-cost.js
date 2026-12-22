@@ -9,6 +9,8 @@
 // The numbers come from the finished layout; a quote keeps a copy of the
 // rates, so a later change of the rates does not change it.
 import { t } from './i18n.js';
+import { parse } from './gcode.js';
+import { machineParams, toolParams, toolWithMaterial } from './job-time.js';
 import { withDefaults, calculate, jobData, group, density, AREAS }
   from './cost.js';
 import { quotePdf, quoteCsv, money, dec, symbol } from './quote.js';
@@ -125,13 +127,34 @@ export class Cost {
     return JSON.stringify(this.rates) !== JSON.stringify(this.draft);
   }
 
+  // Time of the program of this layout with the torch set to this
+  // material: the same estimate as in the header once it is loaded
+  time(r, mat) {
+    const { api } = this.p.ctx;
+    const name = api.toolName();
+    const conf = (api.settings || {})[String(name).toLowerCase()];
+    const machine = machineParams(api.status, api.settings);
+    // FluidNC has no pierce cycle, its heights and dwells are in the program
+    const tool = this.p.torch.dialect === 'fluidnc' ? null
+      : toolParams(toolWithMaterial(name ? api.status[name] : null, mat),
+        conf);
+    const key = JSON.stringify([machine, tool, mat.feed]);
+    if (this.timed !== r || this.timedKey !== key) {
+      this.timed = r;
+      this.timedKey = key;
+      this.timedAs = parse(this.p.gcode(), { machine, tool }).time;
+    }
+    return this.timedAs;
+  }
+
   // {calc, mat} of the finished layout, or null
   result() {
     const p = this.p;
     const r = p.parts.length ? p.compute() : null;
     const mat = p.mat();
     if (!r || !mat || !r.cuts.length || !this.draft) return null;
-    const job = jobData(r.nest.placed, r.cuts, r.len, p.sheet, r.nest.strip);
+    const job = jobData(r.nest.placed, r.cuts, r.len, p.sheet, r.nest.strip,
+      this.time(r, mat));
     return { mat, calc: calculate(job, mat, this.draft, this.form) };
   }
 
@@ -335,8 +358,7 @@ export class Cost {
       + n('vat', 'cost_r_vat') + '<label class="cam-f"><span>'
       + e(t('cost_r_payer')) + '</span><input type="checkbox" '
       + 'data-k="cost:r.vat_payer"' + (d.vat_payer ? ' checked' : '')
-      + '></label>' + n('rapid', 'cost_r_rapid') + n('extra_s', 'cost_r_extra')
-      + n('valid_days', 'cost_r_valid')
+      + '></label>' + n('valid_days', 'cost_r_valid')
       + '<label class="cam-f"><span>' + e(t('cost_r_area')) + '</span>'
       + '<select data-k="cost:r.area">' + AREAS.map((a) => '<option value="'
         + a + '"' + (a === d.area ? ' selected' : '') + '>'

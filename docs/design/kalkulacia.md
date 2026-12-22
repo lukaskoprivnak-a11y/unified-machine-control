@@ -8,7 +8,7 @@ porovná so skutočnosťou.
 | Položka | Výpočet |
 |---|---|
 | Materiál | účtovaná plocha × hrúbka × hustota × €/kg, alebo podiel z ceny celej tabule |
-| Stroj | (rez / rezný posuv + prejazdy / rýchlosť prejazdov + prepaly × (čas prepálenia + čas navyše)) × €/h |
+| Stroj | odhadnutý čas programu (rez, prejazdy, dotyky, prepaly) × €/h |
 | Spotrebný materiál | prepaly × €/prepal + minúty oblúka × €/min |
 | Príprava | raz na zákazku, aj pri viacerých plechoch |
 | Marža | percento z nákladov |
@@ -65,7 +65,25 @@ U+2018-201E,U+2022,U+2026,U+20AC,U+2212 --layout-features='' --no-hinting \
 ```
 Výsledok musí byť obyčajný TTF (nie WOFF2), stráži to `cost_test.mjs`.
 
+## Čas programu (`studio/app/js/job-time.js`)
+Jeden odhad pre hlavičku programu, zostávajúci čas, kontrolu súboru aj cenu:
+- pohyb s rozbehom a dobehom osí a so spomalením v rohoch, rovnaké pravidlá ako
+  plánovač jadra (`max_accel`, `square_corner_velocity`, `minimum_cruise_ratio`,
+  limity osi Z),
+- celý cyklus `M3` a `M5` z hodnôt horáka: zjazd, dotyk, výška prepálenia, čas
+  prepálenia, výška rezu, zdvih; prvý dotyk ide celou dráhou pomaly, ďalšie až
+  od `touch_approach` nad známym povrchom,
+- čakanie `G4`.
+
+Cena berie hodnoty horáka po použití vybraného materiálu. Program v hlavičke
+berie materiál, ktorý je na stroji práve použitý, preto čas súhlasí, keď je
+použitý ten istý materiál. Zmena materiálu alebo dotyku čas hneď prepočíta.
+
+**Prečo:** predtým boli tri rôzne čísla (hlavička bez dotykov a rozbehu, zostáva
+z priemeru, cena s ručným „časom navyše na prepal“). Polia „rýchlosť prejazdov“ a
+„čas navyše“ v sadzbách preto zanikli, inak by sa dotyk rátal dvakrát.
+
 ## Obmedzenia
-- Odhad času neráta s rozbehom a dobehom osí, pri malých dieloch je skutočný
-  čas dlhší. Vyrovná sa „časom navyše na prepal“ podľa porovnania v Histórii.
+- Odhad času nepozná prestávky obsluhy, opakované zapaľovanie ani výšku, v ktorej
+  hlava stála pred štartom.
 - Jedna kalkulácia = jedno rozloženie (jeden materiál a hrúbka).
