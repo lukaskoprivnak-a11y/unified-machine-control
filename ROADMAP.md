@@ -1,7 +1,7 @@
 # ROADMAP – Unimo
 
-Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (oprava v0.4.1-rc.1 na VM; kroky 7 a 8 pôjdu do verzie 0.5.0)
-(posledná stabilná verzia je v0.4.0; v0.5.0-rc.1 s kalkuláciou čaká na potvrdenie).
+Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (v0.4.1 stabilná; v0.5.0-rc.2 s kalkuláciou a opravami z v0.4.1 na VM)
+(posledná stabilná verzia je v0.4.1; v0.5.0-rc.2 čaká na test).
 
 ## Verzie
 - **0.x** priebežne (PATCH = opravy, MINOR = nové funkcie), kandidáti `-rc.N` iba ako pre-release na VM.
@@ -36,7 +36,7 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - [ ] 4. Postprocesor `.cps` pre Fusion 360 (v0.4.0-rc.8): hotový, **čaká na overenie** v skutočnom Fusione. Stiahnutie v Príprave, návod `docs/FUSION360.md`.
 - [x] 5. Lepšie rozkladanie na plech (v0.4.0-rc.9): skutočný tvar, otáčanie, diely v otvoroch, medzera = rez + odstup, poradie rezov, nábehy mimo rohov, ručné posúvanie, využitie v %. Potvrdené LuKom (iPad, Safari).
 - [x] 6. Zvyšky plechu (v0.4.0-rc.10, potvrdené LuKom na iPade v Safari): uloženie zvyšku ako obdĺžnik, celý plech s otvormi alebo ručne; materiál, miesto, označenie; použitie ako plech; použité a vyradené.
-- [ ] 7. Kalkulácia ceny (v0.5.0-rc.1, čaká na test): materiál, stroj, spotrebný materiál, príprava, marža, DPH; ponuka PDF/CSV s logom; sadzby, firma a logo iba na stroji a pre Správcu; odhad a skutočnosť v Histórii.
+- [ ] 7. Kalkulácia ceny (v0.5.0-rc.2, čaká na test): materiál, stroj, spotrebný materiál, príprava, marža, DPH; ponuka PDF/CSV s logom; sadzby, firma a logo iba na stroji a pre Správcu; odhad a skutočnosť v Histórii.
 - [ ] 8. Návod pre operátora (pomocník v Studiu + PDF SK/EN): ďalšia verzia, na VM po potvrdení kroku 7.
 
 ## Poznámky k poradiu
@@ -60,7 +60,7 @@ Nič z toho sa nevydáva ako stabilné bez LuKovho „schvaľujem“.
 - [x] Etapa „Po Histórii“, kroky 1–6. Postprocesor pre Fusion je v nej ako neoverený v skutočnom Fusione.
 - [x] Oprava návratu na predošlú verziu: vráti iba migráciu z poslednej aktualizácie, starú zálohu z premenovania `printer.cfg` nechá tak.
 
-## Oprava v0.4.1 (z v0.4.0, bez kalkulácie; v0.4.1-rc.1 na VM, čaká na „schvaľujem“)
+## Vydanie v0.4.1 (stabilná, opravy v0.4.0, bez kalkulácie; schválené po teste na iPade v Safari)
 - [x] Vypnutie: Studio volá pomocníka správnym príkazom `poweroff` (pomocník sa znova neinštaluje); test, že každý príkaz cez sudo je v sudoers aj v pomocníkovi.
 - [x] Vypnutie a reštart kontroluje server: iba prihlásený používateľ, nikdy počas úlohy, pohybu alebo so zapnutým horákom.
 - [x] Kontrola ostatných chránených akcií: G-kód pre Správcu bez medzery alebo v nahranom programe, zálohy bez prihlásenia, nahrávanie iba s dokladom o prihlásení.
