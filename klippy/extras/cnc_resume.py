@@ -74,7 +74,7 @@ class CncResume:
                 json.dump(self.record, f)
                 f.flush()
                 os.fsync(f.fileno())
-            os.replace(tmp, self.path)
+            os.rename(tmp, self.path)
             self.dirty = False
             if now is not None:
                 self.last_save = now

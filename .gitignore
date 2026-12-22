@@ -10,3 +10,5 @@ out-manta
 *.sqlite3
 *.sqlite3-*
 *.history.sqlite3
+# resume record written by the klippy tests
+unimo_resume.json*
