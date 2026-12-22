@@ -413,9 +413,10 @@ for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
       await u.press('[data-h=q-open]');
       assert.match(await page.textContent('.cost-q .cost-table'), /\+100 %/);
       await shot('quotes');
-      // after a logout nothing stays on the screen (a phone has no such
-      // button in the header, the handler is the same)
-      await page.evaluate(() => document.getElementById('hdr-role').click());
+      // after a logout nothing stays on the screen (only the icon of the
+      // user fits in the header here, so the logout asks)
+      await u.press('#hdr-role');
+      await u.press('.modal-back [data-a="1"]');
       await page.waitForFunction(() => !document.querySelector('.cost-q'));
       assert.deepEqual(errors, []);
     });
