@@ -1,6 +1,8 @@
 #!/bin/bash
 # Build setup script for continuous integration testing.
 # See ci-build.sh for the actual test steps.
+# Modified 2026 by Lukáš Koprivňák - packages from the cache or another
+# mirror (ci-apt.sh), slow downloads are broken off
 
 # Stop script early on any error; check variables; be verbose
 set -eux
@@ -19,8 +21,14 @@ echo -e "\n\n=============== Install system dependencies\n\n"
 PKGS="virtualenv python2-dev libffi-dev build-essential"
 PKGS="${PKGS} gcc-avr avr-libc"
 PKGS="${PKGS} libnewlib-arm-none-eabi gcc-arm-none-eabi binutils-arm-none-eabi"
-sudo apt-get update
-sudo apt-get install ${PKGS}
+${MAIN_DIR}/scripts/ci-apt.sh ${CACHE_DIR}/deb ${PKGS}
+
+# A file under its final name is complete (it goes to the cache)
+fetch() {
+    curl -fL --connect-timeout 20 --speed-limit 200000 --speed-time 30 \
+        --retry 5 --retry-all-errors -C - -o "$2.part" "$1"
+    mv "$2.part" "$2"
+}
 
 
 ######################################################################
@@ -32,7 +40,7 @@ PRU_ARCHIVE="pru-elf-2024.05.amd64.tar.xz"
 PRU_URL="https://github.com/dinuxbg/gnupru/releases/download/2024.05/${PRU_ARCHIVE}"
 
 if [ ! -f ${CACHE_DIR}/${PRU_ARCHIVE} ]; then
-    wget "${PRU_URL}" -O "${CACHE_DIR}/${PRU_ARCHIVE}"
+    fetch "${PRU_URL}" "${CACHE_DIR}/${PRU_ARCHIVE}"
 fi
 cd ${BUILD_DIR}
 tar xJf ${CACHE_DIR}/${PRU_ARCHIVE}
@@ -47,7 +55,7 @@ OR1K_ARCHIVE="or1k-elf-12.0.1-20220210-20220304.tar.xz"
 OR1K_REL="or1k-12.0.1-20220210-20220304"
 OR1K_URL="https://github.com/openrisc/or1k-gcc/releases/download/${OR1K_REL}/${OR1K_ARCHIVE}"
 if [ ! -f ${CACHE_DIR}/${OR1K_ARCHIVE} ]; then
-    wget "${OR1K_URL}" -O "${CACHE_DIR}/${OR1K_ARCHIVE}"
+    fetch "${OR1K_URL}" "${CACHE_DIR}/${OR1K_ARCHIVE}"
 fi
 cd ${BUILD_DIR}
 tar xJf ${CACHE_DIR}/${OR1K_ARCHIVE}
