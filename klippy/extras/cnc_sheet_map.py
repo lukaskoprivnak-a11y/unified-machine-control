@@ -34,7 +34,7 @@
 # maps_dir: unimo_sheet_maps   # below the configuration directory
 import json, logging, math, os, re, time
 from . import bed_mesh
-from .cnc_motion import CycleStop
+from .cnc_stop import CycleStop
 from .cnc_text import bi, wrap
 
 NAME_RE = re.compile(r'^[\w .-]{1,40}$', re.UNICODE)

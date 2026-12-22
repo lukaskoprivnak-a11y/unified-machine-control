@@ -19,6 +19,7 @@
 # through the API are intercepted before they wait for the mutex.
 import logging, math
 import chelper, toolhead as toolhead_mod
+from .cnc_stop import CycleStop
 
 STATE_POLL_TIME = 0.020
 FED_HISTORY_TIME = 5.     # keep fed segments this long after their end
@@ -26,9 +27,6 @@ MAX_FUTURE = 4096         # max trapq entries inspected by a hold replan
 MIN_CUT_LEAD = 0.050      # never change motion closer than this to "now"
 CUT_MARGIN = 0.002
 STOP_TIMEOUT = 10.        # max wait for the program to unwind on stop
-
-class CycleStop(Exception):
-    pass
 
 class CncMotion:
     def __init__(self, config, cnc_toolhead):

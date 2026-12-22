@@ -37,7 +37,7 @@
 #
 # A probe is no safety function: limits and E-stop stay in hardware.
 import json, logging, os
-from .cnc_motion import CycleStop
+from .cnc_stop import CycleStop
 from .cnc_text import bi, parts, wrap
 
 AXES = 'XYZ'

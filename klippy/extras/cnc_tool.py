@@ -74,7 +74,7 @@
 # This is no safety function: the hardware E-stop must cut the relay
 # (and the plasma source) without any software involved.
 import logging, math
-from .cnc_motion import CycleStop
+from .cnc_stop import CycleStop
 from .cnc_text import bi
 
 RELAY_MIN_TIME = 0.100
