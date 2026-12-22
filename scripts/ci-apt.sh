@@ -38,13 +38,32 @@ cp /var/lib/dpkg/status "$WORK/status"
 
 say() { echo "ci-apt: $*"; }
 
+# Installs the .deb files of the folder. Without lists and sources apt has
+# nothing to download from (--no-download refuses local files as well)
 install_debs() {
-    local opt=(-y --no-download --no-install-recommends)
-    sudo apt-get "${opt[@]}" install "$DEBS"/*.deb
-    # Also those that were on the system already
+    mkdir -p "$WORK/none/partial"
+    sudo apt-get -y --no-install-recommends \
+        -o Dir::Etc::sourcelist=/dev/null \
+        -o Dir::Etc::sourceparts="$WORK/parts" \
+        -o Dir::State::lists="$WORK/none" \
+        install "$DEBS"/*.deb && installed
+}
+
+# All packages, also those that were on the system already
+installed() {
     dpkg-query -W -f '${Package} ${Version} ${db:Status-Status}\n' \
-        "${PKGS[@]}" | tee "$WORK/installed"
+        "${PKGS[@]}" > "$WORK/installed" || return 1
+    cat "$WORK/installed"
     ! grep -qv ' installed$' "$WORK/installed"
+}
+
+# Last resort: apt of the system fetches whatever is missing
+install_from_net() {
+    say "installation from the folder failed, asking the network"
+    sudo apt-get update
+    sudo apt-get -y --no-install-recommends -o Acquire::Retries=3 \
+        -o Acquire::http::Timeout=20 install "${PKGS[@]}"
+    installed
 }
 
 size() {        # [kB]; files of apt come and go meanwhile
@@ -125,4 +144,4 @@ rm -f "$DONE"
 download
 echo "${PKGS[*]}" > "$DONE"
 rm -rf "$DEBS/partial" "$DEBS/lock"
-[ -n "${DOWNLOAD_ONLY:-}" ] || install_debs
+[ -n "${DOWNLOAD_ONLY:-}" ] || install_debs || install_from_net
