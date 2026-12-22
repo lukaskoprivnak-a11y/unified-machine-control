@@ -29,7 +29,8 @@ cez USB, UART alebo CAN. Ďalšie dosky pribúdajú vo forme pin mapy v konfigu.
 curl -fsSL https://raw.githubusercontent.com/lukaskoprivnak-a11y/unified-machine-control/main/scripts/get-unimo.sh | bash
 ```
 
-Podrobnosti: [docs/INSTALL.md](docs/INSTALL.md). Návrhy a rozhodnutia:
+Podrobnosti: [docs/INSTALL.md](docs/INSTALL.md). Postprocesor pre Fusion:
+[docs/FUSION360.md](docs/FUSION360.md). Návrhy a rozhodnutia:
 [docs/design/](docs/design/). Existujúcu inštaláciu so starými názvami
 (`printer.cfg`, `klippy-env`) prevedie reverzibilne
 `scripts/migrate-unimo.sh` (záloha + `UNDO.sh`).

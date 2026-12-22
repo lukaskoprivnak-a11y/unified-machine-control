@@ -677,7 +677,11 @@ export class Prepare {
       + '<h3>' + e(t('cam_step_h')) + '</h3>'
       + '<button class="b-dim" disabled>' + e(t('cam_step_pick'))
       + '</button>'
-      + '<p class="muted">' + e(t('cam_step_note')) + '</p>';
+      + '<p class="muted">' + e(t('cam_step_note')) + '</p>'
+      + '<h3>' + e(t('cam_fusion_h')) + '</h3>'
+      + '<p><a id="cam-fusion" href="post/unimo-plasma.cps" download>'
+      + e(t('cam_fusion_dl')) + '</a></p>'
+      + '<p class="muted">' + e(t('cam_fusion_note')) + '</p>';
   }
 
   r_parts() {

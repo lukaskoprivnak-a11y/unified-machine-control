@@ -191,3 +191,12 @@ test('a tap outside still closes the keypad', async () => {
   assert.equal(await u.page.isVisible('#keypad'), false);
   await u.close();
 });
+
+test('prepare: the Fusion post can be downloaded', async () => {
+  const u = await open(SCREENS[0], {});
+  await u.tab('prepare');
+  const href = await u.page.getAttribute('#cam-fusion', 'href');
+  const r = await u.page.request.get(new URL(href, u.page.url()).href);
+  assert.equal(r.status(), 200);
+  assert.match(await r.text(), /CAPABILITY_JET/);
+});

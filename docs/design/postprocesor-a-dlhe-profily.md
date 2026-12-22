@@ -65,17 +65,39 @@ Kroky (patria do K7):
    Fusionu ide bez úprav.
 4. Test v CI: každý korpusový program prejde kontrolou a simuláciou.
 
-### Vlastný post „Unimo“ (neskôr)
+### Vlastný post „Unimo“ (v0.4.0-rc.8)
 
-- Vlastnosti postu: názov materiálu z knižnice Unimo (M3 si výšky a
-  prestávku vezme z tabuľky), zapnutie THC po úsekoch, spomalenie na
-  malých dierach (P3), voliteľné komentáre `UNIMO_PROFILE` a
-  `UNIMO_SPLIT_OK` (časť 2), bez osi Z alebo so Z.
-- Kód postu (JavaScript `.cps`) pod licenciou kompatibilnou s GPL v3;
-  vychádzať z dokumentácie Autodesk Post Processor, nie kopírovať cudzí
-  post s nekompatibilnou licenciou.
-- Zaradenie do oficiálnej knižnice: postup Autodesku (žiadosť cez fórum
-  postprocesorov / Autodesk) – **overiť aktuálny postup** pred podaním.
+Súbor `studio/app/post/unimo-plasma.cps` (GPLv3, písaný od nuly podľa
+verejnej dokumentácie Autodesku, bez kódu iných postov). Je v priečinku
+Studia, aby sa dal stiahnuť priamo z neho a mal vždy verziu Studia.
+Návod: `docs/FUSION360.md`.
+
+**Rozhodnutie: šírku rezu (kerf) kompenzuje Fusion, nie Unimo.**
+
+| | Fusion („In computer“) – zvolené | Unimo (G41/G42) |
+| --- | --- | --- |
+| Náhľad | simulácia vo Fusione ukáže skutočnú dráhu, aj priúzke miesta | vo Fusione nie je vidno |
+| Rohy, malé diery, nábehy | vyrieši CAM, pozná celý tvar | jadro vidí iba pár riadkov dopredu |
+| Pokračovanie po prerušení | dráha v programe = dráha horáka | treba obnoviť aj stav kompenzácie |
+| Podpora | 2D Profile pre rezanie | jadro G41/G42 odmieta, bolo by treba doplniť |
+| Nevýhoda | pri inej šírke rezu treba program vygenerovať znova | stačí zmeniť materiál |
+
+Aby sa kompenzácia nespravila dvakrát alebo vôbec, post kompenzáciu
+v riadení odmietne a použitú šírku zapíše do hlavičky.
+
+**Výšky a časy** ostávajú v materiáli Unimo: M3 je celý cyklus prepálenia,
+program nemá Z ani G4. Alternatíva (výšky z Fusionu) by znamenala dve
+tabuľky materiálov, ktoré sa rozídu.
+
+**Overenie:** `test/studio/fusion_post_test.mjs` spúšťa post na náhrade
+jadra Autodesku (`fusion_kernel.mjs`) a porovnáva uložené programy
+`test/klippy/cnc_program/fusion_unimo_*.nc`; tie isté programy spúšťa
+jadro v `cnc_program_fusion*.test`. Náhrada nie je Fusion: chýba overenie
+na skutočnom diele.
+
+**Neskôr:** THC po úsekoch, spomalenie na malých dierach, komentáre
+`UNIMO_PROFILE` a `UNIMO_SPLIT_OK` (časť 2), zaradenie do knižnice
+Autodesku (overiť aktuálny postup).
 
 ---
 

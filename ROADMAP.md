@@ -1,7 +1,7 @@
 # ROADMAP – Unimo
 
-Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (krok 3 etapy čaká na potvrdenie, krok 4 až potom)
-(stav softvéru: testovacia verzia v0.4.0-rc.7, poslednú stabilnú je v0.3.4).
+Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (krok 4 etapy na VM, čaká na test vo Fusione)
+(stav softvéru: testovacia verzia v0.4.0-rc.8, poslednú stabilnú je v0.3.4).
 
 ## Verzie
 - **0.x** priebežne (PATCH = opravy, MINOR = nové funkcie), kandidáti `-rc.N` iba ako pre-release na VM.
@@ -33,7 +33,7 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - [x] 1. Cyklus prepálenia (v0.4.0-rc.4): bezpečná výška, dotyk plávajúcej hlavy, výška prepálenia, čas prepálenia, výška rezu, rezný posuv, preskočenie dotyku.
 - [x] 2. Arc OK (v0.4.0-rc.5): pohyb až po Arc OK, opakovanie, pauza, strata oblúka s filtrom a zdvihom, zápis do Histórie, stav v UI.
 - [x] 3. Pokračovanie po prerušení (v0.4.0-rc.6): pauza, strata oblúka, STOP, E-STOP; späť po dráhe, od riadku/dielu, obnova modálneho stavu, náhľad bodu.
-- [ ] 4. Postprocesor `.cps` pre Fusion 360.
+- [x] 4. Postprocesor `.cps` pre Fusion 360 (v0.4.0-rc.8): stiahnutie v Príprave, návod `docs/FUSION360.md`; zostáva overiť na diele zo skutočného Fusionu.
 - [ ] 5. Lepšie rozkladanie na plech (skutočný tvar, otáčanie, poradie rezov).
 - [ ] 6. Zvyšky plechu (knižnica).
 - [ ] 7. Kalkulácia ceny (ponuka PDF/CSV).

@@ -218,4 +218,15 @@ export const CAM = {
     + 'hole: {n} – check the position.'],
   cam_sh_w_overlap: ['Niektoré diery sa prekrývajú.',
     'Some holes overlap.'],
+  cam_fusion_h: ['Autodesk Fusion', 'Autodesk Fusion'],
+  cam_fusion_dl: ['Stiahnuť postprocesor pre Fusion (.cps)',
+    'Download the post processor for Fusion (.cps)'],
+  cam_fusion_note: ['Vo Fusione: Manufacture → Manage → Post Library → '
+    + 'My posts → Import. Operácia 2D Profile, Compensation Type '
+    + '„In computer“ (šírku rezu počíta Fusion). Materiál sa vyberá tu '
+    + 'v Studiu pred štartom.',
+    'In Fusion: Manufacture → Manage → Post Library → My posts → Import. '
+    + 'Use 2D Profile with Compensation Type "In computer" (Fusion '
+    + 'compensates the kerf). The material is chosen here in Studio '
+    + 'before the start.'],
 };

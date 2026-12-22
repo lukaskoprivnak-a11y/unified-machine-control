@@ -310,5 +310,30 @@ class RoundTripTest(unittest.TestCase):
             self.assertEqual(ends_new[-2:], ends_old[-2:])
 
 
+class FusionProgramTest(unittest.TestCase):
+    # programs of the Fusion post (studio/app/post/unimo-plasma.cps)
+    def setUp(self):
+        with open(os.path.join(ROOT, 'test', 'klippy', 'cnc_program',
+                               'fusion_unimo_plate.nc')) as f:
+            self.prog = f.read()
+
+    def test_every_cut_is_in_the_list_of_parts(self):
+        self.assertEqual([(p['no'], p['label'])
+                          for p in R.list_parts(self.prog)],
+                         [(1, 'Otvory D20 vnutorne cut 1'),
+                          (2, 'Otvory D20 vnutorne cut 2'),
+                          (3, 'Obrys cut 1')])
+
+    def test_resume_inside_an_arc(self):
+        # the second half of the second hole, a quarter turn before its end
+        res = R.build_resume(self.prog, rec(
+            self.prog, 'G3 X179.25 Y30', (170, 20.75, 0)), 'point')
+        out = lines(res)
+        self.assertIn('G3 X179.25 Y30 I0 J9.25',
+                      [' '.join(w for w in x.split() if w[0] != 'F')
+                       for x in out])
+        self.assertEqual(out.count('M3'), 2)
+
+
 if __name__ == '__main__':
     unittest.main()
