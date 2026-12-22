@@ -56,5 +56,12 @@ Nič z toho sa nevydáva ako stabilné bez LuKovho „schvaľujem“.
 - [x] Úzky telefón: celé tlačidlo E-STOP, tlačidlá v Príprave sa neprekrývajú.
 
 ## Vydanie v0.4.0 (stabilná)
+- [x] Aktualizácia z v0.3.4 na skutočnom Raspberry prebehla v poriadku (2026-12-22).
 - [x] Etapa „Po Histórii“, kroky 1–6. Postprocesor pre Fusion je v nej ako neoverený v skutočnom Fusione.
 - [x] Oprava návratu na predošlú verziu: vráti iba migráciu z poslednej aktualizácie, starú zálohu z premenovania `printer.cfg` nechá tak.
+
+## Pripomienky z aktualizácie na Raspberry (v0.5.0-rc.2, na VM po potvrdení rc.1)
+- [x] Hláška pri strate spojenia je všeobecná, bez zmienky o VM a tablete; zmienka o simulácii iba v simulácii.
+- [x] Po ťuknutí na „Aktualizovať“ hneď „Pripravujem aktualizáciu…“ a zablokované tlačidlo.
+- [x] Kroky aktualizácie po slovensky (aj po anglicky podľa jazyka rozhrania).
+- [x] Reštart, vypnutie alebo aktualizácia spustené používateľom neukazujú varovanie o strate spojenia, a to na žiadnom paneli.
