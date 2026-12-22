@@ -28,7 +28,13 @@ UPSTREAM_URL=${UPSTREAM_URL:-https://github.com/Klipper3d/klipper.git}
 if [ $# -ge 1 ]; then
     BASE=$(git rev-parse "$1")
 else
-    git fetch --quiet "${UPSTREAM_URL}" master
+    # A short network or DNS outage must not fail the whole run
+    for try in 1 2 3 4 5; do
+        git fetch --quiet --no-tags "${UPSTREAM_URL}" master && break
+        [ "${try}" -lt 5 ] || exit 1
+        echo "Upstream fetch failed (attempt ${try}), trying again" >&2
+        sleep $((try * 5))
+    done
     BASE=$(git merge-base HEAD FETCH_HEAD)
 fi
 echo "Regression base (upstream): $(git log -1 --format='%h %s' ${BASE})"
