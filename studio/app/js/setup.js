@@ -243,9 +243,6 @@ export class SetupWizard {
     else if (act === 'back') this.go(this.s.step - 1);
     else if (act === 'goto') this.go(Number(a));
     else if (act === 'close') this.close();
-    else if (act === 'estop') {
-      this.ctx.api.call('printer.emergency_stop').catch(() => {});
-    }
     else if (act === 'lang') this.ctx.setLang(a);
     else if (act === 'override') {
       const ax = this.s.axes[a];
@@ -536,7 +533,7 @@ export class SetupWizard {
         + l.toUpperCase() + '</button>').join('') + '</div>'
       + (first ? '' : '<button data-act="close" aria-label="'
         + this.ctx.esc(t('su_close')) + '">✕</button>')
-      + '<button class="estop" data-act="estop">' + t('estop') + '</button>'
+      + '<button class="estop">' + t('estop') + '</button>'
       + '</div>'
       + '<div class="su-body"><div class="su-form' + (DENSE.includes(s.step)
         ? ' dense' : '') + '">' + body.form

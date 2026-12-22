@@ -42,6 +42,8 @@ class CncMotion:
         self.toolhead = self.next_transform = None
         # Hold state; reported state is idle / run / hold (stopping) / held
         self.hold_requested = False
+        # Running probe move (AbortableEndstop of cnc_probe)
+        self.probing = None
         self.stop_requested = False
         self.stop_kind = ''
         self.stop_count = 0
@@ -183,6 +185,28 @@ class CncMotion:
         finally:
             self.jog_active = False
             self.gcode_move.reset_last_position()
+    def lift_to(self, z):
+        # Rapid up to a machine Z (never down), returns at the end of the
+        # move. Feed hold and cycle stop apply.
+        self.toolhead.wait_moves()
+        pos = list(self.get_position())
+        kin_st = self.toolhead.get_kinematics().get_status(None)
+        z = min(z, kin_st['axis_maximum'][2])
+        self.active_moves += 1
+        try:
+            if z > pos[2] + 1e-6 and not self.stop_requested:
+                pos[2] = z
+                self._execute(pos, 0., True, None)
+            self.toolhead.wait_moves()
+            while self.refeed:
+                # Held on the way: the rest of the lift after the resume
+                self._wait_and_refeed()
+                self.toolhead.wait_moves()
+        except CycleStop:
+            pass
+        finally:
+            self.active_moves -= 1
+            self.gcode_move.reset_last_position()
     def check_move(self, startpos, newpos, speed):
         # Validate a whole move against the machine limits before any of
         # its segments is queued (segments would otherwise run up to the
@@ -282,6 +306,10 @@ class CncMotion:
     def _replan_hold(self, eventtime):
         th = self.toolhead
         mq = self.cnc_toolhead.motion_queuing
+        if self.probing is not None:
+            # A probe move is not in the planned queue: end it right here
+            self.probing.abort()
+            return False
         if not self.active_moves and not self.refeed:
             return False
         # Commit everything still in the lookahead (plans a stop at its end)

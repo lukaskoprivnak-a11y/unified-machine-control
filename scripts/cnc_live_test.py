@@ -555,6 +555,131 @@ def test_pierce_cycle():
                      and res['bilingual_error'])
     return res
 
+def run_async(script):
+    """Runs G-code in the background; .error is the message or None."""
+    def run():
+        try:
+            gcode(script)
+        except Exception as e:
+            t.error = str(e)
+    t = threading.Thread(target=run)
+    t.error = None
+    t.start()
+    return t
+
+def moving_z(z):
+    return wait_for(lambda: live_pos()[2] < z, 20)
+
+def stands(seconds=1.):
+    a = live_pos()
+    time.sleep(seconds)
+    return near(a, live_pos()[0], live_pos()[1]) and abs(
+        a[2] - live_pos()[2]) < 0.001
+
+def test_touch():
+    """Hold and stop during the slow touch, lift after a missed touch, no
+    motion after an emergency stop."""
+    res = {'test': 'touch'}
+    setup = ('G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90\nG0 Z20\nM400\n'
+             'G10 L20 P1 Z0\nSIM_ARC FAIL=0\n'
+             'SET_CNC_TOOL TOOL=torch TOUCH=1 SAFE_HEIGHT=10 TOUCH_SPEED=200'
+             ' SWITCH_TRAVEL=1 SKIP_DISTANCE=0 PIERCE_HEIGHT=3.8'
+             ' CUT_HEIGHT=1.5 PIERCE_DELAY=0.2')
+    gcode(setup)
+    gcode('SIM_SHEET Z=12 WARP=0\nG0 X100 Y100 Z10\nM400')
+    n0 = torch()['pierce_count']
+    # Hold in the middle of the touch: stands at once, goes on after resume
+    m3 = run_async('M3\nM400')
+    moving_z(25)
+    t0 = time.time()
+    gcode('CNC_HOLD')
+    held = wait_for(lambda: query('cnc_motion')['cnc_motion']['state']
+                    == 'held', 3)
+    res['hold_s'] = round(time.time() - t0, 2)
+    z = live_pos()[2]
+    res['hold'] = bool(held) and 20. < z < 25. and stands()
+    res['hold_off'] = torch()['output'] == 0
+    gcode('CNC_RESUME')
+    m3.join()
+    t = torch()
+    res['resumed'] = (m3.error is None and t['output'] == 1
+                      and abs(t['surface_z'] - 13) < 0.1)
+    gcode('M5\nM400')
+    # Hold and then stop: the whole M3 is cancelled, nothing ignites
+    n1 = torch()['pierce_count']
+    m3 = run_async('M3\nM400')
+    moving_z(25)
+    gcode('CNC_HOLD')
+    time.sleep(0.5)
+    gcode('CNC_STOP')
+    m3.join()
+    wait_idle()
+    res['stop_held'] = (m3.error is None and stands()
+                        and live_pos()[2] > 15.
+                        and torch()['pierce_count'] == n1 == n0 + 1
+                        and torch()['output'] == 0)
+    # Stop without a hold, also during the rapid before the touch
+    for name, script in (('stop_touch', 'G0 Z10\nM400'),
+                         ('stop_rapid', 'G53 G0 Z140\nM400')):
+        gcode(script)
+        m3 = run_async('M3\nM400')
+        z = live_pos()[2]
+        moving_z(z - 3)
+        gcode('CNC_STOP')
+        m3.join()
+        wait_idle()
+        res[name] = (m3.error is None and stands()
+                     and torch()['pierce_count'] == n1
+                     and torch()['output'] == 0)
+    # A stop in the TOUCH_OFF macro must not set a zero
+    gcode('G0 Z10\nM400')
+    z0 = query('gcode_move')['gcode_move']['gcode_position'][2]
+    base = live_pos()[2] - z0
+    m = run_async('TOUCH_OFF')
+    moving_z(28)
+    gcode('CNC_STOP')
+    m.join()
+    wait_idle()
+    gp = query('gcode_move')['gcode_move']['gcode_position'][2]
+    res['macro_g90'] = query('gcode_move')['gcode_move'][
+        'absolute_coordinates'] is True
+    res['stop_macro'] = (m.error is not None and stands()
+                         and abs(live_pos()[2] - gp - base) < 0.01)
+    # No sheet: the head goes up again, torch off, one clear message
+    gcode('SIM_SHEET OFF=1\nG0 Z10\nM400')
+    err = gcode_err('M3\nM400') or ''
+    res['miss_z'] = round(live_pos()[2], 2)
+    msg = torch()['last_error']
+    res['miss'] = (abs(res['miss_z'] - 30) < 0.1 and bool(err)
+                   and torch()['output'] == 0)
+    res['miss_msg'] = ('(' not in msg and 'Hlava nedosadla' in msg
+                       and 'Sonda' not in msg)
+    # The same for the macro of the configuration
+    gcode('G0 Z5\nM400')
+    res['macro_err'] = gcode_err('TOUCH_OFF F=1000') is not None
+    res['macro_z'] = round(live_pos()[2], 2)
+    res['macro_miss'] = res['macro_err'] and abs(res['macro_z'] - 30) < 0.1
+    # The same in a program: the job ends with an error, the head is up
+    start_job('touch_miss.gcode', ['G21 G90 G54', 'G0 X120 Y100 Z10', 'M3',
+                                   'G1 X150 F1500', 'M5'])
+    res['job_error'] = bool(wait_for(lambda: job_state() == 'error', 60))
+    wait_idle()
+    res['job_z'] = abs(live_pos()[2] - 30) < 0.1 and torch()['output'] == 0
+    # Emergency stop in the touch: nothing moves any more
+    gcode('G0 Z10\nM400')
+    m3 = run_async('M3')
+    moving_z(25)
+    api('POST', '/printer/emergency_stop')
+    m3.join()
+    time.sleep(0.5)
+    res['estop_stands'] = (stands() and live_pos()[2] < 26.
+                           and torch()['output'] == 0)
+    restart_and_wait()
+    gcode('SIM_INPUT PIN=%s VALUE=0' % (PROBE_PIN,))
+    gcode('G28')
+    res['ok'] = all(v for v in res.values() if isinstance(v, bool))
+    return res
+
 
 ARC_PIN = 'gpiochip0/gpio25'
 
@@ -1045,6 +1170,7 @@ TESTS = {'coords': test_coords,
          'resume_run': test_resume_run,
          'arc': test_arc,
          'pierce_cycle': test_pierce_cycle,
+         'touch': test_touch,
          'program': test_program,
          'torch': test_torch,
          'probe': test_probe,

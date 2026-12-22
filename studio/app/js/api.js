@@ -186,6 +186,16 @@ export class Api extends EventTarget {
     });
   }
 
+  // Emergency stop on both ways at once: a websocket can look open and be
+  // dead. Needs no login. Fails only when neither got through.
+  emergencyStop() {
+    const http = fetch('/printer/emergency_stop', { method: 'POST',
+      cache: 'no-store', keepalive: true }).then((r) => {
+      if (!r.ok) throw new Error(r.status);
+    });
+    return Promise.any([this.call('printer.emergency_stop'), http]);
+  }
+
   // Header with the login of this panel for an HTTP request (upload,
   // download of a backup): the API server checks it like a websocket call
   authHeaders() {

@@ -34,6 +34,7 @@
 # maps_dir: unimo_sheet_maps   # below the configuration directory
 import json, logging, math, os, re, time
 from . import bed_mesh
+from .cnc_motion import CycleStop
 from .cnc_text import bi, wrap
 
 NAME_RE = re.compile(r'^[\w .-]{1,40}$', re.UNICODE)
@@ -53,6 +54,8 @@ class CncSheetMap:
         if machine.motion is None:
             raise config.error("[cnc_sheet_map] requires a CNC machine type"
                                " in [machine]")
+        self.motion = machine.motion
+        self.stop_count = 0
         self.probe_feed = config.getfloat('probe_feed', 120., above=0.)
         self.approach_feed = config.getfloat('approach_feed', 600.,
                                              above=0.)
@@ -161,8 +164,12 @@ class CncSheetMap:
         self.gcode.run_script_from_command(script)
     def _probe_down(self, dist, feed):
         probe = self.printer.lookup_object('cnc_probe')
-        self._run("G91\nG38.2 Z-%.4f F%.1f\nG90" % (dist, feed))
-        res = probe.last_result
+        if self.motion.stop_count != self.stop_count:
+            raise self.gcode.error(probe.stop_message())
+        try:
+            res = probe.probe_down(dist, feed)
+        except CycleStop:
+            raise self.gcode.error(probe.stop_message())
         if not res.get('success'):
             raise self.gcode.error(bi("Mapa plechu: bez dotyku",
                                       "Sheet map: no contact"))
@@ -224,6 +231,7 @@ class CncSheetMap:
         z = [[None] * nx for _ in range(ny)]
         top = None
         t_start = time.time()
+        self.stop_count = self.motion.stop_count
         try:
             for j in range(ny):
                 cols = range(nx) if j % 2 == 0 else range(nx - 1, -1, -1)

@@ -75,7 +75,7 @@
 # (and the plasma source) without any software involved.
 import logging, math
 from .cnc_motion import CycleStop
-from .cnc_text import bi, wrap
+from .cnc_text import bi
 
 RELAY_MIN_TIME = 0.100
 ARC_POLL_TIME = 0.010
@@ -390,10 +390,15 @@ class CncTool:
         z = toolhead.get_position()[2]
         if z < safe - 0.001 or (descend and z > safe + 0.001):
             self._machine_z(safe)
+    def note_touch_failed(self):
+        # A touch found no sheet (cnc_probe): torch off, returns the machine
+        # Z to lift the head to
+        self._torch_off()
+        self.program_on = self.needs_relight = False
+        return self._safe_z()
     def _touch_off(self):
         # Finds the surface with the floating head: returns its machine Z
         toolhead = self.printer.lookup_object('toolhead')
-        gcode = self.printer.lookup_object('gcode')
         probe = self.printer.lookup_object('cnc_probe')
         self.cycle = 'touch'
         z0 = toolhead.get_position()[2]
@@ -411,14 +416,16 @@ class CncTool:
                 "Dotyk: hlava nemá kam zísť (je na spodnom okraji rozsahu)",
                 "Touch: no room to descend for the touch"))
         try:
-            self._run_saved("G91\nG38.2 Z-%.3f F%.1f"
-                            % (travel, self.touch_speed))
+            probe.probe_down(travel, self.touch_speed)
         except self.printer.command_error as e:
-            raise self.printer.command_error(wrap(
+            if not getattr(e, 'no_contact', False):
+                raise
+            raise self.printer.command_error(bi(
                 "Hlava nedosadla na plech do %.0f mm. Skontroluj plech,"
-                " nulu Z a spínač plávajúcej hlavy (%%s)" % (travel,),
-                "The floating head did not touch the sheet within %.0f mm"
-                " (%%s)" % (travel,), e))
+                " nulu Z a spínač plávajúcej hlavy." % (travel,),
+                "The floating head did not touch the sheet within %.0f mm."
+                " Check the sheet, the Z zero and the switch of the head."
+                % (travel,)))
         trip = probe.last_result.get('position')
         if self.batch:
             # Batch mode (tests) has no switch: the contact is assumed at
@@ -526,6 +533,9 @@ class CncTool:
             return
         self.program_on = True
         self.needs_relight = False
+        # The cycle counts as motion from the start to the end, so that a
+        # cycle stop between two of its moves cancels the rest too
+        self.motion.active_moves += 1
         try:
             if self._touch_enabled():
                 # before anything moves
@@ -542,9 +552,21 @@ class CncTool:
         except self.printer.command_error as e:
             self._torch_off()
             self.program_on = False
-            self.cycle = ''
+            moved, self.cycle = self.cycle, ''
             self.last_error = str(e)
+            if moved and not getattr(e, 'fault', False):
+                self._lift_after_error()
             raise
+        finally:
+            self.motion.active_moves -= 1
+    def _lift_after_error(self):
+        # The head may be on the sheet or below the safe height
+        if self.printer.is_shutdown():
+            return
+        try:
+            self.motion.lift_to(self._safe_z())
+        except self.printer.command_error:
+            logging.exception("cnc_tool: lift after a failed cycle failed")
     cmd_M5_help = "Torch off"
     def cmd_M5(self, gcmd):
         toolhead = self.printer.lookup_object('toolhead')

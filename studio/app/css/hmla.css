@@ -427,6 +427,15 @@ html[data-theme="light"].no-blur .panel, html[data-theme="light"].no-blur .su-fo
    header of the wizard, which has its own E-STOP) stays uncovered */
 .modal-back { top: var(--bar-h); }
 body.wz-open .modal-back { top: 72px; }
+/* Screen sleep: everything black, only E-STOP stays and works */
+.sleep { top: var(--bar-h); }
+body.wz-open .sleep { top: 72px; }
+body.asleep .topbar { background: #000; border-color: #000;
+  backdrop-filter: none; }
+body.asleep .topbar > :not(.estop) { visibility: hidden; }
+.estop { touch-action: none; }
+.stop-ask .row button { min-height: 72px; font-size: 20px; }
+.stop-ask .modal:focus { outline: none; }
 
 /* Phone: E-STOP is never cut off, choice buttons wrap instead of
    overlapping their texts */

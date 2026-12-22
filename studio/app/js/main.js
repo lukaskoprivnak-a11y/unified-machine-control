@@ -26,6 +26,7 @@ import { PowerMenu } from './power.js';
 import { ResumePanel } from './resume.js';
 import { SetupWizard } from './setup.js';
 import { Boot } from './boot.js';
+import { bindEstop, StopDialog } from './stop.js';
 import { initKiosk } from './kiosk.js';
 
 const AXES = ['X', 'Y', 'Z'];
@@ -148,6 +149,11 @@ const FEATURE_ROWS = [
 function ready() {
   return api.connected && (api.status.webhooks || {}).state === 'ready';
 }
+
+// STOP of a program: holds the machine, then asks
+const stopDialog = new StopDialog(api, { esc, cnc: () => isCnc(),
+  plasma: () => machineType() === 'plasma', send: (s) => send(s),
+  mayAct: () => access.mayAct(), askLogin: () => loginOnly() });
 
 function send(script) {
   return api.gcode(script).catch(() => {});
@@ -386,7 +392,7 @@ function render() {
   } else {
     $('btn-home').title = '';
   }
-  $('btn-estop').disabled = !api.connected;
+  stopDialog.update();
   if (machineType() === 'arm') $('btn-touch').disabled = true;
   renderLock(ok);
   if (ui.tab === 'settings' && ui.setSection === 'plasma') renderSettings();
@@ -1739,6 +1745,7 @@ function renderAbout() {
 function wake() {
   const ov = document.querySelector('.sleep');
   if (ov) ov.remove();
+  document.body.classList.remove('asleep');
   clearTimeout(ui.idleTimer);
   const min = Number(settings.get('sleep'));
   if (min > 0) ui.idleTimer = setTimeout(trySleep, min * 60000);
@@ -1753,20 +1760,18 @@ function trySleep() {
   const ov = document.createElement('div');
   ov.className = 'sleep';
   document.body.appendChild(ov);
+  document.body.classList.add('asleep');     // only E-STOP stays visible
 }
 
 // ------------------------------------------------------------ binding
 function bind() {
+  bindEstop(api, showError);         // first, nothing may come before it
   guardTaps();
-  $('btn-estop').onclick = async () => {
-    // The real E-stop is the hardware circuit; this is a software stop
-    if (await confirmBox(t('confirm_estop'))) {
-      api.call('printer.emergency_stop').catch(() => {});
-    }
-  };
-  $('btn-alarm-restart').onclick = () =>
+  $('btn-alarm-restart').onclick = async () => {
+    if (!await confirmBox(t('confirm_restart'))) return;
     api.call('printer.firmware_restart').catch((e) =>
       showToast(t('alarm_restart') + ': ' + e.message));
+  };
   $('btn-alarm-retry').onclick = () => api.reconnectNow();
   $('btn-alarm-home').onclick = () => homeAll();
   $('btn-home').onclick = () => homeAll();
@@ -1829,8 +1834,11 @@ function bind() {
   }
   resumeStart = startFile;
   $('btn-pause').onclick = () => send(isCnc() ? 'CNC_HOLD' : 'PAUSE');
-  $('btn-stop').onclick = () => send(isCnc() ? 'CNC_STOP'
-    : 'CANCEL_PRINT');
+  $('btn-stop').onclick = () => {
+    // a program: hold at once, then ask. Anything else just stops
+    if (jobRunning()) stopDialog.open();
+    else send(isCnc() ? 'CNC_STOP' : 'CANCEL_PRINT');
+  };
   $('feed-down').onclick = () => feedStep(-10);
   $('feed-up').onclick = () => feedStep(10);
   $('jog-fast').onclick = () => {
@@ -2291,6 +2299,6 @@ const boot = new Boot({ api, esc, name: () => (ui.branding || {}).name
 loadIllustration().then(() => boot.update());
 api.connect();
 // Expose for tests and debugging in the browser console
-window.studio = { api, ui, settings, preview, files, probe, materials,
+window.studio = { api, sleep: trySleep, ui, settings, preview, files, probe, materials,
   store, access, updates, cfgEditor, sheetMap, printer, mill, wizard,
   prepare, workLog, toast: showToast };

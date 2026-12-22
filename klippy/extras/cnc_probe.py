@@ -31,11 +31,35 @@
 # would otherwise let the head run into the sheet. The result is kept in
 # cnc_probe_input.json next to the configuration.
 #
+# A feed hold or a cycle stop ends a probe move at once. A G38.2 / G31
+# downwards that found nothing switches the torch off and lifts the head
+# before the error is reported.
+#
 # A probe is no safety function: limits and E-stop stay in hardware.
 import json, logging, os
+from .cnc_motion import CycleStop
 from .cnc_text import bi, parts, wrap
 
 AXES = 'XYZ'
+
+# The probe input for one move, with a way to end the move from the host
+# (the step queue of a probe move reaches only a fraction of a second ahead)
+class AbortableEndstop:
+    def __init__(self, mcu_endstop):
+        self._endstop = mcu_endstop
+        self._completion = None
+        self.aborted = False
+    def __getattr__(self, name):
+        return getattr(self._endstop, name)
+    def home_start(self, *args, **kwargs):
+        self._completion = self._endstop.home_start(*args, **kwargs)
+        if self.aborted:
+            self._completion.complete(True)
+        return self._completion
+    def abort(self):
+        self.aborted = True
+        if self._completion is not None and not self._completion.test():
+            self._completion.complete(True)
 
 class CncProbe:
     def __init__(self, config):
@@ -148,17 +172,19 @@ class CncProbe:
     def cmd_G31(self, gcmd):
         self.probe(gcmd, 'G38.2', label='G31', clamp=True)
     def probe(self, gcmd, code, label=None, clamp=False):
-        label = label or code
-        toward = code in ('G38.2', 'G38.3')
-        must_trigger = code in ('G38.2', 'G38.4')
+        try:
+            self._probe_command(gcmd, code, label or code, clamp)
+        except self.printer.command_error:
+            # A macro like TOUCH_OFF (G91, probe, restore) ends here and
+            # never gets to its restore: the next G0 must not be relative
+            if any(getattr(m, 'in_script', False) for _, m in
+                   self.printer.lookup_objects('gcode_macro')):
+                self.printer.lookup_object('gcode_move').absolute_coord = True
+            raise
+    def _probe_command(self, gcmd, code, label, clamp):
         toolhead = self.printer.lookup_object('toolhead')
         gcode_move = self.printer.lookup_object('gcode_move')
-        homed = toolhead.get_kinematics().get_status(None)['homed_axes']
-        if not all(a in homed for a in 'xyz'):
-            raise gcmd.error(bi(
-                "Najprv referuj všetky osi, potom sonduj.",
-                "%s: home all axes first" % (label,)))
-        self.check_input()
+        self._check_ready(label)
         feed = gcmd.get_float('F', None, above=0.)
         if feed is None:
             feed = gcode_move.speed * 60.
@@ -166,77 +192,151 @@ class CncProbe:
             gcmd.respond_info("%s: F%.0f lowered to the probe limit of %.0f"
                               " mm/min" % (label, feed, self.max_speed))
             feed = self.max_speed
+        try:
+            # Wait until any feed hold is released, then for queued motion
+            self.motion.wait_while_held()
+            toolhead.wait_moves()
+            gcode_move.reset_last_position()
+            st = gcode_move.get_status()
+            start = toolhead.get_position()
+            target = list(start)
+            moved = False
+            for i, axis in enumerate(AXES):
+                v = gcmd.get_float(axis, None)
+                if v is None:
+                    continue
+                moved = True
+                if st['absolute_coordinates']:
+                    target[i] = v + gcode_move.base_position[i]
+                else:
+                    target[i] = start[i] + v
+            if clamp:
+                # CAM probe targets (Z-100) are "far enough", not a position
+                kin_st = toolhead.get_kinematics().get_status(None)
+                for i in range(3):
+                    target[i] = min(max(target[i], kin_st['axis_minimum'][i]),
+                                    kin_st['axis_maximum'][i])
+            if not moved:
+                raise gcmd.error(bi(
+                    "%s potrebuje cieľ (X, Y alebo Z)" % (label,),
+                    "%s needs a target (X, Y or Z)" % (label,)))
+            self.run(label, code, target, feed)
+        except CycleStop:
+            # An error and not a silent return: a macro must not go on (a
+            # G92 after the probe would set a wrong zero)
+            raise gcmd.error(self.stop_message())
+    def stop_message(self):
+        return bi("Sondovanie zrušené tlačidlom STOP.",
+                  "Probing cancelled by a cycle stop.")
+    def probe_down(self, dist, feed):
+        # Touch straight down for other modules: returns last_result, raises
+        # command_error or CycleStop
+        self._check_ready('G38.2')
+        self.motion.wait_while_held()
+        toolhead = self.printer.lookup_object('toolhead')
+        toolhead.wait_moves()
+        target = toolhead.get_position()
+        target[2] -= dist
+        self.run('G38.2', 'G38.2', target, feed)
+        return self.last_result
+    def _check_ready(self, label):
+        toolhead = self.printer.lookup_object('toolhead')
+        homed = toolhead.get_kinematics().get_status(None)['homed_axes']
+        if not all(a in homed for a in 'xyz'):
+            raise self.printer.command_error(bi(
+                "Najprv referuj všetky osi, potom sonduj.",
+                "%s: home all axes first" % (label,)))
+        self.check_input()
+    def run(self, label, code, target, feed):
+        # The probe move to a machine position. A feed hold stops it at once
+        # (it is no planned path, so it does not decelerate) and it goes on
+        # to the same target after the resume; a cycle stop ends it with
+        # CycleStop. After a touch down that found nothing the head is
+        # lifted, it must not stay pressed into the table.
+        command_error = self.printer.command_error
         if feed > self.max_speed:
-            raise gcmd.error(bi(
+            raise command_error(bi(
                 "Rýchlosť sondovania F%.0f je nad limitom %.0f mm/min."
                 % (feed, self.max_speed),
                 "%s: F%.0f above the probe limit of %.0f mm/min"
                 % (label, feed, self.max_speed)))
-        # Wait until any feed hold is released, then for queued motion
-        self.motion.wait_while_held()
-        toolhead.wait_moves()
-        gcode_move.reset_last_position()
-        st = gcode_move.get_status()
+        toolhead = self.printer.lookup_object('toolhead')
+        gcode_move = self.printer.lookup_object('gcode_move')
         start = toolhead.get_position()
-        target = list(start)
-        moved = False
-        for i, axis in enumerate(AXES):
-            v = gcmd.get_float(axis, None)
-            if v is None:
-                continue
-            moved = True
-            if st['absolute_coordinates']:
-                target[i] = v + gcode_move.base_position[i]
-            else:
-                target[i] = start[i] + v
-        if clamp:
-            # CAM probe targets (Z-100) are "far enough", not a position
-            kin_st = toolhead.get_kinematics().get_status(None)
-            for i in range(3):
-                target[i] = min(max(target[i], kin_st['axis_minimum'][i]),
-                                kin_st['axis_maximum'][i])
         # Avoid "-0.000 out of range" from float noise at the limits
-        target[:3] = [round(v, 6) for v in target[:3]]
-        if not moved:
-            raise gcmd.error(bi("%s potrebuje cieľ (X, Y alebo Z)" % (label,),
-                                "%s needs a target (X, Y or Z)" % (label,)))
-        speed = feed / 60.
+        target = [round(v, 6) for v in target[:3]] + list(target[3:])
+        self.motion.active_moves += 1
+        try:
+            while not self._run_once(label, code, target, feed / 60.):
+                self.motion.wait_while_held()
+        except command_error as e:
+            if (getattr(e, 'no_contact', False) and target[2] < start[2]
+                    and not self.printer.is_shutdown()):
+                self._lift_after_miss(start[2])
+            raise
+        finally:
+            self.motion.active_moves -= 1
+            gcode_move.reset_last_position()
+    def _run_once(self, label, code, target, speed):
+        # Returns False when a feed hold interrupted the move
+        command_error = self.printer.command_error
+        toward = code in ('G38.2', 'G38.3')
+        must_trigger = code in ('G38.2', 'G38.4')
+        toolhead = self.printer.lookup_object('toolhead')
+        gcode_move = self.printer.lookup_object('gcode_move')
+        start = toolhead.get_position()
         # Same limit check as every other CNC move
         try:
             self.motion.check_move(start, target, speed)
-        except self.printer.command_error as e:
-            raise gcmd.error(wrap(
+        except command_error as e:
+            raise command_error(wrap(
                 "Sondovanie by išlo mimo rozsahu stroja (%s)", label + ": %s",
                 e))
         state = self._query()
         if toward and state:
-            raise gcmd.error(bi(
+            raise command_error(bi(
                 "Sonda je už v dotyku. Zdvihni hlavu alebo skontroluj"
                 " zapojenie snímača.",
                 "%s: probe already in contact" % (label,)))
         if not toward and not state:
-            raise gcmd.error(bi(
+            raise command_error(bi(
                 "Sonda nie je v dotyku, nie je odkiaľ odísť.",
                 "%s: probe not in contact" % (label,)))
         from . import homing as homing_mod
-        hmove = homing_mod.HomingMove(self.printer,
-                                      [(self.mcu_endstop, 'probe')])
+        endstop = AbortableEndstop(self.mcu_endstop)
+        hmove = homing_mod.HomingMove(self.printer, [(endstop, 'probe')])
+        if self.motion.hold_requested:
+            return False
+        self.motion.probing = endstop
         try:
             trigpos = hmove.homing_move(target, speed, probe_pos=True,
                                         triggered=toward,
                                         check_triggered=must_trigger)
-        except self.printer.command_error as e:
+        except command_error as e:
             gcode_move.reset_last_position()
+            no_trigger = 'No trigger' in str(e)
+            if (endstop.aborted and no_trigger
+                    and not self.printer.is_shutdown()):
+                return False
             self.last_result = {'code': label, 'success': False,
                                 'error': str(e)}
             if self.printer.is_shutdown():
-                raise gcmd.error(bi(
+                raise command_error(bi(
                     "Sondovanie zlyhalo, jadro sa zastavilo.",
                     "Probing failed due to printer shutdown"))
-            raise gcmd.error(self._move_error(label, toward, e))
+            err = command_error(self._move_error(label, toward, e))
+            # Anything else is a fault of a board or a drive: no more moves
+            err.no_contact = no_trigger and toward
+            err.fault = not no_trigger
+            raise err
+        finally:
+            self.motion.probing = None
         # Did the contact change? (probe now in contact for G38.2/3, open
         # for G38.4/5)
         success = self._query() == toward
+        if endstop.aborted and not success:
+            gcode_move.reset_last_position()
+            return False
         # Axes that did not move keep their exact coordinate, and without
         # a contact change the move ended exactly at the target (the
         # stepper based stop position is rounded to whole steps)
@@ -253,12 +353,24 @@ class CncProbe:
             'code': label, 'success': success,
             'position': [round(v, 4) for v in trigpos[:3]],
             'work_position': [round(work[i], 4) for i in range(3)]}
+        respond_info = self.printer.lookup_object('gcode').respond_info
         if success:
-            gcmd.respond_info(
+            respond_info(
                 "%s contact at X%.3f Y%.3f Z%.3f (work X%.3f Y%.3f Z%.3f)"
                 % ((label,) + tuple(trigpos[:3]) + tuple(work[:3])))
         else:
-            gcmd.respond_info("%s: no contact change" % (label,))
+            respond_info("%s: no contact change" % (label,))
+        return True
+    def _lift_after_miss(self, start_z):
+        # Torch off and up: to where the touch began, or to the safe height
+        # of the torch if that is higher
+        try:
+            z = start_z
+            for _, tool in self.printer.lookup_objects('cnc_tool'):
+                z = max(z, tool.note_touch_failed())
+            self.motion.lift_to(z)
+        except self.printer.command_error:
+            logging.exception("cnc_probe: lift after a missed touch failed")
     def _move_error(self, label, toward, e):
         en = "%s: %s" % (label, parts(e)[1])
         if 'No trigger' not in en:

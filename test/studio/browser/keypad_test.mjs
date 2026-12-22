@@ -462,22 +462,210 @@ const sent = (u) => u.page.evaluate(() => window.fake.calls.filter((c) =>
   /^printer[.](gcode|print|emergency)/.test(c[0]))
   .map((c) => (c[1] || {}).script || c[0]));
 
+// A finger or the mouse button goes down on an element and stays there
+async function down(u, s, sel) {
+  const q = await u.page.locator(sel).first().boundingBox();
+  const x = q.x + q.width / 2;
+  const y = q.y + q.height / 2;
+  if (!s.touch) {
+    await u.page.mouse.move(x, y);
+    await u.page.mouse.down();
+    return () => u.page.mouse.up();
+  }
+  const cdp = await u.page.context().newCDPSession(u.page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart',
+    touchPoints: [{ x, y }] });
+  return () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd',
+    touchPoints: [] });
+}
+const status = (u, diff) => u.page.evaluate((d) => window.fake.notify(
+  'notify_status_update', [d]), diff);
+const HELD = { cnc_motion: { state: 'held', hold: true },
+  print_stats: { state: 'paused' } };
+const RUNS = { cnc_motion: { state: 'run', hold: false },
+  print_stats: { state: 'printing' } };
+const asks = (u) => u.page.locator('.stop-ask').count();
+const estops = async (u) => (await sent(u)).filter((c) =>
+  c === 'printer.emergency_stop').length;
+
 for (const s of SCREENS) {
   test('not logged in: E-STOP, STOP and Pause work (' + s.name + ')',
     async () => {
       const u = await open(s, { job: true });
       await u.press('#btn-pause');
       await u.press('#btn-stop');
+      await u.press('.stop-ask [data-a=end]');
       await u.press('#btn-estop');
-      await u.press('.modal-back [data-a="1"]');
       await u.page.waitForTimeout(200);
       assert.equal(await u.page.isVisible('#keypad'), false);
-      assert.deepEqual(await sent(u), ['CNC_HOLD', 'CNC_STOP',
+      assert.deepEqual(await sent(u), ['CNC_HOLD', 'CNC_HOLD', 'CNC_STOP',
         'printer.emergency_stop']);
       assert.deepEqual(u.errors, []);
       await u.close();
     });
+
+  test('E-STOP reacts to the first touch, before the finger is up ('
+    + s.name + ')', async () => {
+    const u = await open(s, { job: true });
+    const http = [];
+    u.page.on('request', (r) => {
+      if (r.method() === 'POST') http.push(new URL(r.url()).pathname);
+    });
+    const up = await down(u, s, '#btn-estop');
+    await u.page.waitForTimeout(100);
+    assert.equal(await estops(u), 1);
+    assert.deepEqual(http, ['/printer/emergency_stop']);
+    assert.equal(await u.page.locator('.modal-back').count(), 0);
+    await up();
+    await u.page.waitForTimeout(100);
+    assert.equal(await estops(u), 1);             // not once more
+    assert.equal(await u.page.isVisible('#keypad'), false);
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
+
+  test('E-STOP works over any open window (' + s.name + ')', async () => {
+    const u = await open(s, { admin: true, resume: RESUME });
+    let n = 0;
+    const hit = async (what) => {
+      const up = await down(u, s, '#btn-estop');
+      await up();
+      assert.equal(await estops(u), ++n, what);
+    };
+    await u.press('#hdr-power');
+    await u.page.waitForSelector('.power-modal');
+    await hit('power menu');
+    await u.page.evaluate(() => document.querySelectorAll('.modal-back')
+      .forEach((x) => x.remove()));
+    await u.press('#resume-open');
+    await u.page.waitForSelector('.modal-back');
+    await hit('resume window');
+    await u.press('[data-rs=mode][data-mode=back]').catch(() => {});
+    if (await u.page.locator('[data-rs=back]').count()) {
+      await u.press('[data-rs=back]');
+      await u.page.waitForSelector('#keypad:not([hidden])');
+      await hit('keypad over a window');
+    }
+    await u.page.evaluate(() => { document.querySelectorAll('.modal-back')
+      .forEach((x) => x.remove()); window.studio.sleep(); });
+    await u.page.waitForSelector('.sleep');
+    if (process.env.SHOTS) {
+      await u.page.screenshot({ path: process.env.SHOTS + '/sleep-'
+        + s.name.replace(/\W/g, '') + '.png' });
+    }
+    await hit('dark screen');
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
+
+  test('STOP holds first, then asks (' + s.name + ')', async () => {
+    const u = await open(s, { admin: true, job: true });
+    await u.press('#btn-stop');
+    assert.deepEqual(await sent(u), ['CNC_HOLD']);
+    const state = () => u.page.textContent('.stop-state');
+    assert.match(await state(), /Zastavujem/);
+    assert.match(await u.page.textContent('.stop-ask'),
+                 /Naozaj ukončiť program\?/);
+    await status(u, HELD);
+    assert.match(await state(), /Stroj stojí, horák je vypnutý/);
+    if (process.env.SHOTS) {
+      await u.page.screenshot({ path: process.env.SHOTS + '/stop-'
+        + s.name.replace(/\W/g, '') + '.png' });
+    }
+    // a tap beside the window or Enter decides nothing
+    await u.page.keyboard.press('Enter');
+    await u.page.evaluate(() => document.querySelector('.stop-ask').click());
+    assert.equal(await asks(u), 1);
+    assert.deepEqual(await sent(u), ['CNC_HOLD']);
+    await u.press('.stop-ask [data-a=on]');
+    assert.deepEqual(await sent(u), ['CNC_HOLD', 'CNC_RESUME']);
+    assert.equal(await asks(u), 0);
+    await status(u, RUNS);
+    await u.press('#btn-stop');
+    await status(u, HELD);
+    await u.press('.stop-ask [data-a=end]');
+    assert.deepEqual(await sent(u), ['CNC_HOLD', 'CNC_RESUME', 'CNC_HOLD',
+      'CNC_STOP']);
+    assert.equal(await asks(u), 0);
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
 }
+
+test('STOP without a login: ending works, continuing asks for the PIN',
+  async () => {
+    const u = await open(PC, { job: true });
+    await u.press('#btn-stop');
+    await status(u, HELD);
+    await u.press('.stop-ask [data-a=on]');
+    await u.page.waitForSelector('#keypad:not([hidden])');
+    await enter(u, '1234');
+    await u.page.waitForTimeout(300);
+    // nothing started by the PIN alone, the window is still there
+    assert.deepEqual(await sent(u), ['CNC_HOLD']);
+    assert.equal(await asks(u), 1);
+    await u.press('.stop-ask [data-a=on]');
+    assert.deepEqual(await sent(u), ['CNC_HOLD', 'CNC_RESUME']);
+    await u.close();
+  });
+
+test('the STOP window goes away with the program or a resume elsewhere',
+  async () => {
+    for (const end of [RUNS, { print_stats: { state: 'cancelled' } },
+      { webhooks: { state: 'shutdown', state_message: 'x' } }]) {
+      const u = await open(PC, { admin: true, job: true });
+      await u.press('#btn-stop');
+      await status(u, HELD);
+      assert.equal(await asks(u), 1);
+      await status(u, end);
+      assert.equal(await asks(u), 0);
+      await u.close();
+    }
+  });
+
+test('STOP without a program stops at once and asks nothing', async () => {
+  const u = await open(PC, { admin: true });
+  await u.press('#btn-stop');
+  assert.deepEqual(await sent(u), ['CNC_STOP']);
+  assert.equal(await asks(u), 0);
+  await u.close();
+});
+
+test('the restart after an E-STOP asks first', async () => {
+  const u = await open(PC, { admin: true });
+  const n = () => u.page.evaluate(() => window.fake.calls.filter((c) =>
+    c[0] === 'printer.firmware_restart').length);
+  await status(u, { webhooks: { state: 'shutdown', state_message: 'x' } });
+  await u.press('#btn-alarm-restart');
+  await u.press('.modal-back [data-a="0"]');
+  assert.equal(await n(), 0);
+  await u.press('#btn-alarm-restart');
+  await u.press('.modal-back [data-a="1"]');
+  assert.equal(await n(), 1);
+  await u.close();
+});
+
+test('E-STOP without a connection: HTTP, and a loud error if that fails',
+  async () => {
+    const u = await open(PC, { admin: true });
+    await u.page.evaluate(() => window.fake.drop());
+    let hits = 0;
+    let code = 200;
+    await u.page.route('**/printer/emergency_stop', (r) => {
+      hits += 1;
+      return r.fulfill({ status: code, body: '{}' });
+    });
+    await u.press('#btn-estop');
+    await u.page.waitForTimeout(200);
+    assert.equal(hits, 1);
+    assert.equal(await u.page.locator('.toast-err').count(), 0);
+    code = 502;
+    await u.press('#btn-estop');
+    await u.page.waitForSelector('.toast-err');
+    assert.match(await u.page.textContent('.toast-err span'),
+                 /hardvérové tlačidlo/);
+    await u.close();
+  });
 
 for (const s of [SCREENS[0], PC]) {
   test('not logged in: a move asks for the PIN and does not start after it ('

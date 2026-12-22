@@ -986,8 +986,22 @@ const T = {
   move_limits: ['Mimo pojazdu osi {a}: povolené {min} až {max} {u}.',
                 'Outside the travel of axis {a}: allowed {min} to {max} {u}.'],
   // Messages
-  confirm_estop: ['Núdzové zastavenie vypne MCU. Pokračovať?',
-                  'Emergency stop shuts down the MCU. Continue?'],
+  estop_failed: ['E-STOP sa k stroju nedostal! Použi hneď hardvérové'
+    + ' tlačidlo núdzového zastavenia.', 'E-STOP did not reach the machine!'
+    + ' Use the hardware emergency stop button now.'],
+  confirm_restart: ['Je príčina zastavenia odstránená a okolie stroja voľné?'
+    + ' Po reštarte treba stroj znova zreferovať.', 'Is the cause of the'
+    + ' stop removed and the area around the machine clear? The machine has'
+    + ' to be homed again after the restart.'],
+  stop_ask: ['Naozaj ukončiť program?', 'Really end the program?'],
+  stop_end: ['Ukončiť', 'End'],
+  stop_on_cut: ['Pokračovať v reze', 'Continue the cut'],
+  stop_on: ['Pokračovať', 'Continue'],
+  stop_braking: ['Zastavujem…', 'Stopping…'],
+  stop_stands_torch: ['Stroj stojí, horák je vypnutý. Pokračovanie horák'
+    + ' znova zapáli.', 'The machine stands, the torch is off. To continue,'
+    + ' the torch is lit again.'],
+  stop_stands: ['Stroj stojí.', 'The machine stands.'],
   confirm_goto: ['Stroj sa presunie na X0 Y0 v aktuálnej výške. Pokračovať?',
                  'The machine moves to X0 Y0 at the current height. '
                  + 'Continue?'],
