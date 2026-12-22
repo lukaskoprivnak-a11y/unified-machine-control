@@ -1,7 +1,7 @@
 # ROADMAP – Unimo
 
 Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (stabilná v0.4.0; kroky 7 a 8 pôjdu do ďalšej verzie, od v0.5.0-rc.1)
-(posledná stabilná verzia je v0.4.0).
+(testovacia verzia v0.5.0-rc.1, posledná stabilná je v0.4.0).
 
 ## Verzie
 - **0.x** priebežne (PATCH = opravy, MINOR = nové funkcie), kandidáti `-rc.N` iba ako pre-release na VM.
@@ -36,7 +36,7 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - [ ] 4. Postprocesor `.cps` pre Fusion 360 (v0.4.0-rc.8): hotový, **čaká na overenie** v skutočnom Fusione. Stiahnutie v Príprave, návod `docs/FUSION360.md`.
 - [x] 5. Lepšie rozkladanie na plech (v0.4.0-rc.9): skutočný tvar, otáčanie, diely v otvoroch, medzera = rez + odstup, poradie rezov, nábehy mimo rohov, ručné posúvanie, využitie v %. Potvrdené LuKom (iPad, Safari).
 - [x] 6. Zvyšky plechu (v0.4.0-rc.10, potvrdené LuKom na iPade v Safari): uloženie zvyšku ako obdĺžnik, celý plech s otvormi alebo ručne; materiál, miesto, označenie; použitie ako plech; použité a vyradené.
-- [ ] 7. Kalkulácia ceny (ponuka PDF/CSV): ďalšia verzia, na VM ako v0.5.0-rc.1.
+- [ ] 7. Kalkulácia ceny (v0.5.0-rc.1, čaká na test): materiál, stroj, spotrebný materiál, príprava, marža, DPH; ponuka PDF/CSV s logom; sadzby, firma a logo iba na stroji a pre Správcu; odhad a skutočnosť v Histórii.
 - [ ] 8. Návod pre operátora (pomocník v Studiu + PDF SK/EN): ďalšia verzia, na VM po potvrdení kroku 7.
 
 ## Poznámky k poradiu

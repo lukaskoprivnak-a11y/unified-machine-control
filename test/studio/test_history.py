@@ -177,6 +177,72 @@ class Db(unittest.TestCase):
             with self.assertRaises(ValueError):
                 db.restore_from(bad)
 
+    def test_quotes_and_rates(self):
+        db = H.HistoryDB(':memory:')
+        self.assertIsNone(db.rates())
+        db.set_rates({'hour': 60})
+        db.set_rates({'hour': 70, 'firm': {'name': 'Dielňa'}})
+        self.assertEqual(db.rates()['hour'], 70)
+        q = {'job_no': 'Z-1', 'calc': {'price': 10}, 'actual': 'x'}
+        self.assertTrue(db.save_quote(q, 'Admin', 100.))
+        q2 = dict(q, calc={'price': 20})
+        self.assertFalse(db.save_quote(q2, 'Admin', 200.))
+        self.assertEqual(db.quotes()[0]['calc']['price'], 10)
+        self.assertTrue(db.save_quote(q2, 'Admin', 200., True))
+        self.assertEqual(len(db.quotes()), 1)
+        self.assertEqual(db.quotes()[0]['calc']['price'], 20)
+        for bad in (None, [], {}, {'job_no': ' ', 'calc': {}},
+                    {'job_no': 'a'}, {'job_no': 'a' * 61, 'calc': {}},
+                    {'job_no': 'a', 'calc': {'x': float('nan')}},
+                    {'job_no': 'a', 'calc': {}, 'note': 'x' * 200000}):
+            with self.assertRaises(ValueError):
+                db.save_quote(bad, '', 1.)
+        self.assertEqual(len(db.quotes()), 1)
+        self.assertTrue(db.delete_quote('Z-1'))
+        self.assertFalse(db.delete_quote('Z-1'))
+
+    def test_quote_against_the_runs_of_its_job(self):
+        db = H.HistoryDB(':memory:')
+        db.save_quote({'job_no': 'Z-1', 'calc': {}}, '', 1.)
+        db.save_quote({'job_no': 'Z-2', 'calc': {}}, '', 2.)
+        run = dict(start_ts=1, duration_s=100, arc_s=40, pierces=5,
+                   pieces=2, cut_len_mm=1000)
+        db.insert_run(job_no='Z-1', result='completed', **run)
+        db.insert_run(job_no='Z-1', result='aborted', **run)
+        db.insert_run(job_no='Z-1', result='running', **run)
+        db.insert_run(job_no='Z-1', result='completed', source='seed',
+                      **run)
+        db.insert_run(job_no='other', result='completed', **run)
+        got = {q['job_no']: q['actual'] for q in db.quotes()}
+        self.assertEqual(got['Z-1']['runs'], 2)
+        self.assertEqual(got['Z-1']['duration_s'], 200)
+        self.assertEqual(got['Z-1']['pierces'], 10)
+        self.assertEqual(got['Z-1']['pieces'], 2)    # only the finished run
+        self.assertEqual(got['Z-2']['runs'], 0)
+        self.assertEqual(got['Z-2']['duration_s'], 0)
+
+    def test_quotes_are_in_the_snapshot_and_old_snapshots_restore(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = H.HistoryDB(os.path.join(d, 'h.sqlite3'))
+            db.save_quote({'job_no': 'Z-1', 'calc': {}}, '', 1.)
+            db.set_rates({'hour': 5})
+            snap = os.path.join(d, 's.sqlite3')
+            db.backup_to(snap)
+            db.delete_quote('Z-1')
+            db.set_rates({'hour': 6})
+            db.restore_from(snap)
+            self.assertEqual(len(db.quotes()), 1)
+            self.assertEqual(db.rates(), {'hour': 5})
+            c = sqlite3.connect(snap)       # made before the quotes came
+            c.execute('DROP TABLE cost_quotes')
+            c.execute('DROP TABLE cost_rates')
+            c.commit()
+            c.close()
+            db.restore_from(snap)
+            self.assertEqual(db.quotes(), [])
+            self.assertIsNone(db.rates())
+            db.save_quote({'job_no': 'Z-2', 'calc': {}}, '', 1.)
+
     def test_summaries(self):
         db = H.HistoryDB(':memory:')
         day = 1_800_000_000.

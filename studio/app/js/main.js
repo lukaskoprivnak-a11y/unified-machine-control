@@ -509,6 +509,9 @@ function accessChanged() {
   if (wizard && !wizard.el.hidden && !access.can('settings')) wizard.close();
   render();
   if (ui.tab === 'settings') renderSettings();
+  // rates and quotes are the admin's: forget them on logout
+  if (prepare) prepare.cost.accessChanged();
+  if (workLog) workLog.quotes.accessChanged();
 }
 
 function roleChipClick() {

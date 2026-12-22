@@ -4,7 +4,7 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //
-// Sub tabs: Import, Shapes, Parts, Layout, Torch / nozzle, Export,
+// Sub tabs: Import, Shapes, Parts, Layout, Torch / nozzle, Export, Price,
 // Remnants. Every sub tab has a Back button (the first one goes back to the Run tab). The
 // program is only saved; it is never started from here. Geometry work
 // is in cam-*.js (no DOM, unit tested).
@@ -17,10 +17,12 @@ import * as G from './cam-geom.js';
 import { buildShape, defaultShape, defaultHoleGroup, SHAPE_TYPES,
   HOLE_KINDS, shapeName } from './cam-shapes.js';
 import { Remnants } from './prepare-rest.js';
+import { Cost } from './prepare-cost.js';
 import { previewSvg } from './cam-shape-view.js';
 
 const $ = (id) => document.getElementById(id);
-const SUBS = ['import', 'shapes', 'parts', 'nest', 'torch', 'export', 'rest'];
+const SUBS = ['import', 'shapes', 'parts', 'nest', 'torch', 'export', 'cost',
+  'rest'];
 const SHAPES_KEY = 'prep_shapes';
 const INT_FIELDS = new Set(['n', 'nx', 'ny', 'qty']);
 const PROJECT_KEY = 'unimo_prepare_project';
@@ -60,6 +62,7 @@ export class Prepare {
     this.shapeEdit = null;
     this.tname = '';
     this.rest = new Remnants(this);
+    this.cost = new Cost(this);
     this.restore();
     const root = $('view-prepare');
     root.addEventListener('click', (ev) => this.click(ev));
@@ -142,10 +145,12 @@ export class Prepare {
   open() {
     this.render();
     this.rest.load();
+    if (this.sub === 'cost') this.cost.load();
   }
 
   go(sub) {
     this.sub = sub;
+    if (sub === 'cost') this.cost.load();
     this.render();
     $('views').scrollTop = 0;
   }
@@ -176,6 +181,7 @@ export class Prepare {
       this.clickShape(a, b);
     } else if (a === 'download') this.download();
     else if (a.startsWith('rest-')) this.rest.click(a, b.dataset);
+    else if (a.startsWith('cost-')) this.cost.click(a);
     else if (a.startsWith('lay-')) this.clickLayout(a, b);
     else if (a === 'save') this.upload(false);
     else if (a === 'save-open') this.upload(true);
@@ -191,6 +197,7 @@ export class Prepare {
     const k = el.dataset.k;
     if (!k) return;
     if (k.startsWith('rest:')) { this.rest.change(k.slice(5), el.value); return; }
+    if (k.startsWith('cost:')) { this.cost.change(k.slice(5), el); return; }
     if (k === 'rest-sheet') {
       if (el.value) this.rest.use(el.value); else this.rest.newSheet();
       return;
@@ -906,6 +913,8 @@ export class Prepare {
   }
 
   r_rest() { return this.rest.render(); }
+
+  r_cost() { return this.cost.render(); }
 
   r_nest() {
     const e = this.ctx.esc;

@@ -79,7 +79,8 @@ export function fakeApi(opt) {
       record: opt.resume.record }
       : { available: false, running: false, record: null },
   };
-  window.fake = { admin: !!opt.admin, calls: [], rest: {}, db: Object.assign({
+  window.fake = { admin: !!opt.admin, calls: [], rest: {}, rates: null,
+    quotes: {}, db: Object.assign({
     machine_type: 'plasma', setup_done: true }, opt.db) };
   const hist = { settings: { ask_job: false, shift_hours: 8,
     limit_nozzle: 0, limit_electrode: 0 } };
@@ -113,11 +114,31 @@ export function fakeApi(opt) {
       }
       window.fake.db[p.key] = p.value;
       return { value: p.value };
+    case 'server.studio_history.get_cost_rates':
+      return { rates: window.fake.rates };
+    case 'server.studio_history.post_cost_rates':
+      window.fake.rates = p.rates;
+      return { rates: p.rates };
+    case 'server.studio_history.post_cost_quotes':
+      if (window.fake.quotes[p.quote.job_no] && !p.overwrite) {
+        return { saved: false, exists: true };
+      }
+      window.fake.quotes[p.quote.job_no] = p.quote;
+      return { saved: true, exists: false };
+    case 'server.studio_history.get_cost_quotes':
+      return { quotes: Object.values(window.fake.quotes).map((q) =>
+        Object.assign({}, q, { actual: window.fake.actual || { runs: 0 } })) };
+    case 'server.studio_history.delete_cost_quotes':
+      delete window.fake.quotes[p.job_no];
+      return { deleted: true };
     case 'server.studio_access.status': return access();
     case 'server.studio_access.login':
       if (p.pin !== '1234') throw new Error('Wrong PIN');
       window.fake.admin = true;
       return Object.assign(access(), { token: 'tok' });
+    case 'server.studio_access.logout':
+      window.fake.admin = false;
+      return access();
     case 'server.studio_history.status':
     case 'server.studio_history.get_settings': return hist;
     case 'server.studio_history.post_settings':

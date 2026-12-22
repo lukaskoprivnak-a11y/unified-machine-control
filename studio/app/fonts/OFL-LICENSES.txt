@@ -1,5 +1,7 @@
 The font files in this folder were downloaded unchanged from Google Fonts (fonts.gstatic.com) when the page was exported. Google Fonts serves each family in pieces, one file per range of characters, so these may not be complete families. Each family’s license follows and still applies to its files. If you pass the files on, keep this text with them.
 
+inter-pdf-regular.ttf and inter-pdf-bold.ttf are not from Google Fonts: they are static cuts of inter-variable.woff2 (weights 400 and 700) with fewer characters, made with fontTools (varLib.instancer, subset) for the PDF quotes of Unimo Studio. docs/design/kalkulacia.md says how. The licence of Inter below applies to them.
+
 Inter
 
 Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)

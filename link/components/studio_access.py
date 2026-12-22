@@ -104,7 +104,11 @@ ADMIN_READS = ('/access/api_key', '/access/oneshot_token',
 # Everything below these paths needs an admin (FluidNC bridge config,
 # restart of the board, connection of the bridge, setup wizard scans)
 ADMIN_PREFIXES = ('/printer/fluidnc/config', '/printer/fluidnc/restart_board',
-                  '/printer/fluidnc/setup', '/server/studio_setup/')
+                  '/printer/fluidnc/setup', '/server/studio_setup/',
+                  '/server/studio_history/cost_')
+# Rates and margins of the price calculation: reading them is refused to
+# operators as well, but it is not a change worth a line in the audit log
+COST_PREFIX = '/server/studio_history/cost_'
 # Database namespaces only admins may change (others: interface data)
 PROTECTED_NAMESPACES = ('unimo_studio', 'moonraker', 'update_manager',
                         'database', NAMESPACE)
@@ -268,6 +272,7 @@ class StudioAccess:
         import tornado.web
         orig_post = FileUploadHandler.post
         orig_delete = FileRequestHandler.delete
+        orig_get = FileRequestHandler.get
 
         def file_check(handler, what: str) -> None:
             conn = None
@@ -296,8 +301,20 @@ class StudioAccess:
         async def checked_delete(handler, path: str) -> None:
             file_check(handler, '/server/files/delete ' + path)
             await orig_delete(handler, path)
+
+        async def checked_get(handler, path: str,
+                              include_body: bool = True) -> None:
+            # A snapshot of the work log holds the rates and the quotes
+            if access.is_private_file(path):
+                file_check(handler, '/server/files/get ' + path)
+            await orig_get(handler, path, include_body)
         FileUploadHandler.post = checked_post  # type: ignore
+        FileRequestHandler.get = checked_get  # type: ignore
         FileRequestHandler.delete = checked_delete  # type: ignore
+
+    @staticmethod
+    def is_private_file(path: str) -> bool:
+        return '.sqlite3' in str(path).lower()
 
     def check(self, endpoint: str, rtype: RequestType, args: Dict[str, Any],
               transport: Any, token: Optional[str], ip: str) -> None:
@@ -316,7 +333,9 @@ class StudioAccess:
                 " administrator PIN." % (why,), 403)
         if 'last' in caller:
             caller['last'] = time.monotonic()
-        if not endpoint.startswith(OWN_PREFIX):
+        if not endpoint.startswith(OWN_PREFIX) and not (
+                endpoint.startswith(COST_PREFIX)
+                and rtype == RequestType.GET):
             # (user management logs its own entries)
             self.log(caller, 'change', self._describe(endpoint, args), ip)
 

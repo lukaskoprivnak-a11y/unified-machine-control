@@ -60,6 +60,26 @@ def make(timeout=1800.):
     return s
 
 
+class CostAccess(unittest.TestCase):
+    # The rates and quotes are the admin's, reading included
+    def test_only_admin_reads_rates_and_quotes(self):
+        s = make()
+        R = A.RequestType
+        for ep in ('cost_rates', 'cost_quotes'):
+            for kind in (R.GET, R.POST, R.DELETE):
+                self.assertTrue(s.required('/server/studio_history/' + ep,
+                                           kind, {}), (ep, kind))
+        self.assertIsNone(s.required('/server/studio_history/runs', R.GET,
+                                     {}))
+
+    def test_snapshots_of_the_work_log_are_private(self):
+        f = A.StudioAccess.is_private_file
+        self.assertTrue(f('config/unimo_backups/a.history.sqlite3'))
+        self.assertTrue(f('config/unimo_backups/a.history.SQLite3'))
+        self.assertFalse(f('config/machine.cfg'))
+        self.assertFalse(f('gcodes/part.gcode'))
+
+
 class TimeoutTest(unittest.TestCase):
     def test_default_is_never(self):
         src = open(os.path.join(ROOT, 'link', 'components',

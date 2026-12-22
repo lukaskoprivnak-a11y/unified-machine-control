@@ -7,14 +7,15 @@
 // The runs are recorded by the API server (link/components/studio_history.py,
 // SQLite on the host): this tab only shows them, filters, summarises,
 // exports CSV and keeps the consumables counters. Sub tabs: Records,
-// Summaries, Consumables, Settings. askStart() is the optional question for
+// Summaries, Consumables, Quotes, Settings. askStart() is the optional question for
 // the job number before a program starts. Formatting helpers are pure
 // (test/studio/history_test.mjs).
 import { t } from './i18n.js';
 import * as settings from './settings.js';
+import { Quotes } from './history-cost.js';
 
 const $ = (id) => document.getElementById(id);
-const SUBS = ['runs', 'summary', 'cons', 'set'];
+const SUBS = ['runs', 'summary', 'cons', 'quotes', 'set'];
 const POLL_MS = 10000;
 
 function lang() { return settings.get('lang') === 'en' ? 'en-GB' : 'sk-SK'; }
@@ -122,6 +123,9 @@ export class History {
     this.cons = null;
     this.timer = null;
     this.err = '';
+    this.quotes = new Quotes(ctx, () => {
+      if (this.sub === 'quotes') this.render();
+    });
     const root = $('view-history');
     root.addEventListener('click', (ev) => this.click(ev));
     root.addEventListener('change', (ev) => this.change(ev));
@@ -137,6 +141,7 @@ export class History {
   // ---- lifecycle -------------------------------------------------------
   open() {
     this.load();
+    if (this.sub === 'quotes') this.quotes.load();
     this.refreshStatus();
     clearInterval(this.timer);
     this.timer = setInterval(() => {
@@ -219,8 +224,11 @@ export class History {
     if (a === 'sub') {
       this.sub = b.dataset.sub;
       if (this.sub === 'cons') this.loadCons();
+      else if (this.sub === 'quotes') { this.render(); this.quotes.load(); }
       else if (this.sub === 'summary') { await this.loadSummary(); this.render(); }
       else this.render();
+    } else if (a.startsWith('q-')) {
+      await this.quotes.click(a, b.dataset);
     } else if (a === 'pickdate') {
       this.pickDate(b.dataset.k);
     } else if (a === 'period') {
@@ -414,6 +422,8 @@ export class History {
       if (q) { q.focus(); q.setSelectionRange(keep, keep); }
     }
   }
+
+  r_quotes() { return this.quotes.html(); }
 
   resultBadge(r) {
     const e = this.ctx.esc;

@@ -22,6 +22,11 @@
 # Consumables (electrode, nozzle): the counters are sums over the runs
 # since the last "replaced" entry, with a limit and a warning.
 #
+# Price calculation: the rates of the shop and the quotes (one per job
+# number) are kept here as well, so the snapshot covers them and a quote
+# can be compared with the runs of its job. Endpoints cost_*: admin only,
+# reading included.
+#
 # Deleting records and changing the limits are admin only (the roles of
 # studio_access); recording, notes and "replaced" are open to operators.
 #
@@ -51,6 +56,8 @@ RESULTS = ('running', 'completed', 'aborted', 'estop', 'error',
 ARC_PHASES = ('piercing', 'cutting', 'held')
 CHECKPOINT = 15.            # seconds between saves of a running record
 PENDING_TTL = 180.          # seconds a "prepare" waits for the start
+MAX_QUOTE = 128 * 1024      # bytes of one stored quote
+MAX_RATES = 64 * 1024
 DEFAULT_SETTINGS: Dict[str, Any] = {
     'ask_job': True,
     'shift_hours': 8.0,
@@ -99,6 +106,16 @@ CREATE TABLE IF NOT EXISTS consumable_events (
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT
+);
+CREATE TABLE IF NOT EXISTS cost_rates (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cost_quotes (
+    job_no TEXT PRIMARY KEY,
+    ts REAL NOT NULL,
+    user TEXT DEFAULT '',
+    data TEXT NOT NULL
 );
 """
 RUN_FIELDS = ('end_ts', 'duration_s', 'cut_s', 'arc_s', 'paused_s',
@@ -453,6 +470,74 @@ class HistoryDB:
             'SELECT * FROM consumable_events ORDER BY ts DESC, id DESC '
             'LIMIT ?', (limit,))]
 
+    # price calculation
+    @staticmethod
+    def _pack(value: Any, limit: int) -> str:
+        if not isinstance(value, dict):
+            raise ValueError('an object is expected')
+        # NaN and Infinity are not JSON: the browser could not read it back
+        data = json.dumps(value, ensure_ascii=False, allow_nan=False)
+        if len(data.encode()) > limit:
+            raise ValueError('too much data')
+        return data
+
+    def rates(self) -> Optional[Dict[str, Any]]:
+        r = self.conn.execute('SELECT data FROM cost_rates').fetchone()
+        return json.loads(r['data']) if r else None
+
+    def set_rates(self, rates: Dict[str, Any]) -> None:
+        self.conn.execute(
+            'INSERT INTO cost_rates(id, data) VALUES(1, ?) '
+            'ON CONFLICT(id) DO UPDATE SET data=excluded.data',
+            (self._pack(rates, MAX_RATES),))
+        self.conn.commit()
+
+    def save_quote(self, quote: Dict[str, Any], user: str, ts: float,
+                   overwrite: bool = False) -> bool:
+        """False: the job number has a quote and overwrite is not set."""
+        data = self._pack(quote, MAX_QUOTE)
+        job = str(quote.get('job_no') or '').strip()
+        if not job or len(job) > 60:
+            raise ValueError('a job number is needed')
+        if not isinstance(quote.get('calc'), dict):
+            raise ValueError('the calculation is missing')
+        cur = self.conn.execute(
+            'INSERT INTO cost_quotes(job_no, ts, user, data) '
+            'VALUES(?,?,?,?) ON CONFLICT(job_no) DO '
+            + ('UPDATE SET ts=excluded.ts, user=excluded.user, '
+               'data=excluded.data' if overwrite else 'NOTHING'),
+            (job, ts, user, data))
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    def quotes(self, limit: int = 200) -> List[Dict[str, Any]]:
+        """Newest first, each with the sums of the finished runs of its
+        job ("actual"); demo data is not counted."""
+        out = []
+        for r in self.conn.execute(
+                'SELECT * FROM cost_quotes ORDER BY ts DESC LIMIT ?',
+                (max(1, min(1000, limit)),)).fetchall():
+            q = json.loads(r['data'])
+            a = self.conn.execute(
+                'SELECT COUNT(*) runs, '
+                + ', '.join('COALESCE(SUM(%s), 0) %s' % (c, c) for c in (
+                    'duration_s', 'cut_s', 'arc_s', 'paused_s',
+                    'cut_len_mm', 'pierces'))
+                # a run that was stopped has the pieces of its program
+                + ", COALESCE(SUM(CASE WHEN result='completed' THEN pieces "
+                "ELSE 0 END), 0) pieces FROM runs WHERE job_no=? AND source != 'seed' "
+                "AND result != 'running'", (r['job_no'],)).fetchone()
+            q.update(job_no=r['job_no'], ts=r['ts'], user=r['user'],
+                     actual=dict(a))
+            out.append(q)
+        return out
+
+    def delete_quote(self, job_no: str) -> bool:
+        cur = self.conn.execute('DELETE FROM cost_quotes WHERE job_no=?',
+                                (job_no,))
+        self.conn.commit()
+        return cur.rowcount > 0
+
     def restore_from(self, src: str) -> int:
         """Replace the content with a snapshot made by backup_to(). The
         file is checked first; returns the number of runs restored."""
@@ -795,6 +880,10 @@ class StudioHistory:
                  self._h_consumables),
                 ('settings', RequestType.GET | RequestType.POST,
                  self._h_settings),
+                ('cost_rates', RequestType.GET | RequestType.POST,
+                 self._h_cost_rates),
+                ('cost_quotes', RequestType.GET | RequestType.POST
+                 | RequestType.DELETE, self._h_cost_quotes),
                 ('backup', RequestType.POST, self._h_backup),
                 ('restore', RequestType.POST, self._h_restore)]:
             self.server.register_endpoint(OWN_PREFIX + ep, rtypes, cb)
@@ -1014,6 +1103,31 @@ class StudioHistory:
             except ValueError as e:
                 raise self.server.error(str(e), 400)
         return {'settings': self.db.settings()}
+
+    async def _h_cost_rates(self, web_request: Any) -> Dict[str, Any]:
+        from ..common import RequestType
+        if web_request.get_request_type() == RequestType.POST:
+            try:
+                self.db.set_rates(web_request.get('rates'))
+            except ValueError as e:
+                raise self.server.error(str(e), 400)
+        return {'rates': self.db.rates()}
+
+    async def _h_cost_quotes(self, web_request: Any) -> Dict[str, Any]:
+        from ..common import RequestType
+        kind = web_request.get_request_type()
+        if kind == RequestType.DELETE:
+            return {'deleted': self.db.delete_quote(
+                web_request.get_str('job_no'))}
+        if kind == RequestType.POST:
+            try:
+                ok = self.db.save_quote(
+                    web_request.get('quote'), self._caller(web_request),
+                    time.time(), web_request.get_boolean('overwrite', False))
+            except ValueError as e:
+                raise self.server.error(str(e), 400)
+            return {'saved': ok, 'exists': not ok}
+        return {'quotes': self.db.quotes(web_request.get_int('limit', 200))}
 
     async def _h_backup(self, web_request: Any) -> Dict[str, Any]:
         name = re.sub(r'[^\w.-]', '_', web_request.get_str('name', 'backup'))

@@ -44,7 +44,13 @@ async function open(screen, opt) {
   });
   const press = async (sel) => {
     const l = page.locator(sel).first();
-    await l.scrollIntoViewIfNeeded();
+    // The answer of the server may redraw the page right now: the button
+    // is then a new element, look it up again
+    for (let i = 0; ; i++) {
+      try { await l.scrollIntoViewIfNeeded(); break; } catch (e) {
+        if (i >= 5 || !/not attached/.test(e.message)) throw e;
+      }
+    }
     if (screen.touch) await l.tap(); else await l.click();
   };
   const tab = async (name) => {
@@ -319,6 +325,84 @@ for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
       await u.press('[data-cam=sub][data-sub=nest]');
       await page.selectOption('[data-k="rest-sheet"]', '');
       assert.equal(await page.inputValue('[data-k="sheet.h"]'), '2500');
+      assert.deepEqual(errors, []);
+    });
+}
+
+for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
+  test('price: operator refused, rates, quote, reality (' + s.name + ')',
+    async () => {
+      const u = await open(s, {});
+      const page = u.page;
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      const shot = async (n) => {
+        if (process.env.SHOTS) {
+          await page.screenshot({ path: process.env.SHOTS + '/' + n + '-'
+            + s.name.replace(/\W/g, '') + '.png', fullPage: true });
+        }
+      };
+      const fill = async (k, v) => {
+        await page.fill('[data-k="cost:' + k + '"]', v);
+        await page.press('[data-k="cost:' + k + '"]', 'Tab');
+      };
+      await u.tab('prepare');
+      await u.press('[data-cam=sub][data-sub=shapes]');
+      await u.press('[data-cam=sh-type][data-type=rect]');
+      await u.press('[data-cam=sh-add]');
+      await u.press('[data-cam=sub][data-sub=cost]');
+      assert.equal(await page.locator('[data-k^="cost:"]').count(), 0);
+      // log in on the same page
+      await u.press('#hdr-role');
+      await enter(u, '1234');
+      await page.waitForSelector('[data-cam=cost-save]');
+      assert.equal(await page.locator('.cam-warn li').count(), 3);
+      await fill('r.hour', '60');
+      await fill('r.pierce', '0.2');
+      await fill('kg', '1.2');
+      await fill('r.margin', '20');
+      assert.equal(await page.locator('.cam-warn li').count(), 0);
+      await u.press('[data-cam=cost-rates]');
+      await page.waitForFunction(() => window.fake.rates
+        && window.fake.rates.hour === 60);
+      await page.waitForSelector('[data-cam=cost-rates][disabled]');
+      // no job number: nothing is stored
+      await u.press('[data-cam=cost-save]');
+      assert.equal(await page.evaluate(() => Object.keys(
+        window.fake.quotes).length), 0);
+      await fill('job_no', 'Z-77');
+      await fill('customer', 'Ján Žltý');
+      await u.press('[data-cam=cost-save]');
+      await page.waitForFunction(() => window.fake.quotes['Z-77']);
+      const q = await page.evaluate(() => window.fake.quotes['Z-77']);
+      assert.ok(q.calc.price > 0 && q.calc.price > q.calc.cost);
+      const wide = await page.evaluate(() =>
+        document.documentElement.scrollWidth - innerWidth);
+      assert.ok(wide <= 0, 'page wider than the screen by ' + wide);
+      await shot('cost');
+      for (const kind of ['pdf', 'csv']) {
+        const wait = page.waitForEvent('download');
+        await u.press('[data-cam=cost-' + kind + ']');
+        const d = await wait;
+        assert.equal(d.suggestedFilename(), 'ponuka-Z-77.' + kind);
+        if (process.env.SHOTS) {
+          await d.saveAs(process.env.SHOTS + '/ponuka.' + kind);
+        }
+      }
+      // twice as long as the estimate
+      await page.evaluate((c) => { window.fake.actual = { runs: 1,
+        duration_s: c.seconds * 2, pierces: c.pierces, arc_s: c.arc,
+        cut_len_mm: c.cut, pieces: c.pieces }; }, q.calc);
+      await u.tab('history');
+      await u.press('[data-h=sub][data-sub=quotes]');
+      await page.waitForSelector('[data-h=q-open]');
+      await u.press('[data-h=q-open]');
+      assert.match(await page.textContent('.cost-q .cost-table'), /\+100 %/);
+      await shot('quotes');
+      // after a logout nothing stays on the screen (a phone has no such
+      // button in the header, the handler is the same)
+      await page.evaluate(() => document.getElementById('hdr-role').click());
+      await page.waitForFunction(() => !document.querySelector('.cost-q'));
       assert.deepEqual(errors, []);
     });
 }
