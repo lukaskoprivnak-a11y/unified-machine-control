@@ -47,6 +47,24 @@ sú nepovinné (prázdne = hodnota stroja z konfigu). Pole `touch_skip_distance`
 - Prerušené makro nenastaví nulu (`G92`) a nenechá zapnutý relatívny režim `G91`.
 - Test: `scripts/cnc_live_test.py touch`.
 
+## Rez nikdy nezačne pred Arc OK (v0.5.0-rc.3)
+- **Pravidlo:** od zapnutia horáka po koniec času prepálenia sa stroj v XY nehýbe. Platí pre prvé zapálenie, ďalší pokus
+  aj opätovné zapálenie po pozastavení a po strate oblúka.
+- **Dôkaz:** `scripts/cnc_live_test.py --sock <soket jadra> arc_before_cut` číta skutočnú frontu pohybov (`dump_trapq`)
+  a porovnáva ju s časmi `torch_on_time`, `arc_ok_time`, `pierce_end_time` a `torch_off_time` v stave nástroja. Kontroluje
+  aj, že sa kontúra vyreže celá a po svojej dráhe. Prípady: normálny rez, oneskorený oblúk, pozastavenie pri zapaľovaní,
+  prepaľovaní a klesaní na výšku rezu, strata oblúka a pozastavenia v náhodných časoch, s dotykom aj bez neho.
+- **Čo test odhalil a je opravené:**
+  - Po strate oblúka a pokračovaní išiel riadok s jednou osou (napr. `G1 Y160`) šikmo, lebo opätovné zapálenie prepísalo
+    zapamätaný koniec predošlého riadku. Kontúra sa tým pokazila.
+  - Pozastavenie v poslednom úseku pred `M3` alebo `M5`: cyklus nepočkal na zvyšok dráhy. Čaká naň `CncMotion.wait_moves()`.
+  - Pozastavenie počas prepaľovania: po pokračovaní sa zapáli odznova a znova sa počká celý čas prepálenia.
+  - Pozastavenie počas zdvihu alebo klesania pri opätovnom zapálení: Z najprv dôjde na výšku prepálenia.
+  - Signál Arc OK, ktorý prišiel skôr, než je relé horáka zapnuté, sa nepočíta.
+- **Zobrazenie:** „zapaľuje“ sa ukáže až po dojazde Z. Kým program stojí na `M3`, je zvýraznený riadok `M3`, rýchlosť pri
+  pohybe hlavy má označenie „(Z)“ a pri zapaľovaní a prepaľovaní je 0. Medzi pokusmi je fáza „čaká na ďalší pokus“.
+- **Stará chyba** (`last_error`) sa zmaže pri novom štarte programu, pri pokračovaní a po úspešnom zapálení. Ostáva v Histórii.
+
 ## Rozhodnutia
 - **Výšky voči nájdenému povrchu, bezpečná výška voči Z0.** Povrch sa mení s plechom, kým Z0 určuje obsluha.
 - **Žiadne G92/G10 pri dotyku.** Pracovné súradnice zostávajú, povrch je len stav nástroja (`surface_z`), preto sa program

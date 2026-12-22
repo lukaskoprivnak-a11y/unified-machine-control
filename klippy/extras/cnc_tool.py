@@ -154,6 +154,11 @@ class CncTool:
         self.needs_relight = False
         self.pierce_count = self.arc_lost_count = 0
         self.last_error = ''
+        # Print times of the last ignition: relay on, Arc OK, end of the
+        # pierce delay. No cutting move may start before the last one
+        self.torch_on_time = self.arc_ok_time = self.pierce_end_time = 0.
+        self.torch_off_time = 0.
+        self.arc_event_time = 0.
         self.batch = bool(self.printer.get_start_args().get('debugoutput'))
         if self.arc_ok_pin is not None:
             buttons = self.printer.load_object(config, 'buttons')
@@ -161,6 +166,10 @@ class CncTool:
         self.motion.register_pre_move_hook(self._pre_move)
         self.printer.register_event_handler("cnc:feed_hold",
                                             self._handle_hold)
+        self.printer.register_event_handler("cnc:feed_resume",
+                                            self._clear_error)
+        self.printer.register_event_handler("cnc:program_start",
+                                            self._clear_error)
         self.printer.register_event_handler("cnc:cycle_stop",
                                             self._handle_cycle_stop)
         self.printer.register_event_handler("klippy:shutdown",
@@ -181,8 +190,13 @@ class CncTool:
         self.mcu_pin.set_digital(print_time, value)
         self.last_out_time = print_time
         self.output = value
+        if not value:
+            self.torch_off_time = print_time
         self.printer.send_event("cnc:tool_state", self.name, value)
         return print_time
+    def _clear_error(self):
+        # A new start or a resume: the old error stays in the history only
+        self.last_error = ''
     def _torch_off(self):
         self._set_output(0)
         if self.phase != 'held':
@@ -191,6 +205,7 @@ class CncTool:
     def _arc_ok_event(self, eventtime, state):
         self.arc_ok = bool(state)
         if state:
+            self.arc_event_time = self.mcu.estimated_print_time(eventtime)
             if self.loss_timer is not None:
                 self.reactor.update_timer(self.loss_timer,
                                           self.reactor.NEVER)
@@ -257,7 +272,18 @@ class CncTool:
         motion.next_transform.move(pos, speed)
         if wait:
             toolhead.wait_moves()
-            self.printer.lookup_object('gcode_move').reset_last_position()
+            while abs(motion.get_position()[2] - pos[2]) > 0.001:
+                # Held on the way: the rest after the resume
+                motion.wait_while_held()
+                if self.printer.is_shutdown():
+                    return
+                now = list(motion.get_position())
+                now[2] = pos[2]
+                motion.next_transform.move(now, speed)
+                toolhead.wait_moves()
+            # No reset_last_position() here: this runs inside a programmed
+            # move, whose target is the position the next line starts from
+            # (a following "G1 Y.." without X would leave the contour)
     def _wait_arc_ok(self, start_time):
         # Returns True (arc OK), False (timeout) or 'held'
         if self.arc_ok_pin is None or self.batch:
@@ -267,7 +293,9 @@ class CncTool:
         est = self.mcu.estimated_print_time(eventtime)
         end = eventtime + max(0., start_time - est) + self.arc_ok_timeout
         while eventtime < end:
-            if self.arc_ok:
+            if (self.arc_ok and self.mcu.estimated_print_time(eventtime)
+                    >= start_time):
+                # (a signal from before the relay is on does not count)
                 return True
             if self.motion.hold_requested:
                 return 'held'
@@ -287,8 +315,9 @@ class CncTool:
             self.pause_reason = ''
             self.phase = 'igniting'
             self.ignite_attempt = attempts + 1
-            start = self._set_output(1)
-            res = self._wait_arc_ok(start or 0.)
+            start = self._set_output(1) or self.last_out_time
+            self.torch_on_time = start
+            res = self._wait_arc_ok(start)
             if res == 'held':
                 # The hold switched the torch off: try again on resume
                 continue
@@ -298,9 +327,16 @@ class CncTool:
                 self.pierce_count += 1
                 self.needs_relight = False
                 self.phase = 'piercing'
+                self.arc_ok_time = max(start, self.arc_event_time)
                 if self.pierce_delay:
                     toolhead.dwell(self.pierce_delay)
+                self.pierce_end_time = toolhead.get_last_move_time()
+                if self.pierce_delay:
                     toolhead.wait_moves()
+                if not self.output:
+                    # A hold switched the torch off while piercing: the whole
+                    # ignition again on resume
+                    continue
                 if (self.arc_ok_pin is not None and not self.batch
                         and not self.arc_ok):
                     # The arc went out while piercing: a failed attempt
@@ -308,6 +344,7 @@ class CncTool:
                 else:
                     self.phase = 'cutting'
                     self.ignite_attempt = 0
+                    self.last_error = ''
                     return
             self._torch_off()
             self.ignite_fail_count += 1
@@ -385,11 +422,12 @@ class CncTool:
         # Up to the safe height; with descend=True also down to it (a head
         # parked high must come down before the slow touch)
         toolhead = self.printer.lookup_object('toolhead')
-        toolhead.wait_moves()
+        self.motion.wait_moves()
         safe = self._safe_z()
         z = toolhead.get_position()[2]
         if z < safe - 0.001 or (descend and z > safe + 0.001):
             self._machine_z(safe)
+            self.motion.wait_moves()
     def note_touch_failed(self):
         # A touch found no sheet (cnc_probe): torch off, returns the machine
         # Z to lift the head to
@@ -437,7 +475,7 @@ class CncTool:
         return trip[2] + self.switch_travel, [trip[0], trip[1]]
     def _pierce_cycle(self):
         toolhead = self.printer.lookup_object('toolhead')
-        toolhead.wait_moves()
+        self.motion.wait_moves()
         self.motion.wait_while_held()
         self.cycle = 'safe'
         self._lift_to_safe(descend=True)
@@ -456,6 +494,7 @@ class CncTool:
             else 3.8
         self.cycle = 'pierce_height'
         self._machine_z(self.surface_z + pierce)
+        self.motion.wait_moves()    # still on the way to the pierce height
         self.cycle = 'ignite'
         self._ignite()
         if self.cut_height is not None:
@@ -480,8 +519,10 @@ class CncTool:
                self.surface_z, ", touch skipped" if skip else "")))
     # Relight after a feed hold (runs before every segment)
     def _pre_move(self):
-        if not self.needs_relight or self.motion.hold_requested:
-            return
+        # (again when a hold during the relight switched the torch off)
+        while self.needs_relight and not self.motion.hold_requested:
+            self._relight()
+    def _relight(self):
         self.needs_relight = False
         self.pause_reason = ''
         gcode = self.printer.lookup_object('gcode')
@@ -494,6 +535,8 @@ class CncTool:
         self._ignite()
         if z_cut is not None and self.cut_height is not None:
             self._direct_z(z_cut, feed=self.cut_height_feed)
+        if self.needs_relight and z_cut is not None:
+            self.lift_z = z_cut
     def _pierce_z_for(self, z_cut):
         if self.pierce_height is None or self.cut_height is None:
             return z_cut
@@ -533,6 +576,7 @@ class CncTool:
             return
         self.program_on = True
         self.needs_relight = False
+        self.last_error = ''
         # The cycle counts as motion from the start to the end, so that a
         # cycle stop between two of its moves cancels the rest too
         self.motion.active_moves += 1
@@ -542,11 +586,17 @@ class CncTool:
                 self.printer.lookup_object('cnc_probe').check_input()
                 self._pierce_cycle()
             else:
+                self.motion.wait_moves()
                 if self.pierce_height is not None:
+                    self.cycle = 'pierce_height'
                     self._move_z(self.pierce_height)
+                    self.motion.wait_moves()
+                self.cycle = 'ignite'
                 self._ignite()
                 if self.cut_height is not None:
+                    self.cycle = 'cut_height'
                     self._move_z(self.cut_height, self.cut_height_feed)
+                self.cycle = 'cutting'
         except CycleStop:
             self._handle_cycle_stop()
         except self.printer.command_error as e:
@@ -554,7 +604,8 @@ class CncTool:
             self.program_on = False
             moved, self.cycle = self.cycle, ''
             self.last_error = str(e)
-            if moved and not getattr(e, 'fault', False):
+            if (moved and self._touch_enabled()
+                    and not getattr(e, 'fault', False)):
                 self._lift_after_error()
             raise
         finally:
@@ -569,15 +620,21 @@ class CncTool:
             logging.exception("cnc_tool: lift after a failed cycle failed")
     cmd_M5_help = "Torch off"
     def cmd_M5(self, gcmd):
-        toolhead = self.printer.lookup_object('toolhead')
-        toolhead.wait_moves()
+        try:
+            # A hold in the last stretch of the cut: relit and cut to its
+            # end after the resume, only then off
+            self.motion.wait_moves()
+        except CycleStop:
+            pass
         self.program_on = self.needs_relight = False
         self._set_output(0)
         self.phase = 'off'
-        if self.cycle:
-            self.cycle = ''
-            if self._touch_enabled():
+        cycle, self.cycle = self.cycle, ''
+        if cycle and self._touch_enabled():
+            try:
                 self._lift_to_safe()
+            except CycleStop:
+                pass
     cmd_SET_CNC_TOOL_help = "Set cut parameters (material) of a CNC tool"
     def cmd_SET_CNC_TOOL(self, gcmd):
         if self.output or self.program_on:
@@ -672,6 +729,10 @@ class CncTool:
                 'touch_count': self.touch_count,
                 'touch_skipped': self.touch_skipped,
                 'arc_lost_count': self.arc_lost_count,
+                'torch_on_time': self.torch_on_time,
+                'torch_off_time': self.torch_off_time,
+                'arc_ok_time': self.arc_ok_time,
+                'pierce_end_time': self.pierce_end_time,
                 'last_error': self.last_error}
 
 def load_config_prefix(config):

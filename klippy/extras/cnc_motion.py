@@ -183,6 +183,21 @@ class CncMotion:
         finally:
             self.jog_active = False
             self.gcode_move.reset_last_position()
+    def wait_moves(self):
+        # Waits for the end of the programmed motion. toolhead.wait_moves()
+        # alone also returns at the standstill of a feed hold, with the rest
+        # of the path still to come: a torch would then ignite (or go off)
+        # in the wrong place. Raises CycleStop.
+        self.active_moves += 1
+        try:
+            self.toolhead.wait_moves()
+            while self.refeed:
+                self._wait_and_refeed()
+                self.toolhead.wait_moves()
+            if self.stop_requested:
+                raise CycleStop()
+        finally:
+            self.active_moves -= 1
     def lift_to(self, z):
         # Rapid up to a machine Z (never down), returns at the end of the
         # move. Feed hold and cycle stop apply.

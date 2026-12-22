@@ -195,7 +195,7 @@ class CncProbe:
         try:
             # Wait until any feed hold is released, then for queued motion
             self.motion.wait_while_held()
-            toolhead.wait_moves()
+            self.motion.wait_moves()
             gcode_move.reset_last_position()
             st = gcode_move.get_status()
             start = toolhead.get_position()
@@ -233,8 +233,8 @@ class CncProbe:
         # command_error or CycleStop
         self._check_ready('G38.2')
         self.motion.wait_while_held()
+        self.motion.wait_moves()
         toolhead = self.printer.lookup_object('toolhead')
-        toolhead.wait_moves()
         target = toolhead.get_position()
         target[2] -= dist
         self.run('G38.2', 'G38.2', target, feed)

@@ -10,11 +10,15 @@
 # It moves the machine: never point it at a real machine.
 #
 # Each test prints one JSON line and the script exits non-zero on failure.
-import argparse, json, math, os, sys, threading, time, uuid
+import argparse, json, math, os, random, re, socket, sys, threading, time
+import uuid
 import urllib.error, urllib.parse, urllib.request
 
 BASE = 'http://localhost:7125'
 TOKEN = None                 # login of the Studio (--pin)
+SOCK = None                  # API socket of the core (--sock)
+ARC_FUZZ = 12
+ARC_CASE = ''                # only these cases of arc_before_cut (regex)
 
 def api(method, path, params=None, body=None, headers=None):
     url = BASE + path
@@ -744,8 +748,233 @@ def test_arc():
                      and res['lost_complete'] and res['lost_count'] == 1)
     return res
 
+class MoveTrace:
+    """Every move the steppers really get and every switching of the torch,
+    from the socket of the core (klippy -a <sock>, option --sock)."""
+    TOOL = 'cnc_tool torch'
+    KEYS = ['torch_on_time', 'arc_ok_time', 'pierce_end_time',
+            'torch_off_time', 'pierce_count']
+    def __init__(self, path):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.connect(path)
+        self.moves, self.ignitions, self.offs = [], [], set()
+        self.tool = {}
+        self.lock = threading.Lock()
+        self._send(1, 'motion_report/dump_trapq',
+                   {'name': 'toolhead', 'response_template': {'key': 'moves'}})
+        self._send(2, 'objects/subscribe',
+                   {'objects': {self.TOOL: self.KEYS},
+                    'response_template': {'key': 'tool'}})
+        threading.Thread(target=self._read, daemon=True).start()
+    def _send(self, rid, method, params):
+        self.sock.sendall(json.dumps(
+            {'id': rid, 'method': method, 'params': params}).encode()
+            + b'\x03')
+    def _read(self):
+        buf = b''
+        while True:
+            try:
+                data = self.sock.recv(65536)
+            except OSError:
+                return
+            if not data:
+                return
+            parts = (buf + data).split(b'\x03')
+            buf = parts.pop()
+            for p in parts:
+                self._message(json.loads(p))
+    def _message(self, msg):
+        if msg.get('id') == 1:
+            return
+        params = msg.get('params', msg.get('result')) or {}
+        with self.lock:
+            if msg.get('key') == 'moves':
+                self.moves.extend(params['data'])
+                return
+            self.tool.update(params.get('status', {}).get(self.TOOL, {}))
+            t = self.tool
+            if t.get('torch_off_time'):
+                self.offs.add(t['torch_off_time'])
+            ign = tuple(t.get(k, 0.) for k in self.KEYS[:3])
+            if ign[2] > ign[0] > 0. and ign not in self.ignitions:
+                self.ignitions.append(ign)
+            if ign[0]:
+                self.ons = getattr(self, 'ons', set()) | {ign[0]}
+    def start(self):
+        with self.lock:
+            self.moves, self.ignitions = [], []
+            self.offs, self.ons = set(), set()
+    def close(self):
+        self.sock.close()
+
+# Contours parallel to the axes, rapids always diagonal: a move tells by its
+# direction what it is
+ARC_JOB = ['G90', 'G0 X100 Y100', 'M3', 'G1 X250 F3000', 'G1 Y160', 'M5',
+           'G0 X400 Y100', 'M3', 'G1 X500 F3000', 'M5', 'G0 X300 Y40']
+# axis along, fixed coordinate, from, to
+ARC_JOB_CUT = [(0, 100., 100., 250.), (1, 250., 100., 160.),
+               (0, 100., 400., 500.)]
+HOLD_DECEL = 0.8        # [s] the longest deceleration after a feed hold
+
+def check_trace(tr, t0, pierce_delay):
+    """No contour move before Arc OK and the end of the pierce delay, no
+    move in the plane while the torch ignites or pierces."""
+    with tr.lock:
+        moves = [m for m in tr.moves if m[0] >= t0]
+        igns = [i for i in tr.ignitions if i[0] >= t0]
+        ons = sorted(o for o in tr.ons if o >= t0)
+        offs = sorted(o for o in tr.offs if o >= t0)
+    bad = []
+    def next_off(t):
+        return min([o for o in offs if o > t] or [float('inf')])
+    for on, arc, end in igns:
+        if arc < on or end < arc + pierce_delay - 0.001:
+            bad.append('pierce %.3f %.3f %.3f' % (on, arc, end))
+    ends = dict((on, end) for on, _, end in igns)
+    # torch on, but not yet ready to cut
+    wait = [(on, min(ends.get(on, float('inf')), next_off(on))) for on in ons]
+    lit = [(end, next_off(end)) for on, _, end in igns
+           if next_off(on) >= end]
+    first, spans = [], [[] for _ in ARC_JOB_CUT]
+    for t, dur, v, a, pos, d in moves:
+        dist = (v * dur + .5 * a * dur * dur) * math.hypot(d[0], d[1])
+        if dist < 0.01:                # (a rounding of the steps at a probe)
+            continue
+        t1 = t + dur
+        contour = abs(d[0]) < 1e-4 or abs(d[1]) < 1e-4
+        if any(t < w1 - 1e-4 and t1 > w0 + 1e-4 for w0, w1 in wait):
+            bad.append('XY while igniting %.3f x%.2f' % (t, pos[0]))
+        if not contour:
+            continue
+        axis = 0 if abs(d[0]) > abs(d[1]) else 1
+        a0 = pos[axis]
+        a1 = a0 + dist * (1 if d[axis] > 0 else -1)
+        for i, (ax, fix, lo, hi) in enumerate(ARC_JOB_CUT):
+            if (ax == axis and abs(pos[1 - axis] - fix) < 0.02
+                    and min(a0, a1) > lo - 0.02 and max(a0, a1) < hi + 0.02):
+                spans[i].append((min(a0, a1), max(a0, a1)))
+                break
+        else:
+            bad.append('off the contour %.3f x%.2f y%.2f'
+                       % (t, pos[0], pos[1]))
+        if any(l0 - 1e-4 <= t <= l1 for l0, l1 in lit):
+            continue
+        if any(o - 0.02 <= t and t1 <= o + HOLD_DECEL for o in offs):
+            continue            # slowing down after a hold
+        bad.append('cut without arc %.3f x%.2f' % (t, pos[0]))
+    for l0, _ in lit:
+        cut = [m[0] for m in moves if m[0] >= l0 - 1e-4
+               and (abs(m[5][0]) < 1e-6 or abs(m[5][1]) < 1e-6)
+               and abs(m[5][2]) < 1e-6 and m[2] + m[3] > 0.]
+        if cut:
+            first.append(round(min(cut) - l0, 3))
+    # The whole contour was cut. (The union of the moves: the queue is read
+    # ahead, so a move that a hold shortened later is in it at full length)
+    missing = 0.
+    for (_, _, lo, hi), sp in zip(ARC_JOB_CUT, spans):
+        at = lo
+        for a0, a1 in sorted(sp):
+            missing += max(0., a0 - at)
+            at = max(at, a1)
+        missing += max(0., hi - at)
+    return bad, round(missing, 2), first, len(igns)
+
+def test_arc_before_cut():
+    """A cutting move in the plane never starts before Arc OK and the end of
+    the pierce delay: every ignition, checked in the real motion queue."""
+    res = {'test': 'arc_before_cut'}
+    if not SOCK:
+        return {'test': 'arc_before_cut', 'skipped': 'no --sock', 'ok': True}
+    delay = 0.6
+    tr = MoveTrace(SOCK)
+    rnd = random.Random(5)
+    def hold(phase=None, after=0., pause=0.8, cycle=None):
+        def act():
+            if phase:
+                wait_torch(lambda t: t['phase'] == phase, 20)
+            if cycle:
+                wait_torch(lambda t: t['cycle'] == cycle, 20)
+            time.sleep(after)
+            gcode('CNC_HOLD')
+            time.sleep(pause)
+            gcode('SIM_ARC FAIL=0')
+            gcode('CNC_RESUME')
+        return act
+    def late_arc():
+        n = torch()['ignite_fail_count']
+        wait_torch(lambda t: t['ignite_fail_count'] > n, 20)
+        gcode('SIM_ARC FAIL=0')
+    def lost_arc():
+        wait_torch(lambda t: t['phase'] == 'cutting', 20)
+        time.sleep(0.7)
+        gcode('SIM_ARC LOSS=1')
+        wait_torch(lambda t: t['pause_reason'] == 'arc_lost', 6)
+        time.sleep(1.5)
+        gcode('CNC_RESUME')
+    def lost_and_hold():
+        lost_arc()
+        hold(phase='piercing', after=0.1)()
+    cases = [('plain', None, 0), ('late_arc', late_arc, 1),
+             ('hold_igniting', hold('igniting', 0.2), 1),
+             ('hold_piercing', hold('piercing', 0.1), 0),
+             ('hold_piercing_short', hold('piercing', 0., 0.1), 0),
+             ('lost_arc', lost_arc, 0), ('lost_and_hold', lost_and_hold, 0),
+             ('hold_cut_height', hold(cycle='cut_height'), 0)]
+    for i in range(ARC_FUZZ):
+        t = rnd.uniform(0., 7.)
+        cases.append(('hold_%.2f' % t, hold(after=t, pause=0.5), 0))
+    all_ok = True
+    for touch in (0, 1):
+        gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90\nG0 Z20\nM400')
+        gcode('G10 L20 P1 Z%d\nSIM_ARC FAIL=0' % (7 if touch else 0,))
+        gcode('SIM_SHEET Z=12 WARP=0' if touch else 'SIM_SHEET OFF=1')
+        gcode('SET_CNC_TOOL TOOL=torch TOUCH=%d SAFE_HEIGHT=10'
+              ' TOUCH_SPEED=600 SWITCH_TRAVEL=1 SKIP_DISTANCE=0 CUT_FEED=0'
+              ' PIERCE_HEIGHT=3.8 CUT_HEIGHT=1.5 PIERCE_DELAY=%.2f'
+              ' ARC_TIMEOUT=1.5 ARC_RETRIES=3 ARC_RETRY_DELAY=0.3'
+              ' ARC_LOST_FILTER=0.1 ARC_LOST_LIFT=8' % (touch, delay))
+        for name, act, fail in cases:
+            if ARC_CASE and not re.search(ARC_CASE, name):
+                continue
+            gcode('G0 X40 Y20\nM400\nSIM_ARC FAIL=%d' % (fail,))
+            time.sleep(0.6)
+            t0 = query('toolhead')['toolhead']['estimated_print_time']
+            tr.start()
+            start_job('arc_before_cut.gcode', ARC_JOB)
+            if act is not None:
+                act()
+            done = bool(wait_for(lambda: job_state() == 'complete', 60))
+            wait_idle()
+            time.sleep(0.8)
+            bad, missing, first, n = check_trace(tr, t0, delay)
+            ok = done and not bad and n >= 2 and missing < 0.05
+            all_ok = all_ok and ok
+            if not ok and os.environ.get('TRACE_DIR'):
+                with open(os.path.join(os.environ['TRACE_DIR'], '%s-%d.json'
+                                       % (name, touch)), 'w') as f:
+                    json.dump({'moves': tr.moves, 'ign': tr.ignitions,
+                               'offs': sorted(tr.offs), 't0': t0}, f)
+            res['%s/%s' % (name, 'touch' if touch else 'plain')] = {
+                'ok': ok, 'ignitions': n, 'xy_after_pierce': first,
+                'not_cut': missing, 'bad': bad[:4]}
+            if not done:
+                gcode('CNC_RESUME')
+                gcode('CNC_STOP')
+                wait_idle()
+    tr.close()
+    gcode('SIM_SHEET OFF=1\nSIM_ARC FAIL=0')
+    gcode('SET_CNC_TOOL TOOL=torch TOUCH=0 ARC_TIMEOUT=3 ARC_RETRIES=2'
+          ' ARC_RETRY_DELAY=1 ARC_LOST_LIFT=15')
+    gcode('G10 L2 P1 X0 Y0 Z0')
+    res['ok'] = all_ok
+    return res
+
 def resume_rec():
-    return query('cnc_resume')['cnc_resume']
+    st = query('cnc_resume')['cnc_resume']
+    if st['running'] and st['record'] is None:
+        # while a program runs the record is only in its file
+        st['record'] = api('GET', '/server/files/config/unimo_resume.json')
+    return st
 
 RESUME_JOB = ['G21 G90 G54', 'G0 X10 Y10', 'G1 X200 Y10 F1500',
               'G1 X200 Y100', 'G1 X10 Y100', 'G0 X0 Y0']
@@ -781,8 +1010,8 @@ def test_resume_record():
     res['stop_line'] = r is not None and r['line_pos'] == line2
     res['stop_pos'] = (r is not None and abs(r['work'][0] - pos_held[0]) < 5
                        and abs(r['work'][1] - 10) < 0.2)
-    res['persisted'] = os.path.exists(os.path.expanduser(
-        '~/printer_data/config/unimo_resume.json'))
+    res['persisted'] = api('GET', '/server/files/config/unimo_resume.json')[
+        'state'] == 'stopped'
     # a program that completes leaves no record
     gcode('G0 X0 Y0\nM400')
     start_job('resume_ok.gcode', ['G90', 'G0 X20 Y20', 'G1 X40 Y20 F3000'])
@@ -964,7 +1193,7 @@ def test_resume_estop():
     restart_and_wait()
     r = resume_rec()
     rec = r['record'] or {}
-    res['estop_state'] = rec.get('state') in ('estop', 'interrupted')
+    res['estop_state'] = rec.get('state') == 'estop'
     res['line_kept'] = rec.get('line_pos') == 23 or rec.get('line_pos', 0) > 0
     res['file_kept'] = str(rec.get('file', '')).endswith('resume_estop.gcode')
     res['untrusted'] = r['position_trusted'] is False
@@ -1169,6 +1398,7 @@ TESTS = {'coords': test_coords,
          'resume_estop': test_resume_estop,
          'resume_run': test_resume_run,
          'arc': test_arc,
+         'arc_before_cut': test_arc_before_cut,
          'pierce_cycle': test_pierce_cycle,
          'touch': test_touch,
          'program': test_program,
@@ -1185,15 +1415,20 @@ TESTS = {'coords': test_coords,
          'stop_while_held': test_stop_while_held}
 
 def main():
-    global BASE, TOKEN
+    global BASE, TOKEN, SOCK, ARC_FUZZ, ARC_CASE
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--url', default=BASE)
     ap.add_argument('--pin', help='PIN of the Studio, once users exist')
+    ap.add_argument('--sock', help='API socket of the core (arc_before_cut)')
+    ap.add_argument('--case', default='', help='regex of its cases')
+    ap.add_argument('--fuzz', type=int, default=ARC_FUZZ,
+                    help='holds at random times in arc_before_cut')
     ap.add_argument('--horizon', type=float, default=None,
                     help='commit horizon to set before the tests')
     ap.add_argument('tests', nargs='*', default=sorted(TESTS))
     args = ap.parse_args()
-    BASE = args.url
+    BASE, SOCK, ARC_FUZZ = args.url, args.sock, args.fuzz
+    ARC_CASE = args.case
     if args.pin:
         TOKEN = api('POST', '/server/studio_access/login',
                     {'pin': args.pin})['token']

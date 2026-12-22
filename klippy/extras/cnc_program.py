@@ -560,6 +560,7 @@ class CncProgram:
         self.translator.motion = None   # new program: no modal motion
         if hasattr(self, 'sd_gcode'):
             self.sd_gcode.last_cmd = None
+        self.printer.send_event("cnc:program_start")
         self.orig_print_file(gcmd)
     def _handle_web_check(self, web_request):
         web_request.send(self.check(web_request.get_str('filename')))

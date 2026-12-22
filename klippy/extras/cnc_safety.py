@@ -28,6 +28,12 @@ KIND_LIMIT = 1
 CONFIG_CMD = ("config_safety_input oid=%c pin=%u pull_up=%c invert=%c"
               " kind=%c rest_ticks=%u")
 
+# The E-STOP of the user interface and M112 stop the core with these texts
+SOFT_ESTOP = ('webhooks request', 'M112')
+
+def is_estop(reason):
+    return 'E-stop' in reason or any(s in reason for s in SOFT_ESTOP)
+
 class SafetyInput:
     def __init__(self, config, name, kind, sample_time):
         printer = config.get_printer()
@@ -102,7 +108,7 @@ class CncSafety:
     def get_alarm(self):
         if self.printer.is_shutdown():
             reason = self.shutdown_reason or "shutdown"
-            state = 'estop' if 'E-stop' in reason else 'alarm'
+            state = 'estop' if is_estop(reason) else 'alarm'
             return state, reason
         toolhead = self.printer.lookup_object('toolhead', None)
         if toolhead is not None:

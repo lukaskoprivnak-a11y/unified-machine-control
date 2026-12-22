@@ -19,6 +19,7 @@
 # or a restart the position is not trusted: "position_trusted" is false
 # until the axes are homed (or the position is set) again.
 import json, logging, os
+from .cnc_safety import is_estop
 
 POLL = 0.1
 SAVE_EVERY = 1.0
@@ -38,6 +39,7 @@ class CncResume:
         self.dirty = False
         self.timer = None
         self.active = False       # a program was running at the last poll
+        self.interrupted = False  # ... when the core was shut down
         self.trusted = False
         self.printer.register_event_handler("klippy:connect",
                                             self._handle_connect)
@@ -45,6 +47,8 @@ class CncResume:
                                             self._handle_ready)
         self.printer.register_event_handler("klippy:shutdown",
                                             self._handle_shutdown)
+        self.printer.register_event_handler("klippy:analyze_shutdown",
+                                            self._handle_reason)
         self.printer.register_event_handler("homing:home_rails_end",
                                             self._handle_homed)
         gcode = self.printer.lookup_object('gcode')
@@ -97,31 +101,24 @@ class CncResume:
         self.timer = self.reactor.register_timer(self._poll,
                                                  self.reactor.NOW)
     def _handle_shutdown(self):
-        # E-STOP or fault: keep the last sample, say why
-        if self.record is not None and self.active:
-            reason = ''
-            try:
-                safety = self.printer.lookup_object('cnc_safety', None)
-                if safety is not None:
-                    state, reason = safety.get_alarm()
-                    self.record['state'] = 'estop' if state == 'estop' \
-                        else 'error'
-                else:
-                    self.record['state'] = 'error'
-            except Exception:
-                self.record['state'] = 'error'
-            # The E-STOP button of the interface and M112 are an E-STOP too,
-            # not a fault
-            msg = str(self.printer.get_state_message()[0])
-            if msg.startswith(('Shutdown due to webhooks request',
-                               'Shutdown due to M112')):
-                self.record['state'] = 'estop'
-                reason = 'E-STOP'
-            self.record['reason'] = str(reason or 'shutdown')
-            self.record['position_trusted'] = False
-            self._save()
         self.trusted = False
+        self.interrupted = self.active
         self.active = False
+    def _handle_reason(self, msg, details):
+        # E-STOP or fault: keep the last sample, say why (the reason is known
+        # only after the shutdown handlers)
+        if self.record is None or not self.interrupted:
+            return
+        reason = str(details.get('reason') or msg)
+        if is_estop(reason):
+            # the button of the machine, of the interface or M112
+            self.record['state'] = 'estop'
+            self.record['reason'] = 'E-STOP'
+        else:
+            self.record['state'] = 'error'
+            self.record['reason'] = reason
+        self.record['position_trusted'] = False
+        self._save()
     def _handle_homed(self, homing_state, rails):
         self.trust_position()
     def trust_position(self):
@@ -142,6 +139,10 @@ class CncResume:
         pstate = ps.get_status(eventtime).get('state')
         return sd, pstate
     def _poll(self, eventtime):
+        if self.printer.is_shutdown():
+            # The program may look active for a moment after an E-STOP: it
+            # must not overwrite the record with its reason
+            return self.printer.get_reactor().NEVER
         try:
             self._poll_inner(eventtime)
         except Exception:

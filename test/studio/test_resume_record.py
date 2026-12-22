@@ -7,8 +7,8 @@
 import os, sys, tempfile, unittest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
-sys.path.insert(0, os.path.join(ROOT, 'klippy', 'extras'))
-import cnc_resume
+sys.path.insert(0, os.path.join(ROOT, 'klippy'))
+from extras import cnc_resume
 
 class Obj:
     def __init__(self, **kw):
@@ -16,7 +16,7 @@ class Obj:
 
 class FakePrinter:
     def __init__(self, folder):
-        self.message = 'Printer is ready'
+        self.down = False
         self.pstate = 'printing'
         self.mstate = 'run'
         self.active = True
@@ -36,14 +36,14 @@ class FakePrinter:
             'toolhead': Obj(get_position=lambda: [10., 20., 5., 0.]),
             'cnc_safety': Obj(get_alarm=lambda: ('alarm', 'shutdown'))}
         self.start_args = {'config_file': cfg}
-    def get_reactor(self): return None
+    def get_reactor(self): return Obj(NEVER='never')
     def get_start_args(self): return self.start_args
     def register_event_handler(self, name, cb): pass
     def lookup_object(self, name, default=None):
         return self.objects.get(name, default)
     def lookup_objects(self, name):
         return [(name, Obj(get_status=lambda e: self.tool))]
-    def get_state_message(self): return self.message, 'x'
+    def is_shutdown(self): return self.down
 
 class RecordTest(unittest.TestCase):
     def setUp(self):
@@ -84,18 +84,32 @@ class RecordTest(unittest.TestCase):
         self.poll()
         self.stop()
         self.assertEqual(self.r.record['reason'], 'arc_lost')
-    def test_estop_of_the_interface(self):
-        for msg in ('Shutdown due to webhooks request',
-                    'Shutdown due to M112 command'):
+    def shutdown(self, msg, details):
+        self.p.down = True
+        self.r._handle_shutdown()
+        self.r._handle_reason(msg, details)
+        # the program still looks active for a moment: no new record
+        self.assertEqual(self.r._poll(self.now + .1), 'never')
+        self.p.down = False
+    def test_estop(self):
+        # the button of the interface, M112, the input of the machine
+        for msg, details in (
+                ('Shutdown due to webhooks request', {}),
+                ('Shutdown due to M112 command', {}),
+                ('MCU shutdown', {'reason': 'E-stop input active'})):
             self.r.active = True
-            self.p.message = msg
-            self.r._handle_shutdown()
+            self.shutdown(msg, details)
             self.assertEqual(self.r.record['state'], 'estop')
+            self.assertEqual(self.r.record['reason'], 'E-STOP')
             self.assertFalse(self.r.record['position_trusted'])
     def test_fault_is_an_error(self):
-        self.p.message = "MCU 'mcu' shutdown: Timer too close"
-        self.r._handle_shutdown()
+        self.shutdown('MCU shutdown', {'reason': 'Timer too close'})
         self.assertEqual(self.r.record['state'], 'error')
+        self.assertEqual(self.r.record['reason'], 'Timer too close')
+    def test_shutdown_without_a_program(self):
+        self.stop()
+        self.shutdown('Shutdown due to webhooks request', {})
+        self.assertEqual(self.r.record['state'], 'stopped')
     def test_power_loss(self):
         self.r._save()
         self.r._handle_connect()
