@@ -1,7 +1,7 @@
 # ROADMAP – Unimo
 
-Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (krok 3 etapy potvrdený, krok 4 čaká na overenie vo Fusione, krok 5 potvrdený, krok 6 na VM ako rc.10)
-(stav softvéru: testovacia verzia v0.4.0-rc.10, poslednú stabilnú je v0.3.4).
+Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (stabilná v0.4.0; kroky 7 a 8 pôjdu do ďalšej verzie, od v0.5.0-rc.1)
+(posledná stabilná verzia je v0.4.0).
 
 ## Verzie
 - **0.x** priebežne (PATCH = opravy, MINOR = nové funkcie), kandidáti `-rc.N` iba ako pre-release na VM.
@@ -17,7 +17,7 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 ## 2. Softvér
 - [x] Tvary – parametrické diely bez DXF (v0.4.0-rc.1).
 - [x] História – denník práce, spotrebný materiál, CSV (v0.4.0-rc.2).
-- [x] Opravy scrollu a rozloženia, kóty v Tvaroch, kalendár v Histórii (v0.4.0-rc.3, čaká na test na iPade a „schvaľujem“).
+- [x] Opravy scrollu a rozloženia, kóty v Tvaroch, kalendár v Histórii (v0.4.0-rc.3).
 - [ ] Režim „terminál“ (HP dc7900, kiosk bez jadra a firmvéru) – návrh v `docs/design/terminal-step-cm4.md`.
 - [ ] Prechod z Pi 4 + UART na CM4 v Mante (USB, obnova BTT bootloadera, firmvér s offsetom 128 KiB) – až po teste na reálnej doske, ako samostatné servisné okno.
 - [ ] Služba STEP → 2D (OpenCascade): najprv rovinná plocha, potom rozvinutie plechu.
@@ -35,12 +35,12 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - [x] 3. Pokračovanie po prerušení (v0.4.0-rc.6): pauza, strata oblúka, STOP, E-STOP; späť po dráhe, od riadku/dielu, obnova modálneho stavu, náhľad bodu. Potvrdené LuKom na rc.8 (iPad, Safari).
 - [ ] 4. Postprocesor `.cps` pre Fusion 360 (v0.4.0-rc.8): hotový, **čaká na overenie** v skutočnom Fusione. Stiahnutie v Príprave, návod `docs/FUSION360.md`.
 - [x] 5. Lepšie rozkladanie na plech (v0.4.0-rc.9): skutočný tvar, otáčanie, diely v otvoroch, medzera = rez + odstup, poradie rezov, nábehy mimo rohov, ručné posúvanie, využitie v %. Potvrdené LuKom (iPad, Safari).
-- [x] 6. Zvyšky plechu (v0.4.0-rc.10, čaká na test): uloženie zvyšku ako obdĺžnik, celý plech s otvormi alebo ručne; materiál, miesto, označenie; použitie ako plech; použité a vyradené.
-- [ ] 7. Kalkulácia ceny (ponuka PDF/CSV).
-- [ ] 8. Návod pre operátora (pomocník v Studiu + PDF SK/EN).
+- [x] 6. Zvyšky plechu (v0.4.0-rc.10, potvrdené LuKom na iPade v Safari): uloženie zvyšku ako obdĺžnik, celý plech s otvormi alebo ručne; materiál, miesto, označenie; použitie ako plech; použité a vyradené.
+- [ ] 7. Kalkulácia ceny (ponuka PDF/CSV): ďalšia verzia, na VM ako v0.5.0-rc.1.
+- [ ] 8. Návod pre operátora (pomocník v Studiu + PDF SK/EN): ďalšia verzia, na VM po potvrdení kroku 7.
 
 ## Poznámky k poradiu
-Odporúčané poradie bodu 2: terminál (0.5.0) → prevod STEP (0.6.0) → CM4 po prvom úspešnom teste na doske.
+Odporúčané poradie bodu 2: terminál (0.6.0) → prevod STEP (0.7.0) → CM4 po prvom úspešnom teste na doske.
 Nič z toho sa nevydáva ako stabilné bez LuKovho „schvaľujem“.
 
 ## Opravy z testovania rc.4 (v0.4.0-rc.5)
@@ -54,3 +54,7 @@ Nič z toho sa nevydáva ako stabilné bez LuKovho „schvaľujem“.
 - [x] Zadávanie rozmerov v Tvaroch (číselník sa hneď zavrel) a „Späť o“ v okne pokračovania; test v prehliadači pre iPhone, iPad, rozdelenú obrazovku a 1280×1024.
 - [x] Pokračovanie: výber dielu zo zoznamu, správny dôvod po STOP a E-STOP, priamy presun na začiatok dielu.
 - [x] Úzky telefón: celé tlačidlo E-STOP, tlačidlá v Príprave sa neprekrývajú.
+
+## Vydanie v0.4.0 (stabilná)
+- [x] Etapa „Po Histórii“, kroky 1–6. Postprocesor pre Fusion je v nej ako neoverený v skutočnom Fusione.
+- [x] Oprava návratu na predošlú verziu: vráti iba migráciu z poslednej aktualizácie, starú zálohu z premenovania `printer.cfg` nechá tak.
