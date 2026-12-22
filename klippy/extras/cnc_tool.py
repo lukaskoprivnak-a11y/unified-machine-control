@@ -75,11 +75,7 @@
 # (and the plasma source) without any software involved.
 import logging, math
 from .cnc_motion import CycleStop
-
-def bi(sk, en):
-    # Message for the interface: Slovak and English ("sk || en"), the
-    # Studio shows the language of the user
-    return "%s || %s" % (sk, en)
+from .cnc_text import bi, wrap
 
 RELAY_MIN_TIME = 0.100
 ARC_POLL_TIME = 0.010
@@ -418,11 +414,11 @@ class CncTool:
             self._run_saved("G91\nG38.2 Z-%.3f F%.1f"
                             % (travel, self.touch_speed))
         except self.printer.command_error as e:
-            raise self.printer.command_error(bi(
+            raise self.printer.command_error(wrap(
                 "Hlava nedosadla na plech do %.0f mm. Skontroluj plech,"
-                " nulu Z a spínač plávajúcej hlavy (%s)" % (travel, e),
+                " nulu Z a spínač plávajúcej hlavy (%%s)" % (travel,),
                 "The floating head did not touch the sheet within %.0f mm"
-                " (%s)" % (travel, e)))
+                " (%%s)" % (travel,), e))
         trip = probe.last_result.get('position')
         if self.batch:
             # Batch mode (tests) has no switch: the contact is assumed at
@@ -532,6 +528,8 @@ class CncTool:
         self.needs_relight = False
         try:
             if self._touch_enabled():
+                # before anything moves
+                self.printer.lookup_object('cnc_probe').check_input()
                 self._pierce_cycle()
             else:
                 if self.pierce_height is not None:

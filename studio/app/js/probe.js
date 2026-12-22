@@ -8,7 +8,7 @@
 // position (G91, back to G90 after it), then G10 L20 to set the work zero
 // and a G0 retract. A probe is not a
 // safety function: limits and E-stop stay in hardware.
-import { t } from './i18n.js';
+import { t, loc } from './i18n.js';
 import * as settings from './settings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,7 +26,7 @@ const CYCLES = [
   ['yp', 'pc_edge', 'pc_edge_h', 'Y', 1]];
 
 export class Probe {
-  // ctx: api, esc, setHtml, positions(), fmtLen, ready(), jobRunning(),
+  // ctx: api, esc, setHtml, error(text), needLogin, positions(), fmtLen, ready(), jobRunning(),
   //      openKeypad(opts), toast, unitName
   constructor(ctx) {
     this.ctx = ctx;
@@ -39,6 +39,9 @@ export class Probe {
         this.run(b.dataset.cycle);
       }
     });
+    $('probe-why').addEventListener('click', (ev) => {
+      if (ev.target.closest('[data-probe-verify]')) this.verify();
+    });
     $('probe-params').addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-param]');
       if (!b) return;
@@ -47,6 +50,70 @@ export class Probe {
     });
     $('probe-sim-auto').onclick = () =>
       settings.set('sim_probe', !settings.get('sim_probe'));
+  }
+
+  // Why no probe move may start ('' = it may). The core refuses the same;
+  // a bridge without the input check (FluidNC) does not report it
+  blocked() {
+    const api = this.ctx.api;
+    if (!api.objects.includes('cnc_probe')) return t('pr_no_probe');
+    const st = api.status.cnc_probe || {};
+    return st.input_verified === false ? t('pr_unverified') : '';
+  }
+
+  // Before a probe move from any tab: explains and opens this tab
+  allowed() {
+    const why = this.blocked();
+    if (why) this.ctx.error(why);
+    return !why;
+  }
+
+  // Input check by hand, nothing moves: open, pressed, open again
+  async verify() {
+    const c = this.ctx;
+    if (!c.ready() || !await c.needLogin()) return;
+    if (c.jobRunning()) { c.toast(t('busy_job')); return; }
+    const sim = this.simPin();
+    const box = document.createElement('div');
+    box.className = 'modal-back';
+    box.innerHTML = '<div class="modal" role="dialog" aria-modal="true"><h3>'
+      + c.esc(t('pv_title')) + '</h3><p>' + c.esc(t('pv_note')) + '</p>'
+      + '<p id="pv-step" class="acc-warn"></p><p id="pv-state"></p>'
+      + '<div class="col">' + (sim ? '<button data-a="sim">'
+        + c.esc(t('pv_sim')) + '</button>' : '')
+      + '<button data-a="close">' + c.esc(t('cancel')) + '</button></div>'
+      + '</div>';
+    document.body.appendChild(box);
+    let open = true;
+    box.addEventListener('click', (ev) => {
+      const a = ev.target.dataset ? ev.target.dataset.a : '';
+      if (a === 'close') open = false;
+      if (a !== 'sim') return;
+      const set = (v) => c.api.gcode('SIM_INPUT PIN=' + sim + ' VALUE=' + v,
+                                     true).catch(() => {});
+      set(1);
+      setTimeout(() => set(0), 1200);
+    });
+    let restart = 1;
+    let done = false;
+    while (open && !done && c.api.connected) {
+      let r;
+      try {
+        r = await c.api.call('printer.cnc.probe_check', { restart });
+      } catch (e) {
+        c.error(loc(e.message));
+        break;
+      }
+      restart = 0;
+      done = r.step === 3;
+      box.querySelector('#pv-step').textContent = t('pv_step' + r.step);
+      box.querySelector('#pv-state').textContent = t('pv_now') + ' '
+        + t(r.contact ? 'pr_contact' : 'pr_none');
+      if (!done) await new Promise((ok) => setTimeout(ok, 250));
+    }
+    box.remove();
+    if (done) c.toast(t('pv_step3'));
+    this.render();
   }
 
   p(name) {
@@ -93,6 +160,7 @@ export class Probe {
     const c = this.ctx;
     if (this.busy || !c.ready() || !c.can('probe')) return;
     if (c.jobRunning()) { c.toast(t('busy_job')); return; }
+    if (!this.allowed()) return;
     this.busy = true;
     this.render();
     // A virtual sheet (SIM_SHEET) closes the contact by itself
@@ -129,7 +197,9 @@ export class Probe {
     const api = c.api;
     const hasTouch = !!(api.settings || {})['gcode_macro touch_off'];
     const hasProbe = api.objects.includes('cnc_probe');
-    const ok = c.ready() && hasProbe && !this.busy && c.can('probe');
+    const why = c.ready() ? this.blocked() : '';
+    const ok = c.ready() && hasProbe && !why && !this.busy
+      && c.can('probe');
     // Only cycles that make sense for the machine type
     const type = (api.status.machine || {}).type || 'printer';
     let ids = [];
@@ -159,6 +229,10 @@ export class Probe {
           .replace(/\{a\}/g, x[3] || ''))
         + '</small></span></button>';
     });
+    $('probe-why').hidden = !why || !ids.length;
+    c.setHtml($('probe-why'), why ? '<p>' + c.esc(why) + '</p>'
+      + (hasProbe ? '<button class="b-accent" data-probe-verify="1">'
+        + c.esc(t('pv_open')) + '</button>' : '') : '');
     c.setHtml($('probe-cycles'), cards.length ? cards.join('')
       : '<p class="muted">' + c.esc(t('probe_none')) + '</p>');
     $('probe-params').hidden = type !== 'mill';

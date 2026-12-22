@@ -36,7 +36,7 @@ assert.equal(n, 2);
 // the confirmation of "Write to board" (step 12) is invisible
 const lastZ = (sel) => { const re = new RegExp(sel.replace('.', '\\.') + '\\s*\\{[^}]*z-index:\\s*(\\d+)', 'g'); let z = null, m; for (const f of ['studio.css', 'setup.css', 'hmla.css']) { re.lastIndex = 0; const t = css(f); while ((m = re.exec(t))) z = Number(m[1]); } return z; };
 assert.ok(lastZ('.modal-back') > lastZ('.setup'), 'modal-back above setup');
-assert.ok(lastZ('.toast') > lastZ('.setup'), 'toast above setup');
+assert.ok(lastZ('.notes') > lastZ('.setup'), 'toast above setup');
 assert.ok(lastZ('.keypad') > lastZ('.setup'), 'keypad above setup');
 
 const { parseIncludes } = await import('../../studio/app/js/config.js').catch(() => ({}));

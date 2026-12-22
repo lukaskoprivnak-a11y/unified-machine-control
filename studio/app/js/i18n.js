@@ -426,6 +426,30 @@ const T = {
   pp_distance: ['Max. dráha', 'Max. travel'],
   pp_feed: ['Posuv sondy', 'Probe feed'],
   pp_retract: ['Odskok', 'Retract'],
+  pr_no_probe: ['V konfigurácii stroja nie je sonda (sekcia [cnc_probe]). '
+    + 'Doplň ju v Nastaveniach a reštartuj jadro.', 'The machine '
+    + 'configuration has no probe (section [cnc_probe]). Add it in Settings '
+    + 'and restart the core.'],
+  pr_unverified: ['Vstup sondy ešte nie je overený, preto sa sondovanie '
+    + 'nespustí. Odpojený alebo zle zapojený snímač by hlavu nezastavil. '
+    + 'Over ho raz v karte Sondovanie, nič sa pri tom nehýbe.',
+  'The probe input is not verified yet, so probing does not start. A '
+    + 'disconnected or wrongly wired switch would not stop the head. Verify '
+    + 'it once in the Probing tab, nothing moves.'],
+  pv_open: ['Overiť vstup', 'Verify the input'],
+  pv_title: ['Overenie vstupu sondy', 'Verify the probe input'],
+  pv_note: ['Stroj sa nehýbe. Stlač snímač rukou (alebo sa hrotom dotkni '
+    + 'plechu) a potom ho uvoľni.', 'The machine does not move. Press the '
+    + 'switch by hand (or touch the sheet) and release it.'],
+  pv_step0: ['1/3 Uvoľni snímač, musí byť bez dotyku.',
+    '1/3 Release the switch, there must be no contact.'],
+  pv_step1: ['2/3 Teraz snímač stlač a podrž.',
+    '2/3 Now press the switch and hold it.'],
+  pv_step2: ['3/3 Dotyk funguje. Snímač uvoľni.',
+    '3/3 The contact works. Release the switch.'],
+  pv_step3: ['Vstup sondy je overený.', 'The probe input is verified.'],
+  pv_now: ['Stav vstupu:', 'Input state:'],
+  pv_sim: ['Stlačiť snímač (simulácia)', 'Press the switch (simulation)'],
   pr_code: ['Príkaz', 'Command'],
   pr_result: ['Výsledok', 'Result'],
   pr_contact: ['dotyk', 'contact'],
@@ -614,6 +638,8 @@ const T = {
   login_to_edit: ['Na úpravu sa prihlás (PIN).', 'Log in to edit (PIN).'],
   login_first: ['Na toto sa treba prihlásiť (PIN).',
     'Log in to do this (PIN).'],
+  login_tap_again: ['Prihlásený. Akciu spusti novým ťuknutím.',
+    'Logged in. Tap again to start the action.'],
   mat_login_hint: ['Materiály môže upravovať a overovať len Správca. '
     + 'Na úpravu sa prihlás tlačidlom Prihlásiť (vpravo hore).', 'Only an '
     + 'admin may edit and verify materials. Log in with the Log in button '

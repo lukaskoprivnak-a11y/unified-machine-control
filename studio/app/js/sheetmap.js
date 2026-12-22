@@ -130,6 +130,7 @@ export class SheetMap {
     if (!c.can('probe')) { c.toast(t('no_right')); return; }
     if (act === 'measure') {
       if (c.jobRunning()) { c.toast(t('busy_job')); return; }
+      if (!c.probeAllowed()) return;
       const a = this.area();
       if (!a) { c.toast(t('sm_no_prog')); return; }
       const nx = this.v('nx');
@@ -146,7 +147,7 @@ export class SheetMap {
         await api.gcode('SHEET_MAP_LIMIT VALUE=' + f(this.v('limit')), true);
         await api.gcode('SHEET_MAP_MEASURE X0=' + f(a[0]) + ' Y0=' + f(a[1])
           + ' X1=' + f(a[2]) + ' Y1=' + f(a[3]) + ' NX=' + nx + ' NY=' + ny);
-      } catch (e) { c.toast(e.message); }
+      } catch (e) { /* the error stays on the screen until closed */ }
       this.busy = false;
     } else if (act === 'on') {
       await api.gcode('SHEET_MAP_ON').catch((e) => c.toast(e.message));

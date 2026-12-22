@@ -343,8 +343,13 @@ a { color: var(--accent); }
   border: 1px solid var(--line); border-radius: var(--radius); }
 .modal p { font-size: 17px; margin: 0 0 18px; }
 .modal button { height: var(--btn-h-s); }
-.toast { position: fixed; z-index: 30; left: 50%; bottom: 96px;
-  transform: translateX(-50%); padding: 12px 20px; border-radius: 12px;
+/* Messages: a stack that lets taps through, except to the errors (their
+ * close button). The errors stay until closed */
+.notes { position: fixed; z-index: 30; left: 50%; bottom: 96px;
+  transform: translateX(-50%); width: max-content; max-width: 92vw;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  max-height: 40vh; overflow-y: auto; pointer-events: none; }
+.toast { padding: 12px 20px; flex-shrink: 0; border-radius: 12px;
   background: var(--raised); border: 1px solid var(--line);
   box-shadow: 0 10px 30px #0008; }
 .sleep { position: fixed; inset: 0; z-index: 40; background: #000; }
@@ -480,8 +485,12 @@ button svg { flex-shrink: 0; }
 .tiles > button { min-height: 48px; }
 
 /* Job state message over the preview */
-.pv-msg { position: absolute; z-index: 3; left: 16px; top: 64px;
-  max-width: min(560px, calc(100% - 220px)); display: flex; gap: 10px;
+/* One below the other: a bar over the message covered its close button */
+.pv-msgs { position: absolute; z-index: 3; left: 16px; top: 64px;
+  max-width: min(560px, calc(100% - 220px)); display: flex;
+  flex-direction: column; align-items: flex-start; gap: 8px;
+  pointer-events: none; }
+.pv-msg { max-width: 100%; display: flex; gap: 10px; pointer-events: auto;
   align-items: flex-start; padding: 12px 14px; border-radius: 12px;
   border: 1px solid var(--line); background: var(--panel);
   box-shadow: 0 8px 24px #0006; }
@@ -491,7 +500,7 @@ button svg { flex-shrink: 0; }
 .pv-msg.warn b { color: var(--orange); }
 .pv-msg.bad { border-color: var(--red); background: var(--red-soft); }
 .pv-msg.bad b { color: var(--bad); }
-.resume-bar { top: 112px; align-items: center; }
+.resume-bar { align-items: center; background: var(--toast-bg, var(--panel)); }
 .resume-bar button { width: auto; padding: 0 16px; font-size: 16px;
   height: 44px; }
 .rs-modal { width: min(640px, 94vw); max-height: 92vh; overflow: auto; }
@@ -500,7 +509,8 @@ button svg { flex-shrink: 0; }
   border: 1px solid var(--green, #2ecc71); }
 .rs-modal select { height: var(--btn-h, 48px); font-size: 16px; }
 .pv-hint { margin-top: 6px; color: var(--muted); font-size: 14px; }
-.pv-msg button { flex-shrink: 0; font-size: 20px; padding: 0; width: 44px; }
+#pv-msg-close { flex-shrink: 0; font-size: 20px; padding: 0; width: 48px;
+  height: 48px; }
 .kp-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .kp-modes button { height: 48px; background: var(--field);
   border: 1px solid var(--line); }
@@ -568,7 +578,8 @@ button svg { flex-shrink: 0; }
   .gcode-lines { display: none; }
   .progress-box { width: 100%; }
   .pv-zoom { left: 8px; }
-  .pv-msg { left: 8px; right: 8px; top: 110px; max-width: none; }
+  .pv-msgs { left: 8px; right: 8px; top: 110px; max-width: none;
+    align-items: stretch; }
   .cycle { position: sticky; bottom: 0; z-index: 4; padding: 8px 0;
     background: var(--bg); }
   .cycle button { font-size: 16px; padding: 0 6px; gap: 6px; }
@@ -641,6 +652,11 @@ button svg { flex-shrink: 0; }
   .cfg-body { flex-direction: column; }
   .cfg-problems { width: auto; max-height: 30vh; }
   .cfg-bar button { flex: 1; }
+}
+
+@media (max-width: 700px) { .side-panel { width: auto; min-width: 0; } }
+@media (min-width: 701px) and (max-width: 1100px) {
+  .tabs button { padding: 0 2px; font-size: 14px; }
 }
 
 /* Sheet map (Probing tab) and its header chip */
@@ -972,7 +988,13 @@ html.no-cursor, html.no-cursor * { cursor: none !important; }
 .hist-events { grid-column: 1 / -1; }
 .hist-events ul { margin: 4px 0 0; padding-left: 20px; }
 
-.toast-err { display: flex; align-items: center; gap: 12px; max-width: 90vw;
-  background: var(--red); color: #fff; }
-.toast-err button { height: 36px; min-width: 36px; padding: 0 8px;
-  background: #0003; color: inherit; }
+.toast-err { display: flex; align-items: center; gap: 12px; max-width: 100%;
+  padding: 6px 6px 6px 18px; background: var(--red); color: #fff;
+  pointer-events: auto; }
+.toast-err button { height: 48px; width: 48px; flex-shrink: 0; padding: 0;
+  font-size: 20px; background: #0003; color: inherit;
+  touch-action: manipulation; }
+.probe-why { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px;
+  border: 1px solid var(--orange); background: var(--panel); }
+.probe-why p { margin: 0 0 10px; }
+.probe-why p:last-child { margin: 0; }

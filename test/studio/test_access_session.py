@@ -193,6 +193,84 @@ class ProtectionTest(unittest.TestCase):
         self.assertEqual(self.s.audit[-1]['user'], 'luko')
         self.assertIn('action=reboot', self.s.audit[-1]['what'])
 
+    CORE = '/printer/'
+    ALWAYS = ('emergency_stop', 'print/pause', 'print/cancel',
+              'pause_resume/pause', 'pause_resume/cancel', 'cnc/hold',
+              'cnc/stop', 'cnc/jog_stop', 'info', 'objects/list',
+              'objects/query', 'objects/subscribe')
+    MOVES = ('print/start', 'print/resume', 'pause_resume/resume',
+             'cnc/resume', 'cnc/jog_start', 'cnc/jog_step',
+             'cnc/jog_keepalive', 'some/new_call')
+
+    def test_stop_and_watch_without_login(self):
+        for token in (None, 'expired', 'op', 'adm'):
+            for p in self.ALWAYS:
+                for rtype in (1, 2):
+                    self.assertEqual(
+                        self.code(self.CORE + p, token, rtype), 200, p)
+            for g in ('M112', 'CNC_HOLD', 'cnc_stop', ' CNC_JOG_STOP ',
+                      'PAUSE', 'CANCEL_PRINT'):
+                self.assertEqual(self.code('/printer/gcode/script', token,
+                                           script=g), 200, g)
+        self.assertEqual(self.s.audit, [])
+
+    def test_moves_need_a_login(self):
+        for p in self.MOVES:
+            for rtype in (1, 2):            # a GET is no way around
+                self.assertEqual(self.code(self.CORE + p, None, rtype), 403)
+                self.assertEqual(self.code(self.CORE + p, 'op', rtype), 200)
+        for g in ('G28', 'G0 X1', 'M3', 'TOUCH_OFF', 'CNC_RESUME', 'RESUME',
+                  'G10 L20 P0 X0', 'CNC_JOG X=1 F=100', 'G38.2 Z-5 F100',
+                  'CNC_JOG_START AXIS=X DIR=1 F=100', 'M5', 'M220 S150',
+                  'PAUSE\nG28', 'CNC_HOLD X=1', 'PAUSE;\nM3',
+                  'SDCARD_PRINT_FILE FILENAME=a.nc'):
+            for rtype in (1, 2):
+                p = '/printer/gcode/script'
+                self.assertEqual(self.code(p, None, rtype, script=g), 403, g)
+                self.assertEqual(self.code(p, 'op', rtype, script=g), 200, g)
+
+    def test_other_calls_without_login(self):
+        for p in ('/server/studio_resume/prepare', '/server/files/metascan',
+                  '/server/studio_history/prepare', '/server/job_queue/job',
+                  '/server/job_queue/start'):
+            self.assertEqual(self.code(p), 403, p)
+            self.assertEqual(self.code(p, 'op'), 200, p)
+        self.assertEqual(self.code('/server/database/item',
+                                   namespace='other'), 403)
+        self.assertEqual(self.code('/server/files/list', rtype=1), 200)
+
+    def test_not_logged_out_during_a_job(self):
+        s = self.s
+        s.admin_timeout = 60.
+        s.sessions['adm']['last'] = A.time.monotonic() - 100
+        s._job_active = lambda: True
+        s._expire(0.)
+        self.assertIn('adm', s.sessions)
+        s._job_active = lambda: False
+        s._expire(0.)
+        self.assertIn('adm', s.sessions)    # counts from the end of the job
+        s.sessions['adm']['last'] -= 100
+        s._expire(0.)
+        self.assertNotIn('adm', s.sessions)
+
+    def test_wait_after_wrong_pins(self):
+        s = self.s
+        s.failed = {}
+        for i in range(4):
+            s._login_failed('a', 100.)
+        self.assertEqual(s._login_wait('a', 100.), 0)
+        s._login_failed('a', 100.)
+        self.assertEqual(s._login_wait('a', 100.), 30)
+        self.assertEqual(s._login_wait('b', 100.), 0)
+        self.assertEqual(s._login_wait('a', 131.), 0)
+        for i in range(5):
+            s._login_failed('a', 131.)
+        self.assertEqual(s._login_wait('a', 131.), 60)
+        # another address each time does not help
+        for i in range(10):
+            s._login_failed('x%d' % i, 200.)
+        self.assertEqual(s._login_wait('new', 200.), 30)
+
     def test_setup_mode_is_open(self):
         self.s.users = []
         self.assertEqual(self.code('/server/studio_power/action'), 200)
@@ -220,7 +298,7 @@ class ProtectionTest(unittest.TestCase):
             self.assertEqual(self.code(p, 'adm', script=g), 200, g)
         for g in ('G1 X10', '; SAVE_CONFIG', 'M117 SAVE_CONFIG',
                   'CNC_TOOL_SETTLE', 'SAVE_CONFIG_X', ''):
-            self.assertEqual(self.code(p, script=g), 200, g)
+            self.assertEqual(self.code(p, 'op', script=g), 200, g)
 
     def program(self, name, text):
         with tempfile.NamedTemporaryFile('w', encoding='utf-8') as f:

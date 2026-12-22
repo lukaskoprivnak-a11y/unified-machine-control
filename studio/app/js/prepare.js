@@ -808,6 +808,7 @@ export class Prepare {
     const g = this.gcode();
     if (!g) { this.ctx.toast(t(this.job ? 'cam_busy' : 'cam_nothing')); return; }
     const c = this.ctx;
+    if (!await c.needLogin()) return;
     const fd = new FormData();
     fd.append('file', new Blob([g], { type: 'text/plain' }),
       this.fileName());

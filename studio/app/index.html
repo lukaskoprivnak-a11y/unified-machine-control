@@ -112,6 +112,7 @@ This file may be distributed under the terms of the GNU GPLv3 license.
             width="12" height="12" rx="1" fill="none" stroke="currentColor"
             stroke-width="2" stroke-dasharray="3 2"/></svg></button>
       </div>
+      <div class="pv-msgs">
       <div id="pv-msg" class="pv-msg" hidden role="status" aria-live="polite">
         <div class="grow"><b id="pv-msg-title"></b>
           <div id="pv-msg-text"></div>
@@ -122,6 +123,7 @@ This file may be distributed under the terms of the GNU GPLv3 license.
         <div class="grow"><b></b></div>
         <button id="resume-open" class="b-accent"
                 data-i18n="rs_bar_btn"></button>
+      </div>
       </div>
       <div class="ring" id="ring">
         <div class="ring-in"><b id="ring-val">–</b>
@@ -245,6 +247,7 @@ This file may be distributed under the terms of the GNU GPLv3 license.
 <main id="view-probe" class="view page" hidden>
   <div class="panel page-panel">
     <div class="panel-title" data-i18n="probe_cycles"></div>
+    <div id="probe-why" class="probe-why" hidden></div>
     <div id="probe-cycles" class="probe-cycles"></div>
     <div class="panel-title" data-i18n="probe_params"></div>
     <div id="probe-params" class="probe-params"></div>
@@ -494,5 +497,6 @@ This file may be distributed under the terms of the GNU GPLv3 license.
 
 </div>
 <script type="module" src="js/main.js"></script>
+<div id="notes" class="notes" aria-live="polite"></div>
 </body>
 </html>

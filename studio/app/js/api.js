@@ -11,6 +11,11 @@ const RETRY_MS = 2000;
 const BEAT_MS = 5000;              // heartbeat period
 const BEAT_TIMEOUT_MS = 6000;      // no answer this long = connection dead
 
+// The answer of the server to a call that needs a login (either role)
+export function needsLogin(msg) {
+  return String(msg).includes('Log in with a PIN to do this');
+}
+
 export class Api extends EventTarget {
   constructor() {
     super();
@@ -172,7 +177,10 @@ export class Api extends EventTarget {
         return;
       }
       const id = this.nextId++;
-      this.pending.set(id, { resolve, reject });
+      this.pending.set(id, { resolve, reject: (e) => {
+        if (needsLogin(e.message)) this.emit('login-needed');
+        reject(e);
+      } });
       this.ws.send(JSON.stringify({ jsonrpc: '2.0', method,
                                     params: params || {}, id }));
     });

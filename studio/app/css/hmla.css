@@ -409,10 +409,10 @@ html[data-theme="light"].no-blur .panel, html[data-theme="light"].no-blur .su-fo
 .modal-back { z-index: 60; }
 /* above the dialogs: a number inside a dialog opens it too */
 .keypad { z-index: 62; }
-.toast { z-index: 65; pointer-events: none; }
+.notes { z-index: 65; }
 /* Phone: the keypad sits at the bottom, a message must not cover its keys */
 @media (max-width: 700px) {
-  body:has(.keypad:not([hidden])) .toast { bottom: auto;
+  body:has(.keypad:not([hidden])) .notes { bottom: auto;
     top: calc(var(--bar-h) + 8px); }
 }
 
@@ -443,3 +443,14 @@ body.wz-open .modal-back { top: 72px; }
     min-width: 0; flex: none; justify-content: center; }
   .topbar .state-pill { flex: 0 1 auto; }
 }
+
+/* Tablet in portrait: three columns leave no room for the preview and for
+   START/PAUSE/STOP, so these go over the full width on top */
+@media (min-width: 701px) and (max-width: 1100px) {
+  .run:not(.full) { grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: max(420px, 56vh) auto; }
+  .run:not(.full) .col-center { grid-column: 1 / -1; order: -1; }
+  .run:not(.full) .col-left, .run:not(.full) .col-right { overflow: visible; }
+}
+.toast.toast-err { background: var(--toast-bg);
+  border: 2px solid var(--red); }

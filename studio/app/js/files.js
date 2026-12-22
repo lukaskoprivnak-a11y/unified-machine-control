@@ -76,6 +76,7 @@ export class Files {
 
   async upload(fileList) {
     const c = this.ctx;
+    if (!await c.needLogin()) { $('files-input').value = ''; return; }
     for (const f of fileList) {
       const fd = new FormData();
       fd.append('file', f, f.name);

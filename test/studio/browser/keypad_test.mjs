@@ -120,6 +120,10 @@ for (const s of SCREENS) {
     test('position: a tap on X opens the keypad (' + who + ')', async () => {
       const u = await open(s, { admin });
       await u.press('[data-axis=X]');
+      if (!admin) {                     // PIN first, then a new tap
+        await enter(u, '1234');
+        await u.press('[data-axis=X]');
+      }
       await keypadOnTop(u.page);
       await u.press('#keypad [data-kpmode=set]');
       await enter(u, '12');
@@ -134,6 +138,10 @@ for (const s of SCREENS) {
       async () => {
         const u = await open(s, { admin, resume: RESUME });
         await u.press('#resume-open');
+        if (!admin) {
+          await enter(u, '1234');
+          await u.press('#resume-open');
+        }
         await u.press('[data-rs=mode][data-mode=back]');
         await u.press('[data-rs=back]');
         await enter(u, '8');
@@ -168,7 +176,7 @@ for (const s of SCREENS) {
 }
 
 test('resume window: the chosen part is where it continues', async () => {
-  const u = await open(SCREENS[4], { resume: RESUME });
+  const u = await open(SCREENS[4], { admin: true, resume: RESUME });
   await u.press('#resume-open');
   await u.press('[data-rs=mode][data-mode=line]');
   await u.page.selectOption('[data-rs=part]', '12');
@@ -359,6 +367,211 @@ for (const from of ['this panel', 'another panel']) {
     await u.close();
   });
 }
+
+const sent = (u) => u.page.evaluate(() => window.fake.calls.filter((c) =>
+  /^printer[.](gcode|print|emergency)/.test(c[0]))
+  .map((c) => (c[1] || {}).script || c[0]));
+
+for (const s of SCREENS) {
+  test('not logged in: E-STOP, STOP and Pause work (' + s.name + ')',
+    async () => {
+      const u = await open(s, { job: true });
+      await u.press('#btn-pause');
+      await u.press('#btn-stop');
+      await u.press('#btn-estop');
+      await u.press('.modal-back [data-a="1"]');
+      await u.page.waitForTimeout(200);
+      assert.equal(await u.page.isVisible('#keypad'), false);
+      assert.deepEqual(await sent(u), ['CNC_HOLD', 'CNC_STOP',
+        'printer.emergency_stop']);
+      assert.deepEqual(u.errors, []);
+      await u.close();
+    });
+}
+
+for (const s of [SCREENS[0], PC]) {
+  test('not logged in: a move asks for the PIN and does not start after it ('
+    + s.name + ')', async () => {
+    for (const sel of s === PC ? ['[data-jog=X]', '#btn-zero-all', '#btn-home']
+      : ['[data-jog=X]:visible', '[data-axis=X]']) {
+      const u = await open(s, {});
+      await u.press(sel);
+      await enter(u, '1234');
+      await u.page.waitForFunction(() => window.fake.admin);
+      await u.page.waitForTimeout(500);
+      assert.equal(await u.page.locator('.modal-back').count(), 0, sel);
+      assert.deepEqual(await sent(u), [], sel);
+      assert.match(await u.page.textContent('.toast'), /novým ťuknutím/);
+      if (sel === '#btn-zero-all') {       // the new tap does it
+        await u.press(sel);
+        await u.page.waitForTimeout(200);
+        assert.deepEqual(await sent(u), ['G10 L20 P0 X0 Y0 Z0']);
+      }
+      assert.deepEqual(u.errors, []);
+      await u.close();
+    }
+  });
+}
+
+test('not logged in: console and an unlisted control', async () => {
+  const u = await open(PC, {});
+  await u.tab('console');
+  await u.page.fill('#console-input', 'G0 X10');
+  await u.page.press('#console-input', 'Enter');
+  await enter(u, '1234');
+  await u.page.waitForTimeout(400);
+  assert.deepEqual(await sent(u), []);
+  assert.equal(await u.page.inputValue('#console-input'), 'G0 X10');
+  await u.close();
+  const v = await open(PC, {});
+  // refused by the server right after a tap: the same dialog, no error
+  await v.page.click('h1, header', { position: { x: 2, y: 2 } })
+    .catch(() => {});
+  await v.page.evaluate(() => window.studio.api.gcode('G28')
+    .catch(() => {}));
+  await v.page.waitForSelector('#keypad:not([hidden])');
+  await v.close();
+});
+
+// The close button: big enough, nothing over it, one tap is enough
+async function closeNote(u, sel) {
+  const r = await u.page.evaluate((q) => {
+    const b = document.querySelector(q);
+    const box = b.getBoundingClientRect();
+    const [w, h] = [box.width, box.height];     // round corners: the sides
+    const over = [[w / 2, h / 2], [3, h / 2], [w - 3, h / 2], [w / 2, 3],
+      [w / 2, h - 3]].map(([x, y]) =>
+      document.elementFromPoint(box.x + x, box.y + y)).filter((e) => e !== b)
+      .map((e) => e && (e.id || e.className || e.outerHTML.slice(0, 80)));
+    return { w: box.width, h: box.height, over };
+  }, sel);
+  assert.ok(r.w >= 44 && r.h >= 44, JSON.stringify(r));
+  assert.deepEqual(r.over, [], 'covered');
+  await u.press(sel);
+}
+
+const NO_CONTACT = '!! Sonda sa nedotkla plechu na celej dráhe. || '
+  + 'G38.2: No trigger on probe after full movement';
+
+for (const s of SCREENS) {
+  test('error message: stays, once, closed by one tap (' + s.name + ')',
+    async () => {
+      const u = await open(s, { admin: true });
+      await u.tab('probe');
+      const say = (text) => u.page.evaluate((x) => window.fake.notify(
+        'notify_gcode_response', [x]), text);
+      const errs = () => u.page.locator('.toast-err').count();
+      await say(NO_CONTACT);
+      await say(NO_CONTACT);
+      assert.equal(await errs(), 1);
+      const text = await u.page.textContent('.toast-err span');
+      assert.match(text, /Sonda sa nedotkla plechu/);
+      assert.doesNotMatch(text, /No trigger/);
+      assert.match(await u.page.textContent('#console'), /No trigger on probe/);
+      // a plain message comes and goes, the error stays
+      await u.page.evaluate(() => window.studio.toast('Uložené'));
+      assert.equal(await u.page.locator('.toast').count(), 2);
+      await u.page.waitForTimeout(4300);
+      assert.equal(await u.page.locator('.toast').count(), 1);
+      // the buttons that stop the machine are not covered
+      const cov = await u.page.evaluate(() => {
+        const b = document.getElementById('btn-estop').getBoundingClientRect();
+        return document.elementFromPoint(b.x + b.width / 2,
+          b.y + b.height / 2).closest('#btn-estop') !== null;
+      });
+      assert.ok(cov);
+      if (process.env.SHOTS) {
+        await u.page.screenshot({ path: process.env.SHOTS + '/err-'
+          + s.name.replace(/\W/g, '') + '.png' });
+      }
+      await closeNote(u, '.toast-err button');
+      assert.equal(await errs(), 0);
+      // the answer of the same command must not open it again ...
+      await say(NO_CONTACT);
+      assert.equal(await errs(), 0);
+      // ... a new failure later does
+      await u.page.waitForTimeout(2100);
+      await say(NO_CONTACT);
+      assert.equal(await errs(), 1);
+      await u.close();
+    });
+
+  test('job message: closed by one tap, not again (' + s.name + ')',
+    async () => {
+      const u = await open(s, { admin: true, resume: RESUME });
+      const status = (x) => u.page.evaluate((v) => window.fake.notify(
+        'notify_status_update', [v]), x);
+      const lost = { 'cnc_tool torch': { phase: 'off',
+        pause_reason: 'arc_lost' } };
+      await status(lost);
+      await u.page.waitForTimeout(300);
+      if (process.env.SHOTS) {
+        await u.page.screenshot({ path: process.env.SHOTS + '/job-'
+          + s.name.replace(/\W/g, '') + '.png' });
+      }
+      await closeNote(u, '#pv-msg-close');
+      await status(Object.assign({ toolhead: { position: [1, 2, 3, 0] } },
+        lost));
+      await u.page.waitForTimeout(400);
+      assert.equal(await u.page.isVisible('#pv-msg'), false);
+      // the next loss of the arc is a new message
+      await status({ 'cnc_tool torch': { pause_reason: '' } });
+      await u.page.waitForTimeout(300);
+      await status(lost);
+      await u.page.waitForTimeout(300);
+      assert.equal(await u.page.isVisible('#pv-msg'), true);
+      await u.close();
+    });
+}
+
+for (const s of SCREENS) {
+  test('START, Pause and STOP are whole on the screen (' + s.name + ')',
+    async () => {
+      const u = await open(s, { job: 'printing' });
+      const bad = await u.page.evaluate(() => ['btn-pause', 'btn-stop',
+        'btn-start'].map((id) => document.getElementById(id))
+        .filter((b) => b && b.offsetParent).filter((b) => {
+          const r = b.getBoundingClientRect();
+          const e = document.elementFromPoint(r.x + r.width / 2,
+            r.y + r.height / 2);
+          return r.width < 80 || r.height < 44 || r.x < 0
+            || r.right > innerWidth || r.bottom > innerHeight
+            || !b.contains(e);
+        }).map((b) => b.id));
+      assert.deepEqual(bad, []);
+      await u.close();
+    });
+}
+
+test('probing: refused without a probe, with the reason', async () => {
+  const u = await open(PC, { admin: true, probe: 'none' });
+  await u.press('#btn-touch');
+  assert.match(await u.page.textContent('.toast-err'), /nie je sonda/);
+  assert.match(await u.page.textContent('#probe-why'), /cnc_probe/);
+  assert.equal(await u.page.isDisabled('[data-cycle=touch]'), true);
+  assert.deepEqual(await sent(u), []);
+  await u.close();
+});
+
+test('probing: an input that is not verified is checked by hand first',
+  async () => {
+    const u = await open(PC, { admin: true, probe: 'unverified' });
+    await u.press('#btn-touch');
+    assert.match(await u.page.textContent('.toast-err'), /nie je overený/);
+    assert.equal(await u.page.isDisabled('[data-cycle=touch]'), true);
+    await u.press('[data-probe-verify]');
+    await u.page.waitForSelector('#pv-step');
+    await u.page.waitForSelector('.modal-back', { state: 'detached' });
+    await u.page.evaluate(() => window.fake.notify('notify_status_update',
+      [{ cnc_probe: { input_verified: true } }]));
+    await u.page.waitForTimeout(300);
+    assert.equal(await u.page.isVisible('#probe-why'), false);
+    assert.deepEqual(await sent(u), []);          // nothing moved
+    await u.press('[data-cycle=touch]');
+    assert.deepEqual(await sent(u), ['TOUCH_OFF']);
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
 
 test('power menu asks for the PIN first', async () => {
   const u = await open(PC, {});

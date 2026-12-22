@@ -675,9 +675,18 @@ def set_probe_later(value, delay):
 def probe_result():
     return query('cnc_probe')['cnc_probe']['last_result']
 
+def verify_probe():
+    # The input check by hand: open, contact, open
+    for value in (0, 1, 0):
+        gcode('SIM_INPUT PIN=%s VALUE=%d' % (PROBE_PIN, value))
+        time.sleep(0.1)
+        gcode('QUERY_CNC_PROBE VERIFY=1')
+    return query('cnc_probe')['cnc_probe']['input_verified']
+
 def test_probe():
     res = {'test': 'probe'}
     gcode('SIM_INPUT PIN=%s VALUE=0' % (PROBE_PIN,))
+    res['input_verified'] = verify_probe()
     gcode('G54\nG10 L2 P1 X0 Y0 Z0\nG92.1\nG90\nG0 X100 Y100 Z50\nM400')
     # G38.2 down at 5 mm/s, contact after 1 s: stops on the MCU
     t = set_probe_later(1, 1.0)
