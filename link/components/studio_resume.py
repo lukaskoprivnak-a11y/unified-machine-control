@@ -328,6 +328,22 @@ def find_m3(segs: List[Seg], idx: int) -> Optional[int]:
     return None
 
 
+def part_start(segs: List[Seg], idx: int) -> Tuple[float, float, float]:
+    """Where the work of line `idx` begins: a part starts with a comment and
+    a rapid move, so the machine goes straight to the end of those moves and
+    not first to the end of the part before it."""
+    s0 = segs[idx]
+    pos = s0.start
+    for s in segs[idx:]:
+        if s.kind == 'other' and not strip_comments(s.text):
+            continue
+        if s.kind != 'rapid' or not s.absolute or s.scale != s0.scale \
+                or re.search(r'G5[3-9]', s.text.upper()):
+            break
+        pos = s.end
+    return pos
+
+
 def build_resume(text: str, record: Dict[str, Any], mode: str,
                  back_mm: float = 0., line: Optional[int] = None,
                  safe_z: Optional[float] = None,
@@ -358,6 +374,8 @@ def build_resume(text: str, record: Dict[str, Any], mode: str,
             m = find_m3(segs, first_text)
             reignite = segs[m].text.strip() if m is not None else 'M3'
         verb = first_text
+        if not s0.torch:
+            start = part_start(segs, first_text)
     elif cut_line and stop is not None:
         along, off = project(seg, stop)
         if off > 3.:
@@ -474,6 +492,8 @@ def build_resume(text: str, record: Dict[str, Any], mode: str,
                      'safe_z': None if safe is None else round(safe, 3)},
            'torch': bool(reignite) or (first_text < n
                                       and segs[first_text].kind == 'm3'),
+           # lit by an M3 further on (a travel move or a part start first)
+           'torch_later': any(s.kind == 'm3' for s in segs[first_text:]),
            'resume_line': verb + 1, 'interrupted_line': idx + 1,
            'back_used': round(used_back, 3)}
     if stop is not None:

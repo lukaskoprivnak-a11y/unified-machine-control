@@ -48,6 +48,8 @@ export const RESUME = {
   rs_start_at: ['Štart v bode', 'Start at'],
   rs_lines: ['Riadkov programu', 'Program lines'],
   rs_relight: ['Horák sa zapáli znova', 'The torch is lit again'],
+  rs_light_cut: ['Horák sa zapáli na začiatku rezu',
+    'The torch is lit at the start of the cut'],
   rs_no_relight: ['Bez zapálenia horáka', 'No torch ignition'],
   rs_file_out: ['Súbor', 'File'],
   rs_mark_stop: ['prerušené', 'interrupted'],

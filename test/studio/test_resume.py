@@ -220,6 +220,23 @@ class LineTest(unittest.TestCase):
         self.assertEqual(res['resume_line'], 11)
         self.assertNotIn('G1 X50 Y10 F1500', t)
 
+    def test_part_goes_straight_to_its_pierce(self):
+        prog = ('G21 G90\n(1: A)\nG0 X10 Y10\nM3\nG1 X50 Y10 F900\nM5\n'
+                '(2: B)\nG0 X100 Y20\nM3\nG1 X150 Y20\nM5\n')
+        res = R.build_resume(prog, {'line_pos': 0, 'safe_height': 25.},
+                             'line', line=7)
+        t = lines(res)
+        self.assertEqual((res['start']['x'], res['start']['y']), (100., 20.))
+        self.assertNotIn('G0 X50 Y10', t)
+        self.assertEqual(t.count('M3'), 1)
+        self.assertTrue(res['torch_later'])
+
+    def test_part_in_relative_mode_keeps_the_real_start(self):
+        prog = 'G91\nG0 X10 Y10\nM5\n(2: B)\nG0 X5 Y0\nM3\nG1 X9\nM5\n'
+        res = R.build_resume(prog, {'line_pos': 0, 'safe_height': 25.},
+                             'line', line=4)
+        self.assertEqual((res['start']['x'], res['start']['y']), (10., 10.))
+
     def test_in_the_middle_of_a_cut_lights_the_torch_again(self):
         res = R.build_resume(PROG, {'line_pos': 0, 'safe_height': 25.},
                              'line', line=8)

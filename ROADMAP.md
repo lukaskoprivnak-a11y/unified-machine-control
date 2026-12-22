@@ -1,7 +1,7 @@
 # ROADMAP – Unimo
 
-Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-21 (krok 1 etapy: rozpracované)
-(stav softvéru: testovacia verzia v0.4.0-rc.5, poslednú stabilnú je v0.3.4).
+Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (krok 3 etapy čaká na potvrdenie, krok 4 až potom)
+(stav softvéru: testovacia verzia v0.4.0-rc.7, poslednú stabilnú je v0.3.4).
 
 ## Verzie
 - **0.x** priebežne (PATCH = opravy, MINOR = nové funkcie), kandidáti `-rc.N` iba ako pre-release na VM.
@@ -49,3 +49,8 @@ Nič z toho sa nevydáva ako stabilné bez LuKovho „schvaľujem“.
 - [x] Materiály len pre Správcu („Na úpravu sa prihlás“).
 - [x] Tlačidlo napájania: vypnúť / reštartovať systém (root helper, simulácia na VM).
 - [x] Hlavička v úzkom okne (v0.4.0-rc.6): iba ikony Prihlásiť a napájanie.
+
+## Opravy z testovania rc.6 (v0.4.0-rc.7)
+- [x] Zadávanie rozmerov v Tvaroch (číselník sa hneď zavrel) a „Späť o“ v okne pokračovania; test v prehliadači pre iPhone, iPad, rozdelenú obrazovku a 1280×1024.
+- [x] Pokračovanie: výber dielu zo zoznamu, správny dôvod po STOP a E-STOP, priamy presun na začiatok dielu.
+- [x] Úzky telefón: celé tlačidlo E-STOP, tlačidlá v Príprave sa neprekrývajú.

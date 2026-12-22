@@ -16,7 +16,8 @@ const SCREENS = [
   { name: 'desktop mouse', width: 1280, height: 1024, touch: false },
 ];
 const RESUME = { available: true, trusted: true, busy: false,
-  file_exists: true, file_rel: 'a.gcode', line: 5, lines: 20, parts: [],
+  file_exists: true, file_rel: 'a.gcode', line: 5, lines: 20,
+  parts: [{ line: 3, no: 1, label: 'A' }, { line: 12, no: 2, label: 'B' }],
   record: { file: '/x/a.gcode', state: 'stopped', reason: '',
     work: [10, 10, 5], position_trusted: true } };
 
@@ -165,6 +166,21 @@ for (const s of SCREENS) {
       await u.close();
     });
 }
+
+test('resume window: the chosen part is where it continues', async () => {
+  const u = await open(SCREENS[4], { resume: RESUME });
+  await u.press('#resume-open');
+  await u.press('[data-rs=mode][data-mode=line]');
+  await u.page.selectOption('[data-rs=part]', '12');
+  assert.match(await u.page.textContent('[data-rs=line]'), /12/);
+  await u.press('[data-rs=prepare]');
+  await u.page.waitForSelector('.rs-prep');
+  const sent = await u.page.evaluate(() => window.fake.calls
+    .filter((c) => c[0] === 'server.studio_resume.prepare')
+    .map((c) => c[1]));
+  assert.deepEqual(sent, [{ mode: 'line', line: 12 }]);
+  await u.close();
+});
 
 test('a tap outside still closes the keypad', async () => {
   const u = await open(SCREENS[4], { admin: true });

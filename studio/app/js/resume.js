@@ -121,6 +121,7 @@ export class ResumePanel {
       this.box = document.createElement('div');
       this.box.className = 'modal-back';
       this.box.addEventListener('click', (ev) => this.click(ev));
+      this.box.addEventListener('change', (ev) => this.pickPart(ev));
       document.body.appendChild(this.box);
     }
     const w = rec.work || [0, 0, 0];
@@ -175,7 +176,8 @@ export class ResumePanel {
         + c.esc(t('rs_start_at')) + ' <span class="mono">X' + p.start.x
         + ' Y' + p.start.y + (p.start.safe_z !== null
           ? ' (Z' + p.start.safe_z + ')' : '') + '</span> · '
-        + c.esc(p.torch ? t('rs_relight') : t('rs_no_relight')) + ' · '
+        + c.esc(t(p.torch ? 'rs_relight'
+          : p.torch_later ? 'rs_light_cut' : 'rs_no_relight')) + ' · '
         + c.esc(t('rs_lines')) + ' ' + p.lines + '<br><span class="muted">'
         + c.esc(t('rs_file_out')) + ': ' + c.esc(p.file) + '</span>'
         + p.warnings.map((x) => '<p class="acc-warn">'
@@ -187,6 +189,15 @@ export class ResumePanel {
       + 'data-rs="start"' + (p && !blocked ? '' : ' disabled') + '>'
       + c.esc(t('rs_start')) + '</button></div></div>';
     this.box.innerHTML = h;
+  }
+
+  // A part (contour) chosen from the list: continue at its first line
+  pickPart(ev) {
+    if (ev.target.dataset.rs !== 'part' || !ev.target.value) return;
+    this.line = Number(ev.target.value);
+    this.prepared = null;
+    this.ctx.preview.setMarks(marksFor(this.st, null));
+    this.draw();
   }
 
   async click(ev) {

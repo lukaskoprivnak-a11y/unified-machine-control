@@ -110,6 +110,9 @@ export function fakeApi(opt) {
       Object.assign(hist.settings, p);
       return hist;
     case 'server.studio_resume.state': return opt.resume;
+    case 'server.studio_resume.prepare': return { file: '_resume/a.gcode',
+      start: { x: 1, y: 2, safe_z: 25 }, torch: true, lines: 9,
+      warnings: [] };
     case 'server.files.list': return [];
     default: throw new Error('Method not found');
     }
