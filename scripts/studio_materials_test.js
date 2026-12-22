@@ -56,8 +56,8 @@ const reset = (p) => p.evaluate(async () => {
 const rows = (p) => p.$$eval('#mat-list .mat-row', (b) => b.length);
 const listed = (p) => p.evaluate(() => window.studio.api.call(
   'server.files.list', { root: 'gcodes' }).then((f) => f.map((x) => x.path)));
-const fileText = (p, name) => p.evaluate((n) => fetch(window.studio.api
-  .withConn('/server/files/gcodes/' + n)).then((r) => r.text()), name);
+const fileText = (p, name) => p.evaluate((n) => fetch(
+  '/server/files/gcodes/' + n).then((r) => r.text()), name);
 
 (async () => {
   const browser = await chromium.launch();

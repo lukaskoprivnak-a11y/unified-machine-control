@@ -1,7 +1,7 @@
 # ROADMAP – Unimo
 
-Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (stabilná v0.4.0; kroky 7 a 8 pôjdu do ďalšej verzie, od v0.5.0-rc.1)
-(testovacia verzia v0.5.0-rc.1, posledná stabilná je v0.4.0).
+Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (oprava v0.4.1-rc.1 na VM; kroky 7 a 8 pôjdu do verzie 0.5.0)
+(posledná stabilná verzia je v0.4.0; v0.5.0-rc.1 s kalkuláciou čaká na potvrdenie).
 
 ## Verzie
 - **0.x** priebežne (PATCH = opravy, MINOR = nové funkcie), kandidáti `-rc.N` iba ako pre-release na VM.
@@ -60,8 +60,10 @@ Nič z toho sa nevydáva ako stabilné bez LuKovho „schvaľujem“.
 - [x] Etapa „Po Histórii“, kroky 1–6. Postprocesor pre Fusion je v nej ako neoverený v skutočnom Fusione.
 - [x] Oprava návratu na predošlú verziu: vráti iba migráciu z poslednej aktualizácie, starú zálohu z premenovania `printer.cfg` nechá tak.
 
-## Pripomienky z aktualizácie na Raspberry (v0.5.0-rc.2, na VM po potvrdení rc.1)
-- [x] Hláška pri strate spojenia je všeobecná, bez zmienky o VM a tablete; zmienka o simulácii iba v simulácii.
-- [x] Po ťuknutí na „Aktualizovať“ hneď „Pripravujem aktualizáciu…“ a zablokované tlačidlo.
-- [x] Kroky aktualizácie po slovensky (aj po anglicky podľa jazyka rozhrania).
-- [x] Reštart, vypnutie alebo aktualizácia spustené používateľom neukazujú varovanie o strate spojenia, a to na žiadnom paneli.
+## Oprava v0.4.1 (z v0.4.0, bez kalkulácie; v0.4.1-rc.1 na VM, čaká na „schvaľujem“)
+- [x] Vypnutie: Studio volá pomocníka správnym príkazom `poweroff` (pomocník sa znova neinštaluje); test, že každý príkaz cez sudo je v sudoers aj v pomocníkovi.
+- [x] Vypnutie a reštart kontroluje server: iba prihlásený používateľ, nikdy počas úlohy, pohybu alebo so zapnutým horákom.
+- [x] Kontrola ostatných chránených akcií: G-kód pre Správcu bez medzery alebo v nahranom programe, zálohy bez prihlásenia, nahrávanie iba s dokladom o prihlásení.
+- [x] Všeobecná hláška pri strate spojenia, bez zmienky o VM.
+- [x] „Pripravujem aktualizáciu…“ hneď po ťuknutí, kroky aktualizácie po slovensky.
+- [x] „Systém sa vypína / reštartuje…“ namiesto varovania o strate spojenia, na všetkých paneloch.

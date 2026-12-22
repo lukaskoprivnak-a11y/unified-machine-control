@@ -152,6 +152,7 @@ export function fakeApi(opt) {
     case 'server.studio_power.status':
       return { busy: null, helper: true, simulate: false };
     case 'server.studio_power.action':
+      if (!window.fake.admin) throw new Error('x || login');
       return { action: p.action, simulated: false };
     case 'server.unimo_update.status':
       return { current: 'v0.4.0', previous: '', helper: { ok: true },

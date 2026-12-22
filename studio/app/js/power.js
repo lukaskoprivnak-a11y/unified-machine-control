@@ -16,7 +16,7 @@ const REBOOT_MAX_MS = 180000;
 const OFF_WAIT_MS = 15000;
 
 export class PowerMenu {
-  // ctx: api, esc, confirmBox, jobRunning, toast
+  // ctx: api, esc, confirmBox, jobRunning, needLogin, toast
   constructor(ctx) {
     this.ctx = ctx;
     this.pending = '';           // shutdown | reboot: the system goes down
@@ -46,6 +46,7 @@ export class PowerMenu {
 
   async open() {
     const c = this.ctx;
+    if (!await c.needLogin(document.getElementById('hdr-power'))) return;
     let st = { busy: null, helper: true, simulate: false };
     try {
       st = await c.api.call('server.studio_power.status');

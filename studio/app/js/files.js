@@ -80,8 +80,9 @@ export class Files {
       const fd = new FormData();
       fd.append('file', f, f.name);
       try {
-        const r = await fetch(c.api.withConn('/server/files/upload'),
-                              { method: 'POST', body: fd });
+        const r = await fetch('/server/files/upload',
+                              { method: 'POST', body: fd,
+                                headers: c.api.authHeaders() });
         if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
         c.toast(t('uploaded') + ': ' + f.name);
         this.sel = f.name;

@@ -158,6 +158,9 @@ class UnimoUpdate:
     # ---------------------------------------------------------- guards
     async def _busy_reason(self) -> str:
         # Print job or a moving axis: no update (the server restarts)
+        power = self.server.lookup_component('studio_power', None)
+        if power is not None:
+            return await power.busy() or ''
         try:
             kapis = self.server.lookup_component('klippy_apis')
             res = await kapis.query_objects(

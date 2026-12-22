@@ -397,6 +397,23 @@ export class Updates {
       this.busy = '';
       return c.rerender();
     }
+    if (kind === 'bak-download') {
+      // not a plain link: only a logged in admin gets a backup
+      try {
+        const r = await fetch('/server/files/config/' + BACKUP_DIR + '/'
+          + encodeURIComponent(name + '.zip'),
+        { headers: c.api.authHeaders(), cache: 'no-store' });
+        if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(await r.blob());
+        a.download = name + '.zip';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      } catch (e) {
+        c.toast(t('bak_download_fail') + ' ' + e.message);
+      }
+      return;
+    }
     if (kind === 'bak-delete') {
       if (!await c.confirmBox(t('bak_confirm_delete') + ' ' + name + '?')) {
         return;
@@ -578,9 +595,8 @@ export class Updates {
         + (f.size / 1024).toFixed(0) + ' kB' + (hasDb ? ' · '
           + c.esc(t('bak_with_db')) : '') + (hasHist ? ' · '
           + c.esc(t('bak_with_hist')) : '') + '</span></div><div class="seg">'
-        + '<a class="btn-link" href="/server/files/config/' + BACKUP_DIR
-        + '/' + encodeURIComponent(f.filename) + '" download>'
-        + c.esc(t('bak_download')) + '</a>'
+        + '<button data-act="bak-download" data-name="' + c.esc(name) + '">'
+        + c.esc(t('bak_download')) + '</button>'
         + (hasDb ? '<button data-act="bak-restore-db" data-name="'
           + c.esc(name) + '">' + c.esc(t('bak_restore_db')) + '</button>'
           : '')

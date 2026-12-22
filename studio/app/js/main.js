@@ -56,6 +56,7 @@ let resumeStart = null;
 const store = new Store(api);
 initKiosk();       // kiosk: no pointer until a real mouse moves
 const access = new Access(store, api);
+api.token = () => access.token();
 const ui = {
   tab: 'run', jogStep: 1, jogFast: false, jogTimer: null,
   setSection: 'general', kp: null, branding: {}, lastJobState: '',
@@ -484,6 +485,18 @@ async function need(action, anchor) {
   showToast(t(access.loggedIn() ? 'no_right' : 'login_to_edit'));
   const ok = await askLogin(anchor || $('hdr-role'), t('pin_enter'));
   return ok && access.can(action);
+}
+
+// An action for any logged in user (operator or admin): the server
+// refuses it without a login, so ask for the PIN first
+async function needLogin(anchor) {
+  if (!access.installed || access.setupMode() || access.loggedIn()) {
+    return true;
+  }
+  if (!api.connected) return false;
+  showToast(t('login_first'));
+  return await askLogin(anchor || $('hdr-role'), t('pin_enter'))
+    && access.loggedIn();
 }
 
 // Narrow window: only the icon, the text is the tooltip
@@ -2109,6 +2122,7 @@ settings.apply();
 applyTo(document);
 const ctx = { api, esc, setHtml, fmtTime, toUnits, fmtLen, positions, ready,
   jobRunning, selectFile, confirmBox, openKeypad, log, need,
+  needLogin,
   toast: (m) => showToast(m), unitName: () => settings.get('units') };
 power = new PowerMenu(ctx);
 api.addEventListener('power', (ev) => power.going(ev.detail));
@@ -2145,8 +2159,8 @@ async function edgeStartOk(file) {
   }
   let head = '';
   try {
-    const r = await fetch(api.withConn('/server/files/gcodes/'
-      + file.split('/').map(encodeURIComponent).join('/')),
+    const r = await fetch('/server/files/gcodes/'
+      + file.split('/').map(encodeURIComponent).join('/'),
     { headers: { Range: 'bytes=0-4095' }, cache: 'no-store' });
     if (r.ok && r.body) {
       const reader = r.body.getReader();

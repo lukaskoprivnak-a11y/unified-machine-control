@@ -613,6 +613,8 @@ const T = {
   stay_logged_in: ['Zostať prihlásený na tomto zariadení', 'Stay logged in '
     + 'on this device'],
   login_to_edit: ['Na úpravu sa prihlás (PIN).', 'Log in to edit (PIN).'],
+  login_first: ['Na toto sa treba prihlásiť (PIN).',
+    'Log in to do this (PIN).'],
   mat_login_hint: ['Materiály môže upravovať a overovať len Správca. '
     + 'Na úpravu sa prihlás tlačidlom Prihlásiť (vpravo hore).', 'Only an '
     + 'admin may edit and verify materials. Log in with the Log in button '
@@ -742,6 +744,8 @@ const T = {
     + 'kalkulácií. Ukladá sa do priečinka unimo_backups v konfigu.',
     'Backup = machine config (zip) + interface database (materials, '
     + 'access) + work log with the rates, company data, logo and quotes. Stored in the unimo_backups config folder.'],
+  bak_download_fail: ['Zálohu sa nepodarilo stiahnuť:',
+    'The backup could not be downloaded:'],
   bak_create: ['Vytvoriť zálohu', 'Create backup'],
   bak_creating: ['Zálohujem…', 'Backing up…'],
   bak_done: ['Záloha vytvorená', 'Backup created'],
