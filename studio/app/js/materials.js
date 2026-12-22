@@ -298,8 +298,9 @@ export class Materials {
     const fd = new FormData();
     fd.append('file', new Blob([r.text], { type: 'text/plain' }), name);
     try {
-      const res = await fetch(c.api.withConn('/server/files/upload'),
-                              { method: 'POST', body: fd });
+      const res = await fetch('/server/files/upload',
+                              { method: 'POST', body: fd,
+                                headers: c.api.authHeaders() });
       if (!res.ok) throw new Error(res.status + ' ' + res.statusText);
       this.lastTest = Object.assign({ name }, r);
       c.toast(t('mt_made') + ': ' + name);

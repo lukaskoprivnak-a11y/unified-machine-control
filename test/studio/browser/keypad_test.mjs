@@ -360,6 +360,20 @@ for (const from of ['this panel', 'another panel']) {
   });
 }
 
+test('power menu asks for the PIN first', async () => {
+  const u = await open(PC, {});
+  await u.press('#hdr-power');
+  await u.page.waitForTimeout(200);
+  assert.equal(await u.page.locator('.power-modal').count(), 0);
+  await enter(u, '1234');
+  await u.press('.power-modal [data-a=shutdown]');
+  await u.press('.modal-back [data-a="1"]');
+  await u.page.waitForSelector('.power-screen');
+  assert.match(await u.page.textContent('.power-screen h3'), /vypína/);
+  assert.deepEqual(u.errors, []);
+  await u.close();
+});
+
 test('update: the tap is answered at once, steps are Slovak', async () => {
   const u = await open(PC, { admin: true });
   await u.page.evaluate(() => { window.fake.slow = {

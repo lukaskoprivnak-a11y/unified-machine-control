@@ -178,16 +178,11 @@ export class Api extends EventTarget {
     });
   }
 
-  // Query string that ties an HTTP request to this websocket, so the
-  // API server checks it with the role logged in on this connection
-  connQuery() {
-    return this.wsId ? 'connection_id=' + this.wsId : '';
-  }
-
-  withConn(url) {
-    const q = this.connQuery();
-    if (!q) return url;
-    return url + (url.includes('?') ? '&' : '?') + q;
+  // Header with the login of this panel for an HTTP request (upload,
+  // download of a backup): the API server checks it like a websocket call
+  authHeaders() {
+    const tok = this.token ? this.token() : '';
+    return tok ? { 'X-Studio-Token': tok } : {};
   }
 
   gcode(script, quiet) {

@@ -812,8 +812,9 @@ export class Prepare {
     fd.append('file', new Blob([g], { type: 'text/plain' }),
       this.fileName());
     try {
-      const r = await fetch(c.api.withConn('/server/files/upload'),
-        { method: 'POST', body: fd });
+      const r = await fetch('/server/files/upload',
+        { method: 'POST', body: fd,
+          headers: c.api.authHeaders() });
       if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
       c.toast(f('cam_saved', { f: this.fileName() }));
       if (openRun) c.selectFile(this.fileName());

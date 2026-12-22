@@ -5,9 +5,11 @@
 # Copyright (C) 2026  Lukáš Koprivňák
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
+import asyncio
 import importlib.util
 import os
 import sys
+import tempfile
 import types
 import unittest
 
@@ -156,6 +158,103 @@ class RememberTest(unittest.TestCase):
         s = make()
         self.remember(s, 'secret-token')
         self.assertNotIn('secret-token', repr(s.remembered))
+
+
+class Err(Exception):
+    def __init__(self, msg, code=400):
+        super().__init__(msg)
+        self.status_code = code
+
+
+class ProtectionTest(unittest.TestCase):
+    """What the server refuses, also when the interface is by-passed."""
+    def setUp(self):
+        s = self.s = make()
+        s.server = types.SimpleNamespace(error=Err)
+        s.admin_gcode = set(A.DEFAULT_ADMIN_GCODE)
+        s.gcode_re = A.gcode_pattern(s.admin_gcode)
+        s.sessions['adm'] = {'user': 'luko', 'role': 'admin', 'last': 0.}
+        s.sessions['op'] = {'user': 'op', 'role': 'operator', 'last': 0.}
+
+    def code(self, path, token=None, rtype=2, **args):
+        try:
+            self.s.check(path, rtype, args, None, token, '10.0.0.9')
+        except Err as e:
+            return e.status_code
+        return 200
+
+    def test_power_needs_a_login(self):
+        p = '/server/studio_power/action'
+        self.assertEqual(self.code(p, action='shutdown'), 403)
+        self.assertEqual(self.code(p, 'wrong', action='reboot'), 403)
+        self.assertEqual(self.s.audit[-1]['kind'], 'refused')
+        self.assertEqual(self.code(p, 'op', action='reboot'), 200)
+        self.assertEqual(self.code(p, 'adm', action='reboot'), 200)
+        self.assertEqual(self.s.audit[-1]['user'], 'luko')
+        self.assertIn('action=reboot', self.s.audit[-1]['what'])
+
+    def test_setup_mode_is_open(self):
+        self.s.users = []
+        self.assertEqual(self.code('/server/studio_power/action'), 200)
+
+    def test_admin_calls(self):
+        for p in ('/machine/reboot', '/machine/shutdown',
+                  '/machine/services/restart', '/server/restart',
+                  '/server/unimo_update/start',
+                  '/server/unimo_update/rollback',
+                  '/server/studio_setup/fw_flash',
+                  '/server/files/move', '/server/files/copy',
+                  '/server/files/zip', '/server/files/delete_file',
+                  '/server/files/directory', '/server/database/restore',
+                  '/server/studio_history/restore', '/machine/update/full'):
+            self.assertEqual(self.code(p), 403, p)
+            self.assertEqual(self.code(p, 'op'), 403, p)
+            self.assertEqual(self.code(p, 'adm'), 200, p)
+
+    def test_gcode_read_like_the_core(self):
+        p = '/printer/gcode/script'
+        for g in ('SAVE_CONFIG', 'save_config', 'N10 SAVE_CONFIG',
+                  'N10SAVE_CONFIG', 'SAVE_CONFIG*71', 'G1 X1\n FORCE_MOVE X=1',
+                  'CNC_TOOL_SET T=1', 'CNC_TOOL_SET;x', '\xa0SAVE_CONFIG'):
+            self.assertEqual(self.code(p, script=g), 403, g)
+            self.assertEqual(self.code(p, 'adm', script=g), 200, g)
+        for g in ('G1 X10', '; SAVE_CONFIG', 'M117 SAVE_CONFIG',
+                  'CNC_TOOL_SETTLE', 'SAVE_CONFIG_X', ''):
+            self.assertEqual(self.code(p, script=g), 200, g)
+
+    def program(self, name, text):
+        with tempfile.NamedTemporaryFile('w', encoding='utf-8') as f:
+            f.write(text)
+            f.flush()
+
+            async def thread(fn, *args):
+                return fn(*args)
+            self.s.eventloop = types.SimpleNamespace(run_in_thread=thread)
+            return asyncio.run(self.s.program_needs_admin(name, f.name))
+
+    def test_program_content(self):
+        g = 'G1 X1 Y2\n' * 200000
+        self.assertIsNone(self.program('a.nc', g))
+        self.assertIn('FORCE_MOVE', self.program(
+            'a.nc', g + 'N5 force_move STEPPER=x\n' + g))
+        self.assertTrue(self.program('a.ufp', ''))
+
+    def test_backup_folder(self):
+        for p in ('unimo_backups/a.zip', '/unimo_backups/a.history.sqlite3',
+                  'x/../unimo_backups/a.zip', 'Unimo_Backups/a.zip'):
+            self.assertTrue(A.is_backup_path('/data/config', p), p)
+        for p in ('machine.cfg', 'unimo_cfg_backups/a.cfg'):
+            self.assertFalse(A.is_backup_path('/data/config', p), p)
+
+    def test_busy_blocks_machine_calls(self):
+        async def busy():
+            return 'x || moving'
+        power = types.SimpleNamespace(busy=busy)
+        self.s.server.lookup_component = lambda n, d=None: power
+        with self.assertRaises(Err) as e:
+            asyncio.run(self.s.check_idle())
+        self.assertEqual(e.exception.status_code, 409)
+        self.assertIn('/machine/reboot', A.IDLE_CALLS)
 
 
 if __name__ == '__main__':

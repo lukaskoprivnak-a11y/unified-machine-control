@@ -7,7 +7,10 @@
 # POST /server/studio_power/action {action: shutdown|reboot}
 # GET  /server/studio_power/status
 #
-# Refused while a job runs or the machine moves (stop the job first).
+# Only for a logged in user (either role; checked by studio_access for
+# every call, not only by the interface) and refused while a job runs or
+# the machine moves (stop the job first). When the core runs but does not
+# tell its state, the answer is no as well.
 # Before the system goes down: torch / spindle off (M5), motors released
 # (M84), the work log saved. The system itself is stopped by the root
 # helper (scripts/unimo-root-helper poweroff|reboot, a fixed sudoers rule
@@ -24,6 +27,7 @@
 from __future__ import annotations
 import logging
 import subprocess
+import time
 from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from ..common import RequestType, WebRequest
@@ -32,7 +36,13 @@ if TYPE_CHECKING:
     from ..confighelper import ConfigHelper
 
 PREFIX = '/server/studio_power/'
-ACTIONS = ('shutdown', 'reboot')
+# Action of the interface -> command of the root helper. Every command
+# here must be in scripts/unimo-root-helper and in the sudo rule written
+# by scripts/install-root-helper.sh (test/studio/test_sudo_commands.py)
+HELPER_COMMANDS = {'shutdown': 'poweroff', 'reboot': 'reboot'}
+PENDING_MAX = 120.     # the system is still here: let the user try again
+UNKNOWN = ('Stav stroja sa nedá zistiť, skús to znova. || '
+           'The state of the machine is not known, try again.')
 BUSY_MOTION = ('run', 'jog', 'hold', 'held', 'stopping')
 
 
@@ -46,6 +56,14 @@ def busy_reason(status: Dict[str, Any]) -> Optional[str]:
     if mv in BUSY_MOTION:
         return ('Stroj sa hýbe alebo je pozastavený, najprv ho zastav. || '
                 'The machine is moving or on hold, stop it first.')
+    # homing, probing, a move from the console: no job and no CNC state
+    vel = (status.get('motion_report') or {}).get('live_velocity') or 0.
+    th = status.get('toolhead') or {}
+    queued = ((th.get('print_time') or 0.)
+              - (th.get('estimated_print_time') or 0.))
+    if abs(vel) > 0.01 or queued > 0.5:
+        return ('Stroj sa hýbe, počkaj na koniec pohybu. || '
+                'The machine is moving, wait for the end of the move.')
     for key, val in status.items():
         if key.startswith('cnc_tool ') and \
                 (val or {}).get('phase') not in (None, 'off'):
@@ -61,6 +79,7 @@ class StudioPower:
             'helper', '/usr/local/lib/unimo/unimo-root-helper')
         self.simulate = config.getboolean('simulate', False)
         self.pending: Optional[str] = None
+        self.pending_since = 0.
         self.server.register_endpoint(
             PREFIX + 'status', RequestType.GET, self._handle_status)
         self.server.register_endpoint(
@@ -68,9 +87,11 @@ class StudioPower:
         self.server.register_notification('studio_power:studio_power_going')
 
     def _run_helper(self, action: str) -> None:
-        r = subprocess.run(['sudo', '-n', self.helper, action],
+        r = subprocess.run(['sudo', '-n', self.helper, HELPER_COMMANDS[action]],
                            capture_output=True, text=True, timeout=15)
         if r.returncode != 0:
+            logging.info('studio_power: helper failed (%d): %s',
+                         r.returncode, (r.stderr or '').strip()[-300:])
             raise self.server.error(
                 'Pomocník na vypnutie nie je nainštalovaný alebo sudo '
                 'pýta heslo (spusti scripts/install-root-helper.sh). || '
@@ -78,49 +99,68 @@ class StudioPower:
                 'password (run scripts/install-root-helper.sh).', 500)
 
     def _helper_ok(self) -> bool:
+        """Every command of the menu is allowed without a password."""
         try:
-            r = subprocess.run(['sudo', '-n', '-l', self.helper, 'poweroff'],
-                               capture_output=True, timeout=10)
-            return r.returncode == 0
+            return all(subprocess.run(
+                ['sudo', '-n', '-l', self.helper, cmd],
+                capture_output=True, timeout=10).returncode == 0
+                for cmd in HELPER_COMMANDS.values())
         except Exception:
             return False
 
-    async def _machine_status(self) -> Optional[Dict[str, Any]]:
-        """The state of the core, None when it is not running."""
+    async def _machine_status(self) -> Dict[str, Any]:
         kapis = self.server.lookup_component('klippy_apis')
-        try:
-            names = await kapis.get_object_list()
-            want: Dict[str, Any] = {'print_stats': None}
-            if 'cnc_motion' in names:
-                want['cnc_motion'] = None
-            for n in names:
-                if n.startswith('cnc_tool '):
-                    want[n] = ['phase']
-            return await kapis.query_objects(want)
-        except Exception:
+        names = await kapis.get_object_list()
+        want: Dict[str, Any] = {'print_stats': None}
+        for n in ('cnc_motion', 'motion_report', 'toolhead'):
+            if n in names:
+                want[n] = None
+        for n in names:
+            if n.startswith('cnc_tool '):
+                want[n] = ['phase']
+        return await kapis.query_objects(want)
+
+    def _core_ready(self) -> bool:
+        # Not ready (stopped, starting, halted after an E-stop or an
+        # error): the core cannot move the machine
+        return self.server.lookup_component('klippy_connection').is_ready()
+
+    async def busy(self) -> Optional[str]:
+        """Why the machine must not lose its computer now, None = idle."""
+        if not self._core_ready():
             return None
+        try:
+            return busy_reason(await self._machine_status())
+        except Exception:
+            logging.exception('studio_power: no state of the machine')
+            # The core ended just now, or it is there and does not answer
+            return UNKNOWN if self._core_ready() else None
+
+    def _pending(self) -> Optional[str]:
+        if self.pending and \
+                time.monotonic() - self.pending_since > PENDING_MAX:
+            self.pending = None
+        return self.pending
 
     async def _handle_status(self, web_request: WebRequest
                              ) -> Dict[str, Any]:
-        st = await self._machine_status()
         return {'simulate': self.simulate,
                 'helper': self.simulate or self._helper_ok(),
-                'pending': self.pending,
-                'busy': busy_reason(st) if st is not None else None}
+                'pending': self._pending(),
+                'busy': await self.busy()}
 
     async def _handle_action(self, web_request: WebRequest
                              ) -> Dict[str, Any]:
         action = web_request.get_str('action')
-        if action not in ACTIONS:
+        if action not in HELPER_COMMANDS:
             raise self.server.error('Unknown action', 400)
-        if self.pending:
+        if self._pending():
             raise self.server.error('Already in progress', 409)
-        st = await self._machine_status()
-        why = busy_reason(st) if st is not None else None
+        why = await self.busy()
         if why:
             raise self.server.error(why, 409)
         steps = []
-        if st is not None:
+        if self._core_ready():
             kapis = self.server.lookup_component('klippy_apis')
             for script in ('M5', 'M84'):
                 try:
@@ -136,10 +176,12 @@ class StudioPower:
         except Exception:
             logging.exception('studio_power: saving the work log failed')
         if self.simulate:
-            logging.info('studio_power: SIMULATED %s (%s)', action, steps)
+            logging.info('studio_power: SIMULATED %s (helper command %s, %s)',
+                         action, HELPER_COMMANDS[action], steps)
         else:
             self._run_helper(action)
             self.pending = action
+            self.pending_since = time.monotonic()
             # the other panels of the machine say so too, instead of a
             # warning about a lost connection
             self.server.send_event('studio_power:studio_power_going',

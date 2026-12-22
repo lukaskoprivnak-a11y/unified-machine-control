@@ -17,12 +17,16 @@
 #   admin     ("setter") additionally configuration, tool and material
 #             tables, firmware, updates, backups, users and PINs.
 # Users log in with a PIN. A connection without a login is an operator.
+# Switching the system off or restarting it needs a login (either role)
+# and an idle machine, also when it is asked for past the interface.
 # As long as no admin user exists the machine is in setup mode and every
 # connection is an admin (first start, nothing to protect yet).
 #
 # The check is in the server, not only in the interface: every API call
 # (websocket, HTTP, uploads, file deletes) is classified and calls that
-# change the setup need an admin session. Reading is always allowed.
+# change the setup need an admin session. Reading is allowed, except the
+# backups (they hold the work log). Programs uploaded without an admin
+# session must not contain the G-code commands reserved for admins.
 # Emergency stop, restart after an E-stop and all job control stay open
 # for everybody. An admin session ends after admin_timeout seconds
 # without activity only when configured (default 0 = never). A login of
@@ -83,8 +87,6 @@ OPERATOR_CALLS = {
     '/server/studio_access/login', '/server/studio_access/resume',
     '/server/studio_access/logout', '/server/studio_access/touch',
     '/server/studio_access/status',
-    # power menu (refuses itself while a job runs or the machine moves)
-    '/server/studio_power/action', '/server/studio_power/status',
     # resume of an interrupted job (the machine is started by the operator)
     '/server/studio_resume/state', '/server/studio_resume/prepare',
     '/server/studio_resume/clear', '/server/studio_resume/trust',
@@ -93,6 +95,18 @@ OPERATOR_CALLS = {
     '/server/studio_history/prepare', '/server/studio_history/update',
     '/server/studio_history/consumables',
 }
+# Open to operators too, but only after a login: not to anybody who just
+# opens the page from a phone on the same network
+LOGIN_CALLS = ('/server/studio_power/action',)
+# Refused while a job runs or the machine moves, whoever asks (the
+# studio_power component knows the state of the machine and checks its
+# own action itself)
+IDLE_CALLS = ('/machine/reboot', '/machine/shutdown',
+              '/machine/services/stop', '/machine/services/restart',
+              '/server/studio_setup/fw_flash')
+# Folder in the config root with the backups (work log, settings)
+BACKUP_DIR = 'unimo_backups'
+TOKEN_HEADER = 'X-Studio-Token'
 # Never refused, whatever the session (the E-stop of the interface and
 # getting the machine back after it)
 ALWAYS_OPEN = ('/printer/emergency_stop', '/printer/firmware_restart',
@@ -113,6 +127,36 @@ def hash_pin(pin: str, salt: bytes) -> str:
     return hashlib.pbkdf2_hmac('sha256', pin.encode(), salt,
                                PBKDF2_ROUNDS).hex()
 
+def gcode_pattern(commands: Any) -> Any:
+    """Finds one of the commands in upper case text, read the way the core
+    reads a line: an optional line number, no space needed after it, and
+    a checksum or a parameter may follow the name directly."""
+    names = [re.escape(c) + (r'(?![0-9.])' if c[-1:].isdigit()
+                             else r'(?![A-Z_])')
+             for c in sorted(commands) if c]
+    if not names:
+        return None
+    return re.compile(r'^\s*(?:N[^A-Z_*;\n]*)?(%s)' % ('|'.join(names),),
+                      re.MULTILINE)
+
+def find_in_file(path: str, pattern: Any) -> Optional[str]:
+    if pattern is None:
+        return None
+    with open(path, encoding='utf-8', errors='replace', newline='\n') as f:
+        while True:
+            lines = f.readlines(1 << 20)
+            if not lines:
+                return None
+            m = pattern.search(''.join(lines).upper())
+            if m:
+                return m.group(1)
+
+def is_backup_path(root: str, path: str) -> bool:
+    full = os.path.join(root, path.lstrip('/'))
+    parts = (os.path.normpath(full) + os.sep
+             + os.path.realpath(full)).lower().split(os.sep)
+    return BACKUP_DIR in parts
+
 class StudioAccess:
     def __init__(self, config: ConfigHelper) -> None:
         self.server = config.get_server()
@@ -122,6 +166,7 @@ class StudioAccess:
         gl = config.getlist('admin_gcode', None)
         self.admin_gcode: Set[str] = set(
             g.upper() for g in (gl if gl is not None else DEFAULT_ADMIN_GCODE))
+        self.gcode_re = gcode_pattern(self.admin_gcode)
         database = self.server.lookup_component('database')
         database.register_local_namespace(NAMESPACE, forbidden=True)
         self.db = database.wrap_namespace(NAMESPACE)
@@ -206,17 +251,9 @@ class StudioAccess:
         return {'user': '', 'role': 'operator'}
 
     def _gcode_needs_admin(self, script: str) -> Optional[str]:
-        for line in str(script).splitlines():
-            line = line.split(';', 1)[0].strip()
-            if not line:
-                continue
-            words = line.split()
-            if re.match(r'^N\d+$', words[0], re.I) and len(words) > 1:
-                words = words[1:]
-            cmd = words[0].upper()
-            if cmd in self.admin_gcode:
-                return cmd
-        return None
+        m = self.gcode_re.search(str(script).upper()) \
+            if self.gcode_re is not None else None
+        return m.group(1) if m else None
 
     def required(self, endpoint: str, rtype: RequestType,
                  args: Dict[str, Any]) -> Optional[str]:
@@ -260,6 +297,8 @@ class StudioAccess:
                 # Requests from inside the server have no address
                 access.check(path, request_type, args, transport, token,
                              str(ip_addr))
+                if path in IDLE_CALLS:
+                    await access.check_idle()
             return await orig_request(api_def, args, request_type,
                                       transport, ip_addr, user)
         APIDefinition.request = checked_request  # type: ignore
@@ -269,18 +308,15 @@ class StudioAccess:
         orig_post = FileUploadHandler.post
         orig_delete = FileRequestHandler.delete
 
+        orig_get = FileRequestHandler.get
+
         def file_check(handler, what: str) -> None:
-            conn = None
-            conn_id = handler.get_argument('connection_id', None)
-            if conn_id is not None:
-                try:
-                    wsm = access.server.lookup_component('websockets')
-                    conn = wsm.get_client_ws(int(conn_id))
-                except Exception:
-                    conn = None
+            # Only a token proves the login: the id of a websocket is not
+            # a secret (the server writes it to its log)
+            token = handler.request.headers.get(TOKEN_HEADER) or \
+                handler.get_argument('studio_token', None)
             try:
-                access.check(what, RequestType.POST, {}, conn,
-                             handler.get_argument('studio_token', None),
+                access.check(what, RequestType.POST, {}, None, token,
                              handler.request.remote_ip)
             except access.server.error as e:
                 raise tornado.web.HTTPError(e.status_code, reason=str(e))
@@ -289,18 +325,64 @@ class StudioAccess:
             target = handler._targets.get('root')
             root = (target.value.decode() if target is not None
                     and target.value else 'gcodes')
-            if root != 'gcodes':
-                file_check(handler, '/server/files/upload ' + root)
+            try:
+                if root != 'gcodes':
+                    file_check(handler, '/server/files/upload ' + root)
+                elif not handler.parse_failed:
+                    why = await access.program_needs_admin(
+                        handler._file.multipart_filename,
+                        handler._file.filename)
+                    if why:
+                        file_check(handler, why)
+            except Exception:
+                handler._file.on_finish()
+                handler._remove_temp_file()
+                raise
             await orig_post(handler)
 
         async def checked_delete(handler, path: str) -> None:
             file_check(handler, '/server/files/delete ' + path)
             await orig_delete(handler, path)
+
+        async def checked_get(handler, path: str, *args, **kwargs) -> None:
+            if is_backup_path(handler.root, handler.parse_url_path(path)):
+                file_check(handler, '/server/files/read ' + path)
+            await orig_get(handler, path, *args, **kwargs)
+        FileRequestHandler.get = checked_get  # type: ignore
         FileUploadHandler.post = checked_post  # type: ignore
         FileRequestHandler.delete = checked_delete  # type: ignore
 
+    async def program_needs_admin(self, name: Optional[str],
+                                  path: str) -> Optional[str]:
+        # A program could do what the console refuses: look inside
+        if os.path.splitext(str(name or '').strip())[1].lower() == '.ufp':
+            return 'archive .ufp'     # unpacked by the server
+        try:
+            cmd = await self.eventloop.run_in_thread(
+                find_in_file, path, self.gcode_re)
+        except OSError:
+            return None               # no file: the upload fails itself
+        return 'program with ' + cmd if cmd else None
+
+    async def check_idle(self) -> None:
+        power = self.server.lookup_component('studio_power', None)
+        why = await power.busy() if power is not None else None
+        if why:
+            raise self.server.error(why, 409)
+
     def check(self, endpoint: str, rtype: RequestType, args: Dict[str, Any],
               transport: Any, token: Optional[str], ip: str) -> None:
+        if endpoint in LOGIN_CALLS:
+            caller = self._caller(transport, token)
+            if 'last' not in caller and not caller.get('setup'):
+                self.log(caller, 'refused', endpoint + ' (not logged in)', ip)
+                raise self.server.error(
+                    "Na toto sa treba prihlásiť PIN-om. || "
+                    "Log in with a PIN to do this.", 403)
+            if 'last' in caller:
+                caller['last'] = time.monotonic()
+            self.log(caller, 'change', self._describe(endpoint, args), ip)
+            return
         try:
             why = self.required(endpoint, rtype, args)
         except Exception:
@@ -324,7 +406,7 @@ class StudioAccess:
         if endpoint == '/printer/gcode/script':
             return 'G-code: ' + str(args.get('script', ''))[:120]
         keys = ('namespace', 'key', 'path', 'source', 'dest', 'name',
-                'filename')
+                'filename', 'action')
         extra = ' '.join('%s=%s' % (k, str(args[k])[:60])
                          for k in keys if k in args)
         return (endpoint + ' ' + extra).strip()
