@@ -43,6 +43,8 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - [ ] 7. Kalkulácia ceny (v0.5.0-rc.3, čaká na test): materiál, stroj, spotrebný materiál, príprava, marža, DPH; ponuka PDF/CSV s logom; sadzby, firma a logo iba na stroji a pre Správcu; odhad a skutočnosť v Histórii.
 - [ ] 8. Návod pre operátora (pomocník v Studiu + PDF SK/EN): **v0.6.0**, začne sa po vydaní stabilnej v0.5.0.
 
+- [ ] **Návrh do v0.6.0 (čaká na LuKovo áno): odstrániť Python 2 z CI.** VM aj Raspberry bežia na Pythone 3, Python 2 ostal v kontrolách iba po Klipperi. Odíde `python2-dev`, druhé virtuálne prostredie a druhý beh všetkých testov jadra, CI bude kratšie. Kód ostane bez zmeny, zlučovanie z Klippera to neovplyvní. Dovtedy sa Python 2 testuje na GitHube aj lokálne.
+
 ## Opravy z testu v0.5.0-rc.2 (v0.5.0-rc.3; samostatná v0.4.2 sa nerobí)
 - [x] E-STOP zareaguje hneď na dotyk, bez potvrdenia a bez PIN-u, aj pri otvorenom okne a stmavenej obrazovke. Potvrdzuje sa až reštart po E-STOPe.
 - [x] STOP najprv zastaví pohyb a vypne horák, až potom sa pýta „Naozaj ukončiť program?“ (Ukončiť / Pokračovať v reze).
