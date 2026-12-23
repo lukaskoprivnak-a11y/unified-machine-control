@@ -100,3 +100,13 @@ Nič z toho sa nevydáva ako stabilné bez LuKovho „schvaľujem“.
 - [x] Hlásenia: krížik sa dá ťuknúť, chyba ostane do zavretia a iba raz, bežné hlásenie zmizne samo.
 - [x] Sondovanie: chyby po slovensky, bez sondy alebo s neovereným vstupom sa nespustí, overenie vstupu rukou v Sondovaní.
 - [x] iPad na výšku: ŠTART, POZASTAVIŤ a STOP v plnej veľkosti.
+
+## Verzia 0.7.0 – import STEP a režim Profil
+- [x] A – návrh (obrazovky, vzorový rezný plán, overenie knižnice na STEP).
+- [ ] B – import STEP (rc.1): iba plech, rúra a jokel; limit súboru 25 MB; jeden STEP = jeden diel (zostavu odmietnuť s vysvetlením); výpočet beží v zariadení, kde je Studio otvorené, na riadiacu jednotku ide len výsledok. Najprv overiť knižnicu v Safari na iPade.
+- [ ] C – režim Plech / Profil (rc.2).
+- [ ] D – rezný plán (rc.3).
+- [ ] E – ponuka a história (rc.4).
+
+## Verzia 0.8.0 – rezanie profilov (zatiaľ iba dátový model)
+- Otočná os, pálenie v okne najviac 2 500 mm od voľného konca, posun tyče o vypálenú dĺžku, nájdenie nového konca dotykom, kusy dlhšie ako 2 500 mm na etapy s prekrytím. Platí len pre profily.
