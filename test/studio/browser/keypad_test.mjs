@@ -1236,3 +1236,49 @@ test('simulated sheet off: offers to switch it on', async () => {
   assert.equal(await starts(u), 1);
   await u.close();
 });
+
+// --------------------------------------------------- operator manual
+for (const s of SCREENS) {
+  test('manual: opens at the screen in use, E-STOP stays (' + s.name + ')',
+    async () => {
+      const u = await open(s, {});
+      const page = u.page;
+      const openHelp = async () => {
+        if (await page.locator('#hdr-help').isVisible()) {
+          await u.press('#hdr-help');
+        } else { await u.press('#btn-menu'); await u.press('#menu-help'); }
+        await page.waitForSelector('#help-text h2');
+      };
+      await u.tab('history');
+      await openHelp();
+      assert.equal(await page.inputValue('#help-pick'), 'history');
+      await page.waitForFunction(() => {
+        const i = document.querySelector('#help-text img');
+        return i && i.complete && i.naturalWidth > 0;
+      });
+      const wide = await page.evaluate(() => {
+        const x = document.getElementById('help-text');
+        return x.scrollWidth - x.clientWidth;
+      });
+      assert.ok(wide <= 0, 'text wider than the screen: ' + wide);
+      if (process.env.SHOTS) {
+        await page.screenshot({ path: process.env.SHOTS + '/help-'
+          + s.name.replace(/\W/g, '') + '.png' });
+      }
+      // another chapter from the list
+      if (await page.locator('#help-toc').isVisible()) {
+        await u.press('#help-toc [data-ch=trouble]');
+      } else await page.selectOption('#help-pick', 'trouble');
+      assert.equal(await page.locator('#help-text table').count(), 1);
+      assert.match(await page.getAttribute('#help-pdf', 'href'),
+        /manual-sk\.pdf$/);
+      // E-STOP works above the manual
+      await u.press('#btn-estop');
+      assert.ok(await page.evaluate(() => window.fake.calls.some((c) =>
+        c[0] === 'printer.emergency_stop')));
+      await u.press('#help-close');
+      assert.equal(await page.isVisible('#help'), false);
+      assert.deepEqual(u.errors, []);
+      await u.close();
+    });
+}

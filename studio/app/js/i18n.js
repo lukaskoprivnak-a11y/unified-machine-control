@@ -834,6 +834,10 @@ const T = {
   msg_piercing_t: ['Oblúk horí, čaká sa oneskorenie prepálenia.',
                    'The arc is on, waiting for the pierce delay.'],
   menu: ['Menu', 'Menu'],
+  help_title: ['Návod', 'Manual'],
+  help_pdf: ['Stiahnuť PDF', 'Download PDF'],
+  help_err: ['Návod sa nepodarilo načítať, skús to znova.',
+             'The manual could not be loaded, try again.'],
   sm_title: ['Mapa plechu', 'Sheet map'],
   pc_map_h: ['Zmeria prehnutie plechu v mriežke bodov plávajúcou hlavou. '
     + 'Počas pálenia Z sleduje povrch podľa mapy.',

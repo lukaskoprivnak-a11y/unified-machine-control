@@ -32,6 +32,7 @@ import { Boot } from './boot.js';
 import { bindEstop, StopDialog } from './stop.js';
 import { StartCheck } from './start-check.js';
 import { initKiosk } from './kiosk.js';
+import { Help } from './help.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -2001,6 +2002,16 @@ function bind() {
   });
   window.addEventListener('blur', stopJog);
   document.addEventListener('visibilitychange', stopJog);
+  const help = new Help({ $, t, lang: () => settings.get('lang'),
+    studio: () => ui.branding.studio_name || 'Studio',
+    where: () => ({ tab: ui.tab, sec: ui.setSection,
+      sub: ui.tab === 'prepare' ? prepare.sub : workLog.sub }) });
+  for (const id of ['hdr-help', 'menu-help']) {
+    $(id).onclick = () => {
+      setMenu(false);
+      if (help.isOpen()) help.close(); else help.open();
+    };
+  }
   // Phone: the tab bar becomes a menu behind the header button
   $('btn-menu').onclick = () =>
     setMenu(!document.body.classList.contains('menu-open'));

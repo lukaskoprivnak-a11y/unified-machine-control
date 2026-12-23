@@ -44,6 +44,8 @@ This file may be distributed under the terms of the GNU GPLv3 license.
   <button id="hdr-role" class="role-chip b-dim"></button>
   <button id="hdr-power" class="role-chip b-dim power-btn"
           data-i18n-aria="pw_title">⏻</button>
+  <button id="hdr-help" class="role-chip b-dim help-btn"
+          data-i18n-aria="help_title">?</button>
   <button id="btn-menu" class="b-dim icon menu-btn" aria-expanded="false"
           data-i18n-aria="menu">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"
@@ -446,7 +448,23 @@ This file may be distributed under the terms of the GNU GPLv3 license.
   <button data-tab="materials" data-i18n="tab_materials"></button>
   <button data-tab="console" data-i18n="tab_console"></button>
   <button data-tab="settings" data-i18n="tab_settings"></button>
+  <button id="menu-help" class="menu-help" data-i18n="help_title"></button>
 </nav>
+
+<!-- Operator manual: below the header, E-STOP stays visible -->
+<div id="help" class="help" hidden>
+  <div class="help-bar">
+    <b data-i18n="help_title"></b>
+    <select id="help-pick" data-i18n-aria="help_title"></select>
+    <span class="grow"></span>
+    <a id="help-pdf" class="help-pdf" download data-i18n="help_pdf"></a>
+    <button id="help-close" class="b-dim" data-i18n="close"></button>
+  </div>
+  <div class="help-body">
+    <nav id="help-toc" class="help-toc"></nav>
+    <article id="help-text" class="help-text"></article>
+  </div>
+</div>
 
 <!-- Configuration editor (admin): below the header, E-STOP stays visible -->
 <div id="cfg-editor" class="cfg-editor" hidden>

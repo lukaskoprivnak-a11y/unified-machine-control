@@ -17,7 +17,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript',
   '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
-  '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
+  '.jpg': 'image/jpeg', '.md': 'text/plain; charset=utf-8',
+  '.pdf': 'application/pdf', '.woff2': 'font/woff2' };
 
 export function serve() {
   const srv = createServer(async (req, res) => {
@@ -91,6 +92,7 @@ export function fakeApi(opt) {
   const hist = { settings: { ask_job: false, shift_hours: 8,
     limit_nozzle: 0, limit_electrode: 0 } };
   const answer = (method, p) => {
+    if (opt.answers && method in opt.answers) return opt.answers[method];
     switch (method) {
     case 'server.websocket.id': return { websocket_id: 1 };
     case 'server.info': return { klippy_state: 'ready', components: [],
