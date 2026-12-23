@@ -1094,7 +1094,7 @@ test('updates: a failed first question is asked again, no old list',
     // like a kiosk that has just started
     await u.page.evaluate(() => { window.studio.updates.unimo = null; });
     await openUpdates(u);
-    await u.page.waitForFunction(() => /Zisťujem nainštalovanú/.test(
+    await u.page.waitForFunction(() => /Načítavam…/.test(
       document.querySelector('.upd-card').textContent));
     assert.doesNotMatch(await u.page.textContent('#settings-rows'),
                         /unimo-studio/);

@@ -753,7 +753,7 @@ const T = {
   upd_all_current: ['Skontrolované – všetko je aktuálne.',
                     'Checked – everything is up to date.'],
   upd_failed: ['Chyba:', 'Error:'],
-  upd_wait: ['Zisťujem nainštalovanú verziu…', 'Reading the installed version…'],
+  upd_wait: ['Načítavam…', 'Loading…'],
   upd_retry: ['Skúsiť znova', 'Try again'],
   upd_no_comp: ['Server nemá súčasť na aktualizácie. Spusti raz na stroji '
     + 'tento príkaz (vypýta heslo):', 'The server has no update component. '

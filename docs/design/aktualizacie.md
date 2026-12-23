@@ -94,7 +94,7 @@ verzie, a na návrat ponúkal starú testovaciu verziu.
 **Riešenie.**
 
 - Starý zoznam v Studiu nie je. Karta Unimo je vždy; kým sa stav nepodarí
-  zistiť, píše to a pýta sa znova každých 5 s.
+  zistiť, ukazuje „Načítavam…“ a pýta sa znova každých 5 s.
 - `scripts/drop-studio-updater.py` (volá ho inštalátor aj pri aktualizácii)
   odstráni z `moonraker.conf` iba sekciu `[update_manager unimo-studio]`.
   Pôvodný súbor zostane raz ako `moonraker.conf.bak-updater`.
