@@ -21,7 +21,7 @@ The bar at the top is always visible:
 - **State of the machine:** READY, RUNNING, PAUSED, HOMING NEEDED, ALARM or E-STOP.
 - **Coordinates and material** the machine works with now.
 - **Log in:** who is logged in.
-- **⏻:** shut down or restart the system.
+- **:power::** shut down or restart the system.
 - **?:** this manual, it opens at the screen you are on. In a narrower window it is in the menu with three lines.
 - **E-STOP:** emergency stop from the screen. It reacts to the first touch, without a PIN and without a question.
 
@@ -35,7 +35,7 @@ A coloured strip appears below the bar when the machine needs something, for exa
 2. Release the E-STOP button if it is pressed.
 3. If the strip says **Machine is not homed**, clear the way and tap **Home (G28)**. The machine moves to its limit switches and finds its zero.
 
-To switch off tap **⏻** and choose **Shut down**. Turn the main switch off only after the screen says that the system is off. The system cannot be shut down while a program runs or the machine moves.
+To switch off tap **:power:** and choose **Shut down**. Turn the main switch off only after the screen says that the system is off. The system cannot be shut down while a program runs or the machine moves.
 
 ## Login {#login}
 

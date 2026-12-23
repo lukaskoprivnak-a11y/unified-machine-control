@@ -8,9 +8,12 @@
 // text makes the PDF (scripts/make-manual.mjs). The panel lies below the
 // header, so E-STOP stays visible and works.
 
+import { icon, ICONS } from './icons.js';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;',
   '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+// **bold**, :power: = the icon of that name (icons.js)
+const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+  .replace(/:(\w+):/g, (m, n) => (ICONS.includes(n) ? icon(n) : m));
 
 // [{id, title, html}] of the manual; img(name) = address of a picture
 export function chapters(md, img, studio) {

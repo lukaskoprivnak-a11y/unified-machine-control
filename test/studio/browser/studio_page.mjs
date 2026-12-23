@@ -99,7 +99,7 @@ export function fakeApi(opt) {
     case 'server.info': return { klippy_state: 'ready', components: [],
       warnings: [], failed_components: [] };
     case 'printer.info': return { state: 'ready', state_message: '',
-      software_version: 'test' };
+      software_version: window.fake.core || 'test' };
     case 'printer.objects.list': return { objects: Object.keys(status) };
     case 'printer.objects.subscribe': return { status };
     case 'printer.objects.query': return { status: Object.assign({
@@ -241,12 +241,14 @@ export function fakeApi(opt) {
       if (!window.fake.admin) throw new Error('x || login');
       return { action: p.action, simulated: false };
     case 'server.unimo_update.status':
-      return { current: 'v0.4.0', previous: '', helper: { ok: true },
+      if (window.fake.noStatus) throw new Error('timeout');
+      return { current: 'v0.4.0', loaded: window.fake.link || 'v0.4.0',
+        previous: '', helper: { ok: true },
         available: [{ tag: 'v0.5.0', notes: '' }],
         run: window.fake.run || { state: 'idle' } };
     case 'server.unimo_update.start':
       window.fake.run = { state: 'running', kind: 'update', tag: p.tag,
-        percent: 0, phase: 'start' };
+        percent: 0, phase: 'start', started: 7 };
       return { started: true };
     case 'server.files.get_directory': return { files: [], dirs: [] };
     case 'server.files.post_directory':
@@ -279,6 +281,8 @@ export function fakeApi(opt) {
   window.WebSocket.OPEN = 1;
   window.fake.drop = () => { window.fake.down = true;
     window.fake.ws.readyState = 3; window.fake.ws.onclose(); };
+  // the connection is lost and comes back by itself
+  window.fake.blink = () => { window.fake.drop(); window.fake.down = false; };
   window.fake.notify = (method, params) => window.fake.ws.onmessage({
     data: JSON.stringify({ jsonrpc: '2.0', method, params }) });
 }

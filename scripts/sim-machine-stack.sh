@@ -40,10 +40,8 @@
 # "board" only:
 #   FLUIDNC_HOST       address of the FluidNC board (required)
 #   STUDIO_DIR         installed Studio release (~/unimo-studio): when it
-#                      exists, Studio is served from there and the update
-#                      manager of the API server keeps it (updates and
-#                      rollback from the GitHub releases, pre-releases
-#                      included); otherwise Studio of this checkout
+#                      exists, Studio is served from there; otherwise
+#                      Studio of this checkout
 # "vm" only:
 #   STUDIO_DIR         unpacked Studio release to serve (optional)
 set -e
@@ -218,18 +216,6 @@ CONF
         if [ -f "$STUDIO_DIR/release_info.json" ]; then
             STUDIO_APP="$STUDIO_DIR"
             STUDIO_BRAND="$STUDIO_DIR/branding"
-            cat >> "$SIM_DIR/config/moonraker.conf" <<CONF
-
-[update_manager]
-enable_auto_refresh: False
-enable_system_updates: False
-
-[update_manager unimo-studio]
-type: web
-channel: beta
-repo: lukaskoprivnak-a11y/unified-machine-control
-path: $STUDIO_DIR
-CONF
         fi
     fi
     # Components of this repository linked into the API checkout

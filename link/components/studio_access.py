@@ -119,6 +119,9 @@ OPERATOR_CALLS = {
 IDLE_CALLS = ('/machine/reboot', '/machine/shutdown',
               '/machine/services/stop', '/machine/services/restart',
               '/server/studio_setup/fw_flash')
+# Starts of a program: refused while an update runs or the parts of the
+# system come from different releases (the unimo_update component knows)
+START_CALLS = ('/printer/print/start', '/server/job_queue/start')
 # Calls of operators that go to the change log
 LOGGED_CALLS = ('/server/studio_power/action',)
 # Folder in the config root with the backups (work log, settings)
@@ -326,6 +329,8 @@ class StudioAccess:
                              str(ip_addr))
                 if path in IDLE_CALLS:
                     await access.check_idle()
+                if path in START_CALLS:
+                    access.check_versions()
             return await orig_request(api_def, args, request_type,
                                       transport, ip_addr, user)
         APIDefinition.request = checked_request  # type: ignore
@@ -407,6 +412,12 @@ class StudioAccess:
         except OSError:
             return None               # no file: the upload fails itself
         return 'program with ' + cmd if cmd else None
+
+    def check_versions(self) -> None:
+        upd = self.server.lookup_component('unimo_update', None)
+        why = upd.start_problem() if upd is not None else ''
+        if why:
+            raise self.server.error(why, 409)
 
     async def check_idle(self) -> None:
         power = self.server.lookup_component('studio_power', None)

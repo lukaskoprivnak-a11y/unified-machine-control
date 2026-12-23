@@ -39,6 +39,8 @@ const T = {
     + 'answered for {s} s – reconnecting. Controls are disabled. If it '
     + 'lasts: is this device on the same network and is the control unit '
     + 'of the machine switched on?'],
+  conn_lost: ['Spojenie so serverom sa stratilo.',
+    'The connection to the server was lost.'],
   conn_server_short: ['Server Unimo nie je pripojený – počkaj na '
     + 'spojenie (pruh hore).', 'The Unimo server is not connected – wait '
     + 'for the connection (banner on top).'],
@@ -751,24 +753,28 @@ const T = {
   upd_all_current: ['Skontrolované – všetko je aktuálne.',
                     'Checked – everything is up to date.'],
   upd_failed: ['Chyba:', 'Error:'],
-  upd_no_manager: ['Server nemá zapnuté aktualizácie (sekcia update_manager '
-                   + 'v link.conf).', 'The server has no updates '
-                   + 'enabled (update_manager section in link.conf).'],
-  upd_reload: ['Studio je aktualizované – načítavam stránku znova…',
-               'Studio is updated – reloading the page…'],
+  upd_wait: ['Zisťujem nainštalovanú verziu…', 'Reading the installed version…'],
+  upd_retry: ['Skúsiť znova', 'Try again'],
+  upd_no_comp: ['Server nemá súčasť na aktualizácie. Spusti raz na stroji '
+    + 'tento príkaz (vypýta heslo):', 'The server has no update component. '
+    + 'Run this command once on the machine (asks for the password):'],
+  upd_ask: ['Spojenie vypadlo, zisťujem, či aktualizácia beží…',
+    'The connection was lost, finding out whether the update runs…'],
+  upd_not_started: ['Spojenie vypadlo ešte pred spustením. Aktualizácia sa '
+    + 'nespustila a nič sa nezmenilo. Spusti ju znova.', 'The connection was '
+    + 'lost before the start. The update did not start and nothing was '
+    + 'changed. Start it again.'],
+  upd_runs: ['Aktualizácia beží', 'The update is running'],
+  upd_no_start: ['Práve beží aktualizácia. Program spusti po jej dokončení.',
+    'An update is running. Start the program when it has finished.'],
+  ver_diff: ['ŠTART je zablokovaný: časti Unima majú rôzne verzie ({v}). '
+    + 'Dokonči aktualizáciu v Nastavenie → Aktualizácie.', 'START is '
+    + 'blocked: the parts of Unimo have different versions ({v}). Finish '
+    + 'the update in Settings → Updates.'],
+  ver_old: ['staršia', 'older'],
+  ver_fix: ['Zjednotiť na', 'Bring all to'],
   upd_do: ['Aktualizovať', 'Update'],
-  upd_running: ['Aktualizujem…', 'Updating…'],
-  upd_back: ['Vrátiť na', 'Roll back to'],
   upd_current: ['aktuálne', 'up to date'],
-  upd_available: ['dostupná', 'available'],
-  upd_dirty: ['lokálne zmeny – aktualizácia vypnutá',
-              'local changes – update disabled'],
-  upd_invalid: ['neplatná inštalácia', 'invalid installation'],
-  upd_none: ['Žiadne súčasti na aktualizáciu.', 'No components to update.'],
-  upd_confirm: ['Najprv sa urobí záloha. Aktualizovať',
-                'A backup is made first. Update'],
-  upd_confirm_back: ['Najprv sa urobí záloha. Vrátiť späť',
-                     'A backup is made first. Roll back'],
   upd_done: ['Aktualizované', 'Updated'],
   upd_back_done: ['Vrátené späť', 'Rolled back'],
   upd_fw: ['Firmvér dosky', 'Board firmware'],

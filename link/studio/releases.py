@@ -5,9 +5,36 @@
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 _VER = re.compile(r'^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?$')
+
+
+# "git describe" of an installed release: v0.5.0, v0.5.0-0-g1a2b3c4,
+# v0.6.0-rc.1-3-g1a2b3c4-dirty
+_AFTER_TAG = re.compile(r'(?:-\d+-g[0-9a-f]+)?(?:-dirty)?$')
+
+
+def release_tag(text: str) -> str:
+    """The release a version text belongs to, '' when it names none."""
+    tag = _AFTER_TAG.sub('', str(text or '').strip(), count=1)
+    return tag if parse_version(tag) else ''
+
+
+def versions_differ(*texts: str) -> bool:
+    """Do the parts come from different releases? A part that names no
+    release (a development checkout, the FluidNC bridge) does not count."""
+    return len({t.lstrip('v') for t in map(release_tag, texts) if t}) > 1
+
+
+def rollback_version(candidates: Iterable[str], current: str) -> str:
+    """Version offered for the way back: the first stable release older
+    than the current one. Test versions (-rc) are never offered."""
+    for tag in candidates:
+        c = compare_versions(tag, release_tag(current))
+        if c is not None and c < 0 and not is_candidate(tag):
+            return tag
+    return ''
 
 
 def parse_version(text: str) -> Optional[Tuple[Any, ...]]:

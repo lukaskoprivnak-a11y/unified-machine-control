@@ -122,9 +122,14 @@ fi
 git rev-parse HEAD > "${BK}/commit.txt"
 echo "${PREV}" > "${BK}/tag.txt"
 st "backup=${BK}"
-# (the same version again, e.g. after a failed run: the way back stays)
-[ "${MODE}" = update ] && [ "${PREV}" != "${TAG}" ] \
-    && st "prev=${PREV}" "prev_for=${TAG}"
+# (the same version again, e.g. after a failed run: the way back stays; a
+# test version is never the way back: the stable one before it stays)
+if [ "${MODE}" = update ] && [ "${PREV}" != "${TAG}" ]; then
+    case "${PREV}" in
+        *-*) st "prev_for=";;
+        *) st "prev=${PREV}" "prev_for=${TAG}";;
+    esac
+fi
 
 # 3. in a rollback the migration of the last update is undone first. Only
 # the one that update made: an older one (e.g. printer.cfg -> machine.cfg of

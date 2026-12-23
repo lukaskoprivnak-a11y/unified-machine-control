@@ -4,15 +4,18 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //
-// Software updates go through the update_manager of the API server
-// (GitHub releases of the configured repositories). They are refused
-// while a job runs, a backup is made first and the previous version can
-// be restored (rollback). The board firmware is never flashed from here:
+// Software updates go through the component unimo_update of the API server:
+// Core, Link and Studio change together to one GitHub release. They are
+// refused while a job runs, a backup is made first and the previous
+// stable version can be restored (rollback). The board firmware is never flashed from here:
 // that needs the explicit confirmation of the owner at the machine.
 import { t, loc } from './i18n.js';
 import * as settings from './settings.js';
+import { ConnectionLost } from './api.js';
 
 const BACKUP_DIR = 'unimo_backups';
+const RETRY_MS = 5000;             // no state of the installation yet
+const SEEN_KEY = 'unimo-update-seen';
 
 function stamp() {
   const d = new Date();
@@ -51,19 +54,29 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-// A newer remote version can be installed; an older one cached from an
-// earlier check is not offered as an update
-export function isNewer(remote, local) {
-  if (!remote || remote === '?' || remote === local) return false;
-  const c = compareVersions(remote, local);
-  return c === null ? true : c > 0;
+// The release a version text belongs to (git describe of the core:
+// v0.5.0-0-g1a2b3c4), '' when it names none (a development checkout, the
+// FluidNC bridge)
+export function releaseTag(text) {
+  const v = String(text || '').trim()
+    .replace(/(-\d+-g[0-9a-f]+)?(-dirty)?$/, '');
+  return compareVersions(v, v) === null ? '' : v;
+}
+
+// { Studio, Core, Link }: version texts. The names with their releases
+// when they differ, '' when all known ones are the same
+export function versionsDiffer(parts) {
+  const known = Object.entries(parts).map(([n, v]) => [n, releaseTag(v)])
+    .filter(([, v]) => v);
+  return new Set(known.map(([, v]) => v.replace(/^v/, ''))).size < 2 ? ''
+    : known.map(([n, v]) => n + ' ' + v).join(', ');
 }
 
 export class Updates {
-  // ctx: api, esc, confirmBox, toast, log, jobRunning(), rerender()
+  // ctx: api, esc, confirmBox, toast, log, jobRunning(), rerender(),
+  //      release() - version of this Studio, note() - progress changed
   constructor(ctx) {
     this.ctx = ctx;
-    this.status = null;
     this.backups = [];
     this.dbBackups = [];
     this.mcu = null;
@@ -82,11 +95,16 @@ export class Updates {
     this.preparing = '';
     this.checking = false;
     this.finishedAt = 0;
+    // The connection was lost while an update was being started:
+    // { started } of the run before it, until the server answers again
+    this.lostStart = null;
+    this.noComp = false;
+    this.retry = 0;
   }
 
   // An update runs, or its last step restarts the services right now
   updating() {
-    return !!this.preparing || ((this.unimo || {}).run || {}).state
+    return !!this.preparing || !!this.lostStart || ((this.unimo || {}).run || {}).state
       === 'running' || Date.now() - this.finishedAt < 60000;
   }
 
@@ -98,64 +116,115 @@ export class Updates {
     this.ctx.toast(text);
   }
 
-  // Components that can be updated: entries without any version (for
-  // example a core the API server cannot manage) are left out
-  components() {
-    const vi = (this.status || {}).version_info || {};
-    return Object.keys(vi).filter((n) => n !== 'system'
-      && (vi[n].version || vi[n].remote_version)).sort();
-  }
-
   // ---------------------------------------------------------- data
-  async loadStatus(refresh) {
+  // Board firmware version: only information, the core may be down
+  async loadMcu() {
     const c = this.ctx;
     try {
-      if (refresh) {
-        this.busy = 'refresh';
-        c.rerender();
-        await c.api.call('machine.update.refresh');
-      }
-      this.status = await c.api.call('machine.update.status');
-      // Board firmware version: only information, the core may be down
-      try {
-        const q = await c.api.call('printer.objects.query',
-                                   { objects: { mcu: ['mcu_version'] } });
-        this.mcu = (q.status.mcu || {}).mcu_version || null;
-      } catch (e) {
-        this.mcu = null;
-      }
-      if (refresh) {
-        const vi = this.status.version_info || {};
-        const found = this.components().filter((n) =>
-          isNewer(vi[n].remote_version, vi[n].version))
-          .map((n) => n + ' ' + vi[n].remote_version);
-        this.setResult(true, found.length
-          ? t('upd_found') + ' ' + found.join(', ')
-          : t('upd_all_current'));
-      }
+      const q = await c.api.call('printer.objects.query',
+                                 { objects: { mcu: ['mcu_version'] } });
+      this.mcu = (q.status.mcu || {}).mcu_version || null;
     } catch (e) {
-      c.log('!! ' + e.message);
-      if (refresh) {
-        this.setResult(false, /Method not found/i.test(e.message)
-          ? t('upd_no_manager') : t('upd_failed') + ' ' + loc(e.message));
-      }
+      this.mcu = null;
     }
-    this.busy = '';
     c.rerender();
   }
 
+  // Connected (also again): is an update running, did it finish or fail
+  // while this page did not see it?
+  async connected() {
+    clearTimeout(this.retry);
+    if (!await this.loadUnimo(false, true)) {
+      // One failed question must not leave the page without an answer
+      if (!this.noComp && this.ctx.api.connected) {
+        this.retry = setTimeout(() => this.connected(), RETRY_MS);
+      }
+      return;
+    }
+    const run = this.unimo.run || {};
+    if (run.state === 'running') return;
+    if (this.lostStart) {
+      const before = this.lostStart.started;
+      this.lostStart = null;
+      this.preparing = '';
+      if (!run.started || run.started === before) {
+        this.setResult(false, t('upd_not_started'));
+      } else this.unimoFinished(run);
+    } else if (['done', 'failed'].includes(run.state) && !this.seen(run)) {
+      this.report(run);
+    }
+    this.changed();
+  }
+
+  // Was the end of this run shown on this screen already?
+  seen(run) {
+    try {
+      return localStorage.getItem(SEEN_KEY) === String(run.started);
+    } catch (e) { return true; }
+  }
+
+  changed() {
+    this.ctx.rerender();
+    if (this.ctx.note) this.ctx.note();
+  }
+
+  // Short text about a running update for the other pages, or ''
+  progress() {
+    const run = (this.unimo || {}).run || {};
+    if (this.preparing || this.lostStart) {
+      return t(this.lostStart ? 'upd_ask'
+        : this.preparing === 'rollback' ? 'upd_prep_back' : 'upd_prep');
+    }
+    return run.state === 'running' ? t('upd_runs') + ': '
+      + (run.percent || 0) + ' %' : '';
+  }
+
+  // ------------------------------------------------- versions of the parts
+  parts() {
+    const u = this.unimo;
+    const out = { Studio: this.ctx.release(),
+      Core: (this.ctx.api.info || {}).software_version };
+    // an API server that does not name its own version is an older one
+    if (u) out.Link = u.loaded || (u.loaded === undefined ? 'v0.0.0' : '');
+    return out;
+  }
+
+  mismatch() {
+    return versionsDiffer(this.parts()).replace('v0.0.0', t('ver_old'));
+  }
+
+  // Why no program may be started now, or ''
+  startProblem() {
+    if (((this.unimo || {}).run || {}).state === 'running'
+        || this.preparing || this.lostStart) return t('upd_no_start');
+    const v = this.mismatch();
+    return v ? t('ver_diff').replace('{v}', v) : '';
+  }
+
+  // The newest release among the parts: the update to it repairs them
+  repairTag() {
+    return Object.values(this.parts()).concat((this.unimo || {}).current)
+      .map(releaseTag).filter(Boolean)
+      .sort((a, b) => compareVersions(b, a))[0] || '';
+  }
+
   // ---------------------------------------------------- Unimo update
-  async loadUnimo(refresh) {
+  // quick: the server does not ask GitHub
+  async loadUnimo(refresh, quick) {
     const c = this.ctx;
+    let ok = false;
     try {
       this.unimo = await c.api.call('server.unimo_update.status', {
-        testing: !!settings.get('testing'), refresh: !!refresh });
+        testing: !!settings.get('testing'), refresh: !!refresh,
+        quick: !!quick });
+      ok = true;
       this.unimoErr = '';
+      this.noComp = false;
       this.lostSince = 0;
     } catch (e) {
       if (/Method not found/i.test(e.message)) {
-        this.unimo = null;          // older server: the old list is shown
-        this.unimoErr = '';
+        this.unimo = null;
+        this.noComp = true;
       } else if (this.unimo && this.unimo.run
                  && this.unimo.run.state === 'running') {
         // The services restart during the update: keep waiting
@@ -164,10 +233,13 @@ export class Updates {
         this.unimoErr = loc(e.message);
       }
     }
-    this.unimoChecked = true;
     const run = (this.unimo || {}).run || {};
+    if (run.state === 'running') {
+      this.preparing = '';
+      this.lostStart = null;
+    }
     if (run.state === 'running' && !this.unimoPoll) {
-      this.unimoPoll = setInterval(() => this.loadUnimo(false), 2000);
+      this.unimoPoll = setInterval(() => this.loadUnimo(false, true), 2000);
     }
     if (run.state !== 'running' && this.unimoPoll
         && !(this.lostSince && Date.now() - this.lostSince < 600000)) {
@@ -175,17 +247,26 @@ export class Updates {
       this.unimoPoll = 0;
       this.unimoFinished(run);
     }
-    c.rerender();
+    this.changed();
+    return ok;
   }
 
+  // The run this page followed has ended
   unimoFinished(run) {
     if (!run || !run.tag) return;
-    if (run.state === 'done') this.finishedAt = Date.now();
+    this.report(run);
+    if (run.state === 'done') {
+      this.finishedAt = Date.now();
+      setTimeout(() => location.reload(), 3000);
+    }
+  }
+
+  report(run) {
+    try { localStorage.setItem(SEEN_KEY, String(run.started)); } catch (e) { /* private mode */ }
     if (run.state === 'done') {
       this.setResult(true, t(run.kind === 'rollback' ? 'upd_back_done'
         : 'upd_done') + ': ' + run.tag + (run.message ? ' – ' + loc(run.message)
         : ''));
-      setTimeout(() => location.reload(), 3000);
     } else if (run.state === 'failed') {
       this.setResult(false, t('upd_failed') + ' ' + (loc(run.message) || '?'));
     }
@@ -202,15 +283,13 @@ export class Updates {
 
   renderUnimo(off) {
     const c = this.ctx;
-    if (!this.unimoChecked && !this.unimoLoading) {
-      this.unimoLoading = true;
-      this.loadUnimo(false);
-    }
     const u = this.unimo;
-    if (!u) return '';
+    if (!u) return this.renderUnknown(off);
     const run = u.run || {};
     const prep = this.preparing;
-    const running = run.state === 'running' || !!prep;
+    const lost = !!this.lostStart;
+    const running = run.state === 'running' || !!prep || lost;
+    const diff = running ? '' : this.mismatch();
     const noHelper = !!(u.helper && u.helper.ok === false);
     const jobBusy = c.jobRunning() || !!u.busy || noHelper;
     let html = '<div class="upd-card"><div class="upd-head"><div><b>Unimo</b>'
@@ -219,6 +298,16 @@ export class Updates {
       + '<button data-act="upd-uni-check"' + (running || off
         || this.checking ? ' disabled' : '')
       + '>' + c.esc(t(this.checking ? 'upd_checking' : 'upd_check')) + '</button></div>';
+    if (diff) {
+      const best = this.repairTag();
+      const tag = (u.available || []).some((r) => r.tag === best) ? '' : best;
+      html += '<p class="acc-warn" role="alert" id="upd-diff">'
+        + c.esc(t('ver_diff').replace('{v}', diff)) + '</p>'
+        + (tag ? '<div class="row"><button class="b-accent" '
+          + 'data-act="upd-uni-start" data-tag="' + c.esc(tag) + '"'
+          + (off || jobBusy ? ' disabled' : '') + '>' + c.esc(t('ver_fix')
+          + ' ' + tag) + '</button></div>' : '');
+    }
     if (settings.get('testing')) {
       html += '<p class="muted">' + c.esc(t('upd_testing_on')) + '</p>';
     }
@@ -234,7 +323,7 @@ export class Updates {
       const pct = prep ? 0
         : Math.max(0, Math.min(100, run.percent || 0));
       // 'start': the server started the updater, it has not reported yet
-      const phase = prep || run.phase === 'start' || !run.phase
+      const phase = lost ? t('upd_ask') : prep || run.phase === 'start' || !run.phase
         ? t((prep || run.kind) === 'rollback' ? 'upd_prep_back' : 'upd_prep')
         : loc(run.phase);
       html += '<div class="upd-prog' + (prep ? ' prep' : '')
@@ -257,8 +346,10 @@ export class Updates {
     }
     if (!running) {
       const av = u.available || [];
-      if (!av.length) {
-        html += '<p class="st-ok">' + c.esc(t('upd_all_current')) + '</p>';
+      if (!av.length && !u.error) {
+        const known = u.checked !== false;
+        html += '<p class="' + (known ? 'st-ok' : 'muted') + '">'
+          + c.esc(t(known ? 'upd_all_current' : 'upd_checking')) + '</p>';
       }
       for (const r of av) {
         const notes = this.notes(r.notes);
@@ -285,6 +376,23 @@ export class Updates {
       }
     }
     return html + '</div>';
+  }
+
+  // The state of the installation is not known (yet)
+  renderUnknown(off) {
+    const c = this.ctx;
+    const fix = 'cd ~/unified-machine-control && '
+      + './scripts/install-unimo.sh --no-kiosk';
+    return '<div class="upd-card"><div class="upd-head"><div><b>Unimo</b>'
+      + '</div><button data-act="upd-uni-check"' + (off || this.checking
+        ? ' disabled' : '') + '>' + c.esc(t(this.checking ? 'upd_checking'
+        : 'upd_retry')) + '</button></div>'
+      + (this.noComp ? '<p class="acc-warn" role="status">'
+        + c.esc(t('upd_no_comp')) + '</p><pre class="upd-notes mono">'
+        + c.esc(fix) + '</pre>'
+        : '<p class="muted" role="status">' + c.esc(t('upd_wait')) + '</p>'
+        + (this.unimoErr ? '<p class="acc-warn">' + c.esc(this.unimoErr)
+          + '</p>' : '')) + '</div>';
   }
 
   async loadBackups() {
@@ -341,16 +449,18 @@ export class Updates {
   async action(act, el) {
     const c = this.ctx;
     const [kind, name] = [act.split(':')[0], el.dataset.name];
-    if (kind === 'upd-refresh') return this.loadStatus(true);
     if (kind === 'upd-fw') { c.openFlash(); return; }
     if (kind === 'upd-uni-check') {
       if (this.checking) return;
       this.checking = true;
       c.rerender();
       try { await this.loadUnimo(true); } finally { this.checking = false; }
-      const av = ((this.unimo || {}).available || []).map((r) => r.tag);
-      this.setResult(!(this.unimo || {}).error,
-        loc((this.unimo || {}).error) || (av.length ? t('upd_found') + ' ' + av[0] : t('upd_all_current')));
+      if (!this.unimo) { c.rerender(); return; }
+      const av = (this.unimo.available || []).map((r) => r.tag);
+      this.setResult(!this.unimo.error, this.unimo.error
+        ? t('upd_failed') + ' ' + loc(this.unimo.error)
+        : av.length ? t('upd_found') + ' ' + av[0] : t('upd_all_current'));
+      c.rerender();
       return;
     }
     if (kind === 'upd-uni-dismiss') {
@@ -369,20 +479,29 @@ export class Updates {
       // At once: the backup and the start of the updater take a while
       this.preparing = up ? 'update' : 'rollback';
       this.result = null;
-      c.rerender();
+      const started = ((this.unimo || {}).run || {}).started;
+      c.api.patient = true;
+      this.changed();
       try {
         // Backup of the configuration and of the database first
         await this.createBackup((up ? 'pred-' : 'spat-') + tag);
         await c.api.call(up ? 'server.unimo_update.start'
           : 'server.unimo_update.rollback', up ? { tag } : {});
         this.result = null;
-        await this.loadUnimo(false);
+        await this.loadUnimo(false, true);
       } catch (e) {
         c.log('!! ' + e.message);
-        this.setResult(false, t('upd_failed') + ' ' + loc(e.message));
+        if (e instanceof ConnectionLost) {
+          // nobody knows whether it started: connected() finds out
+          this.lostStart = { started };
+          if (c.api.connected) this.connected();
+        } else {
+          this.setResult(false, t('upd_failed') + ' ' + loc(e.message));
+        }
       }
+      c.api.patient = false;
       this.preparing = '';
-      c.rerender();
+      this.changed();
       return;
     }
     if (kind === 'bak-create') {
@@ -453,32 +572,6 @@ export class Updates {
       }
       return;
     }
-    if (kind === 'upd-upgrade' || kind === 'upd-rollback') {
-      if (c.jobRunning()) { c.toast(t('busy_job')); return; }
-      const up = kind === 'upd-upgrade';
-      if (!await c.confirmBox(t(up ? 'upd_confirm' : 'upd_confirm_back')
-                              + ' ' + name + '?')) return;
-      this.busy = name;
-      c.rerender();
-      try {
-        await this.createBackup((up ? 'pred-' : 'spat-') + name);
-        await c.api.call(up ? 'machine.update.upgrade'
-          : 'machine.update.rollback', { name });
-        this.setResult(true, t(up ? 'upd_done' : 'upd_back_done') + ': '
-                       + name);
-        if (name === 'unimo-studio') {
-          // The files of this page were replaced: load the new ones
-          this.setResult(true, t('upd_reload'));
-          setTimeout(() => location.reload(), 2500);
-        }
-      } catch (e) {
-        c.log('!! ' + name + ': ' + e.message);
-        this.setResult(false, name + ': ' + t('upd_failed') + ' '
-                       + loc(e.message));
-      }
-      this.busy = '';
-      return this.loadStatus(false);
-    }
   }
 
   // ---------------------------------------------------------- views
@@ -486,68 +579,19 @@ export class Updates {
     const c = this.ctx;
     if (!this.loadedUpd) {
       this.loadedUpd = true;
-      this.loadStatus(false);
+      this.loadMcu();
+      this.loadUnimo(false);
     }
     const running = c.jobRunning();
-    const vi = (this.status || {}).version_info || {};
     // Why the buttons cannot be used: said, not silent
     const why = !c.api.connected ? t('conn_server_short')
       : (c.can && !c.can('settings')) ? t('upd_admin') : '';
     const off = !!why;
-    const uni = this.renderUnimo(off);
     let html = '<p class="muted">' + c.esc(t('upd_note')) + '</p>'
       + (why ? '<p class="acc-warn">' + c.esc(why) + '</p>' : '')
-      + (this.unimo ? '' : '<div class="row"><button class="b-accent" data-act="upd-refresh"'
-      + (this.busy || off ? ' disabled' : '') + '>'
-      + c.esc(this.busy === 'refresh' ? t('upd_checking') : t('upd_check'))
-      + '</button>'
-      + (running ? '<span class="warn-text">' + c.esc(t('busy_job'))
-        + '</span>' : '') + '</div>')
-      + (this.busy && this.busy !== 'refresh' && this.busy !== 'backup'
-        ? '<p class="acc-warn" role="status">' + c.esc(t('upd_running')
-          + ' ' + this.busy) + '</p>' : '')
       + (this.result ? '<p class="' + (this.result.ok ? 'muted' : 'acc-warn')
-        + '" role="status">' + c.esc(this.result.text) + '</p>' : '');
-    html += uni;
-    // The Unimo block above updates Studio too: no second entry for it
-    // Unimo (Core, Link and Studio) is one item: no klipper, moonraker or
-    // unimo-studio rows of the older update manager
-    // (without the Unimo block an older server still shows Studio only)
-    const names = this.unimo ? [] : this.components().filter((n) =>
-      n !== 'klipper' && n !== 'moonraker');
-    for (const n of names) {
-      const v = vi[n];
-      const ver = v.version || v.full_version_string || '?';
-      const remote = v.remote_version || '?';
-      const back = v.rollback_version;
-      let state;
-      let cls = '';
-      if (v.is_valid === false || v.corrupt) {
-        state = t('upd_invalid'); cls = 'bad';
-      } else if (v.is_dirty) {
-        state = t('upd_dirty'); cls = 'warn';
-      } else if (isNewer(remote, ver)) {
-        state = t('upd_available') + ' ' + remote; cls = 'accent';
-      } else {
-        state = t('upd_current'); cls = 'ok';
-      }
-      const canUp = cls === 'accent' && !running && !this.busy && !off;
-      const hasBack = back && back !== '?' && back !== ver && !v.is_dirty;
-      const canBack = hasBack && !running && !this.busy && !off;
-      html += '<div class="set-row"><div class="lbl"><b>' + c.esc(n)
-        + '</b><span class="mono">' + c.esc(ver) + ' · <span class="st-'
-        + cls + '">' + c.esc(state) + '</span></span></div><div class="seg">'
-        + (hasBack ? '<button data-act="upd-rollback" data-name="'
-          + c.esc(n) + '"' + (canBack ? '' : ' disabled') + '>'
-          + c.esc(t('upd_back')) + ' ' + c.esc(back) + '</button>' : '')
-        + '<button class="b-accent" data-act="upd-upgrade" data-name="'
-        + c.esc(n) + '"' + (canUp ? '' : ' disabled') + '>'
-        + c.esc(this.busy === n ? t('upd_running') : t('upd_do'))
-        + '</button></div></div>';
-    }
-    if (this.status && !names.length && !this.unimo) {
-      html += '<p class="muted">' + c.esc(t('upd_none')) + '</p>';
-    }
+        + '" role="status">' + c.esc(this.result.text) + '</p>' : '')
+      + this.renderUnimo(off);
     // Board firmware: information only, never flashed from here
     const host = (c.api.info || {}).software_version || '?';
     // needs: true = MCU code changed since the last write, false = same

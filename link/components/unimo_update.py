@@ -53,7 +53,8 @@ from ..common import RequestType, WebRequest
 _HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(_HERE), 'studio'))
 from releases import (  # noqa: E402
-    parse_version, compare_versions, select_releases)
+    parse_version, release_tag, rollback_version,
+    select_releases, versions_differ)
 import fwid  # noqa: E402
 
 if TYPE_CHECKING:
@@ -85,6 +86,8 @@ class UnimoUpdate:
         self.state_dir = os.path.join(data or os.path.expanduser(
             '~/printer_data'), 'unimo_update')
         self.cache: Tuple[float, List[Dict[str, Any]]] = (0., [])
+        # What this process runs: the checkout can be newer already
+        self.loaded = self.current_version()
         for ep, rtype, cb in [
                 ('status', RequestType.GET, self._handle_status),
                 ('start', RequestType.POST, self._handle_start),
@@ -112,6 +115,8 @@ class UnimoUpdate:
     @staticmethod
     def _alive(pid: Any) -> bool:
         try:
+            if int(pid) <= 0:       # the runner has not reported yet
+                return False
             os.kill(int(pid), 0)
             return True
         except (TypeError, ValueError, ProcessLookupError):
@@ -181,18 +186,23 @@ class UnimoUpdate:
                              ) -> Dict[str, Any]:
         testing = web_request.get_boolean('testing', False)
         refresh = web_request.get_boolean('refresh', False)
+        # quick: do not ask GitHub, the caller only needs the state of a
+        # run (after a lost connection, while an update runs)
+        quick = web_request.get_boolean('quick', False)
         current = self.current_version()
         error = ''
         releases: List[Dict[str, Any]] = []
         try:
-            releases = select_releases(await self._releases(refresh),
-                                       current, testing)
+            known = self.cache[1] if quick else await self._releases(refresh)
+            releases = select_releases(known, current, testing)
         except Exception as e:
             error = 'GitHub: %s' % (e,)
         st = self._read_state()
         st = self._fix_stale(st)
         st, prev = self._normalize(st, current)
         return {'current': current, 'available': releases, 'error': error,
+                'checked': bool(self.cache[0]) and not error,
+                'loaded': self.loaded, 'core': self._core_version(),
                 'run': st, 'previous': prev,
                 'busy': await self._busy_reason(),
                 'firmware': fwid.firmware_state(self.repo_path, os.path.join(
@@ -207,9 +217,38 @@ class UnimoUpdate:
         except OSError:
             return 0.
 
+    def _core_version(self) -> str:
+        """Version of the running core, '' when it is not connected."""
+        try:
+            info = self.server.lookup_component('klippy_connection').klippy_info
+            return str(info.get('software_version') or '')
+        except Exception:
+            return ''
+
+    def start_problem(self) -> str:
+        """Why no program may be started: an update runs, or the parts of
+        Unimo come from different releases."""
+        if self._fix_stale(self._read_state()).get('state') == 'running':
+            return ('Program sa nedá spustiť: práve beží aktualizácia. || '
+                    'The program cannot be started: an update is running.')
+        core = self._core_version()
+        disk = self.current_version()
+        if not versions_differ(core, self.loaded, disk):
+            return ''
+        what = 'Core %s, Link %s' % (release_tag(core) or '?',
+                                     release_tag(self.loaded) or '?')
+        return ('ŠTART je zablokovaný, časti Unima majú rôzne verzie '
+                '(%s, nainštalované %s). Dokonči aktualizáciu v Nastavenie '
+                '→ Aktualizácie. || START is blocked, the parts of Unimo '
+                'have different versions (%s, installed %s). Finish the '
+                'update in Settings → Updates.'
+                % (what, release_tag(disk) or '?', what,
+                   release_tag(disk) or '?'))
+
     def _reflog_prev(self, current: str) -> str:
-        """Version before the current one, from the checkout history (a
-        manual install changes the checkout without the updater)."""
+        """Stable version used before the current one, from the checkout
+        history (a manual install changes the checkout without the
+        updater)."""
         try:
             out = subprocess.run(
                 ['git', '-C', self.repo_path, 'reflog', 'show',
@@ -217,15 +256,13 @@ class UnimoUpdate:
                 capture_output=True, text=True, timeout=10).stdout
         except (OSError, subprocess.SubprocessError):
             return ''
+        pre = 'checkout: moving from '
+        seen: List[str] = []       # newest first; a tag or a commit id
         for line in out.splitlines():
-            line = line.strip()
-            pre = 'checkout: moving from '
-            if not line.startswith(pre) or ' to ' not in line:
-                continue
-            a, _, b = line[len(pre):].partition(' to ')
-            if b == current and a != current and parse_version(a):
-                return a
-        return ''
+            if line.strip().startswith(pre):
+                a, _, b = line.strip()[len(pre):].partition(' to ')
+                seen += [b, a]
+        return rollback_version(seen, current)
 
     def _normalize(self, st: Dict[str, Any], current: str
                    ) -> Tuple[Dict[str, Any], str]:
@@ -244,6 +281,10 @@ class UnimoUpdate:
             pf = current            # state of an older runner: trust it
         if pf != current:
             prev = self._reflog_prev(current)
+        elif prev:
+            # never an old test version: the last stable one instead
+            prev = (rollback_version([prev], current)
+                    or self._reflog_prev(current))
         return st, prev
 
     def _fix_stale(self, st: Dict[str, Any]) -> Dict[str, Any]:
@@ -311,9 +352,11 @@ class UnimoUpdate:
             raise self.server.error(
                 'Aktualizácia odmietnutá: %s || Update refused: %s'
                 % (sk, en or sk), 409)
+        # (the runner reads the version of a rollback from here)
         self._write_state(state='running', kind=kind, tag=tag, percent=0,
                           phase='start', message='', started=time.time(),
-                          pid=0, prev=st.get('prev', ''))
+                          pid=0, prev=tag if kind == 'rollback'
+                          else st.get('prev', ''))
         try:
             self._launch(args)
         except Exception as e:
@@ -341,8 +384,7 @@ class UnimoUpdate:
 
     async def _handle_rollback(self, web_request: WebRequest
                                ) -> Dict[str, Any]:
-        st = self._read_state()
-        prev = st.get('prev', '')
+        prev = self._normalize(self._read_state(), self.current_version())[1]
         if parse_version(prev) is None:
             raise self.server.error(
                 'Nie je známa predošlá verzia || No previous version known',

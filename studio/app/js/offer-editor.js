@@ -7,6 +7,7 @@
 // Covers the page below the header, E-STOP stays visible. Typing changes
 // the offer at once and only the computed texts are drawn again, so a
 // field never loses the cursor. A sent offer opens as a preview only.
+import { icon } from './icons.js';
 import { t } from './i18n.js';
 import * as settings from './settings.js';
 import { fill, hidden, hideButton, fileLinks } from './offer-store.js';
@@ -385,7 +386,7 @@ export class OfferEditor {
       + '<div class="of-sum"><b data-out="sum-' + n + '"></b><small '
       + 'data-out="m-' + n + '"></small></div><button class="b-dim of-x" '
       + 'data-oa="rm" data-i="' + n + '" aria-label="' + e(t('of_rm'))
-      + '">✕</button></div>';
+      + '">' + icon('close') + '</button></div>';
   }
 
   // Only the computed texts

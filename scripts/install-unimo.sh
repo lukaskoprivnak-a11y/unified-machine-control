@@ -516,27 +516,16 @@ EOF
 else
     echo "  moonraker.conf exists, existing sections left unchanged"
 fi
-# Updates of Studio through the API server (update manager, web type).
-# Only Studio is listed; the core and the API server are updated with
-# scripts/get-unimo.sh. Appended once (also to an older moonraker.conf).
+# Unimo (core, API server and Studio) is updated as one by the component
+# unimo_update. Until v0.5.0 this file also had an entry of the update
+# manager that replaced only the files of Studio: it is taken out, or the
+# parts could end up with different versions. A backup is made first.
 STUDIO="${HOME}/${NAME}-studio"
 if [ "${DRY}" = y ]; then
-    echo "  [dry-run] [update_manager ${NAME}-studio] -> moonraker.conf"
-elif ! grep -q '^\[update_manager' "${DATA}/config/moonraker.conf"; then
-    cat >> "${DATA}/config/moonraker.conf" <<EOF
-
-# Updates of the web interface (written by scripts/install-unimo.sh)
-[update_manager]
-enable_auto_refresh: False
-enable_system_updates: False
-
-[update_manager ${NAME}-studio]
-type: web
-channel: stable
-repo: lukaskoprivnak-a11y/unified-machine-control
-path: ${STUDIO}
-EOF
-    echo "  update_manager added to moonraker.conf"
+    echo "  [dry-run] [update_manager ${NAME}-studio] out of moonraker.conf"
+else
+    python3 "${REPO}/scripts/drop-studio-updater.py" \
+        "${DATA}/config/moonraker.conf" "${NAME}-studio"
 fi
 
 # --- 4. core service ------------------------------------------------------

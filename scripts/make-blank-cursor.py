@@ -10,8 +10,8 @@
 # the screen as long as a mouse is plugged in, also when only touch is
 # used. cage (wlroots) always loads the theme named "default", so the
 # theme made here is called "default" and sits in its own folder that
-# only cage gets in XCURSOR_PATH; the browser, started without that path,
-# draws its own pointer when the mouse moves.
+# only cage gets in XCURSOR_PATH. The browser gets it too when there is a
+# touch screen, else it draws its own pointer when the mouse moves.
 # Usage: make-blank-cursor.py <folder>/default
 import os
 import struct

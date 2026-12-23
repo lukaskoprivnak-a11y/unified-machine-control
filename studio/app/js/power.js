@@ -7,6 +7,7 @@
 // The server component studio_power does the work (torch off, motors
 // released, work log saved, then the root helper stops the system); this
 // module is the menu, the confirmation and the messages that follow.
+import { icon } from './icons.js';
 import { t, loc } from './i18n.js';
 
 // A restart that takes longer is a problem: say it, and let the usual
@@ -63,12 +64,13 @@ export class PowerMenu {
       + (note ? '<p class="' + (busy || !st.helper ? 'acc-warn' : 'muted')
         + '">' + c.esc(note) + '</p>' : '')
       + '<div class="col"><button data-a="shutdown" class="b-red"' + dis
-      + '>⏻ ' + c.esc(t('pw_shutdown')) + '</button>'
-      + '<button data-a="reboot"' + dis + '>⟳ ' + c.esc(t('pw_reboot'))
+      + '>' + icon('power') + ' ' + c.esc(t('pw_shutdown')) + '</button>'
+      + '<button data-a="reboot"' + dis + '>' + icon('restart') + ' ' + c.esc(t('pw_reboot'))
       + '</button><button data-a="">' + c.esc(t('cancel')) + '</button>'
       + '</div>');
     box.addEventListener('click', async (ev) => {
-      const a = ev.target.dataset ? ev.target.dataset.a : undefined;
+      const hit = ev.target.closest('[data-a]');
+      const a = hit ? hit.dataset.a : undefined;
       if (a === undefined && ev.target !== box) return;
       box.remove();
       if (a === 'shutdown' || a === 'reboot') await this.run(a);

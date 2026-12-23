@@ -468,6 +468,11 @@ button svg { flex-shrink: 0; }
 @media (max-width: 1100px) {
   .topbar .meta { display: none; }
 }
+/* icons of icons.js: as big as the text, in its colour */
+.ic { width: 1.25em; height: 1.25em; vertical-align: -.25em; flex: none;
+  pointer-events: none; }
+.topbar .role-chip .ic { width: 20px; height: 20px; }
+i[data-ic] { font-style: normal; pointer-events: none; }
 .power-btn { font-size: 18px; padding: 0 12px; }
 .power-modal .col { display: flex; flex-direction: column; gap: 10px; }
 .power-screen { z-index: 90; background: #000d; }
@@ -1008,6 +1013,8 @@ button svg { flex-shrink: 0; }
 .hist-flt input, .hist-flt select { min-width: 0; }
 
 /* Kiosk touch screen: no pointer until a real mouse moves */
+.toast-upd { pointer-events: auto; text-align: left; height: auto;
+  color: var(--text); touch-action: manipulation; }
 html.no-cursor, html.no-cursor * { cursor: none !important; }
 
 /* History: date buttons and calendar */

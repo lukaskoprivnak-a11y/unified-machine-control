@@ -1081,6 +1081,135 @@ test('update: the tap is answered at once, steps are Slovak', async () => {
   await u.close();
 });
 
+const openUpdates = async (u) => {
+  await u.tab('settings');
+  await u.press('#settings-menu [data-sec=updates]');
+};
+
+test('updates: a failed first question is asked again, no old list',
+  async () => {
+    const u = await open(PC, { admin: true });
+    await u.page.evaluate(() => { window.fake.noStatus = true;
+      window.fake.blink(); });
+    // like a kiosk that has just started
+    await u.page.evaluate(() => { window.studio.updates.unimo = null; });
+    await openUpdates(u);
+    await u.page.waitForFunction(() => /Zisťujem nainštalovanú/.test(
+      document.querySelector('.upd-card').textContent));
+    assert.doesNotMatch(await u.page.textContent('#settings-rows'),
+                        /unimo-studio/);
+    await u.page.evaluate(() => { window.fake.noStatus = false; });
+    await u.page.waitForSelector('[data-act=upd-uni-start]',
+                                 { timeout: 12000 });
+    assert.equal(await u.page.evaluate(() => window.fake.calls.some((c) =>
+      c[0].startsWith('machine.update'))), false);
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
+
+for (const started of [false, true]) {
+  test('update: the connection is lost during the start, it '
+    + (started ? 'runs' : 'did not start'), async () => {
+    const u = await open(PC, { admin: true });
+    await u.page.evaluate(() => { window.fake.slow = {
+      'server.files.zip': 60000 }; });
+    await openUpdates(u);
+    await u.press('[data-act=upd-uni-start]');
+    await u.press('.modal-back [data-a="1"]');
+    await u.page.waitForTimeout(200);
+    await u.page.evaluate((on) => {
+      window.fake.blink();
+      if (on) {
+        window.fake.run = { state: 'running', kind: 'update', tag: 'v0.5.0',
+          percent: 40, phase: 'Služba jadra || Core service', started: 7 };
+      }
+    }, started);
+    if (started) {
+      await u.page.waitForFunction(() => /40 % *Služba jadra/.test(
+        (document.querySelector('.upd-pct') || {}).textContent));
+      // the other pages say it too, and no program can be started
+      await u.tab('run');
+      await u.page.waitForFunction(() => /Aktualizácia beží: 40 %/.test(
+        (document.getElementById('upd-note') || {}).textContent));
+      await u.page.evaluate(() => { window.fake.run = { state: 'failed',
+        kind: 'update', tag: 'v0.5.0', started: 7,
+        message: 'málo miesta || no space' }; });
+      await u.page.waitForFunction(() => /málo miesta/.test(
+        document.getElementById('notes').textContent));
+      await openUpdates(u);
+      assert.match(await u.page.textContent('.upd-card'), /málo miesta/);
+    } else {
+      await u.page.waitForFunction(() => /nespustila a nič sa nezmenilo/.test(
+        document.getElementById('settings-rows').textContent));
+      await u.page.waitForSelector('[data-act=upd-uni-start]');
+    }
+    assert.doesNotMatch(await u.page.textContent('body'), /server lost/);
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
+}
+
+test('parts of different versions: warning and no START', async () => {
+  const u = await open(PC, { admin: true, job: true });
+  await u.page.evaluate(() => { window.fake.link = 'v0.5.0';
+    window.fake.run = null; window.fake.core = 'v0.4.0-0-g386b31788'; window.fake.blink(); });
+  await u.page.waitForFunction(() => window.studio.updates.mismatch());
+  await status(u, { print_stats: { state: 'standby', filename: 'a.gcode' },
+    cnc_motion: { state: 'idle' } });
+  await u.press('#btn-start');
+  await u.page.waitForSelector('.toast-err');
+  assert.match(await u.page.textContent('.toast-err'),
+    /ŠTART je zablokovaný.*Core v0\.4\.0, Link v0\.5\.0/);
+  assert.equal(await u.page.evaluate(() => window.fake.calls.some((c) =>
+    c[0] === 'printer.print.start')), false);
+  await openUpdates(u);
+  assert.match(await u.page.textContent('#upd-diff'), /rôzne verzie/);
+  if (process.env.SHOTS) {
+    await u.page.screenshot({ path: process.env.SHOTS + '/ver-diff.png' });
+  }
+  assert.equal(await u.page.getAttribute('[data-act=upd-uni-start]',
+                                         'data-tag'), 'v0.5.0');
+  assert.deepEqual(u.errors, []);
+  await u.close();
+});
+
+for (const s of [SCREENS[4], SCREENS[5]]) {
+  test('icons are drawn and the pointer follows the kind of screen ('
+    + s.name + ')', async () => {
+    const u = await open(s, {});
+    const shot = async (n) => { if (process.env.SHOTS) {
+      await u.page.screenshot({ path: process.env.SHOTS + '/icons-' + n + '-'
+        + s.name.replace(/\W/g, '') + '.png' }); } };
+    const sizes = () => u.page.evaluate(() => ['hdr-role', 'hdr-power']
+      .map((id) => {
+        const r = document.querySelector('#' + id + ' svg.ic')
+          .getBoundingClientRect();
+        return r.width > 12 && r.height > 12;
+      }));
+    assert.deepEqual(await sizes(), [true, true]);
+    await shot('login');
+    await u.press('#hdr-role');
+    await enter(u, '1234');
+    await u.page.waitForFunction(() => window.studio.access.loggedIn());
+    assert.deepEqual(await sizes(), [true, true]);
+    // a touch screen that also acts as a mouse must not show the pointer
+    for (let i = 0; i < 8; i++) {
+      await u.page.mouse.move(200 + i * 40, 300);
+      await u.page.waitForTimeout(20);
+    }
+    if (!s.touch) await u.page.waitForTimeout(4200);
+    await u.page.mouse.move(300, 500);
+    await u.page.mouse.move(600, 700, { steps: 4 });
+    assert.equal(await u.page.evaluate(() => document.documentElement
+      .classList.contains('no-cursor')), s.touch);
+    await u.press('#hdr-power');
+    await u.page.waitForSelector('.power-modal svg.ic');
+    await shot('power');
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
+}
+
 test('the header and the remaining time are the same estimate', async () => {
   const u = await open(PC, { admin: true, job: true });
   const TEXT = 'G21 G90\nG0 X100 Y0\nM3\nG1 X400 F1200\nM5\nG0 X0 Y200\nM30\n';

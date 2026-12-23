@@ -39,10 +39,12 @@
 #                       of its three input nodes only one reports touch)
 #   --gpu               let chromium use the GPU (default: software
 #                       rendering, which is reliable on a Pi 4 with 1 GB)
-#   --no-hide-cursor    keep the compositor pointer (by default it is made
-#                       invisible: cage draws it in the middle of the screen
-#                       as long as a mouse is plugged in; the browser draws
-#                       its own pointer when the mouse moves)
+#   --no-hide-cursor    keep the pointer, also with a touch screen (by
+#                       default the one of the compositor is invisible: cage
+#                       draws it in the middle of the screen as long as a
+#                       mouse is plugged in. The browser draws its own when
+#                       a mouse moves, but never with a touch screen: some
+#                       touch screens announce themselves as a mouse too)
 #   --url <url>         page to open (default http://localhost/?kiosk=1)
 #   --wrapper-only      only rewrite the start wrapper (browser options) of an
 #                       installed kiosk; no root, address and GPU option are
@@ -128,11 +130,21 @@ if [ "${WRAPONLY}" = y ]; then
     # Update of the start wrapper only (user file, no root): keep the
     # address and the GPU option of the installed one
     [ -f "${BIN}" ] || { echo "No kiosk wrapper ${BIN}: nothing to update"; exit 0; }
-    OLDURL=$(sed -n 's/^URL=//p' "${BIN}" | head -n1)
+    OLDURL=$(sed -n 's/^URL=//p' "${BIN}" | head -n1 | tr -d "'")
     [ -n "${OLDURL}" ] && URL="${OLDURL}"
     grep -q -- '--disable-gpu' "${BIN}" || GPU=y
     WRITE_WRAPPER_ONLY=y
 fi
+if [ "${HIDECUR}" = n ]; then
+    # Studio leaves the pointer alone too
+    case "${URL}" in
+        *cursor=1*) ;;
+        *\?*) URL="${URL}&cursor=1";;
+        *) URL="${URL}?cursor=1";;
+    esac
+fi
+# (an update keeps the address and with it this choice)
+case "${URL}" in *cursor=1*) HIDECUR=n;; esac
 case "${HDMI}" in HDMI-A-[12]|DSI-1|VGA-1|DP-1) ;;
     *) echo "--hdmi: expected HDMI-A-1 or HDMI-A-2"; exit 2;; esac
 if [ -n "${MODE}" ] && ! printf '%s' "${MODE}" \
@@ -202,15 +214,26 @@ else
 # Studio in kiosk mode (written by scripts/install-kiosk.sh)
 # Wait for the web server, then open Studio full screen. A one line file
 # ~/.config/${NAME}/kiosk-url replaces the address (e.g. touch-test.html)
-URL=${URL}
+URL='${URL}'
 [ -s "\${HOME}/.config/${NAME}/kiosk-url" ] && \\
     URL=\$(head -n1 "\${HOME}/.config/${NAME}/kiosk-url")
 i=0
 while [ \$i -lt 90 ] && ! curl -fs -o /dev/null "\$URL"; do
     i=\$((i + 1)); sleep 1
 done
-# cage got the invisible pointer theme; the browser draws its own
+# cage got the invisible pointer theme. The browser draws its own when a
+# mouse moves; with a touch screen it gets the invisible one as well
 unset XCURSOR_PATH XCURSOR_THEME
+case "\$URL" in
+    *cursor=1*) ;;
+    *) for d in \${KIOSK_INPUT:-/dev/input}/event*; do
+           if udevadm info -q property -n "\$d" 2> /dev/null \\
+                   | grep -q '^ID_INPUT_TOUCHSCREEN=1'; then
+               export XCURSOR_PATH="${CURDIR}" XCURSOR_THEME=default
+               break
+           fi
+       done;;
+esac
 # 1 GB of RAM: one renderer, small cache
 exec chromium ${GPUFLAG} --ozone-platform=wayland --kiosk --noerrdialogs \\
     --disable-infobars --no-first-run --disable-session-crashed-bubble \\
@@ -226,13 +249,15 @@ exec chromium ${GPUFLAG} --ozone-platform=wayland --kiosk --noerrdialogs \\
 EOF
     chmod +x "${BIN}"
 fi
+if [ "${HIDECUR}" = y ]; then
+    run python3 "${HERE}/make-blank-cursor.py" "${CURDIR}/default"
+fi
 if [ "${WRAPONLY}" = y ]; then
     echo "  wrapper updated: ${BIN} (applies at the next start of the kiosk)"
     exit 0
 fi
 CURENV=""
 if [ "${HIDECUR}" = y ]; then
-    run python3 "$(dirname "$0")/make-blank-cursor.py" "${CURDIR}/default"
     CURENV="Environment=XCURSOR_PATH=${CURDIR}:/usr/share/icons"
 fi
 write_root "${UNIT}" <<EOF

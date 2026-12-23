@@ -37,7 +37,8 @@ TAG="${1:-}"; MODE=update
 CUR=$(cat "$DATA/installed-tag" 2> /dev/null || true)
 if [ "$TAG" = "--rollback" ]; then
     MODE=rollback
-    TAG=$(cat "$DATA/previous-tag" 2> /dev/null || true)
+    # chosen by the server (never a test version)
+    TAG=$(python3 -c "import json;print(json.load(open('$STATE/state.json')).get('prev',''))" 2> /dev/null)
     [ -n "$TAG" ] || fail "no previous version known"
 fi
 st "state=running" "kind=$MODE" "tag=$TAG" "pid=$$" "message="
@@ -46,11 +47,14 @@ BK="$DATA/update-backups/$(date +%Y%m%d-%H%M%S)-${CUR:-unknown}"
 mkdir -p "$BK" && tar -C "$DATA" -czf "$BK/config.tgz" config \
     || fail "backup of the configuration failed"
 echo "$CUR" > "$BK/tag.txt"
-[ "$MODE" = update ] && st "prev=$CUR"
+case "$MODE$CUR" in
+    update*-*) st "prev_for=";;
+    rollback*) ;;
+    *) st "prev=$CUR";;
+esac
 
 N=0
-if [ "$MODE" = rollback ]; then ARG=rollback; else ARG="$TAG"; fi
-"$DEV/scripts/update-vm-studio.sh" "$ARG" 2>&1 | while IFS= read -r line; do
+"$DEV/scripts/update-vm-studio.sh" "$TAG" 2>&1 | while IFS= read -r line; do
     echo "$line"
     case "$line" in
         "### "*) N=$((N + 1)); P=$((10 + N * 10)); [ "$P" -gt 95 ] && P=95

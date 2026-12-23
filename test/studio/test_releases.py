@@ -48,5 +48,31 @@ class ReleaseTest(unittest.TestCase):
                                                   False), [])
 
 
+    def test_release_of_a_version_text(self):
+        r = releases.release_tag
+        self.assertEqual(r('v0.5.0'), 'v0.5.0')
+        self.assertEqual(r('v0.5.0-0-g386b31788'), 'v0.5.0')
+        self.assertEqual(r('v0.6.0-rc.10-3-g386b317-dirty'), 'v0.6.0-rc.10')
+        self.assertEqual(r('v0.5.0-dirty'), 'v0.5.0')
+        for t in ('', '?', '386b317', 'fluidnc-bridge 0.1', None):
+            self.assertEqual(r(t), '')
+
+    def test_parts_of_different_releases(self):
+        d = releases.versions_differ
+        self.assertFalse(d('v0.5.0-0-g386b31788', 'v0.5.0', 'v0.5.0'))
+        self.assertTrue(d('v0.4.0-0-g386b31788', 'v0.5.0', 'v0.5.0'))
+        self.assertTrue(d('v0.6.0-rc.1', 'v0.6.0'))
+        # a part without a release says nothing
+        self.assertFalse(d('fluidnc-bridge 0.1', 'v0.5.0', ''))
+
+    def test_way_back_is_never_a_test_version(self):
+        r = releases.rollback_version
+        self.assertEqual(r(['v0.2.5-rc'], 'v0.5.0'), '')
+        self.assertEqual(r(['v0.6.0-rc.1', '1a2b', 'v0.5.0', 'v0.4.0'],
+                           'v0.6.0-rc.2'), 'v0.5.0')
+        self.assertEqual(r(['v0.5.0', 'v0.6.0', 'v0.4.0'],
+                           'v0.5.0-0-g386b317'), 'v0.4.0')
+
+
 if __name__ == '__main__':
     unittest.main()

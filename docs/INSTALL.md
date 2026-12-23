@@ -201,11 +201,31 @@ sudo reboot
 `--mode` zapíše pevné rozlíšenie do `cmdline.txt` (`video=HDMI-A-1:…D`,
 zapne konektor aj bez monitora). Ak je monitor v druhom micro HDMI porte (ďalej od USB-C), pridaj `--hdmi HDMI-A-2`; druhý port sa vypne, inak by cage rozťahoval stránku cez dva výstupy a videl by si len polovicu.
 Ak je dotyk otočený, použi `--touch-rotate 90` (alebo 180, 270).
-Kurzor: cage kreslí šípku do stredu, kým je zapojená myš. Kiosk preto používa
-neviditeľnú tému kurzora; šípka sa zobrazí, až keď pohneš myšou
-(`--no-hide-cursor` to vypne).
-Odstránenie: `./scripts/install-kiosk.sh --remove`. Záznam:
-`journalctl -u unimo-kiosk -b`.
+Kurzor: s dotykovou obrazovkou sa nezobrazí nikdy, lebo niektoré dotykové
+obrazovky sa hlásia aj ako myš. Bez dotyku sa ukáže, až keď pohneš myšou.
+`--no-hide-cursor` ho nechá zobrazený vždy.
+
+**Vypnúť kiosk aj grafiku natrvalo** (aktualizácie zo Studia ich nezapnú):
+
+```
+cd ~/unified-machine-control
+./scripts/install-kiosk.sh --remove
+./scripts/install-plymouth.sh --remove
+sudo systemctl set-default multi-user.target
+sudo reboot
+```
+
+Samotné `systemctl disable` nestačí, aktualizácia kiosk reštartuje. Pri ručnom
+`install-unimo.sh` pridaj `--no-kiosk`. **Vrátiť späť:**
+
+```
+cd ~/unified-machine-control
+./scripts/install-kiosk.sh --mode 1280x1024 $(cat ~/.config/unimo/kiosk-args 2>/dev/null)
+./scripts/install-plymouth.sh
+sudo reboot
+```
+
+Záznam: `journalctl -u unimo-kiosk -b`.
 
 ### Rýchlejší štart malého Pi
 
@@ -439,8 +459,31 @@ sudo reboot
 
 `--mode` writes a fixed resolution into `cmdline.txt`
 (`video=HDMI-A-1:…D`, turns the connector on even without a monitor). If the monitor is in the second micro HDMI port (farther from USB-C), add `--hdmi HDMI-A-2`; the other port is switched off, otherwise cage stretches the page over two outputs and you only see half of it. If the touch is rotated, use
-`--touch-rotate 90` (or 180, 270). Remove with
-`./scripts/install-kiosk.sh --remove`. Log: `journalctl -u unimo-kiosk -b`.
+`--touch-rotate 90` (or 180, 270).
+Pointer: never shown with a touch screen (some touch screens announce
+themselves as a mouse too); without one it shows when you move a mouse.
+`--no-hide-cursor` keeps it always. Log: `journalctl -u unimo-kiosk -b`.
+
+**Switch the kiosk and the graphics off for good** (updates from Studio do
+not bring them back):
+
+```
+cd ~/unified-machine-control
+./scripts/install-kiosk.sh --remove
+./scripts/install-plymouth.sh --remove
+sudo systemctl set-default multi-user.target
+sudo reboot
+```
+
+`systemctl disable` alone is not enough, an update restarts the kiosk. With
+a manual `install-unimo.sh` add `--no-kiosk`. **Bring them back:**
+
+```
+cd ~/unified-machine-control
+./scripts/install-kiosk.sh --mode 1280x1024 $(cat ~/.config/unimo/kiosk-args 2>/dev/null)
+./scripts/install-plymouth.sh
+sudo reboot
+```
 
 ### Faster start of a small Pi
 

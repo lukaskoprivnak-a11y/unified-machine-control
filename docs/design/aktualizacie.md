@@ -21,16 +21,16 @@ Rozhodnutie (2026-12-20, LuKo): aktualizácie sa robia iba cez Unimo Studio
   `machine.cfg` so zálohou a `UNDO.sh`), kontrola, že jadro je `ready`.
 - „Vrátiť na predošlú verziu“: `UNDO.sh` poslednej migrácie, checkout
   predošlého tagu, inštalátor.
-- Kiosk: nastavenia monitora sa pri aktualizácii nemenia. Ak sa zmení
-  `scripts/install-kiosk.sh` a sú uložené voľby prvej inštalácie
-  (`~/.config/unimo/kiosk-args`), spustí sa znova s nimi; inak sa v
-  výsledku zobrazí upozornenie.
+- Kiosk: nastavenia monitora sa pri aktualizácii nemenia. Nainštalovanému
+  kiosku sa prepíše iba obalový skript a kiosk sa reštartuje; kiosk
+  odstránený cez `install-kiosk.sh --remove` aktualizácia nevráti.
 - Firmvér dosky sa z aktualizácie nikdy nenahráva.
 
 ## Alternatívy
 
 - `update_manager` Moonrakeru: aktualizuje iba súbory Studia (zip), nie
-  jadro ani konfig, preto na celé Unimo nestačí.
+  jadro ani konfig, preto na celé Unimo nestačí. Od v0.6.0 sa už
+  nepoužíva a jeho položka sa z `moonraker.conf` odstráni.
 - Spúšťať inštalátor bez zálohy a rollbacku: zamietnuté.
 
 ## Obmedzenia
@@ -82,3 +82,39 @@ Test: `test/update/update_nosudo_test.sh` (sandbox, sudo ako shim, ktorý pýta 
   `slovensky || English`; Studio zobrazí len jazyk rozhrania (`loc()` v
   `i18n.js`). Hlásenia bez značky ` || ` sa zobrazia tak, ako sú.
 - Úvodná obrazovka štartu: `docs/design/uvodna-obrazovka.md`.
+
+## Jedna cesta aktualizácie a rovnaké verzie (v0.6.0-rc.2)
+
+**Problém zo skutočného Raspberry.** Kiosk ukázal riadok „unimo-studio“
+starého `update_manager` namiesto karty Unimo. Studio sa na stav aktualizácie
+pýtalo iba raz; keď prvý dotaz zlyhal (výpadok spojenia), natrvalo zobrazilo
+starý zoznam. Ten vymení iba súbory webu, takže Studio a Core môžu mať rôzne
+verzie, a na návrat ponúkal starú testovaciu verziu.
+
+**Riešenie.**
+
+- Starý zoznam v Studiu nie je. Karta Unimo je vždy; kým sa stav nepodarí
+  zistiť, píše to a pýta sa znova každých 5 s.
+- `scripts/drop-studio-updater.py` (volá ho inštalátor aj pri aktualizácii)
+  odstráni z `moonraker.conf` iba sekciu `[update_manager unimo-studio]`.
+  Pôvodný súbor zostane raz ako `moonraker.conf.bak-updater`.
+- **Rôzne verzie.** Studio porovná svoju verziu, verziu bežiaceho jadra a
+  verziu, s ktorou bežiaci Link naštartoval (`loaded`). Pri rozdiele upozorní,
+  zablokuje ŠTART a ponúkne zjednotenie. Server ŠTART odmietne aj sám
+  (`start_problem()`, volá ho `studio_access` pri štarte programu). Časť, ktorá
+  nepomenuje vydanie (vývojová kópia, most FluidNC), sa nepočíta.
+- ŠTART je odmietnutý aj počas aktualizácie: služby by sa pod programom
+  reštartovali.
+- **Návrat** ponúka iba stabilnú verziu staršiu ako nainštalovaná
+  (`rollback_version()`), nikdy `-rc`.
+- **Výpadok spojenia.** Po každom pripojení sa Studio spýta na stav
+  (`quick`, server pri tom nečaká na GitHub). Bežiacu aktualizáciu ukáže na
+  každej stránke, výsledok oznámi raz. Ak sa spojenie stratilo počas štartu a
+  server o novom behu nevie, povie, že sa nič nezmenilo.
+- Beh, ktorý sa po štarte dve minúty neozve, sa považuje za zlyhaný.
+
+**Riziko.** Ak by jedna z častí hlásila nesprávnu verziu, ŠTART zostane
+zablokovaný; pomôže „Zjednotiť na …“, ktoré inštaláciu zopakuje.
+
+Testy: `test/studio/test_unimo_update.py`, `test_releases.py`, prehliadačové
+testy v `test/studio/browser/keypad_test.mjs`.

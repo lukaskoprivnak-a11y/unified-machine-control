@@ -5,7 +5,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compareVersions, isNewer } from '../../studio/app/js/updates.js';
+import { compareVersions, releaseTag, versionsDiffer } from '../../studio/app/js/updates.js';
 
 test('release candidates and releases are ordered', () => {
   assert.ok(compareVersions('v0.1.2-rc', 'v0.1.0-rc') > 0);
@@ -15,13 +15,16 @@ test('release candidates and releases are ordered', () => {
   assert.equal(compareVersions('v0.11.0-11-g73e8d79', 'v0.1.0'), null);
 });
 
-test('an older cached remote version is not an update', () => {
-  assert.equal(isNewer('v0.1.0-rc', 'v0.1.2-rc'), false);
-  assert.equal(isNewer('v0.1.3-rc', 'v0.1.2-rc'), true);
-  assert.equal(isNewer('?', 'v0.1.2-rc'), false);
-  assert.equal(isNewer('v0.1.2-rc', 'v0.1.2-rc'), false);
-  // Not release versions (git): any difference is offered
-  assert.equal(isNewer('v0.11.0-12', 'v0.11.0-11'), true);
+test('parts of different releases are named, unknown ones do not count', () => {
+  assert.equal(releaseTag('v0.5.0-0-g386b31788'), 'v0.5.0');
+  assert.equal(releaseTag('v0.6.0-rc.10-3-g386b317-dirty'), 'v0.6.0-rc.10');
+  assert.equal(releaseTag('fluidnc-bridge 0.1'), '');
+  assert.equal(versionsDiffer({ Studio: 'v0.5.0', Link: 'v0.5.0',
+    Core: 'v0.5.0-0-g386b31788' }), '');
+  assert.equal(versionsDiffer({ Studio: 'v0.5.0', Link: 'v0.4.0',
+    Core: 'v0.4.0-0-g386b31788' }), 'Studio v0.5.0, Link v0.4.0, Core v0.4.0');
+  assert.equal(versionsDiffer({ Studio: '', Core: 'test', Link: 'v0.5.0' }),
+               '');
 });
 
 test('candidate numbers are compared as numbers', () => {

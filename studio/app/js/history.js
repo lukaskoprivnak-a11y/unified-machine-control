@@ -10,6 +10,7 @@
 // Summaries, Consumables, Offers, Customers, Settings. askStart() is the optional question for
 // the job number before a program starts. Formatting helpers are pure
 // (test/studio/history_test.mjs).
+import { icon } from './icons.js';
 import { t } from './i18n.js';
 import { programName } from './resume.js';
 import * as settings from './settings.js';
@@ -437,12 +438,12 @@ export class History {
     const warn = this.status && this.status.warn;
     const tabs = SUBS.map((s) => '<button data-h="sub" data-sub="' + s + '"'
       + (s === this.sub ? ' class="sel"' : '') + '>' + e(t('hist_s_' + s))
-      + (s === 'cons' && warn ? ' ⚠' : '') + '</button>').join('');
+      + (s === 'cons' && warn ? ' ' + icon('warn') : '') + '</button>').join('');
     let body = '';
     if (this.err) body = '<p class="cam-err">' + e(this.err) + '</p>';
     else body = this['r_' + this.sub]();
-    const banner = warn ? '<p class="hist-warn" role="status">⚠ '
-      + e(t('hist_warn')) + '</p>' : '';
+    const banner = warn ? '<p class="hist-warn" role="status">'
+      + icon('warn') + ' ' + e(t('hist_warn')) + '</p>' : '';
     const active = document.activeElement;
     const keep = keepFocus && active && active.dataset
       && active.dataset.hk === 'q' ? active.selectionStart : null;

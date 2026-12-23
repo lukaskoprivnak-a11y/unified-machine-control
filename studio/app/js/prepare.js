@@ -8,6 +8,7 @@
 // Remnants. Every sub tab has a Back button (the first one goes back to the Run tab). The
 // program is only saved; it is never started from here. Geometry work
 // is in cam-*.js (no DOM, unit tested).
+import { icon } from './icons.js';
 import { t } from './i18n.js';
 import { parseDxf, buildParts } from './cam-dxf.js';
 import { nest, layoutStats, moved, collisions, ROTATIONS } from './cam-nest.js';
@@ -946,14 +947,14 @@ export class Prepare {
     }
     const L = r && this.layout;
     const p = L && L.r.placed[this.pick];
-    const btn = (act, label, on, extra) => '<button class="b-dim" data-cam="'
-      + act + '"' + (extra || '') + (on ? '' : ' disabled') + '>' + e(label)
-      + '</button>';
+    const btn = (act, label, on, extra, ic) => '<button class="b-dim" data-cam="'
+      + act + '"' + (extra || '') + (on ? '' : ' disabled') + '>'
+      + (ic ? icon(ic) + ' ' : '') + e(label) + '</button>';
     const tools = L ? '<div class="seg cam-lay">'
-      + btn('lay-turn', '⟲ 90°', p, ' data-deg="90"')
-      + btn('lay-turn', '⟳ 90°', p, ' data-deg="-90"')
-      + btn('lay-turn', '⟲ 15°', p, ' data-deg="15"')
-      + btn('lay-turn', '⟳ 15°', p, ' data-deg="-15"')
+      + btn('lay-turn', '90°', p, ' data-deg="90"', 'turnLeft')
+      + btn('lay-turn', '90°', p, ' data-deg="-90"', 'restart')
+      + btn('lay-turn', '15°', p, ' data-deg="15"', 'turnLeft')
+      + btn('lay-turn', '15°', p, ' data-deg="-15"', 'restart')
       + btn('lay-undo', t('cam_lay_undo'), L.undo.length)
       + btn('lay-reset', t('cam_lay_reset'), L.undo.length)
       + btn('lay-whole', t(this.whole ? 'cam_lay_zoom' : 'cam_lay_whole'), 1)

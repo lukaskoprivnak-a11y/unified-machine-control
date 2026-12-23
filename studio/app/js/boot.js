@@ -9,6 +9,7 @@
 // loaded. When the board does not answer within TIMEOUT_MS the screen
 // says so (icon + text) and offers a retry and "continue without a
 // board", so the interface never stays behind a splash screen.
+import { icon } from './icons.js';
 import { t } from './i18n.js';
 
 const TIMEOUT_MS = 30000;
@@ -75,9 +76,9 @@ export class Boot {
       + 'aria-valuemax="100" aria-valuenow="' + done * 25 + '"><i style="'
       + 'width:' + (done * 25 + 5) + '%"></i></div><div class="boot-steps">'
       + steps.map(([c, n]) => '<div class="' + c + '"><i>'
-        + (c === 'done' ? '✓' : c === 'now' ? '…' : '') + '</i>' + esc(n)
+        + (c === 'done' ? icon('check') : c === 'now' ? '…' : '') + '</i>' + esc(n)
         + '</div>').join('') + '</div>'
-      + (failed ? '<div class="su-msg err" role="alert"><b>▲</b><span>'
+      + (failed ? '<div class="su-msg err" role="alert"><b>' + icon('warn') + '</b><span>'
         + esc(t('su_boot_fail')) + '</span></div><div class="row">'
         + '<button data-boot="retry">' + esc(t('su_boot_retry'))
         + '</button><button data-boot="skip">' + esc(t('su_boot_skip'))

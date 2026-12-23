@@ -20,6 +20,7 @@ import { Materials } from './materials.js';
 import { Prepare } from './prepare.js';
 import { History } from './history.js';
 import { isEdgeStartProgram } from './speed-test.js';
+import { icon, fillIcons } from './icons.js';
 import { Updates } from './updates.js';
 import { ConfigEditor } from './config.js';
 import { SheetMap } from './sheetmap.js';
@@ -582,8 +583,8 @@ function guardTaps() {
 function roleChipHtml() {
   if (access.installed && !access.setupMode()) {
     const long = (s) => '<span class="rc-long"> ' + esc(s) + '</span>';
-    if (!access.loggedIn()) return '🔒' + long(t('login'));
-    return '👤' + long((access.user() ? access.user() + ' · ' : '')
+    if (!access.loggedIn()) return icon('lock') + long(t('login'));
+    return icon('user') + long((access.user() ? access.user() + ' · ' : '')
       + t('role_' + access.role()) + ' · ' + t('logout'));
   }
   return esc(roleChipText());
@@ -592,7 +593,7 @@ function roleChipHtml() {
 function roleChipText() {
   if (!access.installed) return t('role_admin') + ' · ' + t('acc_open');
   if (access.setupMode()) return t('role_admin') + ' · ' + t('acc_setup');
-  if (!access.loggedIn()) return '🔒 ' + t('login');
+  if (!access.loggedIn()) return t('login');
   const who = access.user() ? access.user() + ' · ' : '';
   return who + t('role_' + access.role()) + ' · ' + t('logout');
 }
@@ -1871,7 +1872,9 @@ function renderAbout() {
     + '<p class="about-based muted">' + esc(t('about_based_line')) + '</p>'
     + '<p>' + esc(t('about_text')) + '</p>'
     + '<p id="about-version"><b>' + esc(t('about_version')) + ':</b> Studio '
-    + esc(ui.release || '–') + (core ? ' · Core ' + esc(core) : '') + '</p>'
+    + esc(ui.release || '–') + (core ? ' · Core ' + esc(core) : '')
+    + (updates.parts().Link ? ' · Link ' + esc((updates.unimo || {}).loaded
+      || t('ver_old')) : '') + '</p>'
     + '<p><b>' + esc(t('about_license')) + ':</b> GNU General Public '
     + 'License v3 (' + link('https://www.gnu.org/licenses/gpl-3.0.html')
     + ')</p>'
@@ -1957,6 +1960,8 @@ function bind() {
   };
   async function startFile(file) {
     const prog = ui.progFile === file ? ui.prog : null;
+    const why = updates.startProblem();
+    if (why) { showError(why); return; }
     if (!await startCheck.start(prog ? prog.time.pierces : null)) return;
     if (!await edgeStartOk(file)) return;
     // work log: optional job number (cancel = do not start)
@@ -2168,12 +2173,18 @@ function bind() {
   };
   api.addEventListener('connection', (ev) => {
     if (!ev.detail) stopJog();
-    else access.connected();
+    else {
+      access.connected();
+      updates.connected();
+    }
     render();
     if (ui.tab === 'settings') renderSettings();
   });
   // While offline: the banner counts the seconds since the drop
-  setInterval(() => { if (!api.connected) renderAlarm('offline'); }, 1000);
+  setInterval(() => {
+    if (!api.connected) renderAlarm('offline');
+    updateNote();
+  }, 1000);
   // The server ended this panel's session (inactivity, user changed)
   api.addEventListener('access', (ev) => {
     const why = (ev.detail || {}).reason;
@@ -2247,7 +2258,7 @@ function showError(message) {
   const span = document.createElement('span');
   span.textContent = text;
   const b = document.createElement('button');
-  b.textContent = '✕';
+  b.innerHTML = icon('close');
   b.setAttribute('aria-label', t('close'));
   b.onclick = (ev) => {
     ev.stopPropagation();
@@ -2256,6 +2267,35 @@ function showError(message) {
   };
   el.append(span, b);
   $('notes').appendChild(el);
+}
+
+// An update runs: said on every page, a tap opens Updates. Parts of
+// different versions: a warning, when it is not just the moment of the
+// restart
+let diffSince = 0;
+let diffShown = '';
+function updateNote() {
+  if (!updates) return;
+  const there = ui.tab === 'settings' && ui.setSection === 'updates';
+  const text = there ? '' : updates.progress();
+  let el = $('upd-note');
+  if (!text) { if (el) el.remove(); } else {
+    if (!el) {
+      el = document.createElement('button');
+      el.id = 'upd-note';
+      el.className = 'toast toast-upd';
+      el.onclick = () => { ui.setSection = 'updates'; showTab('settings'); };
+      $('notes').appendChild(el);
+    }
+    if (el.textContent !== text) el.textContent = text;
+  }
+  const diff = api.connected && !updates.updating() ? updates.mismatch() : '';
+  if (!diff) { diffSince = 0; return; }
+  diffSince = diffSince || Date.now();
+  if (Date.now() - diffSince > 15000 && diffShown !== diff) {
+    diffShown = diff;
+    showError(updates.startProblem());
+  }
 }
 
 // Plain message: the newest one, goes away by itself; errors stay
@@ -2367,6 +2407,7 @@ function watchVersion() {
 
 settings.apply();
 applyTo(document);
+fillIcons(document);
 const ctx = { api, esc, setHtml, fmtTime, toUnits, fmtLen, positions, ready,
   jobRunning, selectFile, confirmBox, openKeypad, log, need,
   needLogin, error: (m) => showError(m),
@@ -2391,6 +2432,7 @@ updates = new Updates(Object.assign({}, ctx, {
   // board firmware: the step of the wizard that writes it (asks first)
   openFlash: () => wizard.open({ fresh: false, step: 12,
                                  standalone: true }),
+  release: () => ui.release || '', note: updateNote,
   rerender: () => { if (ui.tab === 'settings') renderSettings(); } }));
 sheetMap = new SheetMap(Object.assign({}, ctx, {
   can: (a) => access.can(a), program: () => ui.prog }));

@@ -12,6 +12,7 @@
 // administrator password is never saved, it goes to the API server once.
 // Nothing is written to the machine or the board without a click on the
 // button that says so and a confirmation.
+import { icon } from './icons.js';
 import { t } from './i18n.js';
 import * as W from './wizard-model.js';
 
@@ -532,7 +533,7 @@ export class SetupWizard {
         + '" aria-pressed="' + (this.ctx.lang() === l) + '">'
         + l.toUpperCase() + '</button>').join('') + '</div>'
       + (first ? '' : '<button data-act="close" aria-label="'
-        + this.ctx.esc(t('su_close')) + '">✕</button>')
+        + this.ctx.esc(t('su_close')) + '">' + icon('close') + '</button>')
       + '<button class="estop">' + t('estop') + '</button>'
       + '</div>'
       + '<div class="su-body"><div class="su-form' + (DENSE.includes(s.step)
@@ -555,7 +556,7 @@ export class SetupWizard {
   }
 
   msg(kind, text) {
-    const ic = { err: '▲', warn: '●', ok: '✓' }[kind];
+    const ic = icon({ err: 'warn', warn: 'dot', ok: 'check' }[kind]);
     return '<div class="su-msg ' + kind + '" role="' + (kind === 'err'
       ? 'alert' : 'status') + '"><b aria-hidden="true">' + ic + '</b><span>'
       + this.ctx.esc(text) + '</span></div>';
@@ -966,7 +967,8 @@ export class SetupWizard {
         + t('su_edit') + '</button></div>').join('') + '</div>';
     if (errs.length) {
       form += '<h3>' + t('su10_probs') + '</h3><div class="su-probs">'
-        + errs.map((p) => '<div class="su-msg err" role="alert"><b>▲</b>'
+        + errs.map((p) => '<div class="su-msg err" role="alert"><b>'
+          + icon('warn') + '</b>'
           + '<span>' + this.esc(sub(t(p.key), p.args)) + '</span>'
           + (p.step ? '<button data-act="goto" data-arg="' + p.step + '">'
             + t('su10_goto') + ' ' + p.step + '</button>' : '')
@@ -1055,7 +1057,7 @@ export class SetupWizard {
     }
     let form = '<div class="fw-steps">' + steps.map(([n, c, note], k) =>
       '<div class="fw-step ' + c + '"><span class="dot">' + (c === 'done'
-        ? '✓' : k + 1) + '</span><span class="grow">' + n + '</span>'
+        ? icon('check') : k + 1) + '</span><span class="grow">' + n + '</span>'
       + (note ? '<small>' + this.esc(note) + '</small>' : '') + '</div>')
       .join('') + '</div>';
     const active = ['building', 'flashing'].includes(fw.state);
@@ -1175,7 +1177,7 @@ export class SetupWizard {
       + L(10, 15, 'Raspberry Pi 4') + L(224, 15, 'Manta M8P v2 – TFT')
       + pin(52, 'pin 6 GND') + pin(88, 'pin 8 GPIO14 TX')
       + pin(124, 'pin 10 GPIO15 RX')
-      + tft(40, '+5V ✗', false) + tft(70, 'GND', true)
+      + tft(40, '+5V ×', false) + tft(70, 'GND', true)
       + tft(100, 'PA9 (TX)', true) + tft(130, 'PA10 (RX)', true)
       + tft(160, 'Reset', false)
       + '<path d="M123 52 L227 70" stroke="var(--accent)" stroke-width="2" '

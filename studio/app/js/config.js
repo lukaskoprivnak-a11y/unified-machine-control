@@ -10,6 +10,7 @@
 // catches syntax errors before the core sees them, and after "Save and
 // restart" the core's own verdict is shown with a one-click restore of
 // the backup.
+import { icon } from './icons.js';
 import { t } from './i18n.js';
 
 const BACKUP_DIR = 'unimo_cfg_backups';
@@ -405,8 +406,8 @@ export class ConfigEditor {
     let g = '';
     for (let i = 1; i <= n; i++) g += i + '\n';
     this.$('cfg-gutter').textContent = g;
-    this.$('cfg-dirty').textContent = text !== this.orig
-      ? '● ' + t('cfg_changed') : '';
+    this.$('cfg-dirty').innerHTML = text !== this.orig
+      ? icon('dot') + ' ' + t('cfg_changed') : '';
     this.renderProblems();
     this.syncScroll();
     if (announce) {

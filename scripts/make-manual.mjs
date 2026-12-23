@@ -203,7 +203,8 @@ blockquote { margin: 3mm 0; padding: 3mm 4mm; background: #fdf0d5;
 table { width: 100%; border-collapse: collapse; }
 tr { break-inside: avoid; } th, td { text-align: left; vertical-align: top;
   padding: 2mm; border-bottom: .2mm solid #ccc; }
-li { margin: 1mm 0; }`;
+li { margin: 1mm 0; }
+.ic { width: 1.2em; height: 1.2em; vertical-align: -.25em; }`;
 
 async function pdf(lang, browser, port) {
   const brand = JSON.parse(await readFile(join(ROOT,

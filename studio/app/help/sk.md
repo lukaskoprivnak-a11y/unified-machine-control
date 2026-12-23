@@ -21,7 +21,7 @@ Hore je stále viditeľná lišta:
 - **Stav stroja:** PRIPRAVENÝ, BEŽÍ, POZASTAVENÝ, TREBA REFEROVAŤ, ALARM alebo E-STOP.
 - **Súradnice a materiál**, s ktorými stroj práve pracuje.
 - **Prihlásiť:** kto je prihlásený.
-- **⏻:** vypnutie alebo reštart systému.
+- **:power::** vypnutie alebo reštart systému.
 - **?:** tento návod, otvorí sa pri obrazovke, na ktorej si. V užšom okne je v ponuke s tromi čiarami.
 - **E-STOP:** núdzové zastavenie z obrazovky. Zareaguje hneď na dotyk, bez PIN-u a bez otázky.
 
@@ -35,7 +35,7 @@ Pod lištou sa ukáže farebný pruh, keď stroj niečo potrebuje. Napríklad re
 2. Uvoľni tlačidlo E-STOP, ak je stlačené.
 3. Ak je hore pruh **Stroj nie je zreferovaný**, uvoľni dráhu a ťukni na **Referovať (G28)**. Stroj sa pohne ku koncovým spínačom a nájde svoju nulu.
 
-Pri vypnutí ťukni na **⏻** a vyber **Vypnúť systém**. Hlavný vypínač vypni, až keď obrazovka napíše, že je systém vypnutý. Kým beží program alebo sa stroj hýbe, vypnúť sa nedá.
+Pri vypnutí ťukni na **:power:** a vyber **Vypnúť systém**. Hlavný vypínač vypni, až keď obrazovka napíše, že je systém vypnutý. Kým beží program alebo sa stroj hýbe, vypnúť sa nedá.
 
 ## Prihlásenie {#login}
 

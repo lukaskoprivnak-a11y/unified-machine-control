@@ -4,12 +4,20 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
+import { t } from './i18n.js';
+
 const RETRY_MS = 2000;
 // A tablet that was in the background, or a weak WiFi, can leave a
 // websocket that looks open but carries nothing: a heartbeat call finds
 // it, closes it and connects again, so requests do not hang silently
 const BEAT_MS = 5000;              // heartbeat period
 const BEAT_TIMEOUT_MS = 6000;      // no answer this long = connection dead
+// The backup before an update keeps a small computer busy for a while
+const BEAT_PATIENT_MS = 30000;
+
+// The connection ended before the answer came: nobody knows whether the
+// server did what was asked
+export class ConnectionLost extends Error {}
 
 // The answer of the server to a call that needs a login (either role)
 export function needsLogin(msg) {
@@ -27,6 +35,7 @@ export class Api extends EventTarget {
     this.settings = {};
     this.info = {};
     this.serverInfo = {};
+    this.patient = false;        // longer heartbeat (backup before an update)
     this.connected = false;
     this.wsId = null;              // websocket id, ties HTTP calls to it
     this.offlineSince = null;      // ms timestamp of the last drop
@@ -92,7 +101,7 @@ export class Api extends EventTarget {
     this.beatTimer = null;
     if (this.offlineSince === null) this.offlineSince = Date.now();
     for (const p of this.pending.values()) {
-      p.reject(new Error('connection to the server lost'));
+      p.reject(new ConnectionLost(t('conn_lost')));
     }
     this.pending.clear();
     if (was) this.emit('connection', false);
@@ -124,7 +133,7 @@ export class Api extends EventTarget {
         this.lastError = 'heartbeat';
         this.reconnectNow();
       }
-    }, BEAT_TIMEOUT_MS);
+    }, this.patient ? BEAT_PATIENT_MS : BEAT_TIMEOUT_MS);
     try {
       await this.call('server.info');
     } catch (e) { /* the timer or onclose handles it */ }
@@ -173,7 +182,7 @@ export class Api extends EventTarget {
   call(method, params) {
     return new Promise((resolve, reject) => {
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-        reject(new Error('not connected'));
+        reject(new ConnectionLost(t('conn_server_short')));
         return;
       }
       const id = this.nextId++;

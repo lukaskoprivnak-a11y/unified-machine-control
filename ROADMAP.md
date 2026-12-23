@@ -47,7 +47,8 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - [x] Návod pre operátora SK a EN, obrázky a PDF vytvára `scripts/make-manual.mjs`.
 - [x] Python 2 odstránený z CI aj z lokálnej kontroly. VM aj Raspberry bežia na Pythone 3, kód ostal bez zmeny.
 - [x] Cenová ponuka: firma, vystavil, zákazníci, automatické číslo, vlastné položky, zľava, náhľad PDF, stavy a verzie, prirážka a marža zvlášť, upozornenia, „Skryť náklady“ (`docs/design/cenova-ponuka.md`).
-- [ ] Test v0.6.0-rc.1 na VM: iPad v Safari, stiahnutie PDF, návod pod „?“.
+- [x] Chyby zo skutočného Raspberry (rc.2): aktualizuje sa iba Unimo ako celok, rôzne verzie častí zablokujú ŠTART, návrat iba na stabilnú verziu, stav aktualizácie po výpadku spojenia, vlastné SVG ikony namiesto emoji, na dotykovom kiosku bez kurzora (`docs/design/aktualizacie.md`).
+- [ ] Test v0.6.0-rc.2 na VM: iPad v Safari, cenová ponuka, návod pod „?“, aktualizácie.
 
 ## Vydanie v0.5.0 (stabilná, schválená po teste rc.3 na iPade v Safari)
 - [x] E-STOP zareaguje hneď na dotyk, bez potvrdenia a bez PIN-u, aj pri otvorenom okne a stmavenej obrazovke. Potvrdzuje sa až reštart po E-STOPe.

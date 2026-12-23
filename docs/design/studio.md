@@ -135,11 +135,11 @@ ktoré zostáva na `/`. Nainštaluje sa skriptom `scripts/install-studio.sh`
 
 ## Časť 5 – Aktualizácie a zálohy
 
-- **Aktualizácie** ukazujú súčasti z `update_manager` API servera
-  (verzia, dostupná verzia, lokálne zmeny). „Aktualizovať“ a „Vrátiť na
-  …“ (rollback) sú zablokované počas behu programu (API server to
-  navyše sám odmietne) a pri lokálnych zmenách; pred každou akciou sa
-  automaticky vytvorí záloha (`unimo-<čas>-pred-<súčasť>`).
+- **Aktualizácie** ukazujú Unimo ako jeden celok (Core, Link aj Studio),
+  podrobne v `aktualizacie.md`. „Aktualizovať“ a „Vrátiť na predošlú
+  verziu“ sú zablokované počas behu programu (server to navyše sám
+  odmietne); pred každou akciou sa automaticky vytvorí záloha
+  (`unimo-<čas>-pred-<verzia>`).
 - **Firmvér dosky** sa iba zobrazí (verzia MCU vs. jadro). Rozhranie
   firmvér nikdy nenahráva – iba ručne pri stroji po výslovnom potvrdení
   (pravidlo projektu).
@@ -151,22 +151,8 @@ ktoré zostáva na `/`. Nainštaluje sa skriptom `scripts/install-studio.sh`
 - **Vydania na GitHube:** `scripts/package-studio.sh v0.1.0` vytvorí
   `out/unimo-studio.zip` (studio/app + branding + COPYING +
   `release_info.json`). Ten sa ručne priloží k vydaniu repozitára.
-  Na stroji potom v `moonraker.conf`:
-
-  ```
-  [update_manager unimo-studio]
-  type: web
-  channel: stable
-  repo: lukaskoprivnak-a11y/unified-machine-control
-  path: ~/unimo-studio
-  ```
-
-  (priečinok `~/unimo-studio` mimo git repozitára, nginx `/studio/` naň
-  ukazuje). Jadro (`klippy/`) sa aktualizuje ako `type: git_repo` s
-  `channel: stable` (značky vydaní) a `managed_services: klipper`.
-  Na testovacom stroji `cnc` to zatiaľ nie je nastavené: vývojová kópia
-  repozitára sa nesmie aktualizovať sama a vydanie ešte neexistuje –
-  vytvorenie prvého vydania nechávam na LuKa.
+  Položka `[update_manager unimo-studio]` v `moonraker.conf` sa od v0.6.0
+  nepoužíva a inštalátor ju odstráni (menila iba web, nie jadro).
 
 ## Časť 6 – panely podľa typu stroja
 
@@ -335,12 +321,10 @@ vydanie má ako *prvú* prílohu `unimo-studio.zip`
 (`scripts/build-studio-release.sh <tag>` – `studio/app` + `branding/`
 + `release_info.json`). Rozbalené v `~/unimo-studio` (mimo git
 repozitára) ho profil obsluhuje namiesto Studia z pracovnej kópie
-a API server ho spravuje ako `[update_manager unimo-studio]`
-`type: web`, `channel: beta` (berie aj pre-release). „Aktualizovať“
-stiahne zip najnovšieho vydania, „Vrátiť späť“ stiahne *prvú* prílohu
-predchádzajúceho vydania (preto poradie príloh – GitHub ich radí podľa
-mena, licencia je preto `unimo-studio_LICENSE-GPLv3.txt`; zip má
-`COPYING` aj vo vnútri). Prvá inštalácia:
+(novú verziu treba rozbaliť ručne). Zip zostáva *prvou* prílohou, lebo
+inštalácie do v0.5.0 si ju berú cez starý `update_manager` (GitHub prílohy
+radí podľa mena, licencia je preto `unimo-studio_LICENSE-GPLv3.txt`; zip má
+`COPYING` aj vo vnútri). Inštalácia:
 `unzip -o unimo-studio.zip -d ~/unimo-studio` a reštart profilu.
 Most hlási API serveru ako „cestu Klippera“ svoj priečinok (nie
 repozitár), aby sa neponúkala git aktualizácia neexistujúceho jadra.

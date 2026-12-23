@@ -5,7 +5,8 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isKiosk, cursorGuard, GUARD } from '../../studio/app/js/kiosk.js';
+import { isKiosk, cursorGuard, cursorMode, GUARD }
+  from '../../studio/app/js/kiosk.js';
 
 function mem() {
   const d = {};
@@ -48,4 +49,11 @@ test('dongle jitter does not show the pointer, a real mouse does', () => {
   const h = cursorGuard();
   assert.equal(h.mouse(9000, 1, 1), false);
   assert.ok(GUARD.MIN_DIST > 2);
+});
+
+test('with a touch screen the pointer is never shown', () => {
+  assert.equal(cursorMode('?kiosk=1', 10, true), 'never');
+  assert.equal(cursorMode('', 0, true), 'never');
+  assert.equal(cursorMode('?kiosk=1', 0, false), 'auto');
+  assert.equal(cursorMode('?kiosk=1&cursor=1', 10, true), 'show');
 });

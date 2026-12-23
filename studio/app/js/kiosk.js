@@ -5,8 +5,11 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //
 // Active when the page is opened with ?kiosk=1 or on localhost (the
-// kiosk does both). The pointer is hidden at start and while the screen is
-// touched; it shows again when a real mouse moves.
+// kiosk does both). With a touch screen the pointer is never shown: some
+// touch screens announce themselves as a mouse too, their moves cannot be
+// told from a real one. Without a touch screen it is hidden at start and
+// shows when a real mouse moves. ?cursor=1 (install-kiosk.sh
+// --no-hide-cursor) leaves the pointer alone.
 const FLAG = 'unimo_kiosk';
 
 // host: the page is opened on the machine itself (the kiosk uses
@@ -18,6 +21,12 @@ export function isKiosk(search, storage, host) {
     return true;
   }
   try { return storage.getItem(FLAG) === '1'; } catch (e) { return false; }
+}
+
+// auto: hidden until a mouse moves, never: touch screen, show: untouched
+export function cursorMode(search, touchPoints, coarse) {
+  if (/(^|[?&])cursor=1(&|$)/.test(search || '')) return 'show';
+  return touchPoints > 0 || coarse ? 'never' : 'auto';
 }
 
 // Decides when the pointer is shown. A USB dongle of a touch screen or
@@ -50,6 +59,9 @@ export function initKiosk() {
   if (!/(^|[?&])blur=1(&|$)/.test(location.search)) {
     root.classList.add('no-blur');
   }
+  const mode = () => cursorMode(location.search, navigator.maxTouchPoints,
+    matchMedia('(any-pointer: coarse)').matches);
+  if (mode() === 'show') return true;
   const guard = cursorGuard();
   let idle = 0;
   const hide = () => root.classList.add('no-cursor');
@@ -64,7 +76,9 @@ export function initKiosk() {
   addEventListener('pointermove', (ev) => {
     if (ev.pointerType === 'touch' || ev.pointerType === 'pen') { other(); return; }
     if (ev.pointerType !== 'mouse') return;
-    if (guard.mouse(performance.now(), ev.movementX, ev.movementY)) {
+    // (asked each time: the touch screen can be plugged in later)
+    if (guard.mouse(performance.now(), ev.movementX, ev.movementY)
+        && mode() === 'auto') {
       root.classList.remove('no-cursor');
     }
     if (!root.classList.contains('no-cursor')) {
