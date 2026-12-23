@@ -1154,8 +1154,19 @@ test('parts of different versions: warning and no START', async () => {
   await u.page.evaluate(() => { window.fake.link = 'v0.5.0';
     window.fake.run = null; window.fake.core = 'v0.4.0-0-g386b31788'; window.fake.blink(); });
   await u.page.waitForFunction(() => window.studio.updates.mismatch());
-  await status(u, { print_stats: { state: 'standby', filename: 'a.gcode' },
-    cnc_motion: { state: 'idle' } });
+  // The answer of the reconnect (blink) may arrive after the status and
+  // overwrite it, so send the status until the page has taken it: START
+  // needs the file name from it (otherwise it asks for a program, not for
+  // the versions)
+  for (let n = 0; ; n++) {
+    await status(u, { print_stats: { state: 'standby', filename: 'a.gcode' },
+      cnc_motion: { state: 'idle' } });
+    const ps = await u.page.evaluate(() => window.studio.api.status
+      .print_stats || {});
+    if (ps.filename === 'a.gcode' && ps.state === 'standby') break;
+    assert.ok(n < 50, 'the page did not take the status');
+    await u.page.waitForTimeout(100);
+  }
   await u.press('#btn-start');
   await u.page.waitForSelector('.toast-err');
   assert.match(await u.page.textContent('.toast-err'),
