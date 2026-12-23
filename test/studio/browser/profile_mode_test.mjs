@@ -37,6 +37,16 @@ async function open(screen, opt) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(fakeApi, Object.assign({ admin: true }, opt));
+  // the server answers the mode switch late on purpose: a test that does not
+  // wait for the real state change fails here every time, not only on a slow
+  // CI machine
+  await page.addInitScript(() => {
+    const iv = setInterval(() => {
+      if (!window.fake) return;
+      window.fake.slow = { 'server.studio_access.post_mode': 500 };
+      clearInterval(iv);
+    }, 1);
+  });
   await page.goto('http://127.0.0.1:' + srv.address().port + '/studio/');
   await page.waitForFunction(() => {
     const b = document.querySelector('#tabs [data-tab=prepare]');
@@ -64,11 +74,16 @@ for (const s of SCREENS) {
     await u.tab('prepare');
     assert.equal(await u.page.locator('#cam-body .mode-bar').count(), 1);
     await u.page.locator('#cam-body [data-mode=profile]').tap();
-    await u.page.waitForSelector('#cam-body [data-cam=step-pick]');
+    // wait for the real state change (the server answers, the screen is
+    // redrawn): the sheet tabs disappear; step-pick exists in both modes
+    await u.page.waitForFunction(() => !document.querySelector(
+      '#cam-body [data-sub=nest]')
+      && document.querySelector('#cam-body [data-cam=step-pick]'));
     assert.match(await u.page.textContent('#cam-body'), /Profil/);
     // the tabs of the sheet are gone in Profile mode
     assert.equal(await u.page.locator('#cam-body [data-sub=nest]').count(), 0);
     await u.tab('run');
+    await u.page.waitForSelector('#view-run.profile-mode');
     assert.equal(await u.page.locator('#mode-run [data-mode=profile].sel')
       .count(), 1);
     assert.equal(await u.page.isVisible('#profile-run'), true);
@@ -134,6 +149,8 @@ for (const s of SCREENS) {
       .dispatchEvent('change');
     await u.page.locator('[data-cam=step-save-go]').tap();
     await u.page.waitForSelector('#view-run.profile-mode');
+    await u.page.waitForFunction(() => /600 \/ 460/.test(
+      document.querySelector('#profile-run').textContent));
     const saved = await u.page.evaluate(() => window.fake.db.step_profiles);
     assert.equal(saved.list[0].qty, 5);
     assert.equal(saved.list[0].profile.length, 600);
