@@ -6,17 +6,17 @@
 //
 // Admin only: the server hands out rates and quotes to the admin alone
 // (studio_access, /server/studio_history/cost_*), the tab only follows.
-// The numbers come from the finished layout; a quote keeps a copy of the
-// rates, so a later change of the rates does not change it.
+// The numbers come from the finished layout. "Vytvoriť ponuku" opens the
+// offer in its editor (offer-editor.js); it keeps a copy of the rates, so
+// a later change of the rates does not change it.
 import { t } from './i18n.js';
 import { parse } from './gcode.js';
 import { machineParams, toolParams, toolWithMaterial } from './job-time.js';
 import { withDefaults, calculate, jobData, group, density, AREAS }
   from './cost.js';
-import { quotePdf, quoteCsv, money, dec, symbol } from './quote.js';
-
-const FONTS = ['regular', 'bold'].map((n) => new URL(
-  '../fonts/inter-pdf-' + n + '.ttf', import.meta.url));
+import { money, dec, symbol, newOffer } from './offer.js';
+import * as settings from './settings.js';
+import { hidden, hideButton } from './offer-store.js';
 
 function f(key, args) {
   let s = t(key);
@@ -32,55 +32,6 @@ export function hms(sec) {
     .padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
 }
 
-export function saveBlob(data, name, type) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([data], { type }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-}
-
-// The files of a quote; used here and in the work log
-export async function quoteFile(q, kind, logo) {
-  const name = 'ponuka-' + String(q.job_no).replace(/[^\w.-]+/g, '_');
-  if (kind === 'csv') {
-    saveBlob(quoteCsv(q, q.lang), name + '.csv', 'text/csv;charset=utf-8');
-    return;
-  }
-  const [regular, bold] = await Promise.all(FONTS.map(async (u) => {
-    const r = await fetch(u);
-    if (!r.ok) throw new Error('font ' + r.status);
-    return r.arrayBuffer();
-  }));
-  saveBlob(quotePdf(q, q.lang, { regular, bold }, logo), name + '.pdf',
-    'application/pdf');
-}
-
-// Any picture the browser can show as a small JPEG on white
-export async function makeLogo(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const im = new Image();
-    await new Promise((ok, bad) => {
-      im.onload = ok;
-      im.onerror = () => bad(new Error(t('cost_logo_bad')));
-      im.src = url;
-    });
-    const w0 = im.naturalWidth || 800;
-    const h0 = im.naturalHeight || 300;
-    const k = Math.min(1, 800 / w0, 400 / h0);
-    const cv = document.createElement('canvas');
-    cv.width = Math.max(1, Math.round(w0 * k));
-    cv.height = Math.max(1, Math.round(h0 * k));
-    const g = cv.getContext('2d');
-    g.fillStyle = '#fff';
-    g.fillRect(0, 0, cv.width, cv.height);
-    g.drawImage(im, 0, 0, cv.width, cv.height);
-    return { w: cv.width, h: cv.height,
-      jpeg: cv.toDataURL('image/jpeg', 0.9).split(',')[1] };
-  } finally { URL.revokeObjectURL(url); }
-}
-
 export class Cost {
   constructor(p) {
     this.p = p;
@@ -88,7 +39,7 @@ export class Cost {
     this.draft = null;         // rates being edited
     this.err = '';
     this.busy = false;
-    this.form = { job_no: '', customer: '', note: '', repeat: 1, lang: 'sk' };
+    this.form = { job_no: '', repeat: 1 };
   }
 
   allowed() { return this.p.ctx.can('settings'); }
@@ -98,7 +49,11 @@ export class Cost {
   accessChanged() {
     if (this.seen === this.allowed()) return;
     this.seen = this.allowed();
-    if (!this.allowed()) { this.rates = null; this.draft = null; }
+    if (!this.allowed()) {
+      this.rates = null;
+      this.draft = null;
+      this.form = { job_no: '', repeat: 1 };
+    }
     if (this.p.sub !== 'cost') return;
     this.p.render();
     this.load();
@@ -109,18 +64,32 @@ export class Cost {
     if (this.draft || this.loading) return;
     this.loading = true;
     try {
-      const r = await this.p.ctx.api.call(
-        'server.studio_history.get_cost_rates');
-      this.rates = withDefaults(r.rates);
-      this.draft = withDefaults(r.rates);
+      await this.p.ctx.offers.load();
+      this.take(this.p.ctx.offers.rates);
       this.err = '';
-    } catch (e) {
-      this.err = /Method not found/i.test(e.message) ? t('cost_old_server')
-        : e.message;
-    }
+    } catch (e) { this.err = e.message; }
     this.loading = false;
     if (!this.allowed()) { this.rates = null; this.draft = null; }
     this.p.render();
+  }
+
+  // VAT belongs to the company (Settings), the rest are the rates
+  take(rates) {
+    const { company, saved } = this.p.ctx.offers;
+    const own = { vat: company.vat, vat_payer: company.vat_payer };
+    // the data of v0.5.0 live on in the company, once that is saved
+    if (saved) Object.assign(own, { logo: null, firm: {} });
+    this.rates = withDefaults(Object.assign({}, rates, own));
+    this.draft = withDefaults(Object.assign({}, rates, own));
+  }
+
+  // the company was changed in the settings
+  companyChanged() {
+    if (this.draft) {
+      const { vat, vat_payer } = this.p.ctx.offers.company;
+      Object.assign(this.rates, { vat, vat_payer });
+      Object.assign(this.draft, { vat, vat_payer });
+    }
   }
 
   dirty() {
@@ -158,44 +127,20 @@ export class Cost {
     return { mat, calc: calculate(job, mat, this.draft, this.form) };
   }
 
-  quote() {
-    const r = this.result();
-    if (!r) return null;
-    const F = this.form;
-    return { job_no: F.job_no.trim(), customer: F.customer.trim(),
-      note: F.note.trim(), lang: F.lang, ts: Math.round(Date.now() / 1000),
-      material: r.mat.name, thickness: Number(r.mat.thickness) || 0,
-      // the logo is kept once, with the rates
-      rates: Object.assign({}, this.draft, { logo: null }), calc: r.calc };
-  }
-
-  async pickLogo(el) {
-    const file = el.files[0];
-    el.value = '';
-    if (!file) return;
-    try {
-      const logo = await makeLogo(file);
-      if (this.draft) this.draft.logo = logo;
-    } catch (e) { this.p.ctx.toast(f('cost_fail', { err: e.message })); }
-    this.p.render();
-  }
-
   change(k, el) {
-    if (k === 'logo') { this.pickLogo(el); return; }
-    const v = el.type === 'checkbox' ? el.checked : el.value;
+    const v = el.value;
     const pos = Math.max(0, Number(v) || 0);
     if (k in this.form) {
       this.form[k] = k === 'repeat' ? Math.min(1000, Math.max(1,
-        Math.floor(pos))) : String(v).slice(0, k === 'job_no' ? 60 : 500);
+        Math.floor(pos))) : String(v).slice(0, 60);
     } else {
       const d = this.draft;
       const mat = this.p.mat();
       const [a, b] = k.split('.');
       if (a === 'r') {
         d[b] = b === 'currency' ? String(v).trim().slice(0, 5) || 'EUR'
-          : (b === 'area' || b === 'vat_payer' ? v : pos);
-      } else if (a === 'firm') d.firm[b] = String(v).slice(0, 200);
-      else if (a === 'kg') d.kg[group(mat)] = pos;
+          : (b === 'area' ? v : pos);
+      } else if (a === 'kg') d.kg[group(mat)] = pos;
       else if (a === 'density') d.density[group(mat)] = pos;
       else if (a === 'sheet') {
         const s = Object.assign({ price: 0, w: 1250, h: 2500 },
@@ -212,17 +157,10 @@ export class Cost {
     const c = this.p.ctx;
     this.busy = true;
     try {
-      if (a === 'cost-logo') document.getElementById('cost-logo').click();
-      else if (a === 'cost-logo-rm') this.draft.logo = null;
-      else if (a === 'cost-rates') await this.saveRates();
-      else {
-        const q = this.quote();
-        if (!q) return;
-        if (!q.job_no) { c.toast(t('cost_need_job')); return; }
-        if (a === 'cost-save') await this.save(q);
-        else await quoteFile(q, a === 'cost-csv' ? 'csv' : 'pdf',
-          this.draft.logo);
-      }
+      if (a === 'cost-rates') await this.saveRates();
+      else if (a === 'cost-hide') settings.set('hide_costs', !hidden());
+      else if (a === 'cost-company') c.openCompany();
+      else if (a === 'cost-offer') await this.offer();
     } catch (e) {
       c.toast(f('cost_fail', { err: e.message }));
     } finally { this.busy = false; }
@@ -232,21 +170,19 @@ export class Cost {
   async saveRates() {
     const r = await this.p.ctx.api.call(
       'server.studio_history.post_cost_rates', { rates: this.draft });
-    this.rates = withDefaults(r.rates);
-    this.draft = withDefaults(r.rates);
+    this.take(r.rates);
     this.p.ctx.toast(t('cost_rates_saved'));
   }
 
-  async save(q) {
-    const c = this.p.ctx;
-    const put = (overwrite) => c.api.call(
-      'server.studio_history.post_cost_quotes', { quote: q, overwrite });
-    let r = await put(false);
-    if (r.exists) {
-      if (!await c.confirmBox(f('cost_over_q', { j: q.job_no }))) return;
-      r = await put(true);
-    }
-    c.toast(f('cost_saved', { j: q.job_no }));
+  async offer() {
+    const r = this.result();
+    if (!r) return;
+    const { offers, editor } = this.p.ctx;
+    await offers.load();
+    await editor.open(newOffer({ company: offers.company,
+      user: offers.user(), now: Date.now(), lang: settings.get('lang'),
+      job_no: this.form.job_no.trim(), calc: r.calc, mat: r.mat,
+      rates: this.draft }));
   }
 
   // ---- rendering ---------------------------------------------------------
@@ -281,25 +217,16 @@ export class Cost {
     let body = '<p class="muted">' + e(t(p.job && p.parts.length ? 'cam_busy'
       : 'cost_none')) + '</p>';
     if (r) {
-      body = '<div class="cam-grid cost-grid">' + this.txt('job_no', t('hist_c_job'),
-        F.job_no, 60) + '<label class="cam-f"><span>' + e(t('cost_customer'))
-        + '</span><textarea rows="2" maxlength="500" data-k="cost:customer">'
-        + e(F.customer) + '</textarea></label>'
-        + this.num('repeat', t('cost_repeat'), F.repeat)
-        + '<label class="cam-f"><span>' + e(t('cost_note')) + '</span>'
-        + '<textarea rows="2" maxlength="500" data-k="cost:note">'
-        + e(F.note) + '</textarea></label><label class="cam-f"><span>'
-        + e(t('cost_lang')) + '</span><select data-k="cost:lang">'
-        + [['sk', 'Slovensky'], ['en', 'English']].map(([v, l]) =>
-          '<option value="' + v + '"' + (F.lang === v ? ' selected' : '')
-          + '>' + l + '</option>').join('') + '</select></label></div>'
-        + this.table(r.calc) + '<div class="seg cost-act"><button class="b-accent" '
-        + 'data-cam="cost-save">' + e(t('cost_save')) + '</button>'
-        + '<button class="b-dim" data-cam="cost-pdf">PDF</button><button '
-        + 'class="b-dim" data-cam="cost-csv">CSV</button></div><p '
-        + 'class="muted">' + e(t('cost_hint')) + '</p>';
+      body = '<div class="cam-grid cost-grid">' + this.txt('job_no',
+        t('hist_c_job'), F.job_no, 60) + this.num('repeat', t('cost_repeat'),
+        F.repeat) + '</div>' + this.table(r.calc) + '<div class="seg '
+        + 'cost-act"><button class="b-accent" data-cam="cost-offer">'
+        + e(t('of_make')) + '</button>' + hideButton(e,
+        'data-cam="cost-hide"') + '</div><p class="muted">'
+        + e(t('cost_hint')) + '</p>';
     }
-    return '<h3>' + e(t('cost_h')) + '</h3>' + body + this.ratesForm();
+    return '<h3>' + e(t('cost_h')) + '</h3>' + body
+      + (hidden() ? '' : this.ratesForm());
   }
 
   table(c) {
@@ -312,9 +239,13 @@ export class Cost {
     const warn = c.missing.length ? '<ul class="cam-warn">' + c.missing.map(
       (k) => '<li>' + e(t('cost_miss_' + k)) + '</li>').join('') + '</ul>'
       : '';
-    return warn + '<div class="hist-scroll"><table class="cam-table '
-      + 'cost-table">'
-      + row(t('cost_material'), f('cost_material_n', {
+    const low = c.price < Number(this.draft.min_price || 0);
+    const pc = (v) => dec(v, 1, 'sk') + ' %';
+    const min = !low ? '' : '<ul class="cam-warn"><li>' + e(hidden()
+      ? t('of_check_price') : f('of_w_below_min',
+        { m: money(this.draft.min_price, 'sk') + cur })) + '</li></ul>';
+    return (hidden() ? '' : warn) + min + '<div class="hist-scroll"><table class="cam-table '
+      + 'cost-table">' + (hidden() ? '' : row(t('cost_material'), f('cost_material_n', {
         a: dec(c.area / 1e6, 3, 'sk'), kg: dec(c.kg, 1, 'sk'),
         net: dec(c.kg_net, 1, 'sk'), w: dec(c.waste * 100, 0, 'sk') }),
       c.costs.material)
@@ -325,8 +256,10 @@ export class Cost {
         m: dec(c.arc / 60, 1, 'sk') }), c.costs.consumables)
       + row(t('cost_setup'), '', c.costs.setup)
       + row(t('cost_costs'), '', c.cost, 'cost-sum')
-      + row(t('cost_margin'), dec(this.draft.margin, 1, 'sk') + ' %',
+      + row(t('cost_markup'), f('cost_markup_n', { p: pc(this.draft.margin) }),
         c.margin)
+      + row(t('cost_margin'), f('cost_margin_n', { p: pc(c.price > 0
+        ? c.margin / c.price * 100 : 0) }), c.margin))
       + row(t('cost_price'), '', c.price, 'cost-sum')
       + (this.draft.vat_payer ? row(t('cost_vat'), dec(this.draft.vat, 1,
         'sk') + ' %', c.vat) + row(t('cost_total'), '', c.total, 'cost-sum')
@@ -355,10 +288,7 @@ export class Cost {
       + '<div class="cam-grid cost-grid">' + n('hour', 'cost_r_hour')
       + n('setup', 'cost_r_setup') + n('pierce', 'cost_r_pierce')
       + n('arc_min', 'cost_r_arc') + n('margin', 'cost_r_margin')
-      + n('vat', 'cost_r_vat') + '<label class="cam-f"><span>'
-      + e(t('cost_r_payer')) + '</span><input type="checkbox" '
-      + 'data-k="cost:r.vat_payer"' + (d.vat_payer ? ' checked' : '')
-      + '></label>' + n('valid_days', 'cost_r_valid')
+      + n('min_price', 'cost_r_min')
       + '<label class="cam-f"><span>' + e(t('cost_r_area')) + '</span>'
       + '<select data-k="cost:r.area">' + AREAS.map((a) => '<option value="'
         + a + '"' + (a === d.area ? ' selected' : '') + '>'
@@ -371,20 +301,10 @@ export class Cost {
         { c: cur }), sh.price) + this.num('sheet.w', t('cam_sheet_w'), sh.w)
         + this.num('sheet.h', t('cam_sheet_h'), sh.h) + '</div><p '
         + 'class="muted">' + e(t('cost_mat_n')) + '</p>' : '')
-      + '<h4>' + e(t('cost_firm')) + '</h4><div class="cam-grid cost-grid">'
-      + ['name', 'address', 'ids', 'contact'].map((k) => this.txt('firm.' + k,
-        t('cost_f_' + k), d.firm[k], 200)).join('') + '</div>'
-      + '<input id="cost-logo" type="file" accept="image/*" hidden '
-      + 'data-k="cost:logo"><div class="seg cost-act">'
-      + (d.logo ? '<img class="cost-logo" alt="' + e(t('cost_logo'))
-        + '" src="data:image/jpeg;base64,' + e(d.logo.jpeg) + '">' : '')
-      + '<button class="b-dim" data-cam="cost-logo">'
-      + e(t(d.logo ? 'cost_logo_new' : 'cost_logo_add')) + '</button>'
-      + (d.logo ? '<button class="b-dim" data-cam="cost-logo-rm">'
-        + e(t('cost_logo_rm')) + '</button>' : '') + '</div><p class="muted">'
-      + e(t('cost_local')) + '</p>'
+      + '<p class="muted">' + e(t('cost_local')) + '</p>'
       + '<div class="seg"><button class="b-accent" data-cam="cost-rates"'
       + (this.dirty() ? '' : ' disabled') + '>' + e(t('cost_rates_save'))
-      + '</button></div>';
+      + '</button><button class="b-dim" data-cam="cost-company">'
+      + e(t('set_offers')) + '</button></div>';
   }
 }

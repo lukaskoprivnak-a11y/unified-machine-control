@@ -38,12 +38,17 @@ test('every screen has its chapter', async () => {
     'console']) where.push({ tab });
   for (const sub of ['import', 'shapes', 'parts', 'nest', 'torch', 'export',
     'cost', 'rest']) where.push({ tab: 'prepare', sub });
-  for (const sub of ['runs', 'summary', 'cons', 'quotes', 'settings']) {
+  for (const sub of ['runs', 'summary', 'cons', 'quotes', 'customers',
+    'settings']) {
     where.push({ tab: 'history', sub });
   }
   for (const sec of ['general', 'updates', 'backups', 'access', 'about']) {
     where.push({ tab: 'settings', sec });
   }
+  assert.equal(chapterFor({ tab: 'settings', sec: 'offers' }), 'set-offers');
+  assert.equal(chapterFor({ tab: 'prepare', sub: 'cost', offer: true }),
+    'offer');
+  where.push({ offer: true }, { tab: 'settings', sec: 'offers' });
   for (const w of where) assert.ok(ids.has(chapterFor(w)), JSON.stringify(w));
 });
 

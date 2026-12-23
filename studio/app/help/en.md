@@ -190,14 +190,35 @@ Continue with the chapter Cutting step by step from setting the zero.
 
 ![Prepare, price](prep-cost)
 
-Only the Admin sees the price. It is calculated from the finished layout: material, machine time, consumables, setup, margin and VAT.
+Only the Admin sees the price. It is calculated from the finished layout: material, machine time, consumables and setup. The markup is added to the costs and VAT to the price.
+
+- The **markup** is the percentage you add to the costs.
+- The **margin** is the part of the price without VAT that you keep. A markup of 25 % is a margin of 20 %.
 
 1. Fill in the rates and save them. They stay on the machine.
-2. Enter the customer and the job number.
-3. Download the quote as **PDF** or **CSV**. The costs and the margin are not in it.
-4. Tap **Save the quote** and enter the same job number when you start the program. History then compares the estimate with reality.
+2. Enter the job number if you have one.
+3. Tap **Make a quote**.
+
+When a customer stands at the screen, tap **Hide costs**. Only the prices stay.
 
 For a remnant only the used strip is charged. In the rates you can change it to the whole sheet or to the area of the parts only.
+
+## Quote {#offer}
+
+![Quote](offer)
+
+1. Choose the customer from the list, or fill the data in and add them to the list.
+2. Check the date, validity, delivery and payment terms.
+3. You can change the name, quantity and price of the items. The buttons below them add your own item (transport, bending, welding). Enter your cost as well, otherwise the margin is wrong.
+4. Enter a discount in percent or in euros.
+5. Tap **PDF preview**. The quote is saved and gets its number.
+6. **Download PDF** and, once the customer has it, **Mark as sent**.
+
+![Preview of the quote](offer-preview)
+
+The panel **Administrator only** shows the costs, profit and margin. It warns when the price is below the costs or below the minimum price of a job. None of it is in the PDF or the CSV.
+
+> A sent quote cannot be overwritten. **Edit as a new version** makes a version with the same number and the original stays stored.
 
 ## Prepare: remnants {#prep-rest}
 
@@ -229,9 +250,21 @@ The counters show how many pierces and minutes of the arc the nozzle and the ele
 
 The Admin sets the limits by the manual of the torch maker. A warning appears from 80 % of the limit. Always check the real wear by eye as well.
 
-## History: quotes {#history-quotes}
+## History: quotes and customers {#history-quotes}
 
-Only the Admin sees the saved quotes. **Compare** shows the estimate and reality side by side: time, pierces, cut length and profit. Records with the same job number are counted.
+![History, quotes](history-quotes)
+
+Only the Admin sees the quotes. Search by number, customer, job or part.
+
+**More** shows the estimate and reality side by side and these buttons:
+
+- **accepted, rejected:** the state of a sent quote.
+- **Copy as new:** the same content with a new number and today's date.
+- **Edit as a new version:** a change of a sent quote.
+
+Reality is taken from the records with the same job number, so enter it when you start the program.
+
+**Customers** holds the list of customers. A change there does not change the quotes you have stored.
 
 ## Materials {#materials}
 
@@ -260,6 +293,18 @@ The console shows the messages of the machine and takes G-code commands. You do 
 
 In **General** every screen sets its language, light or dark look, size of the buttons, units and sounds. The other sections belong to the Admin. A change of the machine configuration can affect its motion, so always make a dry run after it.
 
+## Settings: company and quotes {#set-offers}
+
+![Company and quotes](set-offers)
+
+The Admin fills in the company data once and they are on every new quote. The choice **Registered for VAT** changes the sums and the text in the PDF.
+
+- **Issued by:** every user has their own name, contact and signature or stamp.
+- **Numbers:** the number is given automatically and starts from one in a new year. A used number is never given again, not even after you delete the quote.
+- **Default texts:** validity, delivery, payment terms and note. You can change them in the quote.
+
+The data stay on the machine and in its backups only.
+
 ## Updates {#updates}
 
 ![Updates](updates)
@@ -278,7 +323,7 @@ If the internet fails during the download, the old version stays and the machine
 
 ![Backups](backups)
 
-**Create backup** stores the configuration of the machine, materials, users, history, rates and quotes. The backup stays in the machine, so **download** it to a computer from time to time.
+**Create backup** stores the configuration of the machine, materials, users, history, rates, company data, customers and quotes. The backup stays in the machine, so **download** it to a computer from time to time.
 
 A restore replaces the present data with those of the backup. The Admin does it.
 

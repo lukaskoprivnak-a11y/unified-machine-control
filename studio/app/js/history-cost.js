@@ -1,15 +1,17 @@
-// Unimo Studio: "Kalkulácie" (saved quotes) in the "História" tab
+// Unimo Studio: quotes saved by v0.5.0 in the "História" tab
 //
 // Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 //
 // The estimate of every saved quote against the runs recorded with the
-// same job number. Admin only, like the endpoints it reads.
+// same job number. Admin only, like the endpoints it reads. New price
+// offers are in offer-list.js; the old ones stay here, only to read.
 import { t } from './i18n.js';
 import { compare } from './cost.js';
-import { money, symbol } from './quote.js';
-import { hms, quoteFile } from './prepare-cost.js';
+import { money, symbol, fromQuote } from './offer.js';
+import { hms } from './prepare-cost.js';
+import { hidden, fileLinks } from './offer-store.js';
 
 export function pct(v) {
   if (v === null || !Number.isFinite(v)) return '';
@@ -17,22 +19,39 @@ export function pct(v) {
   return (p > 0 ? '+' : '') + (p || 0) + ' %';
 }
 
+// Estimate and reality side by side. plan, real: {cost, profit}, real is
+// null before the first run
+export function compareTable(e, c, a, plan, real, cur) {
+  const m = (v) => money(v, 'sk') + cur;
+  const line = (k, est, now, diff) => '<tr><td>' + e(t(k)) + '</td><td '
+    + 'class="cost-n">' + e(est) + '</td><td class="cost-n">'
+    + e(real ? now() : '–') + '</td><td class="cost-n">'
+    + e(real && diff !== undefined ? pct(diff) : '') + '</td></tr>';
+  const d = real || {};
+  const len = (v) => (v / 1000).toFixed(1).replace('.', ',') + ' m';
+  return '<div class="hist-scroll"><table class="cam-table cost-table">'
+    + '<tr><th></th>' + ['cost_plan', 'cost_real', 'cost_diff'].map((k) =>
+      '<th class="cost-n">' + e(t(k)) + '</th>').join('') + '</tr>'
+    + line('cost_c_time', hms(c.seconds), () => hms(a.duration_s), d.time)
+    + line('cost_c_pierces', String(c.pierces), () => String(a.pierces),
+      d.pierces)
+    + line('cost_c_cut', len(c.cut), () => len(a.cut_len_mm), d.cut)
+    + line('cost_costs', m(plan.cost), () => m(d.cost), d.money)
+    + line('cost_profit', m(plan.profit), () => m(d.profit))
+    + '</table></div><p class="muted">' + e(t('cost_cmp_note')) + '</p>';
+}
+
 export class Quotes {
-  constructor(ctx, render) {
+  constructor(ctx, store, render) {
     this.ctx = ctx;
+    this.store = store;
     this.render = render;
     this.list = null;
     this.sel = null;
     this.err = '';
   }
 
-  accessChanged() {
-    if (this.seen === this.ctx.can('settings')) return;
-    this.seen = this.ctx.can('settings');
-    if (!this.ctx.can('settings')) this.list = null;
-    this.render();
-    this.load();
-  }
+  clear() { this.list = null; this.sel = null; this.files = null; }
 
   async load() {
     if (!this.ctx.can('settings')) return;
@@ -56,7 +75,9 @@ export class Quotes {
     try {
       if (a === 'q-open') {
         this.sel = this.sel === q.job_no ? null : q.job_no;
+        this.files = null;
         this.render();
+        if (this.sel) await this.makeFiles(q);
       } else if (a === 'q-del') {
         if (!await c.confirmBox(t('cost_del_q').replace('{j}', q.job_no))) {
           return;
@@ -64,24 +85,29 @@ export class Quotes {
         await c.api.call('server.studio_history.delete_cost_quotes',
           { job_no: q.job_no });
         await this.load();
-      } else if (a === 'q-csv') await quoteFile(q, 'csv');
-      else {
-        const r = await c.api.call('server.studio_history.get_cost_rates');
-        await quoteFile(q, 'pdf', r.rates && r.rates.logo);
       }
     } catch (e) {
       c.toast(t('cost_fail').replace('{err}', e.message));
     }
   }
 
+  async makeFiles(q) {
+    const o = fromQuote(q);
+    const p = await this.store.paper(o);
+    if (this.sel !== q.job_no) return;
+    const url = (d, type) => URL.createObjectURL(new Blob([d], { type }));
+    this.files = { o, urls: { pdf: url(p.pdf, 'application/pdf'),
+      csv: url(this.store.csv(o), 'text/csv;charset=utf-8') } };
+    this.render();
+  }
+
   html() {
     const e = this.ctx.esc;
     const p = (cls, s) => '<p class="' + cls + '">' + e(s) + '</p>';
-    if (!this.ctx.can('settings')) return p('muted', t('cost_admin'));
     if (this.err) return p('cam-err', this.err);
-    if (!this.list) return p('muted', t('cost_load'));
-    if (!this.list.length) return p('muted', t('cost_q_none'));
-    return p('muted', t('cost_q_hint')) + this.list.map((q) => this.row(q))
+    if (!this.list || !this.list.length) return '';
+    return '<h3>' + e(t('of_old')) + '</h3>' + p('muted', t('cost_q_hint'))
+      + this.list.map((q) => this.row(q))
       .join('');
   }
 
@@ -103,32 +129,10 @@ export class Quotes {
       + ' · ' + e(q.material || '') + ' · ' + e(state) + '</span></span><b>'
       + e(money(q.calc.price, 'sk') + cur) + '</b>'
       + btn('q-open', t(open ? 'cost_q_hide' : 'cost_q_show')) + '</div>'
-      + (open ? this.detail(q, r, cur) + '<div class="seg">'
-        + btn('q-pdf', 'PDF') + btn('q-csv', 'CSV')
+      + (open ? (hidden() ? '' : compareTable(e, q.calc, q.actual,
+        { cost: q.calc.cost, profit: q.calc.margin }, r, cur))
+        + '<div class="seg of-act">'
+        + (this.files ? fileLinks(e, this.files.o, this.files.urls) : '')
         + btn('q-del', t('cost_q_del')) + '</div>' : '') + '</div>';
-  }
-
-  detail(q, r, cur) {
-    const e = this.ctx.esc;
-    const a = q.actual;
-    const c = q.calc;
-    const m = (v) => money(v, 'sk') + cur;
-    const line = (k, plan, now, diff) => '<tr><td>' + e(t(k)) + '</td><td '
-      + 'class="cost-n">' + e(plan) + '</td><td class="cost-n">'
-      + e(r ? now() : '–') + '</td><td class="cost-n">'
-      + e(r && diff !== undefined ? pct(diff) : '') + '</td></tr>';
-    const d = r || {};
-    return '<div class="hist-scroll"><table class="cam-table cost-table">'
-      + '<tr><th></th>' + ['cost_plan', 'cost_real', 'cost_diff'].map((k) =>
-        '<th class="cost-n">' + e(t(k)) + '</th>').join('') + '</tr>'
-      + line('cost_c_time', hms(c.seconds), () => hms(a.duration_s), d.time)
-      + line('cost_c_pierces', String(c.pierces), () => String(a.pierces),
-        d.pierces)
-      + line('cost_c_cut', (c.cut / 1000).toFixed(1).replace('.', ',')
-        + ' m', () => (a.cut_len_mm / 1000).toFixed(1).replace('.', ',')
-        + ' m', d.cut)
-      + line('cost_costs', m(c.cost), () => m(d.cost), d.money)
-      + line('cost_profit', m(c.margin), () => m(d.profit))
-      + '</table></div><p class="muted">' + e(t('cost_cmp_note')) + '</p>';
   }
 }

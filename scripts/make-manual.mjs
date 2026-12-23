@@ -41,7 +41,22 @@ const worn = (kind, pierces, arc, limit) => ({ kind, since: T0 - 9 * DAY,
   limit_pierces: limit, limit_arc_min: 0, fraction: pierces / limit,
   warn: pierces / limit >= 0.8 ? 'near' : 'ok' });
 const RATES = { hour: 60, setup: 15, pierce: 0.2, arc_min: 0.3, margin: 30,
-  vat: 23, vat_payer: true, kg: { s235: 1.2 } };
+  vat: 23, vat_payer: true, min_price: 50, kg: { s235: 1.2 } };
+const COMPANY = { v: 1, name: 'Vzorová dielňa s. r. o.', address: 'Ukážková 1, '
+  + '000 00 Vzorovo', ico: '00000000', dic: '0000000000',
+icdph: 'SK0000000000', reg: 'OR OS Vzorovo, odd. Sro, vl. č. 0000/X',
+phone: '+421 900 000 000', email: 'info@vzor.example', web: 'vzor.example',
+iban: 'SK00 0000 0000 0000 0000 0000', logo: null, vat_payer: true, vat: 23,
+prefix: 'CP', next_year: 2026, next_n: 1, valid_days: 14, issuers: { Test: {
+  name: 'Ján Vzorový', phone: '+421 900 000 001',
+  email: 'jan@vzor.example' } } };
+const TEXTS = { sk: { delivery: 'do 10 prac. dní', note: '',
+  pay: 'Prevodom, splatnosť 14 dní' }, en: { delivery: 'within 10 days',
+  note: '', pay: 'Bank transfer, due in 14 days' } };
+const CUSTOMER = { id: 1, name: 'Fiktívny odberateľ a. s.',
+  person: 'Eva Príkladná', address: 'Skúšobná 25, 000 01 Testovo',
+  ico: '11111111', dic: '1111111111', icdph: 'SK1111111111',
+  email: 'nakup@odberatel.example' };
 
 const ANSWERS = {
   'server.studio_history.get_runs': { runs: RUNS, total: RUNS.length },
@@ -80,7 +95,9 @@ async function pictures(lang, browser, port) {
   await page.waitForFunction(() => window.studio
     && !document.querySelector('.boot:not([hidden])')
     && !document.querySelector('#tabs [data-tab=prepare]').hidden);
-  await page.evaluate((r) => { window.fake.rates = r; }, RATES);
+  await page.evaluate(([r, c, k]) => Object.assign(window.fake, { rates: r,
+    company: c, customers: [k] }), [RATES, Object.assign({}, COMPANY,
+    TEXTS[lang]), CUSTOMER]);
   const dir = join(HELP, 'img', lang);
   await mkdir(dir, { recursive: true });
   const shot = async (name) => {
@@ -113,6 +130,23 @@ async function pictures(lang, browser, port) {
     await sub(s);
     await shot('prep-' + s);
   }
+  await sub('cost');
+  await click('[data-cam=cost-offer]');
+  await page.selectOption('[data-o=pick-customer]', '1');
+  await click('[data-oa=add][data-n="0"]');
+  const own = page.locator('.of-it').last();
+  await own.locator('[data-o=unit]').fill('35');
+  await own.locator('[data-o=cost]').fill('30');
+  await page.fill('[data-o="discount.value"]', '5');
+  await page.locator('.of-items').evaluate((x) => x.scrollIntoView());
+  await shot('offer');
+  await click('[data-oa=preview]');
+  await page.waitForSelector('#offer .paper');
+  await shot('offer-preview');
+  await click('[data-oa=send]');
+  await click('.modal-back [data-a="1"]');
+  await page.waitForSelector('[data-oa=version]');
+  await click('[data-oa=close]');
   program = await page.evaluate(() => window.studio.prepare.gcode());
   await page.evaluate(() => window.fake.notify('notify_status_update', [{
     print_stats: { state: 'printing', filename: 'priruba-160.nc' },
@@ -134,14 +168,18 @@ async function pictures(lang, browser, port) {
   }
   await click('[data-h=sub][data-sub=cons]');
   await shot('history-cons');
+  await click('[data-h=sub][data-sub=quotes]');
+  await click('[data-h=o-more]');
+  await shot('history-quotes');
   await tab('materials');
   await click('[data-mat="7"]');
   await shot('materials');
   await tab('settings');
   await shot('settings');
-  for (const x of ['updates', 'backups']) {
+  for (const [x, name] of [['offers', 'set-offers'], ['updates', 'updates'],
+    ['backups', 'backups']]) {
     await click('[data-sec=' + x + ']');
-    await shot(x);
+    await shot(name);
   }
   if (errors.length) throw new Error(errors.join('\n'));
   await page.context().close();

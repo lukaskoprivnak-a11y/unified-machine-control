@@ -14,22 +14,15 @@ export const COST = {
     + 'Unimo and restart the service.'],
   cost_none: ['Najprv pridaj diely a rozlož ich na plech.',
     'Add parts and lay them out on the sheet first.'],
-  cost_customer: ['Zákazník (meno, adresa)', 'Customer (name, address)'],
   cost_repeat: ['Počet takých plechov', 'Number of such sheets'],
-  cost_note: ['Poznámka na ponuke', 'Note on the quote'],
   cost_lang: ['Jazyk ponuky', 'Language of the quote'],
-  cost_need_job: ['Zadaj číslo zákazky.', 'Enter the job number.'],
-  cost_save: ['Uložiť kalkuláciu', 'Save the quote'],
-  cost_saved: ['Kalkulácia {j} uložená.', 'Quote {j} saved.'],
-  cost_over_q: ['Zákazka {j} už má kalkuláciu. Prepísať ju?',
-    'Job {j} already has a quote. Replace it?'],
   cost_fail: ['Kalkulácia: {err}', 'Quote: {err}'],
-  cost_hint: ['V PDF a CSV sú iba diely a ceny. Náklady, sadzby a marža sa '
-    + 'zákazníkovi nikdy neukážu. Rovnaké číslo zákazky zadaj pri štarte '
-    + 'programu, potom História porovná odhad so skutočnosťou.',
-  'The PDF and CSV show parts and prices only, never costs, rates or the '
-    + 'margin. Enter the same job number when you start the program and the '
-    + 'work log compares the estimate with reality.'],
+  cost_hint: ['V ponuke sú iba diely a ceny. Náklady, sadzby, prirážka ani '
+    + 'marža sa zákazníkovi nikdy neukážu. Pri štarte programu zadaj číslo '
+    + 'zákazky z ponuky, potom História porovná odhad so skutočnosťou.',
+  'A quote shows parts and prices only, never costs, rates, the markup or '
+    + 'the margin. Enter the job number of the quote when you start the '
+    + 'program and the work log compares the estimate with reality.'],
   cost_material: ['Materiál', 'Material'],
   cost_material_n: ['účtované {a} m² = {kg} kg, z toho diely {net} kg, odpad {w} %',
     'charged {a} m² = {kg} kg, parts {net} kg, waste {w} %'],
@@ -41,7 +34,10 @@ export const COST = {
     'pierces: {p}, arc: {m} min'],
   cost_setup: ['Príprava', 'Setup'],
   cost_costs: ['Náklady spolu', 'Total costs'],
+  cost_markup: ['Prirážka', 'Markup'],
+  cost_markup_n: ['{p} z nákladov', '{p} of the costs'],
   cost_margin: ['Marža', 'Margin'],
+  cost_margin_n: ['{p} z ceny bez DPH', '{p} of the price without VAT'],
   cost_price: ['Cena bez DPH', 'Price without VAT'],
   cost_vat: ['DPH', 'VAT'],
   cost_total: ['Cena s DPH', 'Price with VAT'],
@@ -68,10 +64,9 @@ export const COST = {
     'Consumables ({c}/pierce)'],
   cost_r_arc: ['Spotrebný materiál ({c}/min oblúka)',
     'Consumables ({c}/min of arc)'],
-  cost_r_margin: ['Marža (%)', 'Margin (%)'],
-  cost_r_vat: ['DPH (%)', 'VAT (%)'],
-  cost_r_payer: ['Platiteľ DPH', 'Registered for VAT'],
-  cost_r_valid: ['Platnosť ponuky (dní)', 'Quote valid for (days)'],
+  cost_r_margin: ['Prirážka k nákladom (%)', 'Markup on the costs (%)'],
+  cost_r_min: ['Minimálna cena zákazky ({c} bez DPH)',
+    'Minimum price of a job ({c} without VAT)'],
   cost_r_area: ['Účtovaný materiál', 'Material charged'],
   cost_a_strip: ['Použitý pás plechu', 'Used strip of the sheet'],
   cost_a_sheet: ['Celý plech', 'Whole sheet'],
@@ -85,23 +80,11 @@ export const COST = {
     + 'zadaná cena celej tabule, má prednosť (platí iba pre túto hrúbku).',
   'The price per kg is used for every thickness of the steel. The price of '
     + 'a whole sheet, when entered, wins (for this thickness only).'],
-  cost_firm: ['Údaje firmy na ponuke', 'Your company on the quote'],
-  cost_f_name: ['Názov', 'Name'],
-  cost_f_address: ['Adresa', 'Address'],
-  cost_f_ids: ['IČO, DIČ, IČ DPH', 'Company and VAT numbers'],
-  cost_f_contact: ['Telefón, e-mail', 'Phone, e-mail'],
-  cost_logo: ['Logo', 'Logo'],
-  cost_logo_add: ['Pridať logo', 'Add a logo'],
-  cost_logo_new: ['Zmeniť logo', 'Change the logo'],
-  cost_logo_rm: ['Odstrániť logo', 'Remove the logo'],
   cost_logo_bad: ['Obrázok sa nedá načítať.', 'The picture cannot be read.'],
-  cost_local: ['Sadzby, údaje firmy a logo sú uložené iba na tomto stroji. '
-    + 'Sú súčasťou záloh (Nastavenie, Zálohy) a obnovia sa s históriou.',
-  'Rates, company data and the logo are stored on this machine only. They '
-    + 'are part of the backups (Settings, Backups) and are restored with '
-    + 'the work log.'],
-  cost_q_none: ['Žiadna uložená kalkulácia. Vytvoríš ju v Príprava → Cena.',
-    'No saved quote. Make one in Prepare → Price.'],
+  cost_local: ['Sadzby sú uložené iba na tomto stroji a v jeho zálohách. '
+    + 'Logo, údaje firmy a DPH sú v Nastavenie → Firma a ponuky.',
+  'The rates are stored on this machine and in its backups only. The logo, '
+    + 'company data and VAT are in Settings → Company & quotes.'],
   cost_q_hint: ['Skutočnosť sú záznamy s rovnakým číslom zákazky.',
     'Reality means the records with the same job number.'],
   cost_q_norun: ['ešte sa nerezalo', 'not cut yet'],

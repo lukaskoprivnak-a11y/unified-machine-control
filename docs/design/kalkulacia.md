@@ -1,8 +1,9 @@
 # Kalkulácia ceny a ponuka
 
 Krok 7 etapy „Po Histórii“. Cena sa počíta z hotového rozloženia v karte
-Príprava → **Cena**, uložená kalkulácia sa v karte História → **Kalkulácie**
-porovná so skutočnosťou.
+Príprava → **Cena**. Od v0.6.0 z nej vznikne ponuka (`cenova-ponuka.md`), ktorá sa
+v karte História → **Ponuky** porovná so skutočnosťou. Kalkulácie uložené vo
+v0.5.0 ostávajú na čítanie pod zoznamom ponúk.
 
 ## Z čoho sa cena skladá
 | Položka | Výpočet |
@@ -11,7 +12,8 @@ porovná so skutočnosťou.
 | Stroj | odhadnutý čas programu (rez, prejazdy, dotyky, prepaly) × €/h |
 | Spotrebný materiál | prepaly × €/prepal + minúty oblúka × €/min |
 | Príprava | raz na zákazku, aj pri viacerých plechoch |
-| Marža | percento z nákladov |
+| Prirážka | percento z nákladov (do v0.5.0 sa volala „marža“, výpočet je rovnaký) |
+| Marža | iba sa ukazuje: časť ceny bez DPH, ktorá ostane po nákladoch |
 | DPH | percento z ceny, dá sa vypnúť (neplatiteľ) |
 
 Účtovaná plocha: použitý pás plechu (predvolené), celý plech, alebo iba
@@ -34,16 +36,13 @@ Zaokrúhľuje sa cena za kus; súčet ponuky je súčet riadkov, takže sedí na
   snímku histórie (`*.sqlite3`) preto tiež môže iba Správca.
 - **Ukladá sa do databázy Histórie** (`cost_rates`, `cost_quotes`): záloha aj
   obnova ich zahŕňa a porovnanie so záznamami je jeden dotaz.
-- **Jedna kalkulácia na číslo zákazky**, prepísanie sa potvrdzuje. Kalkulácia
-  si nesie kópiu sadzieb, neskoršia zmena sadzieb ju nezmení.
+- **Ponuka si nesie kópiu sadzieb**, neskoršia zmena sadzieb ju nezmení.
 - **Sadzby, údaje firmy a logo sú iba na stroji** (tabuľka `cost_rates`). Kód
   neobsahuje žiadne predvolené údaje firmy a `.gitignore` vynecháva
   `*.sqlite3`. Moonraker pri podrobnom logovaní (`-v`) zapisuje celé
   požiadavky aj odpovede; `studio_history` preto pri volaniach `cost_*` nahradí
   obsah značkou `<sanitized>` a audit zapíše iba to, že zmena nastala. Overené
   na skutočnom Moonrakeri cez HTTP aj WebSocket.
-- **Logo** sa zmenší v prehliadači a uloží ako JPEG k sadzbám. Uložená
-  kalkulácia ho nenesie, PDF z Histórie použije aktuálne logo.
 - **V PDF a CSV nie sú náklady, sadzby ani marža.**
 - **PDF píše vlastný modul** (`pdf.js`), bez knižnice a internetu. Alternatíva
   bola tlač z prehliadača; na iPade a v kiosku nedáva rovnaký výsledok.

@@ -71,13 +71,16 @@ export function chapters(md, img, studio) {
 export function chapterFor(where) {
   const { tab, sub, sec, estop } = where;
   if (estop) return 'trouble';
+  if (where.offer) return 'offer';
   if (tab === 'prepare') return 'prep-' + (sub || 'import');
   if (tab === 'history') {
-    return { cons: 'history-cons', quotes: 'history-quotes' }[sub]
+    return { cons: 'history-cons', quotes: 'history-quotes',
+      customers: 'history-quotes' }[sub]
       || 'history';
   }
   if (tab === 'settings') {
-    return { updates: 'updates', backups: 'backups', access: 'login' }[sec]
+    return { updates: 'updates', backups: 'backups', access: 'login',
+      offers: 'set-offers' }[sec]
       || 'settings';
   }
   if (tab === 'print' || tab === 'tools') return 'other';

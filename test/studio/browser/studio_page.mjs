@@ -87,7 +87,8 @@ export function fakeApi(opt) {
   if (opt.probe === 'none') delete status.cnc_probe;
   const settings = { 'gcode_macro touch_off': {} };
   window.fake = { admin: !!opt.admin, calls: [], rest: {}, rates: null,
-    quotes: {}, db: Object.assign({
+    quotes: {}, company: null, customers: [], offers: [], given: 0,
+    db: Object.assign({
     machine_type: 'plasma', setup_done: true }, opt.db) };
   const hist = { settings: { ask_job: false, shift_hours: 8,
     limit_nozzle: 0, limit_electrode: 0 } };
@@ -154,6 +155,68 @@ export function fakeApi(opt) {
     case 'server.studio_history.delete_cost_quotes':
       delete window.fake.quotes[p.job_no];
       return { deleted: true };
+    case 'server.studio_history.post_cost_company':
+      window.fake.company = p.company;
+      // falls through
+    case 'server.studio_history.get_cost_company':
+      return { company: window.fake.company, next_number: 'CP-2026-'
+        + String(window.fake.given + 1).padStart(3, '0') };
+    case 'server.studio_history.post_cost_customers': {
+      const l = window.fake.customers;
+      const i = l.findIndex((c) => c.id === p.customer.id);
+      const c = Object.assign({ id: l.length + 1 }, p.customer);
+      if (i < 0) l.push(c); else l[i] = c;
+      return { id: c.id, customers: l };
+    }
+    case 'server.studio_history.delete_cost_customers':
+      window.fake.customers = window.fake.customers.filter((c) =>
+        c.id !== p.id);
+      // falls through
+    case 'server.studio_history.get_cost_customers':
+      return { customers: window.fake.customers };
+    case 'server.studio_history.post_cost_offers': {
+      // the rules of studio_history.py
+      const l = window.fake.offers;
+      let o = l.find((x) => x.id === p.offer.id);
+      if (o && o.state !== 'draft') throw new Error('locked');
+      if (!o) {
+        window.fake.given += 1;
+        o = { id: l.length + 1, version: 1, number: 'CP-2026-'
+          + String(window.fake.given).padStart(3, '0') };
+        l.unshift(o);
+      }
+      Object.assign(o, p.offer, { id: o.id, ts: 1, user: 'Test',
+        state: p.send ? 'sent' : 'draft',
+        job_no: p.offer.job_no || o.number });
+      if (p.send) {
+        l.filter((x) => x.number === o.number && x !== o).forEach((x) => {
+          x.state = 'replaced';
+        });
+      }
+      return { offer: o };
+    }
+    case 'server.studio_history.get_cost_offers':
+      if (p && p.id) {
+        return { offer: window.fake.offers.find((x) => x.id === p.id) };
+      }
+      return { offers: window.fake.offers.map((o) => Object.assign({}, o,
+        { actual: window.fake.actual || { runs: 0 } })) };
+    case 'server.studio_history.delete_cost_offers':
+      window.fake.offers = window.fake.offers.filter((o) => o.id !== p.id);
+      return { deleted: true };
+    case 'server.studio_history.cost_offer_state': {
+      const l = window.fake.offers;
+      let o = l.find((x) => x.id === p.id);
+      if (p.state === 'version') {
+        o = Object.assign({}, o, { id: l.length + 1, state: 'draft',
+          version: o.version + 1 });
+        delete o.frozen;
+        l.unshift(o);
+      } else o.state = p.state;
+      return { offer: o };
+    }
+    case 'server.studio_access.get_users':
+      return { users: [{ name: 'Test', role: 'admin' }] };
     case 'server.studio_access.status': return access();
     case 'server.studio_access.login':
       if (p.pin !== '1234') throw new Error('Wrong PIN');

@@ -14,6 +14,7 @@ export const DEFAULTS = {
   units: 'mm',         // mm | in (display only)
   sleep: '10',         // minutes, '0' = never
   sound: true,
+  hide_costs: false,   // price: costs and margin not on this screen
   testing: false,       // offer -rc versions in updates
   // Probing cycle parameters (mm, mm/min)
   probe_thickness: 5,

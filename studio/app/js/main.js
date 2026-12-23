@@ -33,6 +33,9 @@ import { bindEstop, StopDialog } from './stop.js';
 import { StartCheck } from './start-check.js';
 import { initKiosk } from './kiosk.js';
 import { Help } from './help.js';
+import { OfferStore } from './offer-store.js';
+import { OfferEditor } from './offer-editor.js';
+import { CompanyForm } from './offer-company.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -59,6 +62,9 @@ let mill = null;
 let power = null;
 let resume = null;
 let resumeStart = null;
+let offers = null;
+let offerEditor = null;
+let companyForm = null;
 const store = new Store(api);
 initKiosk();       // kiosk: no pointer until a real mouse moves
 const access = new Access(store, api);
@@ -595,9 +601,14 @@ function accessChanged() {
   if (wizard && !wizard.el.hidden && !access.can('settings')) wizard.close();
   render();
   if (ui.tab === 'settings') renderSettings();
-  // rates and quotes are the admin's: forget them on logout
+  // rates and price offers are the admin's: forget them on logout
+  if (offers && !access.can('settings')) {
+    offers.clear();
+    companyForm.clear();
+    offerEditor.suspend();
+  } else if (offers) offerEditor.resume();
   if (prepare) prepare.cost.accessChanged();
-  if (workLog) workLog.quotes.accessChanged();
+  if (workLog) workLog.accessChanged();
 }
 
 // Only the icon is visible in a narrow window: say what the tap does
@@ -1387,6 +1398,7 @@ function setMenu(open) {
 function showTab(tab) {
   setMenu(false);
   if (tab !== 'run' && lockedCutting()) return;
+  if (offerEditor && offerEditor.isOpen()) offerEditor.close();
   ui.tab = tab;
   document.querySelectorAll('#tabs [data-tab]').forEach((b) => {
     b.classList.toggle('sel', b.dataset.tab === tab);
@@ -1428,8 +1440,8 @@ function log(text, cls) {
 }
 
 // ------------------------------------------------------------ settings
-const SECTIONS = ['general', 'machine', 'config', 'plasma', 'materials', 'network',
-                  'updates', 'backups', 'access', 'about'];
+const SECTIONS = ['general', 'machine', 'config', 'plasma', 'materials', 'offers',
+                  'network', 'updates', 'backups', 'access', 'about'];
 
 function seg(name, options) {
   const cur = String(settings.get(name));
@@ -1545,6 +1557,9 @@ function renderSettings() {
       + '</div>';
     break;
   }
+  case 'offers':
+    html = '<div id="set-company"></div>';
+    break;
   case 'plasma': {
     const name = api.toolName();
     const tl = name ? (st[name] || {}) : {};
@@ -1649,6 +1664,7 @@ function renderSettings() {
     html = '<p class="muted">' + esc(t('coming')) + '</p>';
   }
   setHtml($('settings-rows'), html);
+  if (ui.setSection === 'offers') companyForm.mount($('set-company'));
 }
 
 async function settingsAction(act, el) {
@@ -2005,6 +2021,7 @@ function bind() {
   const help = new Help({ $, t, lang: () => settings.get('lang'),
     studio: () => ui.branding.studio_name || 'Studio',
     where: () => ({ tab: ui.tab, sec: ui.setSection,
+      offer: offerEditor.isOpen(),
       sub: ui.tab === 'prepare' ? prepare.sub : workLog.sub }) });
   for (const id of ['hdr-help', 'menu-help']) {
     $(id).onclick = () => {
@@ -2415,10 +2432,25 @@ materials = new Materials(Object.assign({}, ctx, { store,
   can: (a) => access.can(a),
   toolDefaults: () => (api.status[api.toolName()] || {}).touch_defaults
     || {} }));
-prepare = new Prepare(Object.assign({}, ctx, { store,
+offers = new OfferStore({ api, can: (a) => access.can(a),
+  user: () => access.user() });
+offerEditor = new OfferEditor(ctx, $('offer'), offers);
+offerEditor.openCompany = () => {
+  ui.setSection = 'offers';
+  showTab('settings');
+};
+offerEditor.onSaved = () => {
+  if (ui.tab === 'history') workLog.loadOffers();
+  if (ui.tab === 'prepare') prepare.render();
+};
+companyForm = new CompanyForm(Object.assign({}, ctx, {
+  users: () => access.users(),
+  saved: () => prepare.cost.companyChanged() }), offers);
+prepare = new Prepare(Object.assign({}, ctx, { store, offers,
+  editor: offerEditor, openCompany: () => offerEditor.openCompany(),
   goRun: () => showTab('run'), can: (a) => access.can(a),
   user: () => access.user() }));
-workLog = new History(Object.assign({}, ctx, {
+workLog = new History(Object.assign({}, ctx, { offers, editor: offerEditor,
   can: (a) => access.can(a), user: () => access.user(),
   material: () => ({ name: (api.status[api.toolName()] || {}).material
     || '' }) }));

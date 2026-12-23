@@ -41,12 +41,13 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - [x] 5. Lepšie rozkladanie na plech (v0.4.0-rc.9): skutočný tvar, otáčanie, diely v otvoroch, medzera = rez + odstup, poradie rezov, nábehy mimo rohov, ručné posúvanie, využitie v %. Potvrdené LuKom (iPad, Safari).
 - [x] 6. Zvyšky plechu (v0.4.0-rc.10, potvrdené LuKom na iPade v Safari): uloženie zvyšku ako obdĺžnik, celý plech s otvormi alebo ručne; materiál, miesto, označenie; použitie ako plech; použité a vyradené.
 - [x] 7. Kalkulácia ceny (v0.5.0, potvrdené LuKom na iPade v Safari): materiál, stroj, spotrebný materiál, príprava, marža, DPH; ponuka PDF/CSV s logom; sadzby, firma a logo iba na stroji a pre Správcu; odhad a skutočnosť v Histórii.
-- [ ] 8. Návod pre operátora (v0.6.0): „?“ pri každej obrazovke, SK aj EN, PDF s obrázkami.
+- [x] 8. Návod pre operátora (v0.6.0): „?“ pri každej obrazovke, SK aj EN, PDF s obrázkami.
 
 ## v0.6.0 (rozpracovaná)
 - [x] Návod pre operátora SK a EN, obrázky a PDF vytvára `scripts/make-manual.mjs`.
 - [x] Python 2 odstránený z CI aj z lokálnej kontroly. VM aj Raspberry bežia na Pythone 3, kód ostal bez zmeny.
-- [ ] Cenová ponuka (návrh schválený 2026-12-23): firma, vystavil, zákazníci, automatické číslo, vlastné položky, zľava, náhľad PDF, stavy a verzie. Prirážka a marža zvlášť, upozornenie pod nákladmi a pod minimálnou cenou, PDF na viac strán, neplatiteľ bez DPH, „Skryť náklady“.
+- [x] Cenová ponuka: firma, vystavil, zákazníci, automatické číslo, vlastné položky, zľava, náhľad PDF, stavy a verzie, prirážka a marža zvlášť, upozornenia, „Skryť náklady“ (`docs/design/cenova-ponuka.md`).
+- [ ] Test v0.6.0-rc.1 na VM: iPad v Safari, stiahnutie PDF, návod pod „?“.
 
 ## Vydanie v0.5.0 (stabilná, schválená po teste rc.3 na iPade v Safari)
 - [x] E-STOP zareaguje hneď na dotyk, bez potvrdenia a bez PIN-u, aj pri otvorenom okne a stmavenej obrazovke. Potvrdzuje sa až reštart po E-STOPe.

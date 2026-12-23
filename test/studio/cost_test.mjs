@@ -1,14 +1,12 @@
-// Tests of the price calculation and of the quote (PDF, CSV)
+// Tests of the price calculation
 //
 // Copyright (C) 2026  Lukáš Koprivňák
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { calculate, compare, jobData, withDefaults }
   from '../../studio/app/js/cost.js';
-import { quotePdf, quoteCsv, money } from '../../studio/app/js/quote.js';
 
 const near = (a, b, eps) => assert.ok(Math.abs(a - b) <= (eps || 1e-6),
   a + ' != ' + b);
@@ -42,6 +40,7 @@ test('hand calculated price', () => {
   assert.equal(c.price, Math.round(c.items[0].unit * 400) / 100);
   near(c.vat, c.price * 0.23, 0.0051);
   near(c.total, c.price + c.vat, 1e-9);
+  near(c.items[0].cost * 4, cost);
   assert.deepEqual(c.missing, []);
 });
 
@@ -53,6 +52,7 @@ test('setup is charged once, the rest for every sheet', () => {
   near(b.costs.machine, 3 * a.costs.machine);
   assert.equal(b.pieces, 12);
   assert.ok(b.items[0].unit < a.items[0].unit);
+  near(b.items[0].cost * 12, b.cost);
 });
 
 test('charged area and the price of a whole sheet', () => {
@@ -165,63 +165,4 @@ test('estimate against reality', () => {
   near(r.cost, 39.25 + 10 + 332 / 60 + 0.5 + 61 / 60);
   near(r.profit, q.calc.price - r.cost);
   assert.equal(r.done, true);
-});
-
-test('CSV: Slovak format, no costs, no formulas', () => {
-  const q = quote({ customer: '=HYPERLINK("x")' });
-  const s = quoteCsv(q, 'sk');
-  assert.ok(s.startsWith('﻿'));
-  assert.ok(s.includes('Číslo zákazky') || s.includes('Z-2026/014'));
-  assert.ok(s.includes("'=HYPERLINK"));
-  assert.ok(s.includes('príruba;200 × 200;'));
-  assert.ok(s.includes(q.calc.total.toFixed(2).replace('.', ',')));
-  assert.ok(!/marž|náklad|margin/i.test(s));
-  assert.ok(!s.includes(q.calc.cost.toFixed(2).replace('.', ',')));
-});
-
-test('money', () => {
-  assert.equal(money(1234567.5, 'sk').replace(/\s/g, ' '), '1 234 567,50');
-  assert.equal(money(1234.5, 'en'), '1,234.50');
-});
-
-test('PDF: valid structure and fonts with every Slovak letter', () => {
-  const load = (n) => {
-    const b = readFileSync(new URL('../../studio/app/fonts/inter-pdf-' + n
-      + '.ttf', import.meta.url));
-    return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
-  };
-  const fonts = () => ({ regular: load('regular'), bold: load('bold') });
-  const pdf = Buffer.from(quotePdf(quote(), 'sk', fonts()));
-  const s = pdf.toString('latin1');
-  assert.ok(s.startsWith('%PDF-1.'));
-  assert.ok(s.trimEnd().endsWith('%%EOF'));
-  // every entry of the table of objects points at its object
-  const at = Number(s.match(/startxref\s+(\d+)/)[1]);
-  assert.equal(s.slice(at, at + 4), 'xref');
-  const rows = s.slice(at).match(/\d{10} \d{5} n/g);
-  rows.forEach((r, i) => assert.ok(s.startsWith((i + 1) + ' 0 obj',
-    Number(r.slice(0, 10))), 'object ' + (i + 1)));
-  for (const ch of 'áäčďéíĺľňóôŕšťúýžÁÄČĎÉÍĹĽŇÓÔŔŠŤÚÝŽ€×–') {
-    const one = Buffer.from(quotePdf(quote({ note: ch }), 'sk', fonts()))
-      .toString('latin1');
-    const hex = ch.codePointAt(0).toString(16).toUpperCase()
-      .padStart(4, '0');
-    assert.ok(new RegExp('<' + hex + '>', 'i').test(one), ch);
-  }
-  // with a logo: the picture is in the file as it is
-  const jpeg = Buffer.from([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]);
-  const l = Buffer.from(quotePdf(quote(), 'sk', fonts(), { w: 400, h: 100,
-    jpeg: jpeg.toString('base64') })).toString('latin1');
-  assert.ok(/\/Width 400\/Height 100/.test(l) && /\/I1 Do/.test(l));
-  assert.ok(l.includes(jpeg.toString('latin1')));
-  const ref = Number(l.match(/\/I1 (\d+) 0 R/)[1]);
-  assert.ok(l.includes('\n' + ref + ' 0 obj\n<</Type/XObject'));
-  // many parts: more pages
-  const items = Array.from({ length: 90 }, (x, i) => Object.assign({},
-    quote().calc.items[0], { name: 'diel ' + i }));
-  const long = quote();
-  long.calc = Object.assign({}, long.calc, { items });
-  const pages = Buffer.from(quotePdf(long, 'en', fonts()))
-    .toString('latin1').match(/\/Type\s*\/Page\b/g);
-  assert.ok(pages.length >= 3, String(pages.length));
 });

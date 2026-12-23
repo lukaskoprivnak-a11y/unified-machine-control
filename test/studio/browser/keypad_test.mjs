@@ -337,23 +337,60 @@ for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
     });
 }
 
-for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
-  test('price: operator refused, rates, quote, reality (' + s.name + ')',
-    async () => {
+// Nothing sticks out of the page and no two controls lie over each other
+async function tidy(page, root, what) {
+  const bad = await page.evaluate((sel) => {
+    const out = [];
+    const el = document.querySelector(sel);
+    if (document.documentElement.scrollWidth > innerWidth) out.push('page');
+    for (const b of [el, ...el.querySelectorAll('.of-body')]) {
+      if (b.scrollWidth > b.clientWidth + 1) out.push('scroll ' + b.className);
+    }
+    const c = [...el.querySelectorAll('button, input:not([hidden]), select, '
+      + 'textarea, a.btn')].filter((x) => x.offsetParent);
+    const r = c.map((x) => x.getBoundingClientRect());
+    r.forEach((q, i) => {
+      const name = c[i].textContent.slice(0, 20) || c[i].dataset.o
+        || c[i].dataset.f;
+      if (q.left < -1 || q.right > innerWidth + 1) out.push('out ' + name);
+      if (c[i].scrollWidth > c[i].clientWidth + 2
+        && c[i].tagName === 'BUTTON') out.push('text ' + name);
+      if (q.height < 24) out.push('low ' + name);
+      // the page scrolls below these two
+      if (c[i].closest('.of-foot, .of-bar')) return;
+      r.slice(i + 1).forEach((w, j) => {
+        if (c[i + 1 + j].closest('.of-foot, .of-bar')) return;
+        if (Math.min(q.right, w.right) - Math.max(q.left, w.left) > 1
+          && Math.min(q.bottom, w.bottom) - Math.max(q.top, w.top) > 1) {
+          out.push('over ' + name + ' / ' + (c[i + 1 + j].textContent
+            .slice(0, 20) || c[i + 1 + j].dataset.o));
+        }
+      });
+    });
+    return out;
+  }, root);
+  assert.deepEqual(bad, [], what);
+}
+
+for (const s of SCREENS) {
+  test('price and offer: rates, company, editor, PDF, list (' + s.name + ')',
+    { timeout: 120000 }, async () => {
       const u = await open(s, {});
       const page = u.page;
-      const errors = [];
-      page.on('pageerror', (e) => errors.push(e.message));
       const shot = async (n) => {
         if (process.env.SHOTS) {
+          await page.waitForTimeout(200);
           await page.screenshot({ path: process.env.SHOTS + '/' + n + '-'
-            + s.name.replace(/\W/g, '') + '.png', fullPage: true });
+            + s.name.replace(/\W/g, '') + '.png' });
         }
       };
       const fill = async (k, v) => {
         await page.fill('[data-k="cost:' + k + '"]', v);
         await page.press('[data-k="cost:' + k + '"]', 'Tab');
       };
+      const say = (sel) => page.locator(sel).first().textContent();
+      const yes = () => u.press('.modal-back [data-a="1"]');
+      const fake = (f) => page.evaluate(f);
       await u.tab('prepare');
       await u.press('[data-cam=sub][data-sub=shapes]');
       await u.press('[data-cam=sh-type][data-type=rect]');
@@ -363,64 +400,213 @@ for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
       // log in on the same page
       await u.press('#hdr-role');
       await enter(u, '1234');
-      await page.waitForSelector('[data-cam=cost-save]');
+      await page.waitForSelector('[data-cam=cost-offer]');
       assert.equal(await page.locator('.cam-warn li').count(), 3);
       await fill('r.hour', '60');
       await fill('r.pierce', '0.2');
       await fill('kg', '1.2');
-      await fill('r.margin', '20');
+      await fill('r.margin', '25');
       assert.equal(await page.locator('.cam-warn li').count(), 0);
-      await page.setInputFiles('#cost-logo', new URL(
-        '../../../branding/logo.svg', import.meta.url).pathname);
-      await page.waitForSelector('.cost-logo');
+      await fill('r.min_price', '900');
+      assert.match(await say('.cam-warn li'), /minimálnou cenou/);
+      await fill('r.min_price', '0');
       await u.press('[data-cam=cost-rates]');
       await page.waitForFunction(() => window.fake.rates
         && window.fake.rates.hour === 60);
       await page.waitForSelector('[data-cam=cost-rates][disabled]');
-      // no job number: nothing is stored
-      await u.press('[data-cam=cost-save]');
-      assert.equal(await page.evaluate(() => Object.keys(
-        window.fake.quotes).length), 0);
-      await fill('job_no', 'Z-77');
-      await fill('customer', 'Ján Žltý');
-      await u.press('[data-cam=cost-save]');
-      await page.waitForFunction(() => window.fake.quotes['Z-77']);
-      const q = await page.evaluate(() => window.fake.quotes['Z-77']);
-      assert.equal(q.rates.logo, null);     // kept once, with the rates
-      assert.ok(await page.evaluate(() => window.fake.rates.logo.jpeg.length)
-        > 100);
-      assert.ok(q.calc.price > 0 && q.calc.price > q.calc.cost);
-      const wide = await page.evaluate(() =>
-        document.documentElement.scrollWidth - innerWidth);
-      assert.ok(wide <= 0, 'page wider than the screen by ' + wide);
+      // markup 25 % of the costs is a margin of 20 % of the price
+      const table = await say('.cost-table');
+      assert.match(table, /Prirážka25,0 % z nákladov/);
+      assert.match(table, /Marža(20,0|19,9|20,1) % z ceny bez DPH/);
+      await tidy(page, '#view-prepare', 'price');
       await shot('cost');
+      await u.press('[data-cam=cost-hide]');
+      await page.waitForFunction(() => !document.querySelector(
+        '[data-k="cost:r.hour"]'));
+      assert.ok(!/Náklady|Marža|Prirážka/.test(await say('.cost-table')));
+      await shot('cost-hidden');
+      await u.press('[data-cam=cost-hide]');
+      // company data
+      await u.press('[data-cam=cost-company]');
+      await page.waitForSelector('[data-f=name]');
+      for (const [k, v] of [['name', 'Vzorová dielňa s. r. o.'],
+        ['address', 'Ukážková 1, 000 00 Vzorovo'], ['ico', '00000000'],
+        ['icdph', 'SK0000000000'], ['i.name', 'Ján Vzorový'],
+        ['pay', 'Prevodom']]) {
+        await page.fill('[data-f="' + k + '"]', v);
+      }
+      const logo = new URL('../../../branding/logo.svg', import.meta.url)
+        .pathname;
+      await page.setInputFiles('[data-f=logo]', logo);
+      await page.waitForSelector('[data-co=logo-rm]');
+      await page.setInputFiles('[data-f=sign]', logo);
+      await page.waitForSelector('[data-co=sign-rm]');
+      await tidy(page, '#view-settings', 'company');
+      await page.locator('#set-company').evaluate((x) => x.scrollIntoView());
+      await shot('company');
+      await u.press('[data-co=save]');
+      await page.waitForFunction(() => window.fake.company);
+      assert.equal(await fake(() => window.fake.company.issuers.Test.name),
+        'Ján Vzorový');
+      // the offer
+      await u.tab('prepare');
+      await fill('job_no', 'Z-77');
+      await u.press('[data-cam=cost-offer]');
+      await page.waitForSelector('#offer [data-oa=preview]');
+      await page.fill('[data-o="customer.name"]', 'Fiktívny a. s.');
+      await page.fill('[data-o="customer.address"]', 'Skúšobná 25');
+      await u.press('[data-oa=customer-save]');
+      await page.waitForFunction(() => window.fake.customers.length === 1);
+      assert.equal(await page.inputValue('[data-o="issuer.name"]'),
+        'Ján Vzorový');
+      const part = '[data-i="0"]';
+      const before = await say('[data-out=total] b');
+      await page.fill('[data-o=qty]' + part, '10');
+      assert.notEqual(await say('[data-out=total] b'), before);
+      assert.match(await say('[data-out=admin]'), /iný ako v rozložení/);
+      await page.fill('[data-o=unit]' + part, '0.01');
+      assert.match(await say('[data-out=admin]'), /pod nákladmi/);
+      assert.match(await say('[data-out=m-0]'), /upravené ručne.*marža -/s);
+      await shot('offer-low');
+      // costs hidden: only a neutral note
+      await u.press('[data-oa=hide]');
+      assert.equal(await say('[data-out=admin]'), 'Skontroluj cenu.');
+      assert.ok(!/náklad|marža|prirážka/i.test(await page.evaluate(() =>
+        document.querySelector('#offer .of-lay').innerText)));
+      await u.press('[data-oa=hide]');
+      await u.press('[data-oa=recalc]');
+      await page.fill('[data-o=qty]' + part, '1');
+      await u.press('[data-oa=add][data-n="0"]');
+      await page.fill('[data-o=unit][data-i="1"]', '35');
+      assert.match(await say('[data-out=admin]'), /nemá zadaný/);
+      await page.fill('[data-o=cost][data-i="1"]', '30');
+      await page.fill('[data-o="discount.value"]', '5');
+      assert.equal(await page.locator('[data-out=admin] li').count(), 0);
+      await tidy(page, '#offer', 'editor');
+      await page.evaluate(() => { document.querySelector('.of-body')
+        .scrollTop = 0; });
+      await shot('offer-top');
+      await page.locator('.of-items').evaluate((x) => x.scrollIntoView());
+      await shot('offer-items');
+      // the time limit of the login: nothing on the screen, work kept
+      const total = await say('[data-out=total] b');
+      await fake(() => { window.fake.admin = false;
+        window.fake.notify('notify_studio_access_changed', []); });
+      await page.evaluate(() => window.studio.access.refresh());
+      await page.waitForFunction(() => document.querySelector('#offer')
+        .innerHTML === '');
+      await u.press('#hdr-role');
+      await enter(u, '1234');
+      await page.waitForSelector('#offer [data-oa=preview]');
+      assert.equal(await say('[data-out=total] b'), total);
+      // preview = file
+      await u.press('[data-oa=preview]');
+      await page.waitForSelector('#offer .paper');
+      const paper = await say('#offer .of-pages');
+      for (const k of ['CP-2026-001', 'Z-77', 'Fiktívny a. s.', 'Doprava',
+        'Zľava 5 %', 'Vzorová dielňa']) assert.ok(paper.includes(k), k);
+      assert.ok(!/marža|náklad|prirážka/i.test(paper));
+      await tidy(page, '#offer', 'preview');
+      await shot('preview');
       for (const kind of ['pdf', 'csv']) {
         const wait = page.waitForEvent('download');
-        await u.press('[data-cam=cost-' + kind + ']');
+        await u.press('[data-file=' + kind + ']');
         const d = await wait;
-        assert.equal(d.suggestedFilename(), 'ponuka-Z-77.' + kind);
+        assert.equal(d.suggestedFilename(), 'ponuka-CP-2026-001.' + kind);
         if (process.env.SHOTS) {
           await d.saveAs(process.env.SHOTS + '/ponuka.' + kind);
         }
       }
-      // twice as long as the estimate
-      await page.evaluate((c) => { window.fake.actual = { runs: 1,
-        duration_s: c.seconds * 2, pierces: c.pierces, arc_s: c.arc,
-        cut_len_mm: c.cut, pieces: c.pieces }; }, q.calc);
+      // sent: locked, a change makes version 2
+      await u.press('[data-oa=send]');
+      await yes();
+      await page.waitForSelector('[data-oa=version]');
+      assert.equal(await page.locator('[data-oa=edit]').count(), 0);
+      assert.equal(await fake(() => window.fake.offers[0].frozen.name),
+        'Vzorová dielňa s. r. o.');
+      await tidy(page, '#offer', 'sent');
+      await shot('sent');
+      await u.press('[data-oa=version]');
+      await page.waitForSelector('#offer [data-o="customer.name"]');
+      assert.match(await say('.of-bar b'), /CP-2026-001 · verzia 2/);
+      await page.fill('[data-o="note"]', 'zmena');
+      await u.press('[data-oa=close]');           // asks: not saved
+      await yes();
+      await page.waitForFunction(() => document.querySelector('#offer')
+        .hidden);
+      // the list and the reality twice as long as the estimate
+      await page.evaluate(() => { const c = window.fake.offers[0].calc;
+        window.fake.actual = { runs: 1, duration_s: c.seconds * 2,
+          pierces: c.pierces, arc_s: c.arc, cut_len_mm: c.cut,
+          pieces: c.pieces }; });
       await u.tab('history');
       await u.press('[data-h=sub][data-sub=quotes]');
-      await page.waitForSelector('[data-h=q-open]');
-      await u.press('[data-h=q-open]');
-      assert.match(await page.textContent('.cost-q .cost-table'), /\+100 %/);
-      await shot('quotes');
-      // after a logout nothing stays on the screen (only the icon of the
-      // user fits in the header here, so the logout asks)
+      await page.waitForFunction(() => document.querySelectorAll('.of-row')
+        .length === 2);
+      await page.selectOption('[data-of=state]', 'sent');
+      assert.equal(await page.locator('.of-row').count(), 1);
+      await page.fill('[data-of=q]', 'fiktivny');  // without the accents
+      assert.equal(await page.locator('.of-row').count(), 1);
+      await page.fill('[data-of=q]', 'nič také');
+      assert.equal(await page.locator('.of-row').count(), 0);
+      await page.fill('[data-of=q]', '');
+      await u.press('[data-h=o-more]');
+      assert.match(await say('.of-row .cost-table'), /\+100 %/);
+      await tidy(page, '#view-history', 'list');
+      await shot('offers');
+      await u.press('[data-h=o-state][data-s=accepted]');
+      await page.waitForFunction(() => window.fake.offers[1].state
+        === 'accepted');
+      await page.selectOption('[data-of=state]', '');
+      await u.press('.of-row:nth-child(2) [data-h=o-open]');
+      await page.waitForSelector('#offer .paper');
+      await u.press('[data-oa=copy]');
+      await page.waitForSelector('#offer [data-oa=save]');
+      await u.press('[data-oa=save]');
+      await page.waitForFunction(() => window.fake.offers.length === 3);
+      assert.equal(await fake(() => window.fake.offers[0].number),
+        'CP-2026-002');
+      await u.press('[data-oa=close]');
+      await u.press('[data-h=sub][data-sub=customers]');
+      await page.waitForSelector('[data-h=k-edit]');
+      await u.press('[data-h=k-edit]');
+      await page.fill('[data-ok=ico]', '11111111');
+      await tidy(page, '#view-history', 'customer');
+      await shot('customer');
+      await u.press('[data-h=k-save]');
+      await page.waitForFunction(() => window.fake.customers[0].ico
+        === '11111111');
+      // after a logout nothing stays on the screen
       await u.press('#hdr-role');
-      await u.press('.modal-back [data-a="1"]');
-      await page.waitForFunction(() => !document.querySelector('.cost-q'));
-      assert.deepEqual(errors, []);
+      if (await page.locator('.modal-back').count()) await yes();
+      await page.waitForFunction(() => !document.querySelector(
+        '#hist-body .cost-q'));
+      assert.ok(!/Fiktívny/.test(await page.textContent('#hist-body')));
+      assert.deepEqual(u.errors, []);
     });
 }
+
+test('price: a quote saved by v0.5.0 stays readable', async () => {
+  const u = await open(SCREENS[2], { admin: true });
+  await u.page.evaluate(() => {
+    window.fake.rates = { vat_payer: false, firm: { name: 'Stará dielňa',
+      ids: 'IČO: 12345678' } };
+    window.fake.quotes = { 'Z-5': { job_no: 'Z-5', ts: 1790000000,
+      customer: 'Ján Vymyslený', material: 'S235 10 mm', thickness: 10,
+      rates: { currency: 'EUR', vat_payer: false },
+      calc: { price: 20, cost: 15, margin: 5, seconds: 60, pierces: 1,
+        cut: 100, pieces: 2, costs: {}, items: [{ name: 'Diel', w: 1, h: 1,
+          kg: 1, qty: 2, unit: 10, total: 20 }] } } };
+  });
+  await u.tab('history');
+  await u.press('[data-h=sub][data-sub=quotes]');
+  await u.press('[data-h=q-open]');
+  const wait = u.page.waitForEvent('download');
+  await u.press('.cost-q [data-file=pdf]');
+  assert.equal((await wait).suggestedFilename(), 'ponuka-Z-5.pdf');
+  assert.deepEqual(u.errors, []);
+  await u.close();
+});
 
 const PC = SCREENS[4];
 const banner = (u) => u.page.textContent('#alarm-text');

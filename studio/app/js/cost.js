@@ -14,7 +14,8 @@ export const DEFAULT_RATES = {
   hour: 0,                 // machine and operator, per hour
   setup: 0,                // once per job
   pierce: 0, arc_min: 0,   // consumables: per pierce, per minute of arc
-  margin: 0,               // on top of the costs, %
+  margin: 0,               // markup on top of the costs, %
+  min_price: 0,            // lowest price of a job without VAT, a warning
   vat: 23, vat_payer: true,
   area: 'strip',           // which sheet area is charged, see AREAS
   kg: {},                  // price per kg: {s235: 1.2, ...}
@@ -140,9 +141,9 @@ export function calculate(job, mat, ratesIn, opts) {
   const items = job.parts.map((p) => {
     const share = (net ? costs.material * p.area / net : 0)
       + (line ? (cost - costs.material) * p.line / line : 0);
-    const unit = cents(share * k / n);
+    const unit = cents(share * k / n);         // share = n sheets, 1 piece
     const qty = p.qty * n;
-    return { name: p.name, w: p.w, h: p.h, qty, unit,
+    return { name: p.name, w: p.w, h: p.h, qty, unit, cost: share / n,
       kg: kgOf(p.area), total: cents(unit * qty) };
   });
   const price = cents(items.reduce((s, q) => s + q.total, 0));

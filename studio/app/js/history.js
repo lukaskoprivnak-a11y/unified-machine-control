@@ -7,16 +7,17 @@
 // The runs are recorded by the API server (link/components/studio_history.py,
 // SQLite on the host): this tab only shows them, filters, summarises,
 // exports CSV and keeps the consumables counters. Sub tabs: Records,
-// Summaries, Consumables, Quotes, Settings. askStart() is the optional question for
+// Summaries, Consumables, Offers, Customers, Settings. askStart() is the optional question for
 // the job number before a program starts. Formatting helpers are pure
 // (test/studio/history_test.mjs).
 import { t } from './i18n.js';
 import { programName } from './resume.js';
 import * as settings from './settings.js';
 import { Quotes } from './history-cost.js';
+import { OfferList, CustomerList } from './offer-list.js';
 
 const $ = (id) => document.getElementById(id);
-const SUBS = ['runs', 'summary', 'cons', 'quotes', 'set'];
+const SUBS = ['runs', 'summary', 'cons', 'quotes', 'customers', 'set'];
 const POLL_MS = 10000;
 
 function lang() { return settings.get('lang') === 'en' ? 'en-GB' : 'sk-SK'; }
@@ -124,13 +125,17 @@ export class History {
     this.cons = null;
     this.timer = null;
     this.err = '';
-    this.quotes = new Quotes(ctx, () => {
-      if (this.sub === 'quotes') this.render();
-    });
+    const redraw = (sub) => () => { if (this.sub === sub) this.render(); };
+    this.quotes = new Quotes(ctx, ctx.offers, redraw('quotes'));
+    this.offers = new OfferList(ctx, ctx.offers, ctx.editor, this.quotes,
+      redraw('quotes'));
+    this.customers = new CustomerList(ctx, ctx.offers, redraw('customers'));
     const root = $('view-history');
     root.addEventListener('click', (ev) => this.click(ev));
     root.addEventListener('change', (ev) => this.change(ev));
     root.addEventListener('input', (ev) => {
+      if (ev.target.dataset.of) this.offers.input(ev.target);
+      if (ev.target.dataset.ok) this.customers.input(ev.target);
       if (ev.target.dataset.hk === 'q') {
         this.flt.q = ev.target.value;
         clearTimeout(this.qTimer);
@@ -142,7 +147,7 @@ export class History {
   // ---- lifecycle -------------------------------------------------------
   open() {
     this.load();
-    if (this.sub === 'quotes') this.quotes.load();
+    this.loadOffers();
     this.refreshStatus();
     clearInterval(this.timer);
     this.timer = setInterval(() => {
@@ -153,6 +158,24 @@ export class History {
         }
       });
     }, POLL_MS);
+  }
+
+  loadOffers() {
+    if (this.sub === 'quotes') { this.offers.load(); this.quotes.load(); }
+    if (this.sub === 'customers') this.customers.load();
+  }
+
+  // Prices are the admin's: nothing of them stays after a logout
+  accessChanged() {
+    const now = this.ctx.can('settings');
+    if (this.seen === now) return;
+    this.seen = now;
+    if (!now) {
+      for (const x of [this.quotes, this.offers, this.customers]) x.clear();
+    }
+    if ($('view-history').hidden) return;
+    this.render();
+    this.loadOffers();
   }
 
   async refreshStatus() {
@@ -225,11 +248,18 @@ export class History {
     if (a === 'sub') {
       this.sub = b.dataset.sub;
       if (this.sub === 'cons') this.loadCons();
-      else if (this.sub === 'quotes') { this.render(); this.quotes.load(); }
+      else if (['quotes', 'customers'].includes(this.sub)) {
+        this.render();
+        this.loadOffers();
+      }
       else if (this.sub === 'summary') { await this.loadSummary(); this.render(); }
       else this.render();
     } else if (a.startsWith('q-')) {
       await this.quotes.click(a, b.dataset);
+    } else if (a.startsWith('o-')) {
+      await this.offers.click(a, b.dataset);
+    } else if (a.startsWith('k-')) {
+      await this.customers.click(a, b.dataset);
     } else if (a === 'pickdate') {
       this.pickDate(b.dataset.k);
     } else if (a === 'period') {
@@ -418,13 +448,17 @@ export class History {
       && active.dataset.hk === 'q' ? active.selectionStart : null;
     this.ctx.setHtml($('hist-body'), '<div class="seg cam-tabs">' + tabs
       + '</div>' + banner + body);
+    if (this.sub === 'quotes') this.offers.after();
+    if (this.sub === 'customers') this.customers.after();
     if (keep !== null) {
       const q = document.querySelector('[data-hk="q"]');
       if (q) { q.focus(); q.setSelectionRange(keep, keep); }
     }
   }
 
-  r_quotes() { return this.quotes.html(); }
+  r_quotes() { return this.offers.html(); }
+
+  r_customers() { return this.customers.html(); }
 
   resultBadge(r) {
     const e = this.ctx.esc;

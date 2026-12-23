@@ -190,14 +190,35 @@ Skontroluj náhľad, dĺžku rezu a upozornenia. Potom ťukni na **Uložiť a ot
 
 ![Príprava, cena](prep-cost)
 
-Cenu vidí iba Správca. Počíta sa z hotového rozloženia: materiál, čas stroja, spotrebný materiál, príprava, marža a DPH.
+Cenu vidí iba Správca. Počíta sa z hotového rozloženia: materiál, čas stroja, spotrebný materiál a príprava. K nákladom sa pridá prirážka a k cene DPH.
+
+- **Prirážka** je percento, ktoré pridávaš k nákladom.
+- **Marža** je časť ceny bez DPH, ktorá ti ostane. Prirážka 25 % je marža 20 %.
 
 1. Vyplň sadzby a ulož ich. Zostanú uložené na stroji.
-2. Zadaj zákazníka a číslo zákazky.
-3. Stiahni ponuku ako **PDF** alebo **CSV**. Náklady ani marža v nej nie sú.
-4. **Uložiť kalkuláciu** a pri štarte programu zadať rovnaké číslo zákazky. História potom porovná odhad so skutočnosťou.
+2. Zadaj číslo zákazky, ak ho máš.
+3. Ťukni na **Vytvoriť ponuku**.
+
+Keď pri obrazovke stojí zákazník, ťukni na **Skryť náklady**. Ostanú iba ceny.
 
 Pri zvyšku plechu sa počíta iba použitý pás. V sadzbách to vieš zmeniť na celý plech alebo iba plochu dielov.
+
+## Cenová ponuka {#offer}
+
+![Cenová ponuka](offer)
+
+1. Vyber zákazníka zo zoznamu alebo ho vyplň a ulož do zoznamu.
+2. Skontroluj dátum, platnosť, termín dodania a platobné podmienky.
+3. Pri položkách môžeš zmeniť názov, počet aj cenu. Vlastnú položku (doprava, ohýbanie, zváranie) pridáš tlačidlom pod nimi. Zadaj aj svoj náklad, inak marža nesedí.
+4. Zľavu zadaj v percentách alebo v eurách.
+5. Ťukni na **Náhľad PDF**. Ponuka sa uloží a dostane číslo.
+6. **Stiahnuť PDF** a po odoslaní zákazníkovi **Označiť ako odoslanú**.
+
+![Náhľad ponuky](offer-preview)
+
+Panel **Len pre Správcu** ukazuje náklady, zisk a maržu. Upozorní, keď je cena pod nákladmi alebo pod minimálnou cenou zákazky. V PDF ani v CSV z toho nič nie je.
+
+> Odoslaná ponuka sa už nedá prepísať. **Upraviť ako novú verziu** vytvorí verziu s tým istým číslom a pôvodná ostane uložená.
 
 ## Príprava: zvyšky plechu {#prep-rest}
 
@@ -229,9 +250,21 @@ Počítadlá ukazujú, koľko prepálení a minút oblúka má tryska a elektró
 
 Limity nastavuje Správca podľa návodu výrobcu horáka. Od 80 % limitu sa ukáže upozornenie. Skutočné opotrebovanie vždy skontroluj aj očami.
 
-## História: kalkulácie {#history-quotes}
+## História: ponuky a zákazníci {#history-quotes}
 
-Uložené ponuky vidí iba Správca. **Porovnať** ukáže odhad a skutočnosť vedľa seba: čas, prepálenia, dĺžku rezu a zisk. Počítajú sa záznamy s rovnakým číslom zákazky.
+![História, ponuky](history-quotes)
+
+Ponuky vidí iba Správca. Hľadať môžeš podľa čísla, zákazníka, zákazky alebo dielu.
+
+**Viac** pri ponuke ukáže odhad a skutočnosť vedľa seba a tlačidlá:
+
+- **prijatá, odmietnutá:** stav odoslanej ponuky.
+- **Kopírovať ako novú:** rovnaký obsah s novým číslom a dnešným dátumom.
+- **Upraviť ako novú verziu:** zmena odoslanej ponuky.
+
+Skutočnosť sa počíta zo záznamov s rovnakým číslom zákazky. Zadaj ho preto pri štarte programu.
+
+V časti **Zákazníci** je zoznam zákazníkov. Zmena v ňom nezmení ponuky, ktoré už máš uložené.
 
 ## Materiály {#materials}
 
@@ -260,6 +293,18 @@ Konzola ukazuje správy stroja a prijíma príkazy v G-kóde. Na bežnú prácu 
 
 Vo **Všeobecné** si každá obrazovka nastaví jazyk, svetlý alebo tmavý vzhľad, veľkosť tlačidiel, jednotky a zvuky. Ostatné časti patria Správcovi. Zmena konfigurácie stroja môže ovplyvniť jeho pohyb, preto po nej vždy skúšaj naprázdno.
 
+## Nastavenie: firma a ponuky {#set-offers}
+
+![Firma a ponuky](set-offers)
+
+Údaje firmy vyplní Správca raz a budú na každej novej ponuke. Podľa voľby **Platiteľ DPH** sa zmenia sumy aj text v PDF.
+
+- **Vystavil:** každý používateľ má svoje meno, kontakt a podpis alebo pečiatku.
+- **Číslovanie:** číslo ide samo a s novým rokom začne od jednotky. Použité číslo sa nevydá znova, ani keď ponuku vymažeš.
+- **Predvolené texty:** platnosť, termín dodania, platobné podmienky a poznámka. V ponuke ich môžeš prepísať.
+
+Údaje sú iba na stroji a v jeho zálohách.
+
 ## Aktualizácie {#updates}
 
 ![Aktualizácie](updates)
@@ -278,7 +323,7 @@ Ak internet vypadne pri sťahovaní, ostane pôvodná verzia a stroj funguje ďa
 
 ![Zálohy](backups)
 
-**Vytvoriť zálohu** uloží konfiguráciu stroja, materiály, používateľov, históriu, sadzby a kalkulácie. Záloha ostáva v stroji, preto si ju z času na čas aj **stiahni** do počítača.
+**Vytvoriť zálohu** uloží konfiguráciu stroja, materiály, používateľov, históriu, sadzby, údaje firmy, zákazníkov a ponuky. Záloha ostáva v stroji, preto si ju z času na čas aj **stiahni** do počítača.
 
 Obnova nahradí terajšie údaje tými zo zálohy. Robí ju Správca.
 

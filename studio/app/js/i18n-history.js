@@ -9,7 +9,7 @@ export const HIST = {
   hist_s_runs: ['Záznamy', 'Records'],
   hist_s_summary: ['Prehľady', 'Summaries'],
   hist_s_cons: ['Spotrebný materiál', 'Consumables'],
-  hist_s_quotes: ['Kalkulácie', 'Quotes'],
+  hist_s_quotes: ['Ponuky', 'Quotes'],
   hist_s_set: ['Nastavenia', 'Settings'],
   hist_no_component: ['Denník práce nie je na tomto stroji dostupný '
     + '(chýba komponent studio_history; spusti aktualizáciu).',
