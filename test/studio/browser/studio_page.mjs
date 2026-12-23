@@ -216,6 +216,16 @@ export function fakeApi(opt) {
       } else o.state = p.state;
       return { offer: o };
     }
+    case 'server.studio_access.get_mode':
+      return { mode: window.fake.mode || 'sheet', rotary_ready: false };
+    case 'server.studio_access.post_mode':
+      // the rules of studio_access.py: not while a program runs
+      if (opt.job) {
+        throw new Error('Počas behu sa režim nedá prepnúť. || The mode '
+          + 'cannot be switched while a program runs.');
+      }
+      window.fake.mode = p.mode;
+      return { mode: p.mode, rotary_ready: false };
     case 'server.studio_access.get_users':
       return { users: [{ name: 'Test', role: 'admin' }] };
     case 'server.studio_access.status': return access();

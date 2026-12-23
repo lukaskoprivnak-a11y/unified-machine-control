@@ -1225,3 +1225,52 @@ a.btn.b-accent { color: var(--accent-soft-text); }
   .help-bar { gap: 6px; }
   .help-bar button, .help-pdf { padding: 0 12px; }
 }
+
+/* ---- work mode (Sheet | Profile) and the Profile screen ---- */
+.mode-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  margin-bottom: var(--gap-s); }
+.mode-bar .seg button { min-height: 44px; min-width: 96px; }
+.mode-run { margin-bottom: var(--gap-s); }
+.profile-run { display: none; overflow: auto; flex: 1 1 auto; min-height: 0;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.run.profile-mode .profile-run:not([hidden]) { display: block; }
+.run.profile-mode #preview { display: none; }
+.prof-block { margin-bottom: var(--gap-s); }
+.prof-top { display: grid; gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.prof-facts { margin: 0; display: grid; gap: 6px; }
+.prof-facts div { display: grid; grid-template-columns: 9em 1fr; gap: 8px; }
+.prof-facts dt { color: var(--muted); }
+.prof-facts dd { margin: 0; }
+.prof-pic h4, .prof-view h4 { margin: 8px 0 4px; }
+.prof-3d { width: 100%; height: auto; max-height: 240px;
+  border: 1px solid var(--line); border-radius: var(--radius-s);
+  background: var(--field); }
+.prof-3d .b3-edge { stroke: var(--text); stroke-width: 1.6; }
+.prof-3d .b3-side { stroke: var(--muted); stroke-width: 0.8; opacity: .6; }
+.prof-3d .b3-hole { stroke: var(--accent); stroke-width: 1.4; }
+.prof-turn { display: flex; gap: 8px; margin-top: 6px; }
+.prof-turn button { min-width: 56px; min-height: 44px; font-size: 20px; }
+.prof-shell { width: 100%; height: auto; max-height: 320px;
+  border: 1px solid var(--line); border-radius: var(--radius-s);
+  background: var(--field); }
+.prof-shell .sh-body { fill: none; stroke: var(--line); stroke-width: 1;
+  vector-effect: non-scaling-stroke; }
+.prof-shell .sh-cut { stroke: var(--accent); stroke-width: 2;
+  vector-effect: non-scaling-stroke; }
+.prof-shell circle { fill: none; stroke: var(--text); stroke-width: 1.4;
+  vector-effect: non-scaling-stroke; }
+.prof-bars { max-width: 640px; }
+.prof-cap { margin: 4px 0; }
+.cam-files .seg { display: inline-flex; gap: 8px; }
+.cam-files .seg button { min-height: 44px; }
+@media (max-width: 760px) {
+  .prof-top { grid-template-columns: minmax(0, 1fr); }
+  .prof-facts div { grid-template-columns: 7em 1fr; }
+}
+
+/* narrow screens: the mode switch goes below START / Pause / STOP so that
+   those stay whole on the screen */
+@media (max-width: 700px) {
+  .mode-run { order: 9; margin: var(--gap-s) 0 0; }
+}

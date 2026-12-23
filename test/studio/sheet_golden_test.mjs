@@ -77,3 +77,13 @@ test('nesting of a small job still places every piece', () => {
   assert.equal(n.missing.length, 0);
   assert.ok(n.placed.length === 3);
 });
+
+test('the type mark is the only difference in the program', () => {
+  const parts = buildParts(parseDxf(dxf()).contours, 'g');
+  const { cuts } = buildCuts(place(parts), MAT, {}, { w: 300, h: 200 });
+  const plain = toGcode(cuts, MAT, { dialect: 'core' }, INFO);
+  const typed = toGcode(cuts, MAT, { dialect: 'core' },
+    Object.assign({ type: 'sheet' }, INFO));
+  assert.match(typed, /^\(unimo-type: sheet\)$/m);
+  assert.equal(typed.replace('(unimo-type: sheet)\n', ''), plain);
+});

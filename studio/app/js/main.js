@@ -37,6 +37,8 @@ import { Help } from './help.js';
 import { OfferStore } from './offer-store.js';
 import { OfferEditor } from './offer-editor.js';
 import { CompanyForm } from './offer-company.js';
+import { WorkMode, modeBarHtml } from './work-mode.js';
+import { ProfileView } from './profile-view.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -52,6 +54,8 @@ let files = null;
 let probe = null;
 let materials = null;
 let prepare = null;
+let workMode = null;
+let profileView = null;
 let workLog = null;
 let updates = null;
 let cfgEditor = null;
@@ -434,6 +438,7 @@ function render() {
     $('btn-home').title = '';
   }
   stopDialog.update();
+  renderWorkMode(ok);
   if (machineType() === 'arm') $('btn-touch').disabled = true;
   renderLock(ok);
   if (ui.tab === 'settings' && ui.setSection === 'plasma') renderSettings();
@@ -1043,6 +1048,56 @@ function renderJob(state) {
     if (ps.state === 'error') beep(220);
     ui.lastJobState = ps.state;
   }
+}
+
+// ---- work mode: the switch, the Profile panel of Operation ---------------
+function profileShown() {
+  return !$('view-run').hidden || ui.tab === 'run';
+}
+
+function renderWorkMode(ok) {
+  const prof = workMode.isProfile();
+  $('view-run').classList.toggle('profile-mode', prof);
+  const bar = $('mode-run');
+  const show = !!document.querySelector('#tabs [data-tab=prepare]')
+    && !document.querySelector('#tabs [data-tab=prepare]').hidden;
+  bar.hidden = !show;
+  if (show) setHtml(bar, modeBarHtml(workMode, esc, jobRunning()));
+  if (prof) {
+    // START stays visible but blocked, with the reason on the panel
+    $('btn-start').disabled = true;
+    $('btn-start').title = workMode.startProblem();
+  }
+  renderProfileRun();
+}
+
+function renderProfileRun() {
+  const box = $('profile-run');
+  const prof = workMode.isProfile();
+  box.hidden = !prof;
+  if (!prof) return;
+  const list = prepare.step.list();
+  const rec = prepare.step.active();
+  let h = '<div class="panel-title">' + esc(t('prof_h')) + '</div>';
+  const why = workMode.startProblem();
+  if (why) {
+    h += '<div class="pv-msg warn prof-block" role="status"><b>'
+      + esc(t('prof_blocked_h')) + '</b> ' + esc(why) + '</div>';
+  }
+  if (!rec) {
+    h += '<p class="muted">' + esc(t('prof_none_active')) + '</p>'
+      + '<button class="b-accent" data-cam="prof-prepare">'
+      + esc(t('prof_open_prepare')) + '</button>';
+  } else {
+    if (list.length > 1) {
+      h += '<label class="cam-f"><span>' + esc(t('prof_pick'))
+        + '</span><select data-k="prof-active">' + list.map((r) => '<option '
+        + 'value="' + esc(r.id) + '"' + (r.id === rec.id ? ' selected' : '')
+        + '>' + esc(r.name) + '</option>').join('') + '</select></label>';
+    }
+    h += '<h3>' + esc(rec.name) + '</h3>' + profileView.html(rec);
+  }
+  setHtml(box, h);
 }
 
 function renderOverrides() {
@@ -1955,12 +2010,36 @@ function bind() {
       showTab('probe');
     }
   };
+  // the switch Sheet | Profile and the Profile panel of Operation
+  $('view-run').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-cam]');
+    if (!b) return;
+    const a = b.dataset.cam;
+    if (a === 'mode') {
+      const why = await workMode.set(b.dataset.mode);
+      if (why) showToast(t('mode_switch_err').replace('{err}', why));
+    } else if (a === 'prof-prepare') showTab('prepare');
+    else profileView.click(a);
+  });
+  $('view-run').addEventListener('change', (ev) => {
+    const el = ev.target;
+    const k = el.dataset && el.dataset.k;
+    if (k === 'prof-active') {
+      prepare.step.setActive(el.value).then(() => renderProfileRun());
+    } else if (k) profileView.change(k, el.value);
+  });
+  workMode.addEventListener('change', () => {
+    render();
+    if (ui.tab === 'prepare') prepare.render();
+  });
   $('btn-start').onclick = async () => {
     const s = machineState();
     if (s === 'held' || s === 'hold') {
       goOn();
       return;
     }
+    const mp = workMode.startProblem();
+    if (mp) { showError(mp); return; }
     const file = shownFile();
     if (!file) { log(t('pick_file'), 'err'); showToast(t('pick_file'));
                  return; }
@@ -2184,6 +2263,7 @@ function bind() {
     else {
       access.connected();
       updates.connected();
+      workMode.load();
     }
     render();
     if (ui.tab === 'settings') renderSettings();
@@ -2496,7 +2576,13 @@ offerEditor.onSaved = () => {
 companyForm = new CompanyForm(Object.assign({}, ctx, {
   users: () => access.users(),
   saved: () => prepare.cost.companyChanged() }), offers);
-prepare = new Prepare(Object.assign({}, ctx, { store, offers,
+workMode = new WorkMode(api);
+profileView = new ProfileView(Object.assign({}, ctx, { store }), () => {
+  renderProfileRun();
+  if (ui.tab === 'prepare') prepare.render();
+});
+prepare = new Prepare(Object.assign({}, ctx, { store, offers, workMode,
+  profileView,
   editor: offerEditor, openCompany: () => offerEditor.openCompany(),
   goRun: () => showTab('run'), can: (a) => access.can(a),
   user: () => access.user() }));

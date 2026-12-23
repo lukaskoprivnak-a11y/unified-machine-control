@@ -105,6 +105,7 @@ OPERATOR_CALLS = {
     '/server/job_queue/start', '/server/job_queue/pause',
     '/server/job_queue/jump',
     '/server/studio_power/action',
+    OWN_PREFIX + 'mode',
     # resume of an interrupted job (the machine is started by the operator)
     '/server/studio_resume/state', '/server/studio_resume/prepare',
     '/server/studio_resume/clear', '/server/studio_resume/trust',
@@ -142,6 +143,50 @@ COST_PREFIX = '/server/studio_history/cost_'
 # Database namespaces only admins may change (others: interface data)
 PROTECTED_NAMESPACES = ('unimo_studio', 'moonraker', 'update_manager',
                         'database', NAMESPACE)
+
+# Work modes (Studio: Sheet / Profile). A program carries its type in a
+# comment of its first lines, "(unimo-type: profile)"; a program without it
+# is a sheet program (every program made before 0.7.0).
+MODES = ('sheet', 'profile')
+TYPE_RE = re.compile(r'^\s*[;(]\s*unimo-type\s*[:=]\s*(sheet|profile)\b',
+                     re.IGNORECASE | re.MULTILINE)
+TYPE_HEAD = 8192
+FILENAME_RE = re.compile(r'\bFILENAME\s*=\s*("[^"]*"|\S+)', re.IGNORECASE)
+MODE_NOTIFY = 'studio_access:studio_mode_changed'
+
+
+def program_type(path: str) -> str:
+    """The type of a program: 'sheet' (also without a mark) or 'profile'."""
+    try:
+        with open(path, encoding='utf-8', errors='replace',
+                  newline='\n') as f:
+            head = f.read(TYPE_HEAD)
+    except OSError:
+        return 'sheet'
+    m = TYPE_RE.search(head)
+    return m.group(1).lower() if m else 'sheet'
+
+
+def mode_problem(mode: str, ptype: str) -> Optional[str]:
+    """Why a program of type ptype must not start in this work mode."""
+    names = {'sheet': ('Plech', 'Sheet'), 'profile': ('Profil', 'Profile')}
+    if ptype != mode:
+        return ('Program je typu %s, ale stroj je v režime %s. Prepni režim '
+                'a skús znova. || The program is of type %s, but the machine '
+                'is in %s mode. Switch the mode and try again.'
+                % (names[ptype][0], names[mode][0], names[ptype][1],
+                   names[mode][1]))
+    if mode == 'profile' and not ROTARY_READY:
+        return ('V režime Profil sa nedá štartovať, kým nie je nastavená '
+                'otočná os. || START is blocked in Profile mode until the '
+                'rotary axis is set up.')
+    return None
+
+
+# The rotary axis for profiles comes with 0.8.0; until it is set up in the
+# configuration START stays blocked in Profile mode
+ROTARY_READY = False
+
 
 def hash_pin(pin: str, salt: bytes) -> str:
     return hashlib.pbkdf2_hmac('sha256', pin.encode(), salt,
@@ -198,7 +243,11 @@ class StudioAccess:
         # address (or '' for all) -> wrong PINs, waiting time, end of it
         self.failed: Dict[str, Dict[str, float]] = {}
         self.expire_timer = self.eventloop.register_timer(self._expire)
+        self.work_mode = 'sheet'
+        self.server.register_notification(MODE_NOTIFY)
         for ep, rtypes, cb in [
+                ('mode', RequestType.GET | RequestType.POST,
+                 self._handle_mode),
                 ('status', RequestType.GET, self._handle_status),
                 ('login', RequestType.POST, self._handle_login),
                 ('resume', RequestType.POST, self._handle_resume),
@@ -218,6 +267,8 @@ class StudioAccess:
         self.users = await self.db.get('users', [])
         self.audit = await self.db.get('audit', [])
         self.remembered = await self.db.get('remembered', {})
+        mode = await self.db.get('work_mode', 'sheet')
+        self.work_mode = mode if mode in MODES else 'sheet'
         saved = await self.db.get('admin_timeout', None)
         if isinstance(saved, (int, float)) and saved >= 0:
             self.admin_timeout = float(saved)
@@ -331,6 +382,9 @@ class StudioAccess:
                     await access.check_idle()
                 if path in START_CALLS:
                     access.check_versions()
+                    await access.check_program(path, args)
+                elif path == '/printer/gcode/script':
+                    await access.check_script_program(args)
             return await orig_request(api_def, args, request_type,
                                       transport, ip_addr, user)
         APIDefinition.request = checked_request  # type: ignore
@@ -418,6 +472,66 @@ class StudioAccess:
         why = upd.start_problem() if upd is not None else ''
         if why:
             raise self.server.error(why, 409)
+
+    def _gcodes_path(self, name: str) -> Optional[str]:
+        fm = self.server.lookup_component('file_manager', None)
+        if fm is None or not name:
+            return None
+        root = os.path.realpath(str(fm.get_directory('gcodes')))
+        full = os.path.realpath(os.path.join(root, str(name).lstrip('/')))
+        return full if full.startswith(root + os.sep) else None
+
+    async def _check_file_mode(self, name: str) -> None:
+        path = self._gcodes_path(name)
+        ptype = 'sheet'
+        if path is not None:
+            ptype = await self.eventloop.run_in_thread(program_type, path)
+        why = mode_problem(self.work_mode, ptype)
+        if why:
+            raise self.server.error(why, 409)
+
+    async def check_program(self, path: str, args: Dict[str, Any]) -> None:
+        """A program of another type than the work mode does not start,
+        whichever way it is asked for (also the API port of the core)."""
+        if path == '/printer/print/start':
+            await self._check_file_mode(str((args or {}).get('filename', '')))
+            return
+        jq = self.server.lookup_component('job_queue', None)
+        jobs = getattr(jq, 'queued_jobs', None) or {}
+        names = [getattr(j, 'filename', '') for j in
+                 (jobs.values() if isinstance(jobs, dict) else jobs)]
+        if not names:
+            names = ['']
+        for name in names:
+            await self._check_file_mode(name)
+
+    async def check_script_program(self, args: Dict[str, Any]) -> None:
+        script = str((args or {}).get('script', ''))
+        for line in script.split('\n'):
+            words = line.strip().upper()
+            if words.startswith('SDCARD_PRINT_FILE'):
+                m = FILENAME_RE.search(line)
+                name = m.group(1).strip('"') if m else ''
+                await self._check_file_mode(name)
+
+    async def _handle_mode(self, web_request: WebRequest) -> Dict[str, Any]:
+        if web_request.get_request_type() == RequestType.POST:
+            mode = web_request.get_str('mode')
+            if mode not in MODES:
+                raise self.server.error("unknown mode", 400)
+            if mode != self.work_mode:
+                # not while a job runs, the machine moves or a torch burns
+                if self._job_active():
+                    raise self.server.error(
+                        "Počas behu sa režim nedá prepnúť. || The mode "
+                        "cannot be switched while a program runs.", 409)
+                await self.check_idle()
+                self.work_mode = mode
+                self.db['work_mode'] = mode
+                self.log(self._req_caller(web_request), 'change',
+                         'work mode ' + mode, self._ip(web_request))
+                self.server.send_event(MODE_NOTIFY, {'mode': mode})
+        return {'mode': self.work_mode, 'rotary_ready': ROTARY_READY}
 
     async def check_idle(self) -> None:
         power = self.server.lookup_component('studio_power', None)

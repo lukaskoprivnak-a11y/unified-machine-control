@@ -345,6 +345,8 @@ export function toGcode(cuts, mat, torchOpts, info) {
   const out = [];
   const feed = Math.round(Number(mat.feed) || 1000);
   out.push('(Unimo CAM ' + ((info && info.date) || '') + ')');
+  // the type of the program: the server starts it only in that work mode
+  if (info && info.type) out.push('(unimo-type: ' + info.type + ')');
   if (info && info.title) out.push('(' + String(info.title).replace(/[()]/g, '') + ')');
   out.push('(material: ' + String(mat.name || '').replace(/[()]/g, '')
     + ' thickness ' + (mat.thickness || '?') + ' mm, feed ' + feed

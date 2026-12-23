@@ -51,10 +51,10 @@ export const STEP = {
     + 'that it is a .step or .stp file.'],
   step_rej_empty: ['Súbor neobsahuje žiadne teleso.',
     'The file contains no solid.'],
-  step_rej_assembly: ['Súbor obsahuje {n} samostatné telesá (zostavu). Jeden '
+  step_rej_assembly: ['Súbor obsahuje {bodies} (zostavu). Jeden '
     + 'súbor STEP je jeden diel. Ulož každý diel do vlastného súboru STEP a '
     + 'nahraj ich po jednom.',
-  'The file contains {n} separate bodies (an assembly). One STEP file is '
+  'The file contains {bodies} (an assembly). One STEP file is '
     + 'one part. Save each part in its own STEP file and import them one '
     + 'by one.'],
   step_rej_solid_bar: ['Plná tyč alebo hranol sa v tejto verzii nepodporujú. '
@@ -155,4 +155,88 @@ export const STEP = {
   'The library is a separate file (vendor/occt-import-js/); it can be '
     + 'replaced by your own build. The full licence text is in the Studio '
     + 'package next to the library, the source code is at the links.'],
+  // work mode
+  mode_label: ['Režim', 'Mode'],
+  mode_sheet: ['Plech', 'Sheet'],
+  mode_profile: ['Profil', 'Profile'],
+  mode_locked: ['Počas behu programu sa režim nedá prepnúť.',
+    'The mode cannot be switched while a program runs.'],
+  mode_start_blocked: ['ŠTART je v režime Profil zablokovaný, kým nie je '
+    + 'nastavená otočná os. Rezanie profilov príde v ďalšej verzii; teraz '
+    + 'sa tu dá profil pripraviť a prezrieť. Plechy režeš v režime Plech.',
+  'START is blocked in Profile mode until the rotary axis is set up. '
+    + 'Cutting profiles comes in a later version; for now a profile can be '
+    + 'prepared and viewed here. Sheets are cut in Sheet mode.'],
+  mode_switch_err: ['Režim sa nepodarilo prepnúť: {err}',
+    'The mode could not be switched: {err}'],
+  // the Profile screen
+  prof_h: ['Profil', 'Profile'],
+  prof_none_active: ['Nie je vybraný žiadny profil. V Príprave nahraj súbor '
+    + 'STEP rúry alebo jokla, alebo otvor uložený profil.',
+  'No profile is selected. In Prepare import a STEP file of a tube or open '
+    + 'a saved profile.'],
+  prof_open_prepare: ['Otvoriť Prípravu', 'Open Prepare'],
+  prof_pick: ['Profil', 'Profile'],
+  prof_type: ['Druh', 'Kind'],
+  prof_length: ['Dĺžka dielu', 'Part length'],
+  prof_long_short: ['dlhšia / kratšia strana', 'longer / shorter side'],
+  prof_ends: ['Konce', 'Ends'],
+  prof_end_cut: ['koniec {n}: šikmý rez {a}°', 'end {n}: cut at {a}°'],
+  prof_end_flat: ['koniec {n}: rovný', 'end {n}: square'],
+  prof_holes: ['Otvory', 'Holes'],
+  prof_none: ['žiadne', 'none'],
+  prof_qty: ['Počet kusov', 'Quantity'],
+  prof_3d: ['3D náhľad tyče', '3D view of the bar'],
+  prof_turn_l: ['Otočiť doľava', 'Turn left'],
+  prof_turn_r: ['Otočiť doprava', 'Turn right'],
+  prof_shell: ['Rozvinutý plášť', 'Unrolled shell'],
+  prof_shell_cap: ['Plášť rozvinutý do roviny: šikmý rez tvorí sínusovú '
+    + 'krivku (na jokli rovné úseky), kolieska sú otvory. Obvod',
+  'The shell laid flat: a slanted cut is a sine curve (straight pieces on '
+    + 'a rectangular tube), circles are holes. Perimeter'],
+  prof_plan_h: ['Tyč a zostatok', 'Bar and remainder'],
+  prof_bar: ['Dĺžka tyče (mm)', 'Bar length (mm)'],
+  prof_start: ['Zarovnanie začiatku (mm)', 'Squaring of the start (mm)'],
+  prof_kerf: ['Prerez (mm)', 'Kerf (mm)'],
+  prof_chuck: ['Skľučovadlo, neodrezateľné (mm)', 'Chuck, cannot be cut (mm)'],
+  prof_per_bar: ['Na jednu tyč vyjde {n} ks.', '{n} pieces fit on one bar.'],
+  prof_bars: ['Pre {q} ks treba tyčí: {n}.', 'For {q} pieces: {n} bar(s).'],
+  prof_nofit: ['Kus sa na túto tyč nezmestí (tyč je príliš krátka).',
+    'The piece does not fit on this bar (the bar is too short).'],
+  prof_bar_no: ['Tyč', 'Bar'],
+  prof_bar_n: ['Kusov', 'Pieces'],
+  prof_used: ['Spotrebované', 'Used'],
+  prof_rest: ['Zostatok', 'Remainder'],
+  prof_usable: ['z toho použiteľné', 'of it usable'],
+  prof_rest_help: ['Zostatok je dĺžka tyče, ktorá ostane po všetkých rezoch. '
+    + 'Obsahuje {chuck} mm pri skľučovadle, ktoré sa odrezať nedajú, a '
+    + 'počíta sa po zarovnaní začiatku ({start} mm) a po poslednom reze '
+    + '(každý rez ubere prerez {kerf} mm; šikmý rez pozdĺž tyče viac). '
+    + 'Použiteľný zvyšok je zostatok bez skľučovadla.',
+  'The remainder is the length of the bar left after all cuts. It includes '
+    + 'the {chuck} mm at the chuck that cannot be cut, and it is counted '
+    + 'after squaring the start ({start} mm) and after the last cut (every '
+    + 'cut takes a kerf of {kerf} mm; a slanted cut more along the bar). '
+    + 'The usable rest is the remainder without the chuck part.'],
+  prof_pairs: ['Kusy so šikmým koncom ležia striedavo otočené proti sebe: '
+    + 'dvojica ({n}×) zdieľa jeden šikmý rez a ušetrí {s} mm na dvojicu; '
+    + 'šikmý prerez zaberie pozdĺž tyče {k} mm.',
+  'Pieces with a slanted end lie turned against each other: a pair ({n}×) '
+    + 'shares one slanted cut and saves {s} mm per pair; a slanted kerf '
+    + 'takes {k} mm along the bar.'],
+  prof_nosave: ['Kus má šikmé oba konce: úspora zdieľaným rezom sa zatiaľ '
+    + 'nepočíta.',
+  'The piece has both ends slanted: no saving by a shared cut is counted '
+    + 'yet.'],
+  prof_continue: ['Pokračovať do režimu Profil', 'Continue to Profile mode'],
+  prof_save: ['Uložiť zmeny', 'Save changes'],
+  prof_close: ['Zavrieť', 'Close'],
+  prof_open: ['Otvoriť', 'Open'],
+  prof_saved_changes: ['Profil {n} uložený.', 'Profile {n} saved.'],
+  prof_import_h: ['Import profilu zo STEP', 'Import a profile from STEP'],
+  prof_list_h: ['Uložené profily', 'Saved profiles'],
+  prof_no_save: ['Profil sa nepodarilo uložiť (treba prihlásenie '
+    + 'Správcu): {err}', 'The profile could not be saved (administrator '
+    + 'login needed): {err}'],
+  prof_blocked_h: ['ŠTART je zablokovaný', 'START is blocked'],
 };

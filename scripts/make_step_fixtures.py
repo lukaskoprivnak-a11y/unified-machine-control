@@ -106,3 +106,8 @@ save('10-ohnuty-plech', cq.Workplane('XZ').polyline(
     .extrude(100))
 save('11-sustruzeny', cq.Workplane('YZ').circle(10).extrude(80).faces('>X')
      .workplane().circle(15).extrude(60))
+
+# 12: tube D40 x 2, length 500 with an end cut by only 0.2 deg (noise, not a
+# slanted end: the recognition must show one length)
+t = tube(500, 40, 2, 0.2)
+save('12-rura-skoro-rovna', t, rx=12, ry=7, rz=33, tx=5, ty=5, tz=5)

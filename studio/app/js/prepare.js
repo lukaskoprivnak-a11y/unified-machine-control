@@ -21,6 +21,7 @@ import { Remnants } from './prepare-rest.js';
 import { Cost } from './prepare-cost.js';
 import { previewSvg } from './cam-shape-view.js';
 import { StepImport } from './step-import.js';
+import { fix } from './fmt.js';
 
 const $ = (id) => document.getElementById(id);
 const SUBS = ['import', 'shapes', 'parts', 'nest', 'torch', 'export', 'cost',
@@ -184,6 +185,9 @@ export class Prepare {
       this.clickShape(a, b);
     } else if (a === 'download') this.download();
     else if (a === 'step-rm') this.step.remove(b.dataset.id);
+    else if (a === 'step-open') this.step.open(b.dataset.id);
+    else if (a === 'mode') this.setMode(b.dataset.mode);
+    else if (a.startsWith('prof-')) this.ctx.profileView.click(a);
     else if (a.startsWith('step-')) this.step.click(a);
     else if (a.startsWith('rest-')) this.rest.click(a, b.dataset);
     else if (a.startsWith('cost-')) this.cost.click(a);
@@ -207,6 +211,7 @@ export class Prepare {
     const k = el.dataset.k;
     if (!k) return;
     if (k.startsWith('step:')) { this.step.edit(k.slice(5), el.value); return; }
+    if (this.ctx.profileView.change(k, el.value)) return;
     if (k.startsWith('rest:')) { this.rest.change(k.slice(5), el.value); return; }
     if (k.startsWith('cost:')) { this.cost.change(k.slice(5), el); return; }
     if (k === 'rest-sheet') {
@@ -590,9 +595,9 @@ export class Prepare {
       + (r.part ? previewSvg(r, S, e) : '<p class="cam-err">'
         + e(t('cam_sh_nopreview')) + '</p>')
       + (r.part ? '<p class="muted">' + e(f('cam_sh_info', {
-        w: r.part.bb.w.toFixed(1), h: r.part.bb.h.toFixed(1),
+        w: fix(r.part.bb.w, 1), h: fix(r.part.bb.h, 1),
         holes: r.holeInfo.filter((q) => !q.inner).length,
-        a: (r.part.area / 100).toFixed(1) })) + '</p>' : '')
+        a: fix(r.part.area / 100, 1) })) + '</p>' : '')
       + this.warnList(warns) + '</div></div>'
       + '<div class="seg cam-sh-act"><button class="b-accent" '
       + 'data-cam="sh-add"' + (r.part ? '' : ' disabled') + '>'
@@ -797,6 +802,7 @@ export class Prepare {
     if (!r || !r.cuts.length || !mat) return '';
     const p = this.profile();
     const info = { date: new Date().toISOString().slice(0, 10),
+      type: 'sheet',
       title: this.files.map((x) => x.name).join(', ') };
     let g = toGcode(r.cuts, mat, this.torch, info);
     const extra = [];
@@ -849,9 +855,19 @@ export class Prepare {
   }
 
   // ---- rendering -----------------------------------------------------
+  async setMode(mode) {
+    const why = await this.ctx.workMode.set(mode);
+    if (why) this.ctx.toast(f('mode_switch_err', { err: why }));
+    this.render();
+  }
+
   render() {
     if (this.drag) return;                    // the drawing is in use
     const c = this.ctx;
+    if (c.workMode.isProfile()) {
+      c.setHtml($('cam-body'), this.step.profileScreen());
+      return;
+    }
     const tabs = SUBS.map((s) => '<button data-cam="sub" data-sub="' + s
       + '"' + (s === this.sub ? ' class="sel"' : '') + '>'
       + c.esc(t('cam_s_' + s)) + '</button>').join('');
@@ -861,8 +877,10 @@ export class Prepare {
       + 'data-cam="back">' + c.esc(t('cam_back')) + '</button>'
       + (last ? '' : '<button class="b-accent" data-cam="next">'
         + c.esc(t('cam_next')) + '</button>') + '</div>';
-    c.setHtml($('cam-body'), '<div class="seg cam-tabs">' + tabs + '</div>'
-      + body + nav);
+    const mb = this.step.phase === 'review' || this.step.phase === 'edit' ? ''
+      : this.step.modeBar();
+    c.setHtml($('cam-body'), mb + '<div class="seg cam-tabs">' + tabs
+      + '</div>' + body + nav);
     if (this.sub === 'nest' || this.sub === 'export') this.draw();
   }
 
@@ -880,7 +898,9 @@ export class Prepare {
 
   r_import() {
     const e = this.ctx.esc;
-    if (this.step.phase === 'review') return this.step.review();
+    if (this.step.phase === 'review' || this.step.phase === 'edit') {
+      return this.step.review();
+    }
     const list = this.files.length ? '<ul class="cam-files">'
       + this.files.map((x, i) => '<li><span>' + e(x.name) + ' <span '
         + 'class="muted">(' + e(x.units) + ', ' + e(f('cam_imp_pieces',
@@ -915,7 +935,7 @@ export class Prepare {
         + e(t('cam_parts_empty')) + '</p>';
     }
     const rows = this.parts.map((p, i) => '<tr><td>' + e(p.name) + '</td>'
-      + '<td>' + p.bb.w.toFixed(1) + ' × ' + p.bb.h.toFixed(1) + ' mm</td>'
+      + '<td>' + fix(p.bb.w, 1) + ' × ' + fix(p.bb.h, 1) + ' mm</td>'
       + '<td>' + p.holes.length + '</td>'
       + '<td><input type="number" min="1" step="1" class="cam-qty" '
       + 'data-k="qty:' + i + '" value="' + (p.qty || 1) + '"></td>'

@@ -6,7 +6,8 @@
 //
 // Pure function: built shape -> SVG text (no DOM). Colours come from the
 // CSS variables of the theme. Y points up like on the machine.
-const f1 = (v) => String(Math.round(v * 10) / 10);
+import { dec } from './fmt.js';
+const f1 = (v) => dec(v, 1);
 
 function pathOf(pts, X, Y) {
   return 'M' + pts.map(([x, y]) => X(x).toFixed(2) + ' ' + Y(y).toFixed(2))

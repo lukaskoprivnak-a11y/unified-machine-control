@@ -67,7 +67,7 @@ for (const s of SCREENS) {
     await u.page.waitForSelector('.cam-files li');
     assert.match(await u.page.textContent('.cam-files'), /01-plech|01_plech/);
     await u.page.locator('[data-cam=sub][data-sub=parts]').tap();
-    assert.match(await u.page.textContent('#view-prepare'), /200\.0 × 120\.0/);
+    assert.match(await u.page.textContent('#view-prepare'), /200[.,]0 × 120[.,]0/);
     assert.equal(await u.page.inputValue('.cam-qty'), '4');
     assert.deepEqual(u.errors, []);
     await u.close();

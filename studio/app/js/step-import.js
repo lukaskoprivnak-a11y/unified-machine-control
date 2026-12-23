@@ -10,8 +10,11 @@
 // the layout; a tube or rectangular tube is saved (record only in 0.7.0).
 import { t } from './i18n.js';
 import { STEP_MAX_BYTES } from './cam-step.js';
+import { dec, bodies } from './fmt.js';
+import { modeBarHtml } from './work-mode.js';
 
 const LIST_KEY = 'step_profiles';
+const ACTIVE_KEY = 'profile_active';
 const TIME_LIMIT_S = 180;
 
 function f(key, args) {
@@ -36,6 +39,7 @@ export class StepImport {
     this.part = null;
     this.worker = null;
     this.timer = null;
+    this.editId = '';
   }
 
   // ---- reading ---------------------------------------------------------
@@ -122,7 +126,8 @@ export class StepImport {
     const res = d.res;
     if (!res.ok) {
       this.phase = 'reject';
-      this.msg = f(res.reason.key, res.reason.args);
+      this.msg = f(res.reason.key, Object.assign({}, res.reason.args,
+        { bodies: bodies(res.reason.args.n || 0) }));
     } else {
       this.phase = 'review';
       this.rec = res.record;
@@ -140,6 +145,7 @@ export class StepImport {
     this.phase = 'idle';
     this.rec = null;
     this.part = null;
+    this.editId = '';
     this.msg = '';
     this.prep.render();
   }
@@ -150,12 +156,35 @@ export class StepImport {
   }
 
   async saveList(list) {
-    try { await this.prep.ctx.store.set(LIST_KEY, { v: 1, list }); } catch (e) {
+    try {
+      await this.prep.ctx.store.set(LIST_KEY, { v: 1, list });
+      return true;
+    } catch (e) {
       this.prep.ctx.log('!! ' + e.message);
+      this.prep.ctx.toast(f('prof_no_save', { err: e.message }));
+      return false;
     }
   }
 
-  async confirm() {
+  activeId() {
+    const v = this.prep.ctx.store.get(ACTIVE_KEY, null);
+    return v && v.v === 1 ? v.id : '';
+  }
+
+  async setActive(id) {
+    try {
+      await this.prep.ctx.store.set(ACTIVE_KEY, { v: 1, id });
+    } catch (e) { this.prep.ctx.log('!! ' + e.message); }
+  }
+
+  // the record that the Profile screen of Operation shows
+  active() {
+    const list = this.list();
+    return list.find((r) => r.id === this.activeId()) || list[list.length - 1]
+      || null;
+  }
+
+  async confirm(goOn) {
     const rec = this.rec;
     if (!rec) return;
     rec.qty = Math.max(1, Math.floor(+rec.qty) || 1);
@@ -184,9 +213,45 @@ export class StepImport {
     rec.id = 'p' + Date.now();
     rec.saved = new Date().toISOString().slice(0, 10);
     list.push(rec);
-    await this.saveList(list.slice(-200));
+    if (!await this.saveList(list.slice(-200))) return;
+    await this.setActive(rec.id);
     p.ctx.toast(f('step_saved', { n: rec.name }));
     this.close();
+    if (goOn) await this.continueToProfile();
+  }
+
+  // open a saved profile for changes
+  open(id) {
+    const rec = this.list().find((r) => r.id === id);
+    if (!rec) return;
+    this.rec = JSON.parse(JSON.stringify(rec));
+    this.part = null;
+    this.editId = id;
+    this.name = rec.name;
+    this.phase = 'edit';
+    this.prep.render();
+  }
+
+  async saveEdit(goOn) {
+    const rec = this.rec;
+    rec.qty = Math.max(1, Math.floor(+rec.qty) || 1);
+    const list = this.list().map((r) => (r.id === this.editId ? rec : r));
+    if (!await this.saveList(list)) return;
+    await this.setActive(rec.id);
+    this.prep.ctx.toast(f('prof_saved_changes', { n: rec.name }));
+    this.close();
+    if (goOn) await this.continueToProfile();
+  }
+
+  // Profile mode on the machine, then the Operation tab
+  async continueToProfile() {
+    const wm = this.prep.ctx.workMode;
+    const why = await wm.set('profile');
+    if (why) {
+      this.prep.ctx.toast(f('mode_switch_err', { err: why }));
+      return;
+    }
+    this.prep.ctx.goRun();
   }
 
   async remove(id) {
@@ -210,6 +275,9 @@ export class StepImport {
   // ---- events ------------------------------------------------------------
   click(a) {
     if (a === 'step-pick') this.pick();
+    else if (a === 'step-ok-go') this.confirm(true);
+    else if (a === 'step-save') this.saveEdit(false);
+    else if (a === 'step-save-go') this.saveEdit(true);
     else if (a === 'step-cancel') this.cancel();
     else if (a === 'step-ok') this.confirm();
     else if (a === 'step-close') this.close();
@@ -257,9 +325,11 @@ export class StepImport {
     else {
       s += '<ul class="cam-files">' + list.map((r) => '<li><span>'
         + e(r.name) + ' <span class="muted">(' + e(this.summary(r)) + ', '
-        + e(String(r.qty)) + '×)</span></span><button class="b-dim" '
+        + e(String(r.qty)) + '×)</span></span><span class="seg"><button '
+        + 'class="b-accent" data-cam="step-open" data-id="' + e(r.id) + '">'
+        + e(t('prof_open')) + '</button><button class="b-dim" '
         + 'data-cam="step-rm" data-id="' + e(r.id) + '">'
-        + e(t('cam_remove')) + '</button></li>').join('') + '</ul>'
+        + e(t('cam_remove')) + '</button></span></li>').join('') + '</ul>'
         + '<p class="muted">' + e(t('step_list_note')) + '</p>';
     }
     return s;
@@ -268,11 +338,13 @@ export class StepImport {
   summary(r) {
     const p = r.profile;
     if (!p) return '';
-    const len = p.lengthShort ? p.length + ' / ' + p.lengthShort : p.length;
+    const len = p.lengthShort ? dec(p.length, 2) + ' / '
+      + dec(p.lengthShort, 2) : dec(p.length, 2);
     return r.kind === 'tube'
-      ? t('step_kind_tube') + ' Ø' + p.od + '×' + p.wall + ', ' + len + ' mm'
-      : t('step_kind_rect') + ' ' + p.w + '×' + p.h + '×' + p.wall + ', '
-        + len + ' mm';
+      ? t('step_kind_tube') + ' Ø' + dec(p.od, 2) + '×' + dec(p.wall, 2)
+        + ', ' + len + ' mm'
+      : t('step_kind_rect') + ' ' + dec(p.w, 2) + '×' + dec(p.h, 2) + '×'
+        + dec(p.wall, 2) + ', ' + len + ' mm';
   }
 
   // the confirmation screen
@@ -281,21 +353,23 @@ export class StepImport {
     const r = this.rec;
     const unc = new Set(r.uncertain || []);
     const kind = t('step_kind_' + r.kind);
-    let s = '<h3>' + e(t('step_rev_h')) + ': ' + e(kind) + '</h3>'
-      + '<p class="muted">' + e(this.name) + ' – ' + e(t('step_rev_note'))
-      + '</p>';
-    s += '<div class="cam-step-pic">' + this.picture() + '</div>';
+    let s = this.modeBar() + '<h3>' + e(t('step_rev_h')) + ': ' + e(kind)
+      + '</h3><p class="muted">' + e(this.name) + ' – '
+      + e(t('step_rev_note')) + '</p>';
+    if (r.type === 'sheet') {
+      s += '<div class="cam-step-pic">' + this.picture() + '</div>';
+    }
     s += '<div class="cam-grid">'
       + this.nameField() + this.field(t('step_f_qty'), 'qty', r.qty);
     if (r.type === 'sheet') {
       const sh = r.sheet;
       s += this.field(t('step_f_thick'), 'sheet.thickness', sh.thickness,
         unc.has('thickness') ? 'unc' : '');
-      s += '</div><p>' + e(f('step_sheet_info', { w: sh.outline.w,
-        h: sh.outline.h, n: sh.holeCount, c: sh.holes.length,
+      s += '</div><p>' + e(f('step_sheet_info', { w: dec(sh.outline.w, 2),
+        h: dec(sh.outline.h, 2), n: sh.holeCount, c: sh.holes.length,
         o: sh.holeCount - sh.holes.length }))
-        + (sh.holes.length ? ' Ø ' + e(sh.holes.map((h) => h.d).join(', '))
-          : '') + '</p>';
+        + (sh.holes.length ? ' Ø ' + e(sh.holes.map((h) => dec(h.d, 2))
+          .join(', ')) : '') + '</p>';
     } else {
       const p = r.profile;
       if (r.kind === 'tube') {
@@ -330,24 +404,51 @@ export class StepImport {
       });
       s += '</div>';
       if (p.lengthShort !== null) {
-        s += '<p><b>' + e(f('step_len_both',
-          { a: p.length, b: p.lengthShort })) + '</b></p>';
+        s += '<p><b>' + e(f('step_len_both', { a: dec(p.length, 2),
+          b: dec(p.lengthShort, 2) })) + '</b></p>';
       }
       if (p.holes.length) {
         s += '<p class="muted">' + p.holes.map((h, i) => (i + 1) + ': '
           + e(h.through ? t('step_hole_through') : t('step_hole_one'))
-          + ', ' + h.azimuth + '°').join(' · ') + '</p>';
+          + ', ' + dec(h.azimuth, 1) + '°').join(' · ') + '</p>';
       }
-      s += '<p class="muted">' + e(t('step_prof_info')) + '</p>';
+      s += this.prep.ctx.profileView.html(r);
     }
     for (const u of unc) {
       s += '<p class="cam-warn-line">' + e(t('step_unc_' + u)) + '</p>';
     }
-    s += '<div class="cam-step-act"><button class="b-accent" '
-      + 'data-cam="step-ok">' + e(t(r.type === 'sheet' ? 'step_confirm_sheet'
-        : 'step_confirm_prof')) + '</button> <button class="b-dim" '
-      + 'data-cam="step-close">' + e(t('step_discard')) + '</button></div>';
+    s += '<div class="cam-step-act">' + this.actions(r) + '</div>';
     return s;
+  }
+
+  actions(r) {
+    const e = this.prep.ctx.esc;
+    const btn = (a, key, cls) => '<button class="' + cls + '" data-cam="'
+      + a + '">' + e(t(key)) + '</button> ';
+    if (this.phase === 'edit') {
+      return btn('step-save', 'prof_save', 'b-accent')
+        + btn('step-save-go', 'prof_continue', 'b-green')
+        + btn('step-close', 'prof_close', 'b-dim');
+    }
+    if (r.type === 'sheet') {
+      return btn('step-ok', 'step_confirm_sheet', 'b-accent')
+        + btn('step-close', 'step_discard', 'b-dim');
+    }
+    return btn('step-ok', 'step_confirm_prof', 'b-accent')
+      + btn('step-ok-go', 'prof_continue', 'b-green')
+      + btn('step-close', 'step_discard', 'b-dim');
+  }
+
+  modeBar() {
+    const c = this.prep.ctx;
+    return modeBarHtml(c.workMode, c.esc, c.jobRunning());
+  }
+
+  // the Prepare tab in Profile mode: import, saved profiles
+  profileScreen() {
+    const e = this.prep.ctx.esc;
+    if (this.phase === 'review' || this.phase === 'edit') return this.review();
+    return this.modeBar() + '<h3>' + e(t('prof_h')) + '</h3>' + this.html();
   }
 
   nameField() {

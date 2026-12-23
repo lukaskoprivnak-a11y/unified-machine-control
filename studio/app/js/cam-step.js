@@ -463,7 +463,12 @@ function groupPlanes(planes) {
 }
 
 // the two end planes of a profile along the axis a
-function endsOf(planes, a) {
+// An end cut by less than FLAT_DEG is a square end: the noise of the mesh
+// (+-0.03 mm) must not show up as a second length. Its place is that of the
+// plane on the axis (center), not of the mesh points.
+const FLAT_DEG = 0.5;
+
+function endsOf(planes, a, center) {
   const groups = groupPlanes(planes);
   const ends = groups.filter((g) => Math.abs(dot(g.n, a)) > SIN_PERP);
   if (ends.length !== 2) return null;
@@ -471,6 +476,13 @@ function endsOf(planes, a) {
   const hi = ends.find((g) => dot(g.n, a) > 0);
   if (!lo || !hi) return null;
   const ext = (g) => {
+    const ang = deg(Math.acos(Math.min(1, Math.abs(dot(g.n, a)))));
+    if (ang < FLAT_DEG) {
+      const k = dot(g.n, a);
+      const t = (g.d - dot(g.n, center)) / k;
+      const s = dot(center, a) + t;
+      return [s, s];
+    }
     let mn = Infinity;
     let mx = -Infinity;
     for (const f of g.faces) {
@@ -506,7 +518,7 @@ function endInfo(a, ends) {
     const ang = deg(Math.acos(c));
     // the sideways part of the outward normal: where the cut faces
     const w = sub(g.n, mul(a, dot(g.n, a)));
-    return { angle: ang < 0.05 ? 0 : round(ang, 2),
+    return { angle: ang < FLAT_DEG ? 0 : round(ang, 2),
       w: len(w) < 1e-6 ? null : unit(w), sign };
   };
   const lo = tilt(ends.lo, -1);
@@ -516,7 +528,7 @@ function endInfo(a, ends) {
   return { lo, hi, long, short };
 }
 
-function profileCommon(a, planes, holes, ends, uncertain, extra) {
+function profileCommon(a, planes, holes, ends, uncertain, extra, sideDir) {
   const e = endInfo(a, ends);
   // reference direction: the slant of an end, else the first hole
   let ref = (e.lo.w || e.hi.w) ? (e.lo.w || e.hi.w) : null;
@@ -531,7 +543,13 @@ function profileCommon(a, planes, holes, ends, uncertain, extra) {
     azimuth: azimuth(a, ref, h.dir) % (h.through ? 180 : 360),
     through: h.through }));
   out.sort((x, y) => x.pos - y.pos || x.azimuth - y.azimuth);
-  const short = Math.abs(e.long - e.short) < 0.05 ? null : round(e.short, 2);
+  const slanted = e.lo.angle > 0 || e.hi.angle > 0;
+  if (sideDir) {      // a rectangular tube: where its wider side points
+    extra = Object.assign({}, extra,
+      { sideAzimuth: azimuth(a, ref, sideDir) % 180 });
+  }
+  const short = !slanted || Math.abs(e.long - e.short) < 0.05 ? null
+    : round(e.short, 2);
   return Object.assign({
     length: round(e.long, 2), lengthShort: short,
     ends: [endOut(e.lo), endOut(e.hi)], holes: out }, extra, { uncertain });
@@ -594,7 +612,7 @@ function recognizeTube(faces) {
   if (!inners.length) return { reason: reject('step_rej_solid_bar') };
   if (rI >= rO) return null;
   if (planes.some((f) => perpendicular(f.n, a))) return null;   // a flat on it
-  const ends = endsOf(planes, a);
+  const ends = endsOf(planes, a, main.point);
   if (!ends) return null;
   const others = cyls.filter((f) => !coax.includes(f));
   const fits = [];
@@ -670,7 +688,7 @@ function recognizeRect(faces) {
     return { reason: reject('step_rej_corners') };
   }
   const ends = endsOf(planes.filter((f) => !c1.faces.includes(f)
-    && !c2.faces.includes(f)), a);
+    && !c2.faces.includes(f)), a, center);
   if (!ends) return null;
   // nothing but sides and two ends
   const rest = planes.filter((f) => !c1.faces.includes(f) && !c2.faces.includes(f));
@@ -697,7 +715,8 @@ function recognizeRect(faces) {
   const h = Math.min(d1.size, d2.size);
   return { kind: 'rect', part: profileCommon(a, planes, holes, ends,
     Array.from(new Set(uncertain)), { w: round(w, 3), h: round(h, 3),
-      wall: round(wall1, 3), rOuter: round(rO, 3), rInner: round(rI, 3) }) };
+      wall: round(wall1, 3), rOuter: round(rO, 3), rInner: round(rI, 3) },
+    d1.size >= d2.size ? c1.n : c2.n) };
 }
 
 // ---- data model ------------------------------------------------------

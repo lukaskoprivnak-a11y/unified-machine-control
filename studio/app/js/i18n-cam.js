@@ -21,9 +21,9 @@ export const CAM = {
   cam_imp_pieces: ['{n} ks', '{n} pcs'],
   cam_imp_total: ['Súborov: {files}, kusov spolu: {n}.', 'Files: {files}, pieces in total: {n}.'],
   cam_imp_note: ['Podporované: čiary, kružnice, oblúky, polyčiary, '
-    + 'splajny, elipsy (ASCII DXF). STEP a rúry pribudnú neskôr.',
+    + 'splajny, elipsy (ASCII DXF).',
     'Supported: lines, circles, arcs, polylines, splines, ellipses '
-    + '(ASCII DXF). STEP and pipes come later.'],
+    + '(ASCII DXF).'],
   cam_imp_loaded: ['Načítané: {file} ({units}), {n} kusov',
     'Loaded: {file} ({units}), {n} parts'],
   cam_imp_none: ['Zatiaľ nič nenačítané.', 'Nothing loaded yet.'],

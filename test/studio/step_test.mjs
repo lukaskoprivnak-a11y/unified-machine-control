@@ -129,6 +129,22 @@ test('square tube, sharp corners, both ends cut', () => {
   near(Math.abs(p.ends[0].azimuth - p.ends[1].azimuth), 180, 0.2);
 });
 
+test('a nearly square end is square: one length, no slanted end', () => {
+  // 0.2 deg is the noise of the mesh, not a cut
+  const r = load('12-rura-skoro-rovna');
+  assert.ok(r.ok, JSON.stringify(r));
+  const p = r.record.profile;
+  assert.equal(p.length, 480);
+  assert.equal(p.lengthShort, null);
+  assert.deepEqual(p.ends.map((e) => e.angle), [0, 0]);
+});
+
+test('the straight tube is exactly as long as drawn (no 0.03 mm noise)', () => {
+  const p = load('03-rura').record.profile;
+  assert.equal(p.length, 500);
+  assert.equal(p.lengthShort, null);
+});
+
 test('refused: an assembly with an explanation', () => {
   const r = load('07-zostava');
   assert.equal(r.ok, false);
