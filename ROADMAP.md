@@ -1,7 +1,7 @@
 # ROADMAP – Unimo
 
-Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-22 (v0.4.1 stabilná; v0.5.0-rc.3 s kalkuláciou a opravami z testu rc.2 na VM)
-(posledná stabilná verzia je v0.4.1; v0.5.0-rc.3 čaká na test).
+Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-23 (v0.5.0 stabilná, rozpracovaná v0.6.0)
+(posledná stabilná verzia je v0.5.0).
 
 **Pravidlo verzií (LuKo, 2026-12-22):** Vždy je len jedna rozpracovaná verzia. Na VM je vX.Y.Z-rc.N a po LuKovom „schvaľujem“ vyjde presne tá istá ako stabilná vX.Y.Z pre Raspberry, bez zmien v kóde.
 - Opravy idú do rozpracovanej verzie. Samostatná opravná verzia iba pri vážnej bezpečnostnej chybe na skutočnom stroji a až po otázke LuKovi.
@@ -40,12 +40,15 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - [ ] 4. Postprocesor `.cps` pre Fusion 360 (v0.4.0-rc.8): hotový, **čaká na overenie** v skutočnom Fusione. Stiahnutie v Príprave, návod `docs/FUSION360.md`.
 - [x] 5. Lepšie rozkladanie na plech (v0.4.0-rc.9): skutočný tvar, otáčanie, diely v otvoroch, medzera = rez + odstup, poradie rezov, nábehy mimo rohov, ručné posúvanie, využitie v %. Potvrdené LuKom (iPad, Safari).
 - [x] 6. Zvyšky plechu (v0.4.0-rc.10, potvrdené LuKom na iPade v Safari): uloženie zvyšku ako obdĺžnik, celý plech s otvormi alebo ručne; materiál, miesto, označenie; použitie ako plech; použité a vyradené.
-- [ ] 7. Kalkulácia ceny (v0.5.0-rc.3, čaká na test): materiál, stroj, spotrebný materiál, príprava, marža, DPH; ponuka PDF/CSV s logom; sadzby, firma a logo iba na stroji a pre Správcu; odhad a skutočnosť v Histórii.
-- [ ] 8. Návod pre operátora (pomocník v Studiu + PDF SK/EN): **v0.6.0**, začne sa po vydaní stabilnej v0.5.0.
+- [x] 7. Kalkulácia ceny (v0.5.0, potvrdené LuKom na iPade v Safari): materiál, stroj, spotrebný materiál, príprava, marža, DPH; ponuka PDF/CSV s logom; sadzby, firma a logo iba na stroji a pre Správcu; odhad a skutočnosť v Histórii.
+- [ ] 8. Návod pre operátora (v0.6.0): „?“ pri každej obrazovke, SK aj EN, PDF s obrázkami.
 
-- [ ] **v0.6.0 (LuKo schválil 2026-12-22): odstrániť Python 2 z CI, samostatný commit, nie do 0.5.0.** VM aj Raspberry bežia na Pythone 3, Python 2 ostal v kontrolách iba po Klipperi. Odíde `python2-dev`, druhé virtuálne prostredie a druhý beh všetkých testov jadra, CI bude kratšie. Kód ostane bez zmeny, zlučovanie z Klippera to neovplyvní. Dovtedy sa Python 2 testuje na GitHube aj lokálne.
+## v0.6.0 (rozpracovaná)
+- [x] Návod pre operátora SK a EN, obrázky a PDF vytvára `scripts/make-manual.mjs`.
+- [x] Python 2 odstránený z CI aj z lokálnej kontroly. VM aj Raspberry bežia na Pythone 3, kód ostal bez zmeny.
+- [ ] Cenová ponuka (návrh schválený 2026-12-23): firma, vystavil, zákazníci, automatické číslo, vlastné položky, zľava, náhľad PDF, stavy a verzie. Prirážka a marža zvlášť, upozornenie pod nákladmi a pod minimálnou cenou, PDF na viac strán, neplatiteľ bez DPH, „Skryť náklady“.
 
-## Opravy z testu v0.5.0-rc.2 (v0.5.0-rc.3; samostatná v0.4.2 sa nerobí)
+## Vydanie v0.5.0 (stabilná, schválená po teste rc.3 na iPade v Safari)
 - [x] E-STOP zareaguje hneď na dotyk, bez potvrdenia a bez PIN-u, aj pri otvorenom okne a stmavenej obrazovke. Potvrdzuje sa až reštart po E-STOPe.
 - [x] STOP najprv zastaví pohyb a vypne horák, až potom sa pýta „Naozaj ukončiť program?“ (Ukončiť / Pokračovať v reze).
 - [x] Po neúspešnom dotyku sa horák vypne a Z sa zdvihne na bezpečnú výšku (okrem E-STOPu a chyby dosky/pohonu). Pozastaviť a STOP zastavia stroj aj počas dotyku.
