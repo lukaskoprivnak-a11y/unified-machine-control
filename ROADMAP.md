@@ -1,7 +1,7 @@
 # ROADMAP – Unimo
 
-Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-23 (v0.5.0 stabilná, rozpracovaná v0.6.0)
-(posledná stabilná verzia je v0.5.0).
+Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-23 (v0.6.0 stabilná)
+(posledná stabilná verzia je v0.6.0).
 
 **Pravidlo verzií (LuKo, 2026-12-22):** Vždy je len jedna rozpracovaná verzia. Na VM je vX.Y.Z-rc.N a po LuKovom „schvaľujem“ vyjde presne tá istá ako stabilná vX.Y.Z pre Raspberry, bez zmien v kóde.
 - Opravy idú do rozpracovanej verzie. Samostatná opravná verzia iba pri vážnej bezpečnostnej chybe na skutočnom stroji a až po otázke LuKovi.
@@ -43,12 +43,14 @@ Stroj sa zatiaľ neposúva, plazma je odpojená.
 - [x] 7. Kalkulácia ceny (v0.5.0, potvrdené LuKom na iPade v Safari): materiál, stroj, spotrebný materiál, príprava, marža, DPH; ponuka PDF/CSV s logom; sadzby, firma a logo iba na stroji a pre Správcu; odhad a skutočnosť v Histórii.
 - [x] 8. Návod pre operátora (v0.6.0): „?“ pri každej obrazovke, SK aj EN, PDF s obrázkami.
 
-## v0.6.0 (rozpracovaná)
+## Vydanie v0.6.0 (stabilná, schválená po teste rc.1 a rc.2)
 - [x] Návod pre operátora SK a EN, obrázky a PDF vytvára `scripts/make-manual.mjs`.
 - [x] Python 2 odstránený z CI aj z lokálnej kontroly. VM aj Raspberry bežia na Pythone 3, kód ostal bez zmeny.
 - [x] Cenová ponuka: firma, vystavil, zákazníci, automatické číslo, vlastné položky, zľava, náhľad PDF, stavy a verzie, prirážka a marža zvlášť, upozornenia, „Skryť náklady“ (`docs/design/cenova-ponuka.md`).
 - [x] Chyby zo skutočného Raspberry (rc.2): aktualizuje sa iba Unimo ako celok, rôzne verzie častí zablokujú ŠTART, návrat iba na stabilnú verziu, stav aktualizácie po výpadku spojenia, vlastné SVG ikony namiesto emoji, na dotykovom kiosku bez kurzora (`docs/design/aktualizacie.md`).
-- [ ] Test v0.6.0-rc.2 na VM: iPad v Safari, cenová ponuka, návod pod „?“, aktualizácie.
+- [x] Test rc.1 a rc.2 na VM.
+- [ ] Overiť na skutočnom kiosku Raspberry: ikony a skrytý kurzor.
+- [ ] Drobnosť do ďalšej verzie: na VM sa ponúka návrat na v0.4.0 namiesto v0.5.0, lebo v0.5.0 a jej posledná rc sú rovnaký commit.
 
 ## Vydanie v0.5.0 (stabilná, schválená po teste rc.3 na iPade v Safari)
 - [x] E-STOP zareaguje hneď na dotyk, bez potvrdenia a bez PIN-u, aj pri otvorenom okne a stmavenej obrazovke. Potvrdzuje sa až reštart po E-STOPe.
