@@ -41,7 +41,7 @@ fi
 SH
 chmod +x "${O}"/scripts/*
 git -C "${O}" add -A; git -C "${O}" commit -qm a; git -C "${O}" tag -a v0.3.4 -m a
-echo 2 > "${O}/new"; git -C "${O}" add -A; git -C "${O}" commit -qm b
+echo 2 > "${O}/new"; echo "# changed" > "${O}/scripts/install-kiosk.sh"; git -C "${O}" add -A; git -C "${O}" commit -qm b
 git -C "${O}" tag -a v0.4.0 -m b
 git clone -q --depth 1 --branch v0.3.4 "file://${O}" "${SB}/repo" 2> /dev/null
 up() { "${SB}/repo/scripts/unimo-update.sh" "$@" > "${SB}/log" 2>&1; }
@@ -53,6 +53,8 @@ echo "mv '${CFG}' '${CFG}.gone'; exit 1" > "${SB}/data/migration-backup-old/UNDO
 touch -d '3 days ago' "${SB}/data/migration-backup-old/UNDO.sh"
 
 up v0.4.0 && [ "$(ver)" = v0.4.0 ] && ok "update" || { bad "update"; cat "${SB}/log"; }
+grep -q "install-kiosk" "${SB}/state/state.json" \
+    && bad "kiosk note on a machine without a kiosk" || ok "no kiosk note without a kiosk"
 up --rollback && [ "$(ver)" = v0.3.4 ] && ok "rollback with an old migration" \
     || { bad "rollback with an old migration"; tail -5 "${SB}/log"; }
 [ "$(cat "${CFG}" 2> /dev/null)" = "# my config" ] && ok "machine.cfg untouched" \

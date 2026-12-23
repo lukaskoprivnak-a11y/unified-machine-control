@@ -148,7 +148,8 @@ prog 25 "Sťahovanie ${TAG} || Downloading ${TAG}"
 git tag -d "${TAG}" > /dev/null 2>&1 || true
 git fetch --depth 1 origin tag "${TAG}" || fail "stiahnutie ${TAG} zlyhalo || download of ${TAG} failed"
 KIOSK_CHANGED=n
-if [ -n "${PREV}" ] && ! git diff --quiet "${PREV}" "${TAG}" -- \
+# (a machine without a kiosk, or with a removed one, is not told anything)
+if [ -n "${PREV}" ] && ls "${HOME}"/.local/bin/*-kiosk > /dev/null 2>&1 && ! git diff --quiet "${PREV}" "${TAG}" -- \
         scripts/install-kiosk.sh 2> /dev/null; then
     KIOSK_CHANGED=y
 fi
