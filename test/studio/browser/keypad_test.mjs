@@ -1397,7 +1397,8 @@ test('header: no button lies over another in any width', async () => {
         });
       });
       const chip = document.getElementById('hdr-role');
-      return { bad, icon: /👤/.test(chip.innerText) && chip.offsetWidth > 0 };
+      const ic = chip.querySelector('svg.ic');
+      return { bad, icon: !!ic && ic.getBoundingClientRect().width >= 16 };
     });
     assert.deepEqual(r.bad, [], w + ' px');
     assert.equal(r.icon, true, w + ' px');
