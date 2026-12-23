@@ -44,5 +44,6 @@ step "Node tests"
 node --test test/studio/*.mjs | grep -E '^not ok|^# (pass|fail)'
 step "Studio in a browser"
 node --test test/studio/browser/keypad_test.mjs \
+    test/studio/browser/step_import_test.mjs \
     | grep -E '^not ok|^# (pass|fail)'
 step "ALL OK"

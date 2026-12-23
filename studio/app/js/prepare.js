@@ -20,6 +20,7 @@ import { buildShape, defaultShape, defaultHoleGroup, SHAPE_TYPES,
 import { Remnants } from './prepare-rest.js';
 import { Cost } from './prepare-cost.js';
 import { previewSvg } from './cam-shape-view.js';
+import { StepImport } from './step-import.js';
 
 const $ = (id) => document.getElementById(id);
 const SUBS = ['import', 'shapes', 'parts', 'nest', 'torch', 'export', 'cost',
@@ -64,6 +65,7 @@ export class Prepare {
     this.tname = '';
     this.rest = new Remnants(this);
     this.cost = new Cost(this);
+    this.step = new StepImport(this);
     this.restore();
     const root = $('view-prepare');
     root.addEventListener('click', (ev) => this.click(ev));
@@ -181,6 +183,8 @@ export class Prepare {
     else if (a.startsWith('sh-') || a === 'num' || a === 'edit-part') {
       this.clickShape(a, b);
     } else if (a === 'download') this.download();
+    else if (a === 'step-rm') this.step.remove(b.dataset.id);
+    else if (a.startsWith('step-')) this.step.click(a);
     else if (a.startsWith('rest-')) this.rest.click(a, b.dataset);
     else if (a.startsWith('cost-')) this.cost.click(a);
     else if (a.startsWith('lay-')) this.clickLayout(a, b);
@@ -195,8 +199,14 @@ export class Prepare {
       el.value = '';
       return;
     }
+    if (el.id === 'step-file') {
+      if (el.files.length) this.step.start(el.files[0]);
+      el.value = '';
+      return;
+    }
     const k = el.dataset.k;
     if (!k) return;
+    if (k.startsWith('step:')) { this.step.edit(k.slice(5), el.value); return; }
     if (k.startsWith('rest:')) { this.rest.change(k.slice(5), el.value); return; }
     if (k.startsWith('cost:')) { this.cost.change(k.slice(5), el); return; }
     if (k === 'rest-sheet') {
@@ -255,6 +265,12 @@ export class Prepare {
   }
 
   async loadMany(list) {
+    const stepFile = list.find((x) => /\.(step|stp)$/i.test(x.name));
+    if (stepFile) {           // one STEP file is one part: read it alone
+      this.step.start(stepFile);
+      list = list.filter((x) => x !== stepFile);
+      if (!list.length) return;
+    }
     this.warnings = [];
     this.err = '';
     const errs = [];
@@ -864,6 +880,7 @@ export class Prepare {
 
   r_import() {
     const e = this.ctx.esc;
+    if (this.step.phase === 'review') return this.step.review();
     const list = this.files.length ? '<ul class="cam-files">'
       + this.files.map((x, i) => '<li><span>' + e(x.name) + ' <span '
         + 'class="muted">(' + e(x.units) + ', ' + e(f('cam_imp_pieces',
@@ -884,10 +901,7 @@ export class Prepare {
       + (this.err ? '<p class="cam-err">' + e(this.err) + '</p>' : '')
       + this.warnList(this.warnings)
       + '<p class="muted">' + e(t('cam_imp_note')) + '</p>'
-      + '<h3>' + e(t('cam_step_h')) + '</h3>'
-      + '<button class="b-dim" disabled>' + e(t('cam_step_pick'))
-      + '</button>'
-      + '<p class="muted">' + e(t('cam_step_note')) + '</p>'
+      + this.step.html()
       + '<h3>' + e(t('cam_fusion_h')) + '</h3>'
       + '<p><a id="cam-fusion" href="post/unimo-plasma.cps" download>'
       + e(t('cam_fusion_dl')) + '</a></p>'

@@ -103,10 +103,13 @@ Nič z toho sa nevydáva ako stabilné bez LuKovho „schvaľujem“.
 
 ## Verzia 0.7.0 – import STEP a režim Profil
 - [x] A – návrh (obrazovky, vzorový rezný plán, overenie knižnice na STEP).
-- [ ] B – import STEP (rc.1): iba plech, rúra a jokel; limit súboru 25 MB; jeden STEP = jeden diel (zostavu odmietnuť s vysvetlením); výpočet beží v zariadení, kde je Studio otvorené, na riadiacu jednotku ide len výsledok. Najprv overiť knižnicu v Safari na iPade.
+- [x] B – import STEP (rc.1): iba plech, rúra a jokel; limit súboru 25 MB; jeden STEP = jeden diel (zostavu odmietnuť s vysvetlením); výpočet beží v zariadení, kde je Studio otvorené (Web Worker, časový limit, Zrušiť), na riadiacu jednotku ide len výsledok. Knižnica occt-import-js overená v Safari na iPade (LuKo). Plech pokračuje do rozkladania, rúra a jokel sa rozpoznajú a uložia; zlaté výstupy G-kódu plechu v `test/studio/golden/`. Čaká na test LuKa v rc.1.
 - [ ] C – režim Plech / Profil (rc.2).
-- [ ] D – rezný plán (rc.3).
+- [ ] D – rezný plán (rc.3). Schválený vzor v5 (PDF), iba pre CNC; kóty od voľného konca, zvyšok pri skľučovadle vrátane neodrezateľných 150 mm, zarovnanie začiatku tyče (predvolene 5 mm), stĺpce „Šírka rezu“ a „Dĺžka kusa“ (500 / 460).
 - [ ] E – ponuka a história (rc.4).
+
+## Nápady na neskôr (nie v 0.7.0)
+- Voľba CNC / píla v reznom pláne: pri píle neplatí 150 mm pri skľučovadle a otvory sú samostatná operácia, PDF pre pílu. LuKo 2026-12-23: teraz sa rieši len plazma.
 
 ## Verzia 0.8.0 – rezanie profilov (zatiaľ iba dátový model)
 - Otočná os, pálenie v okne najviac 2 500 mm od voľného konca, posun tyče o vypálenú dĺžku, nájdenie nového konca dotykom, kusy dlhšie ako 2 500 mm na etapy s prekrytím. Platí len pre profily.

@@ -18,7 +18,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript',
   '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
   '.jpg': 'image/jpeg', '.md': 'text/plain; charset=utf-8',
-  '.pdf': 'application/pdf', '.woff2': 'font/woff2' };
+  '.pdf': 'application/pdf', '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm' };
 
 export function serve() {
   const srv = createServer(async (req, res) => {
