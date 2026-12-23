@@ -27,6 +27,10 @@
 # can be compared with the runs of its job. Endpoints cost_*: admin only,
 # reading included.
 #
+# Price offers: company data, customers and offers with versions and states
+# (cost_company, cost_customers, cost_offers). Numbers come from the
+# server and are never given twice (cost_numbers).
+#
 # Deleting records and changing the limits are admin only (the roles of
 # studio_access); recording, notes and "replaced" are open to operators.
 #
@@ -62,6 +66,11 @@ CHECKPOINT = 15.            # seconds between saves of a running record
 PENDING_TTL = 180.          # seconds a "prepare" waits for the start
 MAX_QUOTE = 128 * 1024      # bytes of one stored quote
 MAX_RATES = 512 * 1024      # with the logo of the company
+MAX_COMPANY = 2048 * 1024   # with the logo and the signatures
+MAX_CUSTOMER = 16 * 1024
+MAX_OFFER = 2048 * 1024     # a sent offer keeps its logo and signature
+# An offer is a draft until it is sent; after that its content is fixed
+OFFER_SENT = ('sent', 'accepted', 'rejected')
 DEFAULT_SETTINGS: Dict[str, Any] = {
     'ask_job': True,
     'shift_hours': 8.0,
@@ -120,6 +129,30 @@ CREATE TABLE IF NOT EXISTS cost_quotes (
     ts REAL NOT NULL,
     user TEXT DEFAULT '',
     data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cost_company (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cost_customers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cost_offers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    number TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    ts REAL NOT NULL,
+    user TEXT DEFAULT '',
+    job_no TEXT DEFAULT '',
+    data TEXT NOT NULL,
+    UNIQUE (number, version)
+);
+CREATE TABLE IF NOT EXISTS cost_numbers (
+    number TEXT PRIMARY KEY,
+    year INTEGER NOT NULL,
+    n INTEGER NOT NULL
 );
 """
 RUN_FIELDS = ('end_ts', 'duration_s', 'cut_s', 'arc_s', 'paused_s',
@@ -522,23 +555,193 @@ class HistoryDB:
                 'SELECT * FROM cost_quotes ORDER BY ts DESC LIMIT ?',
                 (max(1, min(1000, limit)),)).fetchall():
             q = json.loads(r['data'])
-            a = self.conn.execute(
-                'SELECT COUNT(*) runs, '
-                + ', '.join('COALESCE(SUM(%s), 0) %s' % (c, c) for c in (
-                    'duration_s', 'cut_s', 'arc_s', 'paused_s',
-                    'cut_len_mm', 'pierces'))
-                # a run that was stopped has the pieces of its program
-                + ", COALESCE(SUM(CASE WHEN result='completed' THEN pieces "
-                "ELSE 0 END), 0) pieces FROM runs WHERE job_no=? AND source != 'seed' "
-                "AND result != 'running'", (r['job_no'],)).fetchone()
             q.update(job_no=r['job_no'], ts=r['ts'], user=r['user'],
-                     actual=dict(a))
+                     actual=self._actual(r['job_no']))
             out.append(q)
         return out
+
+    def _actual(self, job_no: str) -> Dict[str, Any]:
+        return dict(self.conn.execute(
+            'SELECT COUNT(*) runs, '
+            + ', '.join('COALESCE(SUM(%s), 0) %s' % (c, c) for c in (
+                'duration_s', 'cut_s', 'arc_s', 'paused_s',
+                'cut_len_mm', 'pierces'))
+            # a run that was stopped has the pieces of its program
+            + ", COALESCE(SUM(CASE WHEN result='completed' THEN pieces "
+            "ELSE 0 END), 0) pieces FROM runs WHERE job_no=? AND "
+            "source != 'seed' AND result != 'running'",
+            (job_no,)).fetchone())
 
     def delete_quote(self, job_no: str) -> bool:
         cur = self.conn.execute('DELETE FROM cost_quotes WHERE job_no=?',
                                 (job_no,))
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    # price offers
+    def company(self) -> Optional[Dict[str, Any]]:
+        r = self.conn.execute('SELECT data FROM cost_company').fetchone()
+        return json.loads(r['data']) if r else None
+
+    def set_company(self, company: Dict[str, Any]) -> None:
+        self.conn.execute(
+            'INSERT INTO cost_company(id, data) VALUES(1, ?) '
+            'ON CONFLICT(id) DO UPDATE SET data=excluded.data',
+            (self._pack(company, MAX_COMPANY),))
+        self.conn.commit()
+
+    def customers(self) -> List[Dict[str, Any]]:
+        out = [dict(json.loads(r['data']), id=r['id'])
+               for r in self.conn.execute('SELECT * FROM cost_customers')]
+        return sorted(out, key=lambda c: str(c.get('name', '')).lower())
+
+    def save_customer(self, customer: Dict[str, Any]) -> int:
+        """Returns the id; a new customer gets one."""
+        data = self._pack(customer, MAX_CUSTOMER)
+        if not str(customer.get('name') or '').strip():
+            raise ValueError('Zadaj názov zákazníka || Enter the name of '
+                             'the customer')
+        cid = customer.get('id')
+        if cid is None:
+            cid = self.conn.execute(
+                'INSERT INTO cost_customers(data) VALUES(?)',
+                (data,)).lastrowid
+        elif not self.conn.execute(
+                'UPDATE cost_customers SET data=? WHERE id=?',
+                (data, int(cid))).rowcount:
+            raise ValueError('no such customer')
+        self.conn.commit()
+        return int(cid)
+
+    def delete_customer(self, cid: int) -> bool:
+        cur = self.conn.execute('DELETE FROM cost_customers WHERE id=?',
+                                (cid,))
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    def next_number(self, ts: float) -> Tuple[str, int, int]:
+        """(number, year, n) the next offer gets. The year is the one of
+        the clock. Every number that was given stays in cost_numbers, also
+        when its offer is deleted, so it is never given again."""
+        c = self.company() or {}
+        prefix = re.sub(r'[^A-Za-z0-9]', '', str(c.get('prefix', 'CP')))[:10]
+        year = time.localtime(ts).tm_year
+        n = self.conn.execute('SELECT COALESCE(MAX(n), 0) FROM cost_numbers '
+                              'WHERE year=?', (year,)).fetchone()[0] + 1
+        # numbers given before this system are skipped by the admin
+        if c.get('next_year') == year:
+            n = max(n, int(c.get('next_n') or 1))
+        while True:
+            number = '-'.join(x for x in (prefix, str(year), '%03d' % n) if x)
+            if not self.conn.execute('SELECT 1 FROM cost_numbers WHERE '
+                                     'number=?', (number,)).fetchone():
+                return number, year, n
+            n += 1
+
+    def _offer_row(self, oid: Any) -> Any:
+        r = self.conn.execute('SELECT * FROM cost_offers WHERE id=?',
+                              (int(oid),)).fetchone()
+        if r is None:
+            raise ValueError('no such offer')
+        return r
+
+    def save_offer(self, offer: Dict[str, Any], user: str, ts: float,
+                   send: bool = False) -> int:
+        """Stores a draft, a new one (no id) gets its number. send: the
+        draft is final and cannot be changed any more."""
+        offer = dict(offer) if isinstance(offer, dict) else offer
+        oid = offer.pop('id', None) if isinstance(offer, dict) else None
+        data = self._pack(offer, MAX_OFFER)
+        if not isinstance(offer.get('items'), list):
+            raise ValueError('the items are missing')
+        if send and not isinstance(offer.get('frozen'), dict):
+            raise ValueError('the company data of a sent offer are missing')
+        job = str(offer.get('job_no') or '').strip()[:60]
+        state = 'sent' if send else 'draft'
+        with self.conn:
+            if oid is None:
+                number, year, n = self.next_number(ts)
+                self.conn.execute('INSERT INTO cost_numbers(number, year, n) '
+                                  'VALUES(?,?,?)', (number, year, n))
+                oid = self.conn.execute(
+                    'INSERT INTO cost_offers(number, version, state, ts, '
+                    'user, job_no, data) VALUES(?,1,?,?,?,?,?)',
+                    (number, state, ts, user, job or number, data)).lastrowid
+            else:
+                r = self._offer_row(oid)
+                number = r['number']
+                if r['state'] != 'draft':
+                    raise ValueError('Odoslaná ponuka sa nedá zmeniť, vytvor '
+                                     'novú verziu || A sent offer cannot be '
+                                     'changed, make a new version')
+                self.conn.execute(
+                    'UPDATE cost_offers SET state=?, ts=?, user=?, job_no=?, '
+                    'data=? WHERE id=?',
+                    (state, ts, user, job or number, data, oid))
+            if send:
+                self.conn.execute(
+                    "UPDATE cost_offers SET state='replaced' WHERE number=? "
+                    'AND id != ?', (number, oid))
+        return int(oid)
+
+    def set_offer_state(self, oid: int, state: str) -> None:
+        r = self._offer_row(oid)
+        if state not in OFFER_SENT or r['state'] not in OFFER_SENT:
+            raise ValueError('this state cannot be set')
+        self.conn.execute('UPDATE cost_offers SET state=? WHERE id=?',
+                          (state, r['id']))
+        self.conn.commit()
+
+    def new_offer_version(self, oid: int, user: str, ts: float) -> int:
+        """A draft with the content of a sent offer, the same number and
+        the next version; an open draft of that number is returned."""
+        r = self._offer_row(oid)
+        d = self.conn.execute(
+            "SELECT id FROM cost_offers WHERE number=? AND state='draft'",
+            (r['number'],)).fetchone()
+        if d:
+            return int(d['id'])
+        data = json.loads(r['data'])
+        data.pop('frozen', None)
+        v = self.conn.execute('SELECT MAX(version) FROM cost_offers WHERE '
+                              'number=?', (r['number'],)).fetchone()[0] + 1
+        new = self.conn.execute(
+            'INSERT INTO cost_offers(number, version, state, ts, user, '
+            "job_no, data) VALUES(?,?,'draft',?,?,?,?)",
+            (r['number'], v, ts, user, r['job_no'],
+             self._pack(data, MAX_OFFER))).lastrowid
+        self.conn.commit()
+        return int(new)
+
+    def _offer(self, r: Any) -> Dict[str, Any]:
+        o = json.loads(r['data'])
+        o.update({k: r[k] for k in ('id', 'number', 'version', 'state', 'ts',
+                                    'user', 'job_no')})
+        return o
+
+    def offer(self, oid: int) -> Dict[str, Any]:
+        return self._offer(self._offer_row(oid))
+
+    def offers(self, limit: int = 500) -> List[Dict[str, Any]]:
+        """Newest number first, without the pictures of the sent ones."""
+        out = []
+        for r in self.conn.execute(
+                'SELECT * FROM cost_offers ORDER BY (SELECT MIN(id) FROM '
+                'cost_offers f WHERE f.number=cost_offers.number) DESC, '
+                'version DESC LIMIT ?',
+                (max(1, min(2000, limit)),)).fetchall():
+            o = self._offer(r)
+            if isinstance(o.get('frozen'), dict):
+                o['frozen'] = {k: v for k, v in o['frozen'].items()
+                               if k not in ('logo', 'sign')}
+            o['actual'] = self._actual(r['job_no'])
+            out.append(o)
+        return out
+
+    def delete_offer(self, oid: int) -> bool:
+        """Only a draft; its number is not given again."""
+        cur = self.conn.execute(
+            "DELETE FROM cost_offers WHERE id=? AND state='draft'", (oid,))
         self.conn.commit()
         return cur.rowcount > 0
 
@@ -552,11 +755,16 @@ class HistoryDB:
             if not {'runs', 'consumable_events', 'settings'} <= tables:
                 raise ValueError('not a history snapshot')
             n = c.execute('SELECT COUNT(*) FROM runs').fetchone()[0]
+            # numbers given after the snapshot must not be given again
+            given = [tuple(r) for r in self.conn.execute(
+                'SELECT number, year, n FROM cost_numbers')]
             c.backup(self.conn)
         finally:
             c.close()
         self.conn.executescript(SCHEMA)
         self._migrate()
+        self.conn.executemany('INSERT OR IGNORE INTO cost_numbers(number, '
+                              'year, n) VALUES(?,?,?)', given)
         self.conn.commit()
         return int(n)
 
@@ -862,6 +1070,10 @@ def is_private_call(name: Any) -> bool:
         n.startswith('server.studio_history.') and 'cost_' in n)
 
 
+PRIVATE_KEYS = ('rates', 'quotes', 'token', 'company', 'customers',
+                'customer', 'offers', 'offer')
+
+
 def private_request(obj: Any) -> Any:
     if isinstance(obj, dict) and is_private_call(obj.get('method')):
         return dict(obj, params='<sanitized>')
@@ -871,8 +1083,7 @@ def private_request(obj: Any) -> Any:
 def private_response(obj: Any) -> Any:
     # The answer does not say which method it belongs to
     r = obj.get('result') if isinstance(obj, dict) else None
-    if isinstance(r, dict) and ('rates' in r or 'quotes' in r
-                                or 'token' in r):
+    if isinstance(r, dict) and any(k in r for k in PRIVATE_KEYS):
         return dict(obj, result='<sanitized>')
     return obj
 
@@ -916,6 +1127,14 @@ class StudioHistory:
                  self._h_cost_rates),
                 ('cost_quotes', RequestType.GET | RequestType.POST
                  | RequestType.DELETE, self._h_cost_quotes),
+                ('cost_company', RequestType.GET | RequestType.POST,
+                 self._h_cost_company),
+                ('cost_customers', RequestType.GET | RequestType.POST
+                 | RequestType.DELETE, self._h_cost_customers),
+                ('cost_offers', RequestType.GET | RequestType.POST
+                 | RequestType.DELETE, self._h_cost_offers),
+                ('cost_offer_state', RequestType.POST,
+                 self._h_cost_offer_state),
                 ('backup', RequestType.POST, self._h_backup),
                 ('restore', RequestType.POST, self._h_restore)]:
             self.server.register_endpoint(OWN_PREFIX + ep, rtypes, cb)
@@ -1185,6 +1404,61 @@ class StudioHistory:
                 raise self.server.error(str(e), 400)
             return {'saved': ok, 'exists': not ok}
         return {'quotes': self.db.quotes(web_request.get_int('limit', 200))}
+
+    async def _h_cost_company(self, web_request: Any) -> Dict[str, Any]:
+        from ..common import RequestType
+        if web_request.get_request_type() == RequestType.POST:
+            try:
+                self.db.set_company(web_request.get('company'))
+            except ValueError as e:
+                raise self.server.error(str(e), 400)
+        return {'company': self.db.company(),
+                'next_number': self.db.next_number(time.time())[0]}
+
+    async def _h_cost_customers(self, web_request: Any) -> Dict[str, Any]:
+        from ..common import RequestType
+        kind = web_request.get_request_type()
+        out: Dict[str, Any] = {}
+        try:
+            if kind == RequestType.DELETE:
+                self.db.delete_customer(web_request.get_int('id'))
+            elif kind == RequestType.POST:
+                out['id'] = self.db.save_customer(web_request.get('customer'))
+        except (ValueError, TypeError) as e:
+            raise self.server.error(str(e), 400)
+        return dict(out, customers=self.db.customers())
+
+    async def _h_cost_offers(self, web_request: Any) -> Dict[str, Any]:
+        from ..common import RequestType
+        kind = web_request.get_request_type()
+        try:
+            if kind == RequestType.DELETE:
+                return {'deleted': self.db.delete_offer(
+                    web_request.get_int('id'))}
+            if kind == RequestType.POST:
+                oid = self.db.save_offer(
+                    web_request.get('offer'), self._caller(web_request),
+                    time.time(), web_request.get_boolean('send', False))
+                return {'offer': self.db.offer(oid)}
+            if web_request.get('id', None) is not None:
+                return {'offer': self.db.offer(web_request.get_int('id'))}
+        except (ValueError, TypeError) as e:
+            raise self.server.error(str(e), 400)
+        return {'offers': self.db.offers(web_request.get_int('limit', 500))}
+
+    async def _h_cost_offer_state(self, web_request: Any) -> Dict[str, Any]:
+        """state: sent, accepted, rejected, or "version" = a new draft."""
+        oid = web_request.get_int('id')
+        state = web_request.get_str('state')
+        try:
+            if state == 'version':
+                oid = self.db.new_offer_version(
+                    oid, self._caller(web_request), time.time())
+            else:
+                self.db.set_offer_state(oid, state)
+            return {'offer': self.db.offer(oid)}
+        except ValueError as e:
+            raise self.server.error(str(e), 400)
 
     async def _h_backup(self, web_request: Any) -> Dict[str, Any]:
         name = re.sub(r'[^\w.-]', '_', web_request.get_str('name', 'backup'))

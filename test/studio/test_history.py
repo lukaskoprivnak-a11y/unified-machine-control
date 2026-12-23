@@ -243,10 +243,122 @@ class Db(unittest.TestCase):
             self.assertIsNone(db.rates())
             db.save_quote({'job_no': 'Z-2', 'calc': {}}, '', 1.)
 
+    def test_offer_numbers_are_never_given_twice(self):
+        t26 = time.mktime((2026, 12, 31, 23, 0, 0, 0, 0, -1))
+        t27 = time.mktime((2027, 1, 1, 1, 0, 0, 0, 0, -1))
+        with tempfile.TemporaryDirectory() as d:
+            db = H.HistoryDB(os.path.join(d, 'h.sqlite3'))
+            num = lambda i: db.offer(i)['number']
+            new = lambda ts: db.save_offer({'items': []}, 'A', ts)
+            a = new(t26)
+            self.assertEqual(num(a), 'CP-2026-001')
+            snap = os.path.join(d, 's.sqlite3')
+            db.backup_to(snap)
+            b = new(t26)
+            self.assertEqual(num(b), 'CP-2026-002')
+            self.assertTrue(db.delete_offer(b))        # the number is gone
+            c = new(t26)
+            self.assertEqual(num(c), 'CP-2026-003')
+            self.assertEqual(num(new(t27)), 'CP-2027-001')   # a new year
+            # an older backup does not bring the numbers back
+            db.restore_from(snap)
+            self.assertEqual(len(db.offers()), 1)
+            self.assertEqual(num(new(t26)), 'CP-2026-004')
+            # a changed prefix, the first number set by the admin
+            db.set_company({'prefix': 'P/N ', 'next_year': 2026,
+                            'next_n': 20})
+            self.assertEqual(num(new(t26)), 'PN-2026-020')
+            self.assertEqual(num(new(t26)), 'PN-2026-021')
+            self.assertEqual(num(new(t27)), 'PN-2027-002')
+            db.set_company({'prefix': 'CP', 'next_year': 2026, 'next_n': 1})
+            self.assertEqual(num(new(t26)), 'CP-2026-022')
+
+    def test_sent_offer_is_fixed_and_changes_make_versions(self):
+        db = H.HistoryDB(':memory:')
+        o = {'items': [{'name': 'x'}], 'note': 'one'}
+        i = db.save_offer(o, 'A', 1.)
+        self.assertEqual(db.offer(i)['state'], 'draft')
+        self.assertEqual(db.offer(i)['job_no'], db.offer(i)['number'])
+        db.save_offer(dict(o, id=i, note='two', job_no='Z-1',
+                           number='CP-1', state='accepted'), 'A', 2.)
+        got = db.offer(i)
+        self.assertEqual((got['note'], got['job_no'], got['state']),
+                         ('two', 'Z-1', 'draft'))
+        self.assertNotEqual(got['number'], 'CP-1')
+        for bad in ('sent', 'accepted'):       # only through save_offer
+            with self.assertRaises(ValueError):
+                db.set_offer_state(i, bad)
+        with self.assertRaises(ValueError):
+            db.save_offer(dict(o, id=i), 'A', 3., send=True)
+        self.assertEqual(db.offer(i)['state'], 'draft')
+        f = {'name': 'Firma', 'logo': {'jpeg': 'AAA'}}
+        db.save_offer(dict(o, id=i, frozen=f), 'A', 3., send=True)
+        with self.assertRaises(ValueError):
+            db.save_offer(dict(o, id=i, note='x'), 'A', 4.)
+        self.assertFalse(db.delete_offer(i))
+        self.assertEqual(db.offer(i)['frozen'], f)
+        self.assertNotIn('logo', db.offers()[0]['frozen'])
+        db.set_offer_state(i, 'accepted')
+        for bad in ('draft', 'replaced', 'x'):
+            with self.assertRaises(ValueError):
+                db.set_offer_state(i, bad)
+        v = db.new_offer_version(i, 'A', 5.)
+        self.assertEqual(db.new_offer_version(i, 'A', 5.), v)
+        n = db.offer(v)
+        self.assertEqual((n['version'], n['state'], n['number']),
+                         (2, 'draft', got['number']))
+        self.assertNotIn('frozen', n)
+        self.assertEqual(db.offer(i)['state'], 'accepted')
+        db.save_offer(dict(o, id=v, frozen=f), 'A', 6., send=True)
+        self.assertEqual(db.offer(i)['state'], 'replaced')
+        self.assertEqual(db.offer(i)['frozen'], f)
+        self.assertEqual([x['version'] for x in db.offers()], [2, 1])
+        for bad in (None, [], {}, {'items': 1}, {'items': [], 'id': 999}):
+            with self.assertRaises(ValueError):
+                db.save_offer(bad, 'A', 7.)
+
+    def test_customers_company_and_an_older_snapshot(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = H.HistoryDB(os.path.join(d, 'h.sqlite3'))
+            b = db.save_customer({'name': 'Beta'})
+            a = db.save_customer({'name': 'alfa', 'ico': '1'})
+            self.assertEqual([c['name'] for c in db.customers()],
+                             ['alfa', 'Beta'])
+            db.save_customer({'id': a, 'name': 'Alfa', 'ico': '2'})
+            self.assertEqual(db.customers()[0], {'id': a, 'name': 'Alfa',
+                                                 'ico': '2'})
+            for bad in ({}, {'name': ' '}, {'name': 'x', 'id': 99}, None):
+                with self.assertRaises(ValueError):
+                    db.save_customer(bad)
+            self.assertTrue(db.delete_customer(b))
+            db.set_company({'name': 'Firma'})
+            db.save_offer({'items': []}, 'A', 1.)
+            snap = os.path.join(d, 's.sqlite3')
+            db.backup_to(snap)
+            db.set_company({'name': 'x'})
+            db.delete_customer(a)
+            db.restore_from(snap)
+            self.assertEqual(db.company(), {'name': 'Firma'})
+            self.assertEqual(len(db.customers()), 1)
+            self.assertEqual(len(db.offers()), 1)
+            c = sqlite3.connect(snap)         # made before the offers came
+            for t in ('company', 'customers', 'offers', 'numbers'):
+                c.execute('DROP TABLE cost_' + t)
+            c.commit()
+            c.close()
+            db.restore_from(snap)
+            self.assertEqual((db.company(), db.offers()), (None, []))
+            i = db.save_offer({'items': []}, 'A', 1.)
+            self.assertTrue(db.offer(i)['number'].endswith('-002'))
+
     def test_rates_and_quotes_stay_out_of_a_verbose_log(self):
         for n in ('server.studio_history.post_cost_rates',
                   'server.studio_history.get_cost_quotes',
                   '/server/studio_history/cost_rates',
+                  'server.studio_history.post_cost_offers',
+                  'server.studio_history.cost_offer_state',
+                  'server.studio_history.get_cost_customers',
+                  'server.studio_history.post_cost_company',
                   'server.studio_access.login'):
             self.assertTrue(H.is_private_call(n), n)
         for n in ('server.studio_history.runs', 'printer.info', None):
@@ -255,7 +367,9 @@ class Db(unittest.TestCase):
                'params': {'rates': {'hour': 77}}}
         self.assertNotIn('77', str(H.private_request(req)))
         self.assertEqual(req['params']['rates']['hour'], 77)   # a copy
-        for r in ({'rates': {'hour': 77}}, {'quotes': [77]}, {'token': 77}):
+        for r in ({'rates': {'hour': 77}}, {'quotes': [77]}, {'token': 77},
+                  {'company': 77, 'next_number': 'x'}, {'customers': [77]},
+                  {'offers': [77]}, {'offer': {'x': 77}}):
             self.assertNotIn('77', str(H.private_response(
                 {'id': 1, 'result': r})))
         plain = {'id': 1, 'result': {'runs': [77]}}
