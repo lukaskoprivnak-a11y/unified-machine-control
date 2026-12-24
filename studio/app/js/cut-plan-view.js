@@ -306,7 +306,7 @@ export class CutPlanView {
       + '<tr>' + cols.map((k, j) => '<th' + (j > 1 && j < 7 ? ' class="num"'
         : '') + '>' + e(t('plan_c_' + k)) + '</th>').join('') + '</tr>'
       + '</thead><tbody>' + rows + '</tbody></table></div>'
-      + (shifted ? '<p class="muted">' + e(f('plan_oh_shift', { n: shifted
+      + (shifted.length ? '<p class="muted">' + e(f('plan_oh_shift', { n: shifted
         .length, d: fix(Math.max(...shifted.map((c) => Math.abs(c.shift))),
         2) })) + '</p>' : '')
       + '<p><b>' + e(f('plan_rest_line', { rest: fix(bar.rest, 2),
