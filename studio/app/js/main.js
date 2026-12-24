@@ -1538,7 +1538,7 @@ function setRow(key, control, prefix) {
 function visibleSections() {
   return SECTIONS.filter((x) => (access.can('settings')
     || ['general', 'access', 'about'].includes(x))
-    && (x !== 'axes' || (axesUi && axesUi.has())));
+    && (x !== 'axes' || (axesUi && (axesUi.has() || access.can('settings')))));
 }
 
 function infoRow(label, value) {
@@ -1778,6 +1778,7 @@ async function settingsAction(act, el) {
     return;
   }
   if (act === 'wizard-open') { wizard.open({ fresh: false }); return; }
+  if (act === 'axes-add') { wizard.open({ fresh: false, axes: true }); return; }
   if (act === 'open-materials') { showTab('materials'); return; }
   if (act === 'login' || act === 'logout') { roleChipClick(); return; }
   if (act.startsWith('acc-')) { accessAction(act, el); return; }

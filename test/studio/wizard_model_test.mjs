@@ -395,3 +395,54 @@ console.log('wizard model (v0.3.0): ok');
   assert.doesNotMatch(x1, /dir_pin: !/);
 }
 console.log('wizard model (v0.7.4 axis list): ok');
+
+// ---- the preset "My machine" ----
+{
+  const b = cat.boards.manta_m8p_v2;
+  const r = W.newState();
+  r.board = 'manta_m8p_v2';
+  assert.equal(W.applyMyMachine(r, b), '');
+  assert.deepEqual(W.axisEntries(r).map((e) => e.label + e.slot),
+    ['XM1', 'X2M2', 'YM3', 'ZM4', 'AM5', 'A2M6']);
+  assert.equal(W.axisSteps(r.axes.x).value, 16.977);
+  assert.equal(W.axisSteps(r.axes.y).value, 48);
+  assert.equal(W.axisSteps(r.axes.z).value, 320);
+  assert.equal(W.axisSteps(r.axes.a).value, 26.667);
+  assert.equal(r.axes.a.motors, 2);
+  for (const k of ['x', 'y', 'z', 'a']) assert.equal(r.axes[k].current, 2);
+  assert.equal(r.axes.x.travel_min, -42);
+  assert.equal(r.axes.x.travel_max, 2542);
+  assert.equal(r.axes.z.travel_max, 0);
+  assert.deepEqual(W.validate(r, cat).filter((p) => p.level === 'err')
+    .map((p) => p.key), ['v_torch']);
+  r.plasma.torch = 'PF7';
+  assert.deepEqual(W.validate(r, cat).filter((p) => p.level === 'err'), []);
+  // the preset is used again over an edited machine: the same result
+  W.addAxis(r, b, 'lin', 'M7', 'Posuv');
+  assert.equal(W.applyMyMachine(r, b), '');
+  assert.equal(W.axisEntries(r).length, 6);
+  assert.equal(W.usedOutputs(r, b), 6);
+  // a board without M1..M6
+  const tiny = { slots: [{ id: 'M1' }] };
+  assert.equal(W.applyMyMachine(W.newState(), tiny), 'slots');
+  // all eight outputs: A, A2 and three auxiliary axes + X Y Z in the
+  // simulation block and the config (no TODO left)
+  const q = W.newState();
+  q.board = 'manta_m8p_v2';
+  q.plasma.torch = 'PF7';
+  for (const [role, name] of [['x'], ['y'], ['z'], ['a'], ['a2'],
+    ['lin', 'Posuv tyče'], ['lin', 'Stôl'], ['rot', 'Otočný stôl']]) {
+    assert.equal(W.addAxis(q, b, role, '', name), '', role);
+  }
+  assert.equal(W.usedOutputs(q, b), 8);
+  assert.deepEqual(W.validate(q, cat).filter((p) => p.level === 'err'), []);
+  const sim = W.simAxesBlock(q);
+  assert.equal((sim.match(/^\[cnc_axis /gm) || []).length, 4);
+  assert.equal((sim.match(/^\[manual_stepper /gm) || []).length, 5);
+  assert.match(sim, /follower: a2/);
+  const pins = [...sim.matchAll(/gpiochip1\/gpio(\d+)/g)].map((m) => +m[1]);
+  assert.equal(new Set(pins).size, pins.length);      // every pin once
+  assert.ok(Math.max(...pins) < 32);
+  assert.doesNotMatch(W.toPrinterCfg(q, cat, { date: 'x' }), /(step|dir|enable)_pin: !?TODO/);
+}
+console.log('wizard model (v0.7.4 preset, 8 outputs): ok');

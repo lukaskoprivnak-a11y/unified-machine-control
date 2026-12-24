@@ -209,8 +209,11 @@ export class AxesUi {
     const list = this.axes();
     const admin = this.ctx.can('settings');
     let h = '<p class="muted">' + e(t('xa_set_h')) + '</p>'
-      + '<div class="row"><button class="b-accent" data-act="wizard-open">'
-      + e(t('su_open_btn')) + '</button></div>';
+      + '<div class="row"><button class="b-accent" data-act="axes-add" '
+      + 'id="btn-axes-add"' + (admin ? '' : ' disabled') + '>'
+      + e(t('xa_add')) + '</button><button data-act="wizard-open">'
+      + e(t('su_open_btn')) + '</button></div>'
+      + '<p class="muted">' + e(t('xa_add_h')) + '</p>';
     if (!list.length) return h + '<p>' + e(t('xa_none')) + '</p>';
     for (const { name, st } of list) {
       const rot = st.kind === 'rotary';

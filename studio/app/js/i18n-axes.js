@@ -38,6 +38,14 @@ export const AXES = {
     + 'zeroed. Continue?'],
   xa_res: ['Sklon %tilt%°, korekcia %fix%°.', 'Tilt %tilt%°, correction %fix%°.'],
   xa_applied: ['Zarovnané, nula nastavená.', 'Levelled, zero set.'],
+  xa_add: ['Osi a výstupy: + Pridať os', 'Axes and outputs: + Add axis'],
+  xa_add_h: ['Otvorí zoznam osí bez prechodu celým sprievodcom: pridáš, '
+    + 'presunieš na iný výstup alebo odstrániš os a „Použiť v simulácii“ '
+    + 'ich zapíše do simulovaného stroja (po reštarte jadra sa ukážu v '
+    + 'Prevádzke).', 'Opens the list of axes without the whole wizard: add, '
+    + 'move to another output or remove an axis; "Use in the simulation" '
+    + 'writes them into the simulated machine (they show in Operation after '
+    + 'the core restarts).'],
   xa_set_h: ['Os A a pomocné osi: geometria, meranie dotykom a kalibrácia '
     + 'prevodu. Osi pridáš v sprievodcovi (výstupom motora priradíš '
     + 'úlohu).', 'Axis A and the auxiliary axes: geometry, measuring by '

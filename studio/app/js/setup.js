@@ -20,7 +20,7 @@ const PROGRESS_KEY = 'setup_progress_v2';
 const DONE_KEY = 'setup_done_v2';
 const LOCAL_KEY = 'unimo-setup-progress';
 // Steps with many fields: the form flows into two columns
-const DENSE = [5, 6, 7, 8, 9, 10, 11, 12];
+const DENSE = [9, 10, 11, 12];
 const AXIS_STEP = { 5: 'x', 6: 'y', 7: 'z', 8: 'a' };
 const $ = (id) => document.getElementById(id);
 
@@ -139,6 +139,12 @@ export class SetupWizard {
     this.err = '';
     // standalone: only the firmware write (Updates -> Update firmware)
     this.standalone = !!o.standalone;
+    // axes only: the list of axes (Settings -> Axes), no walk through steps
+    this.axesOnly = !!o.axes;
+    this.adding = null;
+    if (this.axesOnly) {
+      this.s.step = W.STEP.axisA; this.s.axis8 = ''; this.saved = null;
+    }
     this.el.hidden = false;
     document.body.classList.add('wz-open');
     this.render();
@@ -146,6 +152,8 @@ export class SetupWizard {
 
   close() {
     this.standalone = false;
+    this.axesOnly = false;
+    this.adding = null;
     this.el.hidden = true;
     document.body.classList.remove('wz-open');
   }
@@ -178,8 +186,10 @@ export class SetupWizard {
     return path.split('.').reduce((o, k) => (o == null ? o : o[k]), this.s);
   }
 
-  go(n) {
+  go(n, keepAxis) {
     this.s.step = Math.max(1, Math.min(W.STEP_COUNT, n));
+    if (this.s.step === W.STEP.axisA && !keepAxis) this.s.axis8 = '';
+    this.adding = null;
     this.err = '';
     this.persist();
     this.render();
@@ -188,7 +198,7 @@ export class SetupWizard {
   }
 
   axisOf() {
-    return this.s.step === 8 ? (this.s.axis8 || 'a') : AXIS_STEP[this.s.step];
+    return this.s.step === 8 ? (this.s.axis8 || '') : AXIS_STEP[this.s.step];
   }
 
   // ---------------------------------------------------------- events
@@ -196,6 +206,20 @@ export class SetupWizard {
     const el = ev.target;
     if (el.dataset.pw) {
       this.pw[el.dataset.pw] = el.value;
+      return;
+    }
+    if (el.dataset.axmove) {
+      const b = this.cat.boards[this.s.board];
+      W.moveAxis(this.s, b, el.dataset.axmove, el.value);
+      if (this.s.axis8 && !this.s.axes[this.s.axis8]) this.s.axis8 = '';
+      this.persist();
+      this.render();
+      return;
+    }
+    if (el.dataset.add) {
+      this.adding[el.dataset.add] = el.value;
+      if (el.dataset.add === 'role') this.adding.err = '';
+      this.render();
       return;
     }
     if (el.dataset.role) {
@@ -268,7 +292,7 @@ export class SetupWizard {
     else if (act === 'back') this.go(this.s.step - 1);
     else if (act === 'goto') {
       if (el.dataset.ax) this.s.axis8 = el.dataset.ax;
-      this.go(Number(a));
+      this.go(Number(a), !!el.dataset.ax);
     } else if (act === 'nema') {
       const [ax, id] = a.split(':');
       const pr = this.cat.motors.presets.find((x) => x.id === id);
@@ -278,6 +302,16 @@ export class SetupWizard {
         this.persist(); this.render();
       }
     }
+    else if (act === 'ax-preset') await this.applyPreset();
+    else if (act === 'ax-add') this.openAdd();
+    else if (act === 'ax-add-cancel') { this.adding = null; this.render(); }
+    else if (act === 'ax-add-do') this.doAdd();
+    else if (act === 'ax-remove') await this.removeAx(a);
+    else if (act === 'ax-edit') {
+      this.s.axis8 = a; this.persist(); this.render();
+    } else if (act === 'ax-edit-close') {
+      this.s.axis8 = ''; this.persist(); this.render();
+    } else if (act === 'ax-summary') this.go(W.STEP.summary);
     else if (act === 'close') this.close();
     else if (act === 'lang') this.ctx.setLang(a);
     else if (act === 'override') {
@@ -309,7 +343,7 @@ export class SetupWizard {
     const [kind, port] = id.split(':');
     const s = this.s;
     const ax = this.axisOf() && s.axes[this.axisOf()];
-    if (s.step <= 8 && s.step >= 5 && kind === 'motor') {
+    if (s.step <= 8 && s.step >= 5 && kind === 'motor' && ax) {
       const k = ax.motors === 2 && ax.ports[0] && !ax.ports[1] ? 1 : 0;
       // one output, one motor: an output that has a job is not taken over
       if (W.slotRoles(s)[port] && ax.ports[k] !== port) return;
@@ -575,10 +609,12 @@ export class SetupWizard {
     const det = this.el.querySelector('[data-fwdet]');
     if (det) this.fwOpen = det.open;
     const old = this.el.querySelector('.su-form');
-    this.keepScroll = old ? { step: s.step, top: old.scrollTop } : null;
+    const oldBody = this.el.querySelector('.su-body');
+    this.keepScroll = old ? { step: s.step, top: old.scrollTop,
+      body: oldBody ? oldBody.scrollTop : 0 } : null;
     const body = this['step' + s.step]();
     const alone = !!this.standalone;
-    const first = !alone && s.step === 1;
+    const first = !alone && !this.axesOnly && s.step === 1;
     const last = s.step === N;
     const logo = '<svg class="su-logo" viewBox="0 0 56 56" aria-hidden="true">'
       + '<path d="M28 6a22 22 0 1 1-15.6 6.4" fill="none" stroke="#E8606A" '
@@ -587,8 +623,9 @@ export class SetupWizard {
       + 'stroke-linecap="round"/></svg>';
     this.el.innerHTML = '<div class="su">'
       + '<div class="su-hdr">' + logo + '<b class="su-title">' + t('su_title')
-      + '</b>' + (alone ? '<span class="su-stepinfo grow">' + t('su_fw_alone')
-        + '</span>' : '<span class="su-stepinfo">' + t('su_step') + ' '
+      + '</b>' + (this.axesOnly ? '<span class="su-stepinfo grow">'
+        + t('su8l_only') + '</span>' : alone ? '<span class="su-stepinfo grow">'
+        + t('su_fw_alone') + '</span>' : '<span class="su-stepinfo">' + t('su_step') + ' '
       + s.step + ' ' + t('su_of') + ' ' + N + ' · ' + t('su_saved')
       + '</span><div class="su-bar" role="progressbar" aria-valuemin="0" '
       + 'aria-valuemax="' + N + '" aria-valuenow="' + s.step + '"><i style="'
@@ -605,7 +642,8 @@ export class SetupWizard {
         ? ' dense' : '') + '">' + body.form
       + (this.err ? this.msg('err', this.err) : '') + '</div>'
       + '<div class="su-art">' + body.art + '</div></div>'
-      + '<div class="su-ftr">' + (alone ? '<button class="su-go" '
+      + '<div class="su-ftr">' + (this.axesOnly ? this.axesOnlyFooter(body)
+      : alone ? '<button class="su-go" '
       + 'data-act="close">' + t('su_fw_done') + '</button>'
       : (first ? '' : '<button class="su-back" '
       + 'data-act="back">← ' + t('su_back') + '</button>')
@@ -617,7 +655,17 @@ export class SetupWizard {
     const f = this.el.querySelector('.su-form');
     if (f && this.keepScroll && this.keepScroll.step === s.step) {
       f.scrollTop = this.keepScroll.top;
+      const bd = this.el.querySelector('.su-body');
+      if (bd) bd.scrollTop = this.keepScroll.body;
     }
+  }
+
+  // Axes-only mode: the list is the one screen, the form of X Y Z comes
+  // with a way back to the list
+  axesOnlyFooter(body) {
+    if (this.s.step === W.STEP.axisA) return body.footer || '';
+    return '<button class="su-back" data-act="goto" data-arg="8">← '
+      + t('su8l_back') + '</button>';
   }
 
   msg(kind, text) {
@@ -912,6 +960,11 @@ export class SetupWizard {
     if (rot) {
       // a rotary axis: steps per DEGREE, a field for the gearbox
       form += this.field(t('su7_gear'), P + '.rotary.gear', { num: true });
+      if (a === 'a') {
+        // used for the safe height of the torch when A turns
+        form += this.field(t('su7_dia'), 'axes.a.rotary.workpiece_dia',
+          { num: true }) + '<p class="muted">' + t('su7_dia_why') + '</p>';
+      }
     } else {
       form += this.chips(t('su4_drive'), P + '.drive', [
         ['belt', t('su4_belt')], ['rack', t('su4_rack')],
@@ -980,32 +1033,235 @@ export class SetupWizard {
   step6() { return this.axisForm('y'); }
   step7() { return this.axisForm('z'); }
 
-  // The rotary axis A and the auxiliary axes: they exist when an output of
-  // the board is given such a role (step 3). The same form for each.
+  // ---- the list of axes (step 8 and Settings -> Axes) ----------------
+  // Every axis with a motor is one card: its output, its direction, edit,
+  // remove. "+ Add axis" gives an output a job without going back to the
+  // board step. Parallel motors (X2, Y2, Z2, A2) follow their main axis.
+  roleOptName(r) {
+    if (r === 'lin') return t('su3r_lin');
+    if (r === 'rot') return t('su3r_rot');
+    if (r === 'a') return t('su3r_a');
+    if (r === 'a2') return t('su3r_a2');
+    return r.length === 2 ? r.toUpperCase() + ' (' + t('su3r_second') + ')'
+      : t('su8l_axis') + ' ' + r.toUpperCase();
+  }
+
+  openAdd() {
+    const b = this.cat.boards[this.s.board];
+    const free = W.freeOutputs(this.s, b);
+    const first = W.addableRoles(this.s).find((r) => !r.why);
+    this.adding = { role: first ? first.role : 'lin', slot: free[0] || '',
+      name: '', err: '' };
+    this.render();
+  }
+
+  doAdd() {
+    const ad = this.adding;
+    if (!ad) return;
+    const b = this.cat.boards[this.s.board];
+    const inp = this.el.querySelector('[data-addname]');
+    const name = inp ? inp.value : ad.name;
+    const aux = ad.role === 'lin' || ad.role === 'rot';
+    const taken = aux && W.auxKeys(this.s).some((k) => W.axisLabel(this.s, k)
+      .toLowerCase() === name.trim().toLowerCase());
+    if (aux && !name.trim()) { ad.name = name; ad.err = t('su8l_noname'); }
+    else if (taken) { ad.name = name; ad.err = t('su8l_dupname'); }
+    else {
+      const why = W.addAxis(this.s, b, ad.role, ad.slot, name);
+      if (why) ad.err = t('su8l_e_' + why);
+      else {
+        this.adding = null;
+        this.persist();
+        this.render();
+        return;
+      }
+    }
+    this.render();
+  }
+
+  // The preset "My machine": the axes of the 3D model on M1..M6
+  async applyPreset() {
+    const s = this.s;
+    if (W.axisEntries(s).some((e) => e.kind !== 'main' || s.axes[e.axis]
+        .ports[0]) && !(await this.ctx.confirmBox(t('su8l_preset_q')))) return;
+    if (!s.board) { s.board = W.MY_MACHINE.board; this.resetPorts(); }
+    const r = W.applyMyMachine(s, this.cat.boards[s.board]);
+    this.err = r ? t('su8l_preset_slots') : '';
+    this.adding = null;
+    this.persist();
+    this.render();
+  }
+
+  presetHtml() {
+    return '<div class="su-preset"><button data-act="ax-preset" id="ax-preset">'
+      + t('su8l_preset') + '</button><span class="muted">' + t('su8l_preset_h')
+      + '</span></div>';
+  }
+
+  async removeAx(slot) {
+    const roles = W.slotRoles(this.s);
+    const r = roles[slot];
+    if (!r) return;
+    const label = this.roleName(r, slot);
+    if (!(await this.ctx.confirmBox(sub(t('su8l_rm_q'), { axis: label,
+      port: slot })))) return;
+    if (W.removeAxis(this.s, slot)) return;
+    if (this.s.axis8 && !this.s.axes[this.s.axis8]) this.s.axis8 = '';
+    this.persist();
+    this.render();
+  }
+
+  axCard(e, b) {
+    const s = this.s;
+    const roles = W.slotRoles(s);
+    const free = W.freeOutputs(s, b);
+    const ax = s.axes[e.axis];
+    const par = e.kind === 'parallel';
+    const k = par ? 1 : 0;
+    const inv = W.dirInvert(ax, k);
+    const path = 'axes.' + e.axis + (par ? '.invert2' : '.invert');
+    const outs = [e.slot].concat(free).map((id) => '<option value="'
+      + this.esc(id) + '"' + (id === e.slot ? ' selected' : '') + '>'
+      + this.esc(id) + '</option>').join('');
+    const main = e.kind === 'main';
+    const edit = !par && e.axis === s.axis8;
+    const stepOf = { x: 5, y: 6, z: 7 }[e.axis];
+    let h = '<div class="su-axc' + (edit ? ' open' : '') + '" data-axslot="'
+      + this.esc(e.slot) + '"><div class="su-axh"><b>' + this.esc(e.label)
+      + '</b><small class="muted">' + this.esc(this.roleOptName(e.role))
+      + '</small></div><div class="su-axo"><label>' + t('su8l_out')
+      + '<select data-axmove="' + this.esc(e.slot) + '" aria-label="'
+      + this.esc(t('su8l_out') + ' ' + e.label) + '">' + outs
+      + '</select></label><span class="su-axd" role="group" aria-label="'
+      + this.esc(t('su4_dir') + ' ' + e.label) + '"><button class="su-chip'
+      + (!inv ? ' sel' : '') + '" data-set="' + path + '" data-val="false"'
+      + ' aria-pressed="' + !inv + '">' + t('su4_normal') + '</button>'
+      + '<button class="su-chip' + (inv ? ' sel' : '') + '" data-set="'
+      + path + '" data-val="true" aria-pressed="' + inv + '">'
+      + t('su4_inv') + '</button></span></div>';
+    if (par) {
+      h += '<p class="muted su-axn">' + this.esc(sub(t('su8l_inherit'),
+        { axis: e.parent.toUpperCase() })) + '</p>';
+    }
+    h += '<div class="su-axb">';
+    if (!par) {
+      h += stepOf
+        ? '<button data-act="goto" data-arg="' + stepOf + '">'
+          + t('su_edit') + '</button>'
+        : '<button data-act="' + (edit ? 'ax-edit-close' : 'ax-edit')
+          + '" data-arg="' + this.esc(e.axis) + '" aria-expanded="' + edit
+          + '">' + (edit ? t('su8l_edit_close') : t('su_edit')) + '</button>';
+    }
+    h += '<button data-act="ax-remove" data-arg="' + this.esc(e.slot) + '"'
+      + (main ? ' disabled title="' + this.esc(t('su8l_main')) + '"' : '')
+      + '>' + t('su8l_rm') + '</button></div>';
+    return h + '</div>';
+  }
+
+  addPanel(b) {
+    const ad = this.adding;
+    const s = this.s;
+    const free = W.freeOutputs(s, b);
+    const aux = ad.role === 'lin' || ad.role === 'rot';
+    const opts = W.addableRoles(s).map((r) => '<option value="' + r.role
+      + '"' + (r.role === ad.role ? ' selected' : '') + (r.why ? ' disabled'
+        : '') + '>' + this.esc(this.roleOptName(r.role) + (r.why === 'held'
+        ? ' — ' + t('su8l_held') : r.why === 'needs' ? ' — ' + sub(t(
+          'su8l_needs'), { axis: r.role[0].toUpperCase() }) : ''))
+      + '</option>').join('');
+    const outs = free.map((id) => '<option value="' + this.esc(id) + '"'
+      + (id === ad.slot ? ' selected' : '') + '>' + this.esc(id)
+      + '</option>').join('');
+    return '<div class="su-axadd" role="group" aria-label="' + this.esc(t(
+      'su8l_add')) + '"><div class="su-g2"><div class="su-f"><label>'
+      + t('su8l_role') + '</label><select data-add="role">' + opts
+      + '</select></div><div class="su-f"><label>' + t('su8l_out')
+      + '</label><select data-add="slot">' + outs + '</select></div></div>'
+      + (aux ? '<div class="su-f"><label>' + t('su3r_name') + '</label>'
+        + '<input data-addname maxlength="24" value="' + this.esc(ad.name)
+        + '" placeholder="' + this.esc(t('su3r_name')) + '"></div>' : '')
+      + (ad.err ? this.msg('err', ad.err) : '')
+      + '<div class="row"><button class="su-go2 grow" data-act="ax-add-do">'
+      + t('su8l_do') + '</button><button data-act="ax-add-cancel">'
+      + t('su8l_cancel') + '</button></div></div>';
+  }
+
+  // The axes: list, counter, add button, the form of the opened axis
   step8() {
     const s = this.s;
     const b = this.cat.boards[s.board];
+    const only = this.axesOnly;
+    let form = '<h2>' + t('su8l_h') + '</h2>';
+    if (!b) {
+      return { art: this.art(this.ctx.plasmaSvg(), ''), form: form
+        + '<p>' + t('su8l_noboard') + '</p>' + this.presetHtml()
+        + '<button data-act="goto" data-arg="3">' + t('su8x_goto')
+        + '</button>',
+      footer: only ? this.axesFooter(true) : '' };
+    }
+    const n = W.slotCount(b);
+    form += this.presetHtml();
+    if (!n) form += this.msg('warn', t('su3r_nomap'));
+    const used = W.usedOutputs(s, b);
+    form += '<div class="su-count" role="status"><b>' + sub(t('su8l_count'),
+      { used, n }) + '</b><span class="su-cbar" aria-hidden="true"><i '
+      + 'style="width:' + (n ? used / n * 100 : 0) + '%"></i></span></div>'
+      + '<div class="su-axl">' + W.axisEntries(s).map((e) => this.axCard(e, b))
+        .join('') + '</div>';
+    if (!W.axisEntries(s).length) form += '<p class="muted">' + t('su8l_none')
+      + '</p>';
+    else form += '<p class="muted su-axn">' + t('su8l_main') + '</p>';
+    const full = n > 0 && used >= n;
+    if (this.adding) form += this.addPanel(b);
+    else {
+      form += '<div class="row"><button class="su-go2" data-act="ax-add"'
+        + (full || !n ? ' disabled' : '') + '>' + t('su8l_add') + '</button>'
+        + '</div>' + (full ? '<p class="muted">' + sub(t('su8l_full'), { n })
+          + '</p>' : '');
+    }
+    for (const c of W.portConflicts(s)) {
+      form += this.msg('err', sub(t('v_conflict'), c));
+    }
+    if (only && this.saved) {
+      form += this.msg('ok', t('su10_save_ok') + ' ' + (this.saved.backup
+        || '–')) + (this.saved.restarted ? this.msg('ok', t(
+        'su10_restarted')) : '<button data-act="restart"' + (this.busy
+        === 'restart' ? ' disabled' : '') + '>' + t('su10_restart')
+        + '</button>');
+    }
+    // the open axis (A or an auxiliary one): its whole form
     const keys = W.driveAxes(s).filter((x) => x === 'a' || /^u_/.test(x));
-    if (!keys.length) {
-      return { art: this.art(this.ctx.plasmaSvg(), ''),
-        form: '<h2>' + t('su7_h') + '</h2><p>' + t('su8x_none') + '</p>'
-          + '<button data-act="goto" data-arg="3">' + t('su8x_goto') + '</button>' };
+    if (s.axis8 && keys.includes(s.axis8)) {
+      const f = this.axisForm(s.axis8);
+      form += '<div class="su-axedit">' + f.form
+        + this.msg('warn', t('su8x_manual')) + '</div>';
+      return { art: f.art, form, footer: only ? this.axesFooter() : '' };
     }
-    if (!keys.includes(s.axis8)) s.axis8 = keys[0];
-    const a = s.axis8;
-    let form = '<div class="su-f"><div class="su-chips" role="group" '
-      + 'aria-label="' + this.esc(t('su7_h')) + '">' + keys.map((x) =>
-        '<button class="su-chip' + (x === a ? ' sel' : '') + '" data-set='
-        + '"axis8" data-val="' + this.esc(x) + '">' + this.esc(W.axisLabel(
-          s, x)) + '</button>').join('') + '</div></div>';
-    const f = this.axisForm(a);
-    if (a === 'a') {
-      form += this.field(t('su7_dia'), 'axes.a.rotary.workpiece_dia',
-        { num: true });
+    const hi = Object.keys(W.slotRoles(s)).map((p) => 'motor:' + p);
+    return { art: this.art(boardSvg(b, hi, false, this.roleLabels(
+      W.slotRoles(s))), t('su3_diag')), form,
+    footer: only ? this.axesFooter() : '' };
+  }
+
+  // Footer of the axes-only mode: close, use in the simulation / summary
+  axesFooter(noBoard) {
+    if (noBoard) {
+      return '<button class="su-back" data-act="close">' + t('su8l_close')
+        + '</button>';
     }
-    form += f.form;
-    form += this.msg('warn', t('su8x_manual'));
-    return { art: f.art, form };
+    const errs = W.validate(this.s, this.cat).filter((p) => p.level === 'err');
+    const sim = this.ctx.isSim && this.ctx.isSim();
+    let h = '<button class="su-back" data-act="close">' + t('su8l_close')
+      + '</button>';
+    if (sim) {
+      h += '<button class="su-go" data-act="use-sim"' + (errs.length
+        || this.busy === 'save' ? ' disabled' : '') + '>' + t('su10_use_sim')
+        + '</button>';
+    } else {
+      h += '<button class="su-go" data-act="ax-summary">' + t('su8l_to_sum')
+        + ' →</button>';
+    }
+    return h;
   }
 
   step9() {

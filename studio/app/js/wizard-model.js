@@ -406,6 +406,51 @@ export function removeAxis(s, slot) {
   return '';
 }
 
+// ---- the preset "My machine": the axes of the 3D model (v0.7.4) ---------
+// X (+X2) rack module 1.5 / 20 teeth, 16.977 steps/mm; Y 48 steps/mm;
+// Z screw 1605 (lead 5), 320 steps/mm; A (+A2) with a 6:1 gearbox,
+// 26.667 steps/deg, all at 1/8 microstep, motors 2.0 A. The dimensions are
+// those of the simulation: measure the real machine before using them.
+export const MY_MACHINE = {
+  board: 'manta_m8p_v2',
+  roles: [['M1', 'x'], ['M2', 'x2'], ['M3', 'y'], ['M4', 'z'], ['M5', 'a'],
+    ['M6', 'a2']],
+  area: { x: [-42, 2542], y: [-10, 1260], z: [-294, 0] },
+};
+
+export function applyMyMachine(s, b) {
+  const slots = ((b && b.slots) || []).map((x) => x.id);
+  if (MY_MACHINE.roles.some(([slot]) => !slots.includes(slot))) return 'slots';
+  for (const id of slots) setRole(s, id, '');
+  for (const [slot, role] of MY_MACHINE.roles) setRole(s, slot, role);
+  for (const a of ['x', 'y', 'z', 'a']) {
+    const ax = s.axes[a];
+    ax.current = 2.0; ax.step_deg = 1.8; ax.microstep = 8;
+    ax.invert = false; ax.invert2 = null;
+  }
+  const x = s.axes.x;
+  Object.assign(x, { drive: 'rack', module: 1.5, teeth: 20, ratio: 1,
+    steps_per_mm_override: null });
+  const y = s.axes.y;
+  Object.assign(y, { drive: 'belt', pitch: 2, belt_teeth: 20, ratio: 1,
+    steps_per_mm_override: 48 });
+  const z = s.axes.z;
+  Object.assign(z, { drive: 'screw', lead: 5, ratio: 1,
+    steps_per_mm_override: null });
+  s.axes.a.rotary.gear = 6;
+  s.axes.a.max_rate = 360 * 60;     // 360 deg/s
+  s.axes.a.accel = 360;
+  s.axes.x.motors = 2; s.axes.x.ports = ['M1', 'M2'];
+  for (const k of ['x', 'y', 'z']) {
+    s.axes[k].travel_min = MY_MACHINE.area[k][0];
+    s.axes[k].travel_max = MY_MACHINE.area[k][1];
+  }
+  s.ws_edited = true;
+  s.z.zero = 'top';
+  syncZeroDir(s);
+  return '';
+}
+
 function rawPin(p) {
   return String(p || '').replace(/^[\^!~\s]+/, '').trim().toLowerCase();
 }

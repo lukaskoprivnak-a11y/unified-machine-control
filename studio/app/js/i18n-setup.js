@@ -394,6 +394,67 @@ export const SETUP = {
   su4_home_none: ['bez koncových spínačov', 'no end switches'],
   su4_home_es: ['Koncový spínač zadáš v kroku Koncové spínače.',
     'Set the end switch in the End switches step.'],
+  // v0.7.4: the list of axes
+  su8l_h: ['Osi a výstupy motorov', 'Axes and motor outputs'],
+  su8l_only: ['Osi stroja', 'Machine axes'],
+  su8l_count: ['%used% z %n% výstupov obsadených', '%used% of %n% outputs used'],
+  su8l_add: ['+ Pridať os', '+ Add axis'],
+  su8l_role: ['Úloha osi', 'Role of the axis'],
+  su8l_out: ['Výstup', 'Output'],
+  su8l_do: ['Pridať os', 'Add the axis'], su8l_cancel: ['Zrušiť', 'Cancel'],
+  su8l_axis: ['os', 'axis'],
+  su8l_held: ['už pridaná', 'already added'],
+  su8l_needs: ['najprv pridaj os %axis%', 'add axis %axis% first'],
+  su8l_rm: ['Odstrániť', 'Remove'],
+  su8l_rm_q: ['Odstrániť os %axis% a uvoľniť výstup %port%?',
+    'Remove the axis %axis% and free the output %port%?'],
+  su8l_main: ['Hlavnú os X, Y, Z stroj potrebuje, nedá sa odstrániť; presunúť '
+    + 'ju môžeš na iný výstup.', 'The machine needs the main axes X, Y, Z, '
+    + 'they cannot be removed; move one to another output instead.'],
+  su8l_inherit: ['Preberá nastavenie osi %axis% (krok, prúd, driver, prevod). '
+    + 'Samostatne sa mení len výstup a smer.', 'Takes over the settings of '
+    + 'the axis %axis% (step, current, driver, gearing). Only its output and '
+    + 'direction are its own.'],
+  su8l_edit_close: ['Zavrieť úpravu', 'Close editing'],
+  su8l_editing: ['Úprava osi', 'Editing the axis'],
+  su8l_none: ['Zatiaľ žiadna os nemá výstup. Pridaj prvú tlačidlom nižšie.',
+    'No axis has an output yet. Add the first with the button below.'],
+  su8l_full: ['Všetkých %n% výstupov je obsadených. Najprv niektorú os '
+    + 'odstráň alebo jej výstup uvoľni.', 'All %n% outputs are used. Remove '
+    + 'an axis first.'],
+  su8l_noboard: ['Najprv vyber dosku (krok Doska): z nej sa berie počet '
+    + 'výstupov.', 'Choose the board first (Board step): it gives the number '
+    + 'of outputs.'],
+  su8l_noname: ['Pomocná os potrebuje názov.', 'An auxiliary axis needs a name.'],
+  su8l_dupname: ['Takýto názov už má iná os, zvoľ iný.', 'Another axis has '
+    + 'this name, choose another.'],
+  su8l_e_full: ['Všetky výstupy sú obsadené.', 'All outputs are used.'],
+  su8l_e_taken: ['Tento výstup už používa iná os.', 'This output is used by '
+    + 'another axis.'],
+  su8l_e_held: ['Táto os už je pridaná.', 'This axis is already added.'],
+  su8l_e_needs: ['Najprv pridaj hlavnú os.', 'Add the main axis first.'],
+  su8l_e_role: ['Túto úlohu nemožno pridať.', 'This role cannot be added.'],
+  su8l_preset: ['Predvoľba „Môj stroj“ (z 3D modelu)', 'Preset "My machine" (from the 3D model)'],
+  su8l_preset_h: ['Osi X, X2, Y, Z, A, A2 na výstupoch M1–M6, kroky a prevody '
+    + 'z modelu (X 16,977 / Y 48 / Z 320 st/mm, A 26,667 st/° pri prevode 6:1), '
+    + 'motory 2,0 A. Všetko sa dá potom zmeniť. Rozmery sú simulačné, '
+    + 'na skutočnom stroji ich najprv zmeraj.', 'Axes X, X2, Y, Z, A, A2 on '
+    + 'M1-M6, steps and gearing from the model (X 16.977 / Y 48 / Z 320 '
+    + 'st/mm, A 26.667 st/deg at 6:1), motors 2.0 A. Everything can be '
+    + 'changed afterwards. The dimensions are for the simulation: measure '
+    + 'the real machine first.'],
+  su8l_preset_q: ['Predvoľba nahradí terajšie osi a výstupy. Pokračovať?',
+    'The preset replaces the current axes and outputs. Continue?'],
+  su8l_preset_slots: ['Táto doska nemá výstupy M1–M6, predvoľbu nemožno použiť.',
+    'This board has no outputs M1-M6, the preset cannot be used.'],
+  su8l_close: ['Zavrieť', 'Close'],
+  su8l_back: ['Späť na zoznam osí', 'Back to the list of axes'],
+  su8l_to_sum: ['Zhrnutie a uloženie', 'Summary and saving'],
+  su7_dia_why: ['Najväčší obrobok na osi A. Z priemeru sa počíta bezpečná '
+    + 'výška horáka pri otáčaní (polomer + rezerva). Nepovinné, dá sa '
+    + 'zadať aj neskôr pri profile.', 'The largest workpiece on axis A. The '
+    + 'safe height of the torch while A turns is calculated from it (radius '
+    + '+ clearance). Optional, can be given later with the profile.'],
   su8x_none: ['Žiadna ďalšia os. Otočnú os A alebo pomocné osi pridáš tak, '
     + 'že výstupu motora v kroku Doska priradíš úlohu.',
   'No extra axis. Add the rotary axis A or auxiliary axes by giving a '
