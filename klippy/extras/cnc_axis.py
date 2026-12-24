@@ -1,0 +1,578 @@
+# -*- coding: utf-8 -*-
+# CNC mode: extra axes (rotary axis A and auxiliary axes), manual control
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+#
+# An extra axis is a plain stepper (a [manual_stepper NAME] section) that
+# this module wraps: its own limits, speed and acceleration, backlash,
+# zero, optional homing and a step-by-step motion that a stop (E-stop, feed
+# hold, cycle stop, CNC_AXIS_STOP) ends within a fraction of a second. The
+# axes are moved by hand only (jog, go to, zero, home); no program drives
+# them yet, and without such sections the machine behaves exactly as before.
+#
+#   [manual_stepper a]            # the motor: pins, microsteps,
+#   step_pin: ...                 # (for a rotary axis in degrees per turn of
+#   ...                           #  the output: rotation_distance: 360, and
+#   gear_ratio: 3:1               #  the gearbox in gear_ratio)
+#   [cnc_axis a]
+#   kind: rotary                  # linear | rotary
+#   role: rotary_a                # aux | rotary_a (the rotary axis of a bar)
+#   label: A                      # the name the user sees
+#   position_min / position_max   # limits (a rotary axis has none)
+#   max_speed: 30                 # units/s (mm/s or deg/s)
+#   accel: 100                    # units/s^2
+#   backlash: 0.2                 # play of the gearbox, same units
+#   home: none | min | max        # needs an endstop_pin in [manual_stepper]
+#   torch_guard: True             # rotate only with the torch above the bar
+#   axis_y / axis_height / table_z / clearance / max_radius / chuck_length /
+#   chuck_dia                     # the geometry of the rotary axis (below)
+#
+# The torch guard is checked HERE, in the core, for every client (Studio,
+# the API, a console): a rotation is refused unless the torch is above the
+# highest point the profile reaches while it turns (table_z + axis_height
+# + radius + clearance). The radius is the largest distance of the profile
+# from its axis (a square tube: half the diagonal); until a profile is set
+# with CNC_AXIS_PROFILE the geometry's max_radius is used. The geometry is
+# kept in cnc_axis_<name>.json next to the config (set by an administrator
+# with CNC_AXIS_GEOMETRY). Rotating does not replace the E-stop, which is
+# hardware.
+import json
+import logging
+import math
+import os
+from .cnc_text import bi
+
+DT = 0.04              # one step of the motion (seconds)
+LOOK = 0.12            # how far ahead the steps are committed (seconds)
+MIN_V = 0.05           # slowest speed of a step (units/s)
+GEO_KEYS = ('axis_y', 'axis_height', 'table_z', 'clearance', 'max_radius',
+            'chuck_length', 'chuck_dia')
+GEO_DEFAULT = {'axis_y': 0., 'axis_height': 150., 'table_z': 0.,
+               'clearance': 15., 'max_radius': 60., 'chuck_length': 150.,
+               'chuck_dia': 120.}
+
+
+def tilt_of(y1, z1, y2, z2):
+    # The slope of a flat wall measured at two places, in degrees (the wall
+    # rises towards +Y: positive)
+    dy = y2 - y1
+    if abs(dy) < 5.:
+        raise ValueError("points too close")
+    return math.degrees(math.atan2(z2 - z1, dy))
+
+
+def clear_z(geo, radius):
+    # The lowest torch Z at which a bar of this radius may turn
+    r = radius if radius and radius > 0. else geo['max_radius']
+    return geo['table_z'] + geo['axis_height'] + r + geo['clearance']
+
+
+def ramp_step(v, dist, vmax, accel, dt):
+    # One step of a move with an acceleration ramp: the new speed and the
+    # distance covered (dist = what is left, > 0)
+    stop_d = v * v / (2. * accel)
+    if dist <= stop_d + v * dt:
+        v = max(MIN_V, v - accel * dt)
+    else:
+        v = min(vmax, v + accel * dt)
+    return v, min(dist, v * dt)
+
+
+class CncAxis:
+    def __init__(self, config):
+        self.printer = config.get_printer()
+        self.reactor = self.printer.get_reactor()
+        self.name = config.get_name().split()[1]
+        self.kind = config.getchoice(
+            'kind', {'linear': 'linear', 'rotary': 'rotary'}, 'linear')
+        self.role = config.getchoice(
+            'role', {'aux': 'aux', 'rotary_a': 'rotary_a'}, 'aux')
+        if self.role == 'rotary_a' and self.kind != 'rotary':
+            raise config.error("[cnc_axis %s]: role rotary_a needs "
+                               "kind: rotary" % (self.name,))
+        self.label = config.get('label', self.name.upper())
+        rot = self.kind == 'rotary'
+        self.unit = 'deg' if rot else 'mm'
+        self.pos_min = config.getfloat('position_min', None)
+        self.pos_max = config.getfloat('position_max', None)
+        if not rot and (self.pos_min is None or self.pos_max is None):
+            raise config.error("[cnc_axis %s]: a linear axis needs "
+                               "position_min and position_max" % (self.name,))
+        self.max_speed = config.getfloat('max_speed', 30. if rot else 20.,
+                                         above=0.)
+        self.accel = config.getfloat('accel', 100., above=0.)
+        self.backlash = config.getfloat('backlash', 0., minval=0., maxval=20.)
+        self.home = config.getchoice(
+            'home', {'none': 'none', 'min': 'min', 'max': 'max'}, 'none')
+        self.home_speed = config.getfloat('home_speed', 5., above=0.)
+        self.home_position = config.getfloat('home_position', 0.)
+        self.guard = config.getboolean('torch_guard', self.role == 'rotary_a')
+        self.geo = dict(GEO_DEFAULT)
+        for key in GEO_KEYS:
+            self.geo[key] = config.getfloat(key, self.geo[key])
+        self.geo_file = None
+        sa = self.printer.get_start_args()
+        self.batch = bool(sa.get('debuginput'))
+        cfg_file = sa.get('config_file')
+        if cfg_file and not self.batch:
+            self.geo_file = os.path.join(
+                os.path.dirname(cfg_file), 'cnc_axis_%s.json' % (self.name,))
+            self._load_geometry()
+        self.stepper = None
+        self.comp = 0.            # backlash: 0 after +, -backlash after -
+        self.moving = False
+        self.abort = False
+        self.homed = False
+        self.zeroed = False
+        self.profile_radius = 0.
+        self.align_pts = {}
+        self.last_align = None
+        self.last_error = ''
+        self.stop_reason = ''
+        gcode = self.printer.lookup_object('gcode')
+        for cmd in ('JOG', 'GOTO', 'ZERO', 'HOME', 'STOP', 'GEOMETRY',
+                    'PROFILE', 'TOUCH', 'ALIGN'):
+            name = 'CNC_AXIS_' + cmd
+            gcode.register_mux_command(
+                name, 'AXIS', self.name, getattr(self, 'cmd_' + name),
+                desc=getattr(self, 'cmd_%s_help' % (name,)))
+        self.printer.register_event_handler("klippy:connect",
+                                            self._handle_connect)
+        self.printer.register_event_handler("klippy:shutdown",
+                                            self._handle_stop_event)
+        self.printer.register_event_handler("cnc:feed_hold",
+                                            self._handle_stop_event)
+        self.printer.register_event_handler("cnc:cycle_stop",
+                                            self._handle_stop_event)
+        webhooks = self.printer.lookup_object('webhooks')
+        try:
+            webhooks.register_endpoint('cnc/axis_stop', self._handle_web_stop)
+        except Exception:
+            pass                  # another axis registered it already
+
+    # ---- set-up ------------------------------------------------------------
+    def _handle_connect(self):
+        self.stepper = self.printer.lookup_object(
+            'manual_stepper ' + self.name, None)
+        if self.stepper is None:
+            raise self.printer.config_error(
+                "[cnc_axis %s] needs a [manual_stepper %s] section"
+                % (self.name, self.name))
+        if self.home != 'none' and not self.stepper.can_home:
+            raise self.printer.config_error(
+                "[cnc_axis %s]: home needs an endstop_pin in "
+                "[manual_stepper %s]" % (self.name, self.name))
+        # an axis of its own: the limits are checked here
+        self.stepper.pos_min = self.stepper.pos_max = None
+        try:
+            motion = self.printer.lookup_object('cnc_motion', None)
+            if motion is not None:
+                motion.register_realtime('CNC_AXIS_STOP', self.stop_all)
+        except Exception:
+            logging.exception("cnc_axis: realtime stop not registered")
+
+    def _load_geometry(self):
+        try:
+            with open(self.geo_file, 'r') as f:
+                data = json.load(f)
+            for key in GEO_KEYS:
+                if key in data:
+                    self.geo[key] = float(data[key])
+        except (IOError, OSError, ValueError):
+            pass
+
+    def _save_geometry(self):
+        if self.geo_file is None:
+            return
+        tmp = self.geo_file + '.tmp'
+        with open(tmp, 'w') as f:
+            json.dump(self.geo, f)
+        os.rename(tmp, self.geo_file)
+
+    # ---- position --------------------------------------------------
+    def get_position(self):
+        if self.stepper is None:
+            return 0.
+        return self.stepper.commanded_pos - self.comp
+
+    def is_moving(self):
+        return self.moving
+
+    def effective_radius(self):
+        return (self.profile_radius if self.profile_radius > 0.
+                else self.geo['max_radius'])
+
+    def clear_z(self):
+        return clear_z(self.geo, self.profile_radius)
+
+    # ---- checks ----------------------------------------------------
+    def _error(self, msg):
+        return self.printer.command_error(msg)
+
+    def _check_ready(self):
+        if self.printer.is_shutdown():
+            raise self._error(bi("Jadro je zastavené.",
+                                 "The core is shut down."))
+        if self.moving:
+            raise self._error(bi("Os %s sa už hýbe." % (self.label,),
+                                 "Axis %s is already moving." % (self.label,)))
+        eventtime = self.reactor.monotonic()
+        motion = self.printer.lookup_object('cnc_motion', None)
+        if (motion is not None and motion.get_state(eventtime) == 'run'
+                and not motion.active_moves and not motion.refeed):
+            # the last jog or move of the gantry is just ending
+            self.printer.lookup_object('toolhead').wait_moves()
+        eventtime = self.reactor.monotonic()
+        state = motion.get_state(eventtime) if motion is not None else 'idle'
+        if state == 'run' and not motion.active_moves and not motion.refeed:
+            state = 'idle'     # only the queue of the toolhead is still open
+        if state != 'idle':
+            raise self._error(bi(
+                "Os %s sa nedá hýbať, kým stroj beží (stav: %s)."
+                % (self.label, state),
+                "Axis %s cannot move while the machine is busy (%s)."
+                % (self.label, state)))
+        sd = self.printer.lookup_object('virtual_sdcard', None)
+        if sd is not None and sd.current_file is not None:
+            raise self._error(bi(
+                "Os %s sa nedá hýbať, kým je načítaný program."
+                % (self.label,),
+                "Axis %s cannot move while a program is loaded."
+                % (self.label,)))
+        if self.home != 'none' and not self.homed:
+            raise self._error(bi(
+                "Os %s najprv referuj." % (self.label,),
+                "Home axis %s first." % (self.label,)))
+
+    def check_guard(self):
+        # The torch must be above the bar while it turns
+        if not (self.guard and self.kind == 'rotary'):
+            return
+        toolhead = self.printer.lookup_object('toolhead')
+        kin = toolhead.get_kinematics().get_status(None)
+        if 'z' not in kin['homed_axes']:
+            raise self._error(bi(
+                "Otáčanie osi %s: najprv referuj os Z, horák musí byť nad "
+                "tyčou." % (self.label,),
+                "Rotating axis %s: home Z first, the torch must be above "
+                "the bar." % (self.label,)))
+        z = toolhead.get_position()[2]
+        need = self.clear_z()
+        if z + 1e-6 < need:
+            raise self._error(bi(
+                "Otáčanie osi %s odmietnuté: horák je nízko (Z %.1f mm), "
+                "pri otáčaní tyče (polomer %.1f mm) musí byť aspoň na Z "
+                "%.1f mm. Zdvihni horák a skús znova."
+                % (self.label, z, self.effective_radius(), need),
+                "Rotation of axis %s refused: the torch is too low (Z %.1f "
+                "mm), the bar (radius %.1f mm) needs it at Z %.1f mm or "
+                "higher. Raise the torch and try again."
+                % (self.label, z, self.effective_radius(), need)))
+
+    def check_target(self, target):
+        if self.kind == 'rotary':
+            return
+        if target < self.pos_min - 1e-9 or target > self.pos_max + 1e-9:
+            raise self._error(bi(
+                "Os %s: cieľ %.3f mm je mimo rozsahu %.3f…%.3f mm."
+                % (self.label, target, self.pos_min, self.pos_max),
+                "Axis %s: target %.3f mm is outside %.3f..%.3f mm."
+                % (self.label, target, self.pos_min, self.pos_max)))
+
+    # ---- motion ----------------------------------------------------
+    def move_to(self, target, speed=None):
+        # target: logical position. Refuses in the core, whoever asks.
+        self._check_ready()
+        self.check_target(target)
+        speed = min(speed or self.max_speed, self.max_speed)
+        cur = self.get_position()
+        if abs(target - cur) < 1e-9:
+            return
+        self.check_guard()
+        direction = 1. if target > cur else -1.
+        comp = 0. if direction > 0 else -self.backlash
+        goal = target + comp
+        if self.backlash <= 0.:
+            goal = target
+            comp = 0.
+        self.abort = False
+        self.stop_reason = ''
+        self.moving = True
+        try:
+            self._run(goal, speed)
+        finally:
+            self.moving = False
+        # the play was taken up only when the move was not cut short
+        self.comp = comp
+
+    def _run(self, goal, vmax):
+        st = self.stepper
+        if self.batch:
+            st.do_move(goal, vmax, self.accel)
+            return
+        mcu = self.printer.lookup_object('mcu')
+        v = 0.
+        while not self.abort and not self.printer.is_shutdown():
+            dist = goal - st.commanded_pos
+            if abs(dist) < 1e-9:
+                break
+            d = 1. if dist > 0 else -1.
+            v, step = ramp_step(v, abs(dist), vmax, self.accel, DT)
+            st.do_move(st.commanded_pos + d * step, max(step / DT, MIN_V),
+                       0., sync=False)
+            now = self.reactor.monotonic()
+            ahead = st.next_cmd_time - mcu.estimated_print_time(now)
+            if ahead > LOOK:
+                self.reactor.pause(now + (ahead - LOOK))
+        if not self.printer.is_shutdown():
+            st.sync_print_time()
+
+    def stop_all(self, gcmd=None):
+        self.stop_axis('stop')
+        return "Axis stop"
+
+    def stop_axis(self, reason='stop'):
+        if self.moving:
+            self.abort = True
+            self.stop_reason = reason
+
+    def _handle_stop_event(self, *args):
+        self.stop_axis('stop')
+
+    # ---- commands --------------------------------------------------
+    def _speed(self, gcmd):
+        f = gcmd.get_float('F', None, above=0.)
+        return self.max_speed if f is None else f / 60.
+
+    cmd_CNC_AXIS_JOG_help = "Move an extra axis by a distance: CNC_AXIS_JOG " \
+                            "AXIS=a DELTA=1 [F=units/min]"
+
+    def cmd_CNC_AXIS_JOG(self, gcmd):
+        delta = gcmd.get_float('DELTA')
+        self.move_to(self.get_position() + delta, self._speed(gcmd))
+        gcmd.respond_info("%s: %.3f %s" % (self.label, self.get_position(),
+                                           self.unit))
+
+    cmd_CNC_AXIS_GOTO_help = "Move an extra axis to a position: " \
+                             "CNC_AXIS_GOTO AXIS=a POS=90 [F=units/min]"
+
+    def cmd_CNC_AXIS_GOTO(self, gcmd):
+        pos = gcmd.get_float('POS')
+        self.move_to(pos, self._speed(gcmd))
+        gcmd.respond_info("%s: %.3f %s" % (self.label, self.get_position(),
+                                           self.unit))
+
+    cmd_CNC_AXIS_ZERO_help = "Make the position of an extra axis zero"
+
+    def cmd_CNC_AXIS_ZERO(self, gcmd):
+        if self.moving:
+            raise gcmd.error("Axis %s is moving" % (self.label,))
+        self.stepper.do_set_position(self.comp)
+        self.zeroed = True
+        gcmd.respond_info("%s: zero" % (self.label,))
+
+    cmd_CNC_AXIS_STOP_help = "Stop an extra axis at once"
+
+    def cmd_CNC_AXIS_STOP(self, gcmd):
+        gcmd.respond_info(self.stop_all())
+
+    cmd_CNC_AXIS_HOME_help = "Home an extra axis on its endstop"
+
+    def cmd_CNC_AXIS_HOME(self, gcmd):
+        if self.home == 'none':
+            raise gcmd.error(bi("Os %s nemá koncový spínač na referovanie."
+                                % (self.label,),
+                                "Axis %s has no endstop to home on."
+                                % (self.label,)))
+        if self.moving:
+            raise gcmd.error("Axis %s is moving" % (self.label,))
+        saved = self.homed
+        self.homed = True              # _check_ready is not for homing
+        try:
+            self._check_ready()
+        finally:
+            self.homed = saved
+        self.check_guard()
+        span = 100000.
+        if self.pos_min is not None and self.pos_max is not None:
+            span = (self.pos_max - self.pos_min) * 1.2 + 10.
+        direction = 1. if self.home == 'max' else -1.
+        cur = self.stepper.commanded_pos
+        self.moving = True
+        try:
+            self.stepper.do_homing_move(cur + direction * span,
+                                        self.home_speed, self.accel,
+                                        False, True, True)
+        finally:
+            self.moving = False
+        self.stepper.do_set_position(self.home_position)
+        self.comp = 0.
+        self.homed = True
+        self.zeroed = True
+        gcmd.respond_info("%s: homed at %.3f" % (self.label,
+                                                 self.home_position))
+
+    cmd_CNC_AXIS_PROFILE_help = "Radius of the profile on a rotary axis " \
+                                "(largest distance from its axis): RADIUS=22.4"
+
+    def cmd_CNC_AXIS_PROFILE(self, gcmd):
+        r = gcmd.get_float('RADIUS', 0., minval=0., maxval=500.)
+        if self.moving:
+            raise gcmd.error("Axis %s is moving" % (self.label,))
+        self.profile_radius = r
+        gcmd.respond_info("%s: profile radius %.2f mm, torch above Z %.1f"
+                          % (self.label, self.effective_radius(),
+                             self.clear_z()))
+
+    cmd_CNC_AXIS_GEOMETRY_help = "Geometry of the rotary axis: Y= HEIGHT= " \
+        "TABLE_Z= CLEARANCE= RADIUS= CHUCK_LEN= CHUCK_DIA="
+
+    def cmd_CNC_AXIS_GEOMETRY(self, gcmd):
+        names = (('Y', 'axis_y', None), ('HEIGHT', 'axis_height', 0.),
+                 ('TABLE_Z', 'table_z', None), ('CLEARANCE', 'clearance', 0.),
+                 ('RADIUS', 'max_radius', 1.),
+                 ('CHUCK_LEN', 'chuck_length', 0.),
+                 ('CHUCK_DIA', 'chuck_dia', 0.))
+        new = dict(self.geo)
+        for par, key, lo in names:
+            v = gcmd.get_float(par, None, minval=lo, maxval=5000.) \
+                if lo is not None else gcmd.get_float(par, None,
+                                                      minval=-5000.,
+                                                      maxval=5000.)
+            if v is not None:
+                new[key] = v
+        self.geo = new
+        try:
+            self._save_geometry()
+        except (IOError, OSError) as e:
+            raise gcmd.error("geometry not saved: %s" % (e,))
+        gcmd.respond_info("%s geometry: %s" % (self.label, json.dumps(
+            self.geo, sort_keys=True)))
+
+    cmd_CNC_AXIS_TOUCH_help = "Touch the bar with the torch from above: " \
+        "MODE=align1|align2|axis [DIST=60] [F=300] [PROFILE_H=40]"
+
+    def cmd_CNC_AXIS_TOUCH(self, gcmd):
+        mode = gcmd.get('MODE', 'align1').lower()
+        if mode not in ('align1', 'align2', 'axis'):
+            raise gcmd.error("MODE must be align1, align2 or axis")
+        if self.role != 'rotary_a':
+            raise gcmd.error("Touching is for the rotary axis of a bar")
+        probe = self.printer.lookup_object('cnc_probe', None)
+        if probe is None:
+            raise gcmd.error(bi("Bez sondy sa dotyk nedá urobiť.",
+                                "A touch needs a [cnc_probe]."))
+        if self.moving:
+            raise gcmd.error("Axis %s is moving" % (self.label,))
+        dist = gcmd.get_float('DIST', 60., above=0., maxval=400.)
+        feed = gcmd.get_float('F', 300., above=0.)
+        toolhead = self.printer.lookup_object('toolhead')
+        start = toolhead.get_position()
+        res = probe.probe_down(dist, feed)
+        if not res or not res.get('success'):
+            raise gcmd.error(bi("Dotyk sa nepodaril, horák nič nenašiel.",
+                                "Touch failed: the torch found nothing."))
+        z = res['position'][2]
+        y = res['position'][1]
+        # back up to where the touch began
+        probe.motion.lift_to(start[2])
+        if mode == 'axis':
+            ph = gcmd.get_float('PROFILE_H', None, above=0., maxval=1000.)
+            if ph is None:
+                raise gcmd.error("PROFILE_H is needed for MODE=axis")
+            h = z - self.geo['table_z'] - ph / 2.
+            if h < 0.:
+                raise gcmd.error(bi("Z dotyku vychádza pod stolom, "
+                                    "skontroluj výšku profilu.",
+                                    "The touch is below the table: check "
+                                    "the profile height."))
+            self.geo['axis_height'] = h
+            self.geo['axis_y'] = y
+            self._save_geometry()
+            gcmd.respond_info("%s axis: Y %.2f, height %.2f mm above the "
+                              "table" % (self.label, y, h))
+        else:
+            self.align_pts[1 if mode == 'align1' else 2] = (y, z)
+            gcmd.respond_info("%s touch %s: Y %.3f Z %.3f"
+                              % (self.label, mode[-1], y, z))
+
+    cmd_CNC_AXIS_ALIGN_help = "Level a flat top wall from two touches: " \
+        "[Y1= Z1= Y2= Z2=] [APPLY=1]"
+
+    def cmd_CNC_AXIS_ALIGN(self, gcmd):
+        if self.role != 'rotary_a':
+            raise gcmd.error("Aligning is for the rotary axis of a bar")
+        p1 = self.align_pts.get(1)
+        p2 = self.align_pts.get(2)
+        y1 = gcmd.get_float('Y1', p1[0] if p1 else None)
+        z1 = gcmd.get_float('Z1', p1[1] if p1 else None)
+        y2 = gcmd.get_float('Y2', p2[0] if p2 else None)
+        z2 = gcmd.get_float('Z2', p2[1] if p2 else None)
+        if None in (y1, z1, y2, z2):
+            raise gcmd.error(bi("Najprv sprav dva dotyky hornej steny.",
+                                "Touch the top wall in two places first."))
+        try:
+            tilt = tilt_of(y1, z1, y2, z2)
+        except ValueError:
+            raise gcmd.error(bi("Body dotyku sú príliš blízko (aspoň 5 mm "
+                                "v Y).", "The touch points are too close "
+                                "(at least 5 mm in Y)."))
+        if abs(tilt) > 45.:
+            raise gcmd.error(bi("Sklon %.1f° je príliš veľký, steny nie sú "
+                                "rovnaké." % (tilt,),
+                                "A slope of %.1f deg is too large: not the "
+                                "same wall." % (tilt,)))
+        fix = -tilt
+        self.last_align = {'tilt': round(tilt, 3), 'correction': round(fix, 3),
+                           'applied': False}
+        gcmd.respond_info("%s tilt %.3f deg, correction %.3f deg"
+                          % (self.label, tilt, fix))
+        if gcmd.get_int('APPLY', 0):
+            self.move_to(self.get_position() + fix, self._speed(gcmd))
+            self.stepper.do_set_position(self.comp)
+            self.zeroed = True
+            self.last_align['applied'] = True
+            self.align_pts = {}
+            gcmd.respond_info("%s levelled, zero set" % (self.label,))
+
+    # ---- web -------------------------------------------------------
+    def _handle_web_stop(self, web_request):
+        for _, ax in self.printer.lookup_objects('cnc_axis'):
+            ax.stop_axis('stop')
+        web_request.send({'stopped': True})
+
+    def get_status(self, eventtime=None):
+        st = {
+            'name': self.name, 'label': self.label, 'kind': self.kind,
+            'role': self.role, 'unit': self.unit,
+            'position': round(self.get_position(), 4),
+            'moving': self.moving, 'homed': self.homed,
+            'zeroed': self.zeroed, 'can_home': self.home != 'none',
+            'min': self.pos_min, 'max': self.pos_max,
+            'max_speed': self.max_speed, 'accel': self.accel,
+            'backlash': self.backlash, 'last_stop': self.stop_reason,
+        }
+        if self.kind == 'rotary' and self.guard:
+            toolhead = self.printer.lookup_object('toolhead', None)
+            torch_z = None
+            if toolhead is not None:
+                try:
+                    torch_z = round(toolhead.get_position()[2], 3)
+                except Exception:
+                    torch_z = None
+            st.update({
+                'guard': True, 'geometry': dict(self.geo),
+                'profile_radius': self.profile_radius,
+                'radius': self.effective_radius(),
+                'clear_z': round(self.clear_z(), 3), 'torch_z': torch_z,
+                'align': self.last_align,
+                'align_points': dict((str(k), v) for k, v
+                                     in self.align_pts.items()),
+            })
+        return st
+
+
+def load_config_prefix(config):
+    return CncAxis(config)

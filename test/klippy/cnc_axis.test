@@ -1,0 +1,23 @@
+# Tests the extra axes: rotary axis A and an auxiliary linear axis
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_axis.cfg
+
+G28
+G90
+G0 Z250
+CNC_AXIS_JOG AXIS=a DELTA=90
+CNC_AXIS_JOG AXIS=a DELTA=-45
+CNC_AXIS_GOTO AXIS=a POS=0
+CNC_AXIS_ZERO AXIS=a
+CNC_AXIS_PROFILE AXIS=a RADIUS=22.4
+CNC_AXIS_GEOMETRY AXIS=a Y=300 HEIGHT=100 CLEARANCE=15
+CNC_AXIS_JOG AXIS=feed DELTA=100
+CNC_AXIS_GOTO AXIS=feed POS=0
+CNC_AXIS_STOP AXIS=a
+SIM_PROFILE Y=300 Z=140 TILT=3 AXIS=a
+SIM_PROFILE OFF=1
+CNC_AXIS_ZERO AXIS=a

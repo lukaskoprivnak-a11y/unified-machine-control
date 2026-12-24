@@ -78,14 +78,14 @@ DEFAULT_ADMIN_GCODE = [
     'SAVE_CONFIG', 'SAVE_VARIABLE', 'CNC_TOOL_SET', 'CNC_TOOL_DELETE',
     'SET_KINEMATIC_POSITION', 'FORCE_MOVE', 'RUN_SHELL_COMMAND',
     'CNC_HORIZON', 'SET_TMC_CURRENT', 'SET_TMC_FIELD', 'FIRMWARE_UPDATE',
-    'FLUIDNC_RAW']
+    'FLUIDNC_RAW', 'CNC_AXIS_GEOMETRY']
 
 # What works without a login besides plain reads: stopping and watching
 OPEN_CALLS = {
     '/printer/emergency_stop', '/printer/print/pause',
     '/printer/print/cancel', '/printer/pause_resume/pause',
     '/printer/pause_resume/cancel', '/printer/cnc/hold',
-    '/printer/cnc/stop', '/printer/cnc/jog_stop',
+    '/printer/cnc/stop', '/printer/cnc/jog_stop', '/printer/cnc/axis_stop',
     # getting the core back after an E-stop (nothing moves by itself)
     '/printer/restart', '/printer/firmware_restart',
     '/printer/objects/subscribe', '/printer/objects/query',
@@ -340,7 +340,9 @@ class StudioAccess:
             if cmd:
                 return 'admin', 'G-code ' + cmd
             lines = [x.strip().upper() for x in script.split('\n')]
-            if all(x in OPEN_GCODE for x in lines if x):
+            # CNC_AXIS_STOP [AXIS=a]: stopping an extra axis, no login
+            if all(x in OPEN_GCODE or x.split()[0] == 'CNC_AXIS_STOP'
+                   for x in lines if x):
                 return 'open', endpoint
             return 'login', endpoint
         if endpoint.startswith('/printer/'):

@@ -23,6 +23,11 @@
 #   closes whenever the tool is at or below the sheet surface (floating
 #   head, bed probe). Z is the machine
 #   Z of the surface at the sheet centre, WARP the height of the bend.
+# SIM_PROFILE Y=<y> Z=<z> TILT=<deg> [WIDTH=<mm>] [AXIS=a] [OFF=1]
+#   a virtual flat top wall of a bar on the rotary axis: centred on Y at
+#   height Z, WIDTH wide, tilted by TILT degrees plus the angle of the
+#   rotary axis AXIS (a positive angle raises the +Y side), so touching it
+#   in two places and levelling with CNC_AXIS_ALIGN works.
 
 import math
 
@@ -76,6 +81,8 @@ class SimIO:
                                desc=self.cmd_SIM_ARC_help)
         gcode.register_command('SIM_SHEET', self.cmd_SIM_SHEET,
                                desc=self.cmd_SIM_SHEET_help)
+        gcode.register_command('SIM_PROFILE', self.cmd_SIM_PROFILE,
+                               desc=self.cmd_SIM_PROFILE_help)
     def _handle_connect(self):
         # The simulated inputs must work while a program waits inside M3
         # (G-code mutex held): register them as realtime commands
@@ -167,6 +174,13 @@ class SimIO:
     # Virtual sheet for the floating head probe
     def sheet_z(self, x, y):
         sh = self.sheet
+        if sh.get('kind') == 'profile':
+            ax = self.printer.lookup_object('cnc_axis ' + sh['axis'], None)
+            ang = sh['tilt'] + (ax.get_position() if ax is not None else 0.)
+            dy = y - sh['y']
+            if abs(dy) > sh['width'] / 2.:
+                return -1e9       # beside the wall: nothing to touch
+            return sh['z'] + dy * math.tan(math.radians(ang))
         kin = self.printer.lookup_object('toolhead').get_kinematics()
         st = kin.get_status(None)
         lo, hi = st['axis_minimum'], st['axis_maximum']
@@ -224,6 +238,32 @@ class SimIO:
         self.reactor.update_timer(self.sheet_timer, self.reactor.NOW)
         gcmd.respond_info("Simulated sheet: Z%.3f warp %.3f (%s)" % (
             self.sheet['z'], self.sheet['warp'], shape))
+    cmd_SIM_PROFILE_help = "Virtual tilted top wall of a bar: SIM_PROFILE" \
+                           " Y= Z= TILT=<deg> [WIDTH=] [AXIS=a] [OFF=1]"
+    def cmd_SIM_PROFILE(self, gcmd):
+        if self.probe_pin is None:
+            raise gcmd.error("SIM_PROFILE needs a [cnc_probe] or"
+                             " sheet_probe_pin")
+        if gcmd.get_int('OFF', 0, minval=0, maxval=1):
+            self.sheet = None
+            self.reactor.update_timer(self.sheet_timer, self.reactor.NEVER)
+            self.sheet_contact = None
+            self.set_active(self.probe_pin, False)
+            gcmd.respond_info("Simulated profile off")
+            return
+        axis = gcmd.get('AXIS', 'a')
+        self.sheet = {'kind': 'profile', 'y': gcmd.get_float('Y'),
+                      'z': gcmd.get_float('Z'),
+                      'tilt': gcmd.get_float('TILT', 0., minval=-45.,
+                                             maxval=45.),
+                      'width': gcmd.get_float('WIDTH', 40., above=5.),
+                      'axis': axis, 'warp': 0., 'shape': 'profile'}
+        self.sheet_contact = None
+        self.reactor.update_timer(self.sheet_timer, self.reactor.NOW)
+        gcmd.respond_info("Simulated profile: Y%.2f Z%.2f tilt %.2f deg"
+                          " width %.1f" % (self.sheet['y'], self.sheet['z'],
+                                           self.sheet['tilt'],
+                                           self.sheet['width']))
     def get_status(self, eventtime=None):
         return {'arc_fail': self.arc_fail, 'arc_on': self.arc_on,
                 'torch_on': self.torch_on, 'sheet': self.sheet}

@@ -1,0 +1,13 @@
+# The torch is too low: rotating a bar is refused
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_axis.cfg
+SHOULD_FAIL
+
+G28
+G90
+G0 Z50
+CNC_AXIS_JOG AXIS=a DELTA=90

@@ -77,6 +77,10 @@ class CncJog:
         if sd is not None and sd.current_file is not None:
             raise self.printer.command_error(
                 "Jog not allowed while a program is loaded")
+        for _, extra in self.printer.lookup_objects('cnc_axis'):
+            if extra.is_moving():
+                raise self.printer.command_error(
+                    "Jog not allowed while axis %s moves" % (extra.label,))
         homed = self._limits()[2]
         for axis in axes:
             if axis.lower() not in homed:
