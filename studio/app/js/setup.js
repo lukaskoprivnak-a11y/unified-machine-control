@@ -20,7 +20,8 @@ const PROGRESS_KEY = 'setup_progress_v2';
 const DONE_KEY = 'setup_done_v2';
 const LOCAL_KEY = 'unimo-setup-progress';
 // Steps with many fields: the form flows into two columns
-const DENSE = [9, 10, 11, 12];
+// no multi-column forms any more: a long form scrolls instead of being cut
+const DENSE = [];
 const AXIS_STEP = { 5: 'x', 6: 'y', 7: 'z', 8: 'a' };
 const $ = (id) => document.getElementById(id);
 

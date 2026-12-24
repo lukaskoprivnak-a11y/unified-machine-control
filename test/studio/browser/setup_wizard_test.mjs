@@ -182,3 +182,202 @@ test('workspace left at the default is reported', async () => {
   await u.page.waitForSelector('#setup .su-ws');
   await u.close();
 });
+
+// ---- v0.7.4: the list of axes, the preset, nothing clipped ----
+const countText = (page) => page.textContent('#setup .su-count b');
+
+async function layoutProblems(page, size) {
+  return page.evaluate((w) => {
+    const bad = [];
+    const form = document.querySelector('#setup .su-form').getBoundingClientRect();
+    for (const c of document.querySelectorAll('#setup .su-axc')) {
+      const r = c.getBoundingClientRect();
+      if (r.left < form.left - 1 || r.right > form.right + 1) {
+        bad.push('card out: ' + c.dataset.axslot);
+      }
+      for (const el of c.querySelectorAll('button, select')) {
+        const e = el.getBoundingClientRect();
+        if (e.right > r.right + 1 || e.left < r.left - 1) {
+          bad.push('control out: ' + c.dataset.axslot + ' ' + el.textContent);
+        }
+      }
+    }
+    for (const el of document.querySelectorAll(
+      '#setup .su-form input, #setup .su-form select, #setup .su-form '
+      + 'button')) {
+      const e = el.getBoundingClientRect();
+      if (e.width && (e.right > form.right + 1 || e.left < form.left - 1)) {
+        bad.push('field out: ' + (el.getAttribute('aria-label') || el.dataset
+          .bind || el.textContent));
+      }
+    }
+    const es = document.querySelector('#setup .estop').getBoundingClientRect();
+    if (es.right > w + 1 || es.left < 0) bad.push('E-STOP out of the screen');
+    const body = document.querySelector('#setup .su-body');
+    if (body.scrollWidth > body.clientWidth + 1) bad.push('body scrolls sideways');
+    return bad;
+  }, size.width);
+}
+
+async function addAxis(page, role, name) {
+  await page.locator('#setup [data-act=ax-add]').tap();
+  await page.waitForSelector('#setup .su-axadd');
+  await page.selectOption('#setup [data-add=role]', role);
+  if (name) {
+    await page.waitForSelector('#setup [data-addname]');
+    await page.fill('#setup [data-addname]', name);
+  }
+  await page.locator('#setup [data-act=ax-add-do]').tap();
+  await page.waitForFunction(() => !document.querySelector('#setup .su-axadd'));
+}
+
+for (const size of SIZES) {
+  test('axes list: all 8 outputs without going back, nothing clipped ('
+    + size.width + '×' + size.height + ')', async () => {
+    const u = await open(size, state(8));
+    const { page } = u;
+    await page.waitForSelector('#setup .su-axl');
+    assert.match(await countText(page), /^4 z 8 /);
+    await addAxis(page, 'a');
+    await addAxis(page, 'a2');
+    await addAxis(page, 'lin', 'Posuv tyče');
+    assert.match(await countText(page), /^7 z 8 /);
+    // a name is required, a taken name is refused
+    await page.locator('#setup [data-act=ax-add]').tap();
+    await page.selectOption('#setup [data-add=role]', 'rot');
+    await page.locator('#setup [data-act=ax-add-do]').tap();
+    await page.waitForSelector('#setup .su-axadd .su-msg.err');
+    await page.fill('#setup [data-addname]', 'posuv tyče');
+    await page.locator('#setup [data-act=ax-add-do]').tap();
+    await page.waitForFunction(() => /už má iná os/.test(document
+      .querySelector('#setup .su-axadd').textContent));
+    await page.fill('#setup [data-addname]', 'Otočný stôl');
+    await page.locator('#setup [data-act=ax-add-do]').tap();
+    await page.waitForFunction(() => !document.querySelector('#setup .su-axadd'));
+    assert.match(await countText(page), /^8 z 8 /);
+    assert.equal(await page.locator('#setup [data-act=ax-add]').isDisabled(),
+      true);
+    assert.equal(await page.locator('#setup .su-axc').count(), 8);
+    assert.deepEqual(await layoutProblems(page, size), []);
+    // the axis A opens its form: every field once, nothing cut off
+    await page.locator('#setup .su-axc [data-act=ax-edit][data-arg=a]').tap();
+    await page.waitForSelector('#setup .su-axedit');
+    const labels = await page.$$eval('#setup .su-form label', (l) => l.map((x) =>
+      x.textContent.trim()));
+    for (const name of ['Krok motora', 'Menovitý prúd (A)',
+      'Pomocný výber', 'Priemer obrobku (mm, nepovinné)']) {
+      assert.equal(labels.filter((x) => x === name).length, 1, name);
+    }
+    assert.match(await page.textContent('#setup .su-axedit'),
+      /bezpečná výška horáka/);
+    assert.deepEqual(await layoutProblems(page, size), []);
+    // the main axes cannot be removed, a parallel motor and an auxiliary one can
+    assert.equal(await page.locator('#setup .su-axc[data-axslot=M1] '
+      + '[data-act=ax-remove]').isDisabled(), true);
+    await page.locator('#setup .su-axc[data-axslot=M6] [data-act=ax-remove]')
+      .tap();
+    await page.locator('.modal-back [data-a="1"]').tap();
+    await page.waitForFunction(() => /^7 z 8 /.test(document.querySelector(
+      '#setup .su-count b').textContent));
+    // an output can be moved to a free one, not to a used one
+    const opts = await page.$$eval('#setup select[data-axmove=M7] option',
+      (o) => o.map((x) => x.value));
+    assert.deepEqual(opts, ['M7', 'M6']);
+    await page.selectOption('#setup select[data-axmove=M7]', 'M6');
+    await page.waitForSelector('#setup .su-axc[data-axslot=M6]');
+    assert.equal(await page.locator('#setup .su-axc[data-axslot=M7]').count(), 0);
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
+}
+
+test('preset "My machine": X X2 Y Z A A2, steps from the model', async () => {
+  const u = await open(SIZES[2], state(8));
+  const { page } = u;
+  await page.waitForSelector('#ax-preset');
+  await page.locator('#ax-preset').tap();
+  await page.locator('.modal-back [data-a="1"]').tap();
+  await page.waitForFunction(() => /^6 z 8 /.test(document.querySelector(
+    '#setup .su-count b').textContent));
+  const heads = await page.$$eval('#setup .su-axc .su-axh b', (b) => b.map((x) =>
+    x.textContent));
+  assert.deepEqual(heads, ['X', 'X2', 'Y', 'Z', 'A', 'A2']);
+  // the steps of the A axis: 26,667 per degree (6:1 gearbox)
+  await page.locator('#setup .su-axc [data-act=ax-edit][data-arg=a]').tap();
+  await page.waitForSelector('#setup .su-axedit .su-calc');
+  assert.match(await page.textContent('#setup .su-axedit .su-calc'), /26,667/);
+  assert.deepEqual(u.errors, []);
+  await u.close();
+});
+
+test('Settings -> Axes: add an axis without the wizard, use it in the '
+  + 'simulation', async () => {
+  const u = await open(SIZES[2], state(8), { sim: true });
+  const { page } = u;
+  await page.locator('#setup [data-act=close]').first().tap();
+  await page.waitForFunction(() => document.querySelector('#setup').hidden);
+  await page.locator('#settings-menu [data-sec=axes]').tap();
+  await page.locator('#btn-axes-add').tap();
+  await page.waitForSelector('#setup .su-axl');
+  assert.match(await page.textContent('#setup .su-hdr'), /Osi stroja/);
+  assert.equal(await page.locator('#setup .su-ftr [data-act=next]').count(), 0);
+  await addAxis(page, 'a');
+  await addAxis(page, 'lin', 'Posuv tyče');
+  await page.locator('#setup .su-ftr [data-act=use-sim]').tap();
+  await page.locator('.modal-back [data-a="1"]').tap();
+  await page.waitForSelector('#setup .su-form .su-msg.ok');
+  assert.equal(u.uploads.length, 1);
+  assert.match(u.uploads[0], /\[cnc_axis a\]/);
+  assert.match(u.uploads[0], /label: Posuv tyče/);
+  assert.deepEqual(u.errors, []);
+  await u.close();
+});
+
+// every step of the wizard on the three screens: nothing runs out of the
+// form, nothing sits in a hidden second column, the E-STOP stays on screen
+for (const size of SIZES) {
+  test('all steps fit the screen (' + size.width + '×' + size.height + ')',
+    async () => {
+      for (let step = 3; step <= 12; step++) {
+        const u = await open(size, state(step, (s) => {
+          W.setRole(s, 'M5', 'a'); W.setRole(s, 'M6', 'a2');
+          W.setRole(s, 'M7', 'lin'); s.axes.u_M7.name = 'Posuv tyče';
+          s.ws_edited = true;
+        }));
+        const { page } = u;
+        await page.waitForSelector('#setup .su-form');
+        const bad = await page.evaluate((w) => {
+          const out = [];
+          const form = document.querySelector('#setup .su-form')
+            .getBoundingClientRect();
+          for (const el of document.querySelectorAll('#setup .su-form '
+            + 'input, #setup .su-form select, #setup .su-form button, '
+            + '#setup .su-form label, #setup .su-form h2, #setup .su-form '
+            + 'h3, #setup .su-form p')) {
+            const e = el.getBoundingClientRect();
+            if (!e.width || !e.height) continue;
+            if (e.right > form.right + 1 || e.left < form.left - 1) {
+              out.push((el.tagName + ' ' + (el.textContent || '').slice(0, 30)
+                + ' sideways'));
+            }
+            if (el.scrollWidth > el.clientWidth + 2
+                && !['SELECT', 'BUTTON'].includes(el.tagName)
+                && getComputedStyle(el).overflowX !== 'visible') {
+              out.push(el.tagName + ' cut');
+            }
+          }
+          const es = document.querySelector('#setup .estop')
+            .getBoundingClientRect();
+          if (es.right > w + 1) out.push('E-STOP out of the screen');
+          const body = document.querySelector('#setup .su-body');
+          if (body.scrollWidth > body.clientWidth + 1) out.push('body sideways');
+          const fm = document.querySelector('#setup .su-form');
+          if (fm.scrollWidth > fm.clientWidth + 1) out.push('form sideways');
+          return out;
+        }, size.width);
+        assert.deepEqual(bad, [], 'step ' + step);
+        assert.deepEqual(u.errors, []);
+        await u.close();
+      }
+    });
+}
