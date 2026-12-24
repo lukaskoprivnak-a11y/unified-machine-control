@@ -40,6 +40,7 @@ import { CompanyForm } from './offer-company.js';
 import { WorkMode, modeBarHtml } from './work-mode.js';
 import { ProfileView } from './profile-view.js';
 import { ProfileRun } from './profile-run.js';
+import { AxesUi } from './axes-ui.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -60,6 +61,7 @@ let profileView = null;
 let workLog = null;
 let updates = null;
 let cfgEditor = null;
+let axesUi = null;
 let wizard = null;
 let plasmaMarkup = '';
 let sheetMap = null;
@@ -424,6 +426,7 @@ function render() {
   renderJob(state);
   renderOverrides();
   renderTool(ok);
+  renderExtraAxes();
   for (const id of ['btn-home', 'btn-zero-all', 'btn-goto-zero',
                     'btn-touch', 'btn-start', 'btn-pause', 'btn-stop',
                     'feed-down', 'feed-up']) {
@@ -459,6 +462,14 @@ function lockedCutting() {
 }
 
 // Lock while cutting and role of this panel
+// Only the axes that are set up (rotary A, auxiliary axes) are shown
+function renderExtraAxes() {
+  const box = $('extra-axes');
+  const has = !!axesUi && axesUi.has();
+  box.hidden = !has;
+  if (has) setHtml(box, axesUi.opHtml());
+}
+
 function renderLock(ok) {
   const locked = lockedCutting();
   if (locked && ui.tab !== 'run') showTabForced('run');
@@ -470,8 +481,8 @@ function renderLock(ok) {
                       'btn-touch']) {
       $(id).disabled = true;
     }
-    document.querySelectorAll('[data-jog], [data-axis], [data-zero]')
-      .forEach((b) => { b.disabled = true; });
+    document.querySelectorAll('[data-jog], [data-axis], [data-zero], '
+      + '[data-xa]').forEach((b) => { b.disabled = true; });
   }
   const chip = $('hdr-role');
   setHtml(chip, locked ? esc(t('locked_cutting')) : roleChipHtml());
@@ -557,6 +568,7 @@ async function needLogin(anchor) {
 const GUARDED = '#btn-start, #btn-home, #btn-alarm-home, #btn-alarm-setpos,'
   + ' #btn-zero-all, #btn-goto-zero, #btn-touch, #feed-down, #feed-up,'
   + ' #resume-open, #hdr-map, [data-jog], [data-zero], [data-axis],'
+  + ' [data-xa],'
   + ' [data-rapid], [data-heat], [data-heat-off], [data-extrude],'
   + ' #probe-cycles [data-cycle]:not([data-cycle=map]),'
   + ' #sm-actions button, #file-check-btn, #console-form button';
@@ -1504,7 +1516,7 @@ function log(text, cls) {
 }
 
 // ------------------------------------------------------------ settings
-const SECTIONS = ['general', 'machine', 'config', 'plasma', 'materials', 'offers',
+const SECTIONS = ['general', 'machine', 'axes', 'config', 'plasma', 'materials', 'offers',
                   'network', 'updates', 'backups', 'access', 'about'];
 
 function seg(name, options) {
@@ -1524,8 +1536,9 @@ function setRow(key, control, prefix) {
 }
 
 function visibleSections() {
-  return SECTIONS.filter((x) => access.can('settings')
-    || ['general', 'access', 'about'].includes(x));
+  return SECTIONS.filter((x) => (access.can('settings')
+    || ['general', 'access', 'about'].includes(x))
+    && (x !== 'axes' || (axesUi && axesUi.has())));
 }
 
 function infoRow(label, value) {
@@ -1726,6 +1739,9 @@ function renderSettings() {
     break;
   case 'about':
     html = renderAbout();
+    break;
+  case 'axes':
+    html = axesUi.setHtml();
     break;
   default:
     html = '<p class="muted">' + esc(t('coming')) + '</p>';
@@ -2652,6 +2668,22 @@ wizard = new SetupWizard(Object.assign({}, ctx, {
   lang: () => settings.get('lang'),
   plasmaSvg: () => illustration(),
   onDone: () => { render(); } }));
+axesUi = new AxesUi(Object.assign({}, ctx, {
+  can: (a) => access.can(a), cfg: () => cfgEditor, mainConfig,
+  coreService: () => ((ui.branding || {}).name || 'unimo').toLowerCase()
+    + '-core' }));
+axesUi.after = () => {
+  renderExtraAxes();
+  if (ui.tab === 'settings' && ui.setSection === 'axes') renderSettings();
+};
+$('extra-axes').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-xa]');
+  if (b && !b.disabled) axesUi.opClick(b);
+});
+$('settings-rows').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-xa]');
+  if (b && !b.disabled && ui.setSection === 'axes') axesUi.setClick(b);
+});
 bind();
 render();
 wake();

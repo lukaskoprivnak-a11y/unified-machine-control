@@ -86,6 +86,84 @@ export function fakeApi(opt) {
       : { available: false, running: false, record: null },
   };
   if (opt.probe === 'none') delete status.cnc_probe;
+  // extra axes: rotary A (torch guard) and an auxiliary linear axis
+  if (opt.axes) {
+    status['cnc_axis a'] = { name: 'a', label: 'A', kind: 'rotary',
+      role: 'rotary_a', unit: 'deg', position: 0, moving: false,
+      homed: false, zeroed: true, can_home: false, min: null, max: null,
+      max_speed: 90, accel: 360, backlash: 0.2, last_stop: '', guard: true,
+      geometry: { axis_y: 300, axis_height: 100, table_z: 0, clearance: 15,
+        max_radius: 40, chuck_length: 150, chuck_dia: 120 },
+      profile_radius: 0, radius: 40, clear_z: 155, torch_z: 30,
+      align: null, align_points: {} };
+    status['cnc_axis feed'] = { name: 'feed', label: 'Feed', kind: 'linear',
+      role: 'aux', unit: 'mm', position: 0, moving: false, homed: false,
+      zeroed: false, can_home: false, min: 0, max: 500, max_speed: 100,
+      accel: 500, backlash: 0, last_stop: '' };
+    // what the core does with a command of an extra axis (the rules of
+    // cnc_axis.py: limits of a linear axis, the torch above the bar)
+    window.fakeAxis = (script) => {
+      const m = /^CNC_AXIS_(\w+)\s+AXIS=(\w+)(.*)$/.exec(script.trim());
+      if (!m) return false;
+      const ax = status['cnc_axis ' + m[2]];
+      const par = (k) => { const r = new RegExp('\\b' + k + '=(\\S+)')
+        .exec(m[3]); return r ? Number(r[1]) : null; };
+      const diff = {};
+      const tz = status.toolhead.position[2];
+      if (ax.guard) ax.torch_z = tz;
+      const move = (to) => {
+        if (ax.kind === 'linear' && (to < ax.min || to > ax.max)) {
+          throw new Error('Os ' + ax.label + ': cieľ mimo rozsahu. || '
+            + 'Axis ' + ax.label + ': target out of range.');
+        }
+        if (ax.guard && tz < ax.clear_z) {
+          throw new Error('Otáčanie osi A odmietnuté: horák je nízko. || '
+            + 'Rotation of axis A refused: the torch is too low.');
+        }
+        ax.position = Math.round(to * 1e3) / 1e3;
+      };
+      const cmd = m[1];
+      if (cmd === 'JOG') move(ax.position + par('DELTA'));
+      else if (cmd === 'GOTO') move(par('POS'));
+      else if (cmd === 'ZERO') { ax.position = 0; ax.zeroed = true; }
+      else if (cmd === 'TOUCH') {
+        const mode = /MODE=(\w+)/.exec(m[3])[1];
+        const k = mode === 'align1' ? '1' : '2';
+        // a wall tilted by 3 degrees: Z rises with Y
+        const y = 300 + (k === '1' ? -10 : 10);
+        ax.align_points = Object.assign({}, ax.align_points,
+          { [k]: [y, 140 + (y - 300) * Math.tan(3 * Math.PI / 180)] });
+      } else if (cmd === 'ALIGN') {
+        const p = ax.align_points;
+        if (!p['1'] || !p['2']) {
+          throw new Error('Najprv sprav dva dotyky. || Touch twice first.');
+        }
+        const tilt = Math.atan2(p['2'][1] - p['1'][1], p['2'][0] - p['1'][0])
+          * 180 / Math.PI;
+        ax.align = { tilt: Math.round(tilt * 1e3) / 1e3,
+          correction: -Math.round(tilt * 1e3) / 1e3, applied: false };
+        if (par('APPLY')) {
+          move(ax.position + ax.align.correction);
+          ax.align.applied = true;
+          ax.align_points = {};
+        }
+      } else if (cmd === 'GEOMETRY') {
+        const names = { Y: 'axis_y', HEIGHT: 'axis_height',
+          TABLE_Z: 'table_z', CLEARANCE: 'clearance', RADIUS: 'max_radius',
+          CHUCK_LEN: 'chuck_length', CHUCK_DIA: 'chuck_dia' };
+        for (const [par1, key] of Object.entries(names)) {
+          if (par(par1) !== null) ax.geometry[key] = par(par1);
+        }
+        ax.clear_z = ax.geometry.table_z + ax.geometry.axis_height
+          + ax.geometry.max_radius + ax.geometry.clearance;
+      }
+      diff['cnc_axis ' + m[2]] = ax;
+      setTimeout(() => window.fake.notify('notify_status_update',
+        [diff, 1]), 0);
+      return true;
+    };
+    window.fakeStatus = status;
+  }
   // a simulated machine (virtual pins, no board)
   if (opt.sim) status.sim_io = { arc_fail: false, arc_on: false,
     torch_on: false, sheet: null };
@@ -111,6 +189,8 @@ export function fakeApi(opt) {
       configfile: { settings } }, status) };
     case 'printer.print.start':
     case 'printer.gcode.script':
+      if (window.fakeAxis && window.fake.admin
+          && window.fakeAxis(p.script)) return 'ok';
       // the rule of studio_access.py
       if (!window.fake.admin && !['CNC_HOLD', 'CNC_STOP', 'CNC_JOG_STOP']
         .includes(p.script)) {

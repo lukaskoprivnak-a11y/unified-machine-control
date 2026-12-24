@@ -255,7 +255,7 @@ export class Api extends EventTarget {
         'cnc_sheet_map', 'cnc_spindle', 'cnc_coolant', 'cnc_toolchange',
         'cnc_toolhead', 'cnc_resume', 'extruder', 'heater_bed', 'fan', 'idle_timeout'];
       // 3D printer: every heater, sensor, fan and filament sensor
-      const PREFIX = ['cnc_tool ', 'temperature_sensor ', 'temperature_fan ',
+      const PREFIX = ['cnc_tool ', 'cnc_axis ', 'temperature_sensor ', 'temperature_fan ',
         'heater_generic ', 'fan_generic ', 'heater_fan ', 'controller_fan ',
         'filament_switch_sensor ', 'filament_motion_sensor '];
       for (const o of this.objects) {

@@ -601,7 +601,8 @@ i[data-ic] { font-style: normal; pointer-events: none; }
   .run { display: flex; flex-direction: column; padding: var(--gap);
     height: max-content; min-height: 100%; }
   .col-left, .col-center, .col-right { min-height: auto; }
-  .run .quick, .run .col-right > .panel:not(:first-child) { display: none; }
+  .run .quick, .run .col-right > .panel:not(:first-child):not(.extra-axes) {
+    display: none; }
   .dro .axis { margin-top: 6px; }
   .preview { flex: none; height: 56vh; min-height: 300px; }
   .ring { width: 96px; height: 96px; top: 64px; right: 10px; }
@@ -1342,3 +1343,20 @@ a.btn.b-accent { color: var(--accent-soft-text); }
 .prof-more summary { min-height: 44px; display: flex; align-items: center;
   cursor: pointer; }
 
+
+/* ---- extra axes (rotary A, auxiliary): Operation panel and Settings ---- */
+.extra-axes .xa { padding: 8px 0; border-top: 1px solid var(--line); }
+.extra-axes .xa:first-of-type { border-top: 0; }
+.xa-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.xa-name { font-size: 20px; min-width: 24px; }
+.xa-pos { font-size: 22px; font-weight: 700; flex: 1 1 auto; }
+.xa-top button { min-height: 44px; }
+.xa-jog, .xa-to { flex-wrap: wrap; margin-top: 6px; align-items: center; }
+.xa-jog button, .xa-to button, .xa-align button { min-height: 44px;
+  min-width: 52px; }
+.xa-guard { margin: 6px 0 0; font-size: 13px; }
+.xa-guard.warn { color: var(--orange); }
+.xa-guard.ok { color: var(--muted); }
+.xa-align summary { min-height: 44px; display: flex; align-items: center;
+  cursor: pointer; }
+.xa-set { margin: 10px 0; }

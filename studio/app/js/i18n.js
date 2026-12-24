@@ -13,6 +13,7 @@ import { CAM } from './i18n-cam.js';
 import { STEP } from './i18n-step.js';
 import { PLAN } from './i18n-plan.js';
 import { LAY } from './i18n-lay.js';
+import { AXES } from './i18n-axes.js';
 import { HIST } from './i18n-history.js';
 import { RESUME } from './i18n-resume.js';
 import { START } from './i18n-start.js';
@@ -1041,7 +1042,7 @@ const T = {
               'Select a program in the Files tab first.'],
 };
 
-Object.assign(T, CUT, SETUP, CAM, STEP, PLAN, LAY, HIST, RESUME, COST, START, OFFER);
+Object.assign(T, CUT, SETUP, CAM, STEP, PLAN, LAY, AXES, HIST, RESUME, COST, START, OFFER);
 
 export function t(key) {
   const v = T[key];
