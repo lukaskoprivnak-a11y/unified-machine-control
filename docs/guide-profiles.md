@@ -128,6 +128,37 @@ M8).
   simulation with `SIM_INPUT`).
 * **START and NC code of profiles** stay blocked until 0.8.0.
 
+## 4b. Machine dimensions, A2, surface speed (from 0.7.3)
+* **The machine dimensions** come from the core (`[cnc_axis a]` in the
+  config): the work area (zero = its corner), the height and position of the
+  bar axis, the front chuck (bore, where the rollers begin, radius of the
+  turning parts). On the VM the simulation takes them from
+  `scripts/sim-profile-machine.sh` (dimensions of the 3D model of the
+  machine). Everything can be changed in Operation and in Settings → Axes; a
+  value you change stays, the others follow the machine. Do not use them on a
+  real machine before they are measured.
+* **A2:** the second motor of axis A (the rear chuck). In the wizard an output
+  can be given the role "A2"; both motors get their steps at the same moment
+  and one stop, E-STOP or a fault stops both.
+* **Collision with the front chuck:** the core does not let the gantry go
+  beyond `rollers - gap - reach of the gantry` (X 2542 for a 25 mm gap), for
+  every client. The limit is red in 3D.
+* **Surface speed:** the simulation computes how fast axes A/A2, Y and Z must
+  go at the wanted cutting speed (with the 1605 Z screw). The real speed is
+  shown while burning; below 50 % a warning appears. The axis limits
+  (Operation → Axis limits) are assumptions so far.
+* **Joker:** "Smooth" (A turns round the corners, Y and Z go on a circle about
+  the centre of the corner) or "By the walls" (the bar stands, a wall is
+  burned corners included, the torch goes out and up, A turns by 90 deg and
+  it pierces again).
+* **Slanted cut (Prepare → Cutting plan):** the choice "Piece A / B fits
+  without overhang" moves the cut by `wall * tan(a) * cos(azimuth)`; the
+  lengths 500 / 460 change and the original ones are in brackets.
+* **Supports and pause:** supports (X:width) are drawn in the simulation and
+  the torch does not cut through them; "Pause before separating a piece"
+  inserts a pause with the torch off. THC is off for profiles. Details and the
+  table: `docs/design/vedenie-horaka-rychlosti.md`.
+
 ## 5. 3D or 2D
 The drawing is computed **on the device where Studio is open**, offline and with
 no foreign library. A weak device (a Raspberry with a touch screen) uses a

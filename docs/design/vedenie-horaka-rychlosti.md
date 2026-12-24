@@ -82,7 +82,7 @@ Závery (pri predpokladaných limitoch):
 - „Po stenách“ drží zadanú rýchlosť na stenách a celkový čas rezu je len o
   pár sekúnd dlhší než plynulo, lebo plynulý rez ide rohmi veľmi pomaly.
 - Skutočné limity sa musia zmerať na stroji; po ich zadaní sa tabuľka
-  prepočíta (príkaz v Studiu, nastavenie osí).
+  prepočíta hneď v simulácii (Prevádzka → Limity osí).
 
 Cena „nájazdu“ (lead-in) pri prepaľovaní stien a vedenie horáka okolo rohov
 rieši samostatný návrh; model ho zatiaľ nepoužíva (prepálenie je na začiatku

@@ -130,6 +130,18 @@ Od tejto verzie platí číslovanie `vX.Y.Z-rc` (bez čísla za `rc`); 0.7.0 sa 
 - [x] Rozsah Z na VM: v configu aj v stave jadra je 280 mm (nič s 180 nie je v nastavení); číslo 180 mm bolo pravdepodobne „treba 180 mm“ z varovania simulácie (výška osi 150 + polomer + odstup). Teraz sa pri rozmeroch stola v Prevádzke píše aj zdvih Z.
 - [ ] Čaká na test LuKa (iPad na šírku a na výšku, 1280×1024); stabilná 0.7.2 až po „schvaľujem“. START a NC kód profilov zostávajú zablokované do 0.8.0.
 
+## Verzia 0.7.3 – rozmery stroja, A2, rýchlosť po povrchu (rozpracovaná, 2026-12-24)
+Do VM sa nasadí až po LuKovom potvrdení, že 0.7.2-rc je otestovaná; jeho nálezy z testu sa doplnia.
+- [x] Rozmery stroja z 3D modelu v simulácii (plocha 2500 × 1250, X −42…2542, Y −10…1260, Z 294 so skrutkou 1605, kroky X/Y/Z/A, os tyče Y 625 / výška 130, predné skľučovadlo Ø174 od X 2650, polomer 215, najväčší jokel 120): `config/profile-table-sim-overrides.cfg`, `scripts/sim-profile-machine.sh`; Studio ich berie z jadra, všetko nastaviteľné.
+- [x] A2: druhý motor osi A (`follower`), súbežne s A, jeden stop zastaví oba; rola A2 v sprievodcovi.
+- [x] Zrážka portálu s predným skľučovadlom (X nad 2500, vôľa 25 mm) sa kontroluje v jadre; hranica je v 3D.
+- [x] Skutočná rýchlosť po povrchu v simulácii (A/A2, Y, Z + zrýchlenia), upozornenie pod 50 %, nastaviteľné limity osí (predpoklady).
+- [x] Jokel: „Plynulo“ / „Po stenách“ (tyč stojí, horák zhasne a zdvihne sa, A o 90°).
+- [x] Šikmý rez: „Kus A / B dosadne bez presahu“ (posun o t·tan α·cos azimut, dĺžky sa zmenia a ukážu).
+- [x] Podpery a pauza pred oddelením kusa ako nastaviteľné hodnoty; neodrezateľný zvyšok ostáva nastaviteľný. THC pri profiloch vypnuté.
+- [x] Tabuľka rýchlostí pre jokel 40×40×3, 100×100×4, 120×120: `docs/design/vedenie-horaka-rychlosti.md` (návrh vedenia horáka nebol na cnc dostupný, doplniť porovnanie s kap. 6).
+- [ ] Rozmery sa nepoužívajú na skutočnom stroji, kým sa nezmerajú. START a NC kód profilov zostávajú zablokované do 0.8.0.
+
 ## Ďalšie verzie
 - **0.8.0** – plne pripravené rezanie profilov (otočná os, NC kód, okno pálenia na stroji, nový koniec dotykom).
 - **0.9.0** – ovládanie posuvného stola.

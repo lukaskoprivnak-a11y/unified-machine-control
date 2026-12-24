@@ -120,6 +120,35 @@ motora úlohu. Počet výstupov je z vybranej dosky (M8P: M1 až M8).
   najprv overiť (Sondovanie → Overiť vstup, v simulácii cez `SIM_INPUT`).
 * **START a NC kód profilov** zostávajú zablokované do 0.8.0.
 
+## 4b. Rozmery stroja, A2, rýchlosť po povrchu (od 0.7.3)
+* **Rozmery stroja** sa berú z jadra (config `[cnc_axis a]`): pracovná plocha
+  (nula = jej roh), výška a poloha osi tyče, predné skľučovadlo (otvor,
+  poloha valčekov, polomer otáčavých častí). Na VM ich simulácia nastaví
+  skriptom `scripts/sim-profile-machine.sh` (rozmery z 3D modelu stroja).
+  Všetko je nastaviteľné v Prevádzke a v Nastavení → Osi; hodnota, ktorú
+  zmeníš, ostane, ostatné sledujú stroj. Nepoužívať na skutočnom stroji,
+  kým sa rozmery nezmerajú.
+* **A2:** druhý motor osi A (zadné skľučovadlo). V sprievodcovi má výstup
+  úlohu „A2“; oba motory dostávajú kroky naraz a jeden stop, E-STOP alebo
+  chyba zastaví oba.
+* **Zrážka s predným skľučovadlom:** jadro nepustí portál ďalej než
+  `valčeky − rezerva − dosah portálu` (X 2542 pri 25 mm vôli); platí pre každého
+  klienta. Hranica je v 3D červená.
+* **Rýchlosť po povrchu:** simulácia počíta, ako rýchlo musia ísť osi A/A2, Y a Z
+  pri zadanej rýchlosti rezu (vrátane Z skrutky 1605). Skutočná rýchlosť sa
+  píše pri pálení; keď klesne pod 50 %, objaví sa upozornenie. Limity osí
+  (Prevádzka → Limity osí) sú zatiaľ predpoklady.
+* **Jokel:** „Plynulo“ (A sa točí cez rohy, Y a Z idú po kružnici okolo
+  stredu rohu) alebo „Po stenách“ (tyč stojí, vypáli sa stena vrátane
+  rohov, horák zhasne, zdvihne sa, A sa otočí o 90° a znova prepáli).
+* **Šikmý rez (Príprava → Rezný plán):** voľba „Kus A / B dosadne bez
+  presahu“ posunie rez o `hrúbka · tan α · cos(azimut)`; dĺžky 500 / 460 sa
+  zmenia a pôvodné sú v zátvorke.
+* **Podpery a pauza:** podpery (X:šírka) sa v simulácii nakreslia a cez ne sa
+  nereže; „Pozastaviť pred oddelením kusa“ vloží pauzu s vypnutým horákom.
+  THC je pri profiloch vypnuté. Podrobnosti a tabuľka:
+  `docs/design/vedenie-horaka-rychlosti.md`.
+
 ## 5. 3D alebo 2D
 Kreslí sa **v zariadení, kde je Studio otvorené**, bez internetu a bez cudzej
 knižnice. Na slabom zariadení (Raspberry s dotykovou obrazovkou) sa použije
