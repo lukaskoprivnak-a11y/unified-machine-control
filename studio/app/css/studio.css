@@ -1274,3 +1274,14 @@ a.btn.b-accent { color: var(--accent-soft-text); }
 @media (max-width: 700px) {
   .mode-run { order: 9; margin: var(--gap-s) 0 0; }
 }
+
+/* cutting plan of bars (Prepare, Profile mode) */
+.plan-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.plan-cuts { min-width: 560px; }
+.plan-cuts th.num, .plan-cuts td.num { text-align: right;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plan-cuts td { padding: 6px; }
+.plan-bar { margin-bottom: var(--gap); }
+.plan-act { margin: var(--gap-s) 0; flex-wrap: wrap; }
+.plan-incl { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.plan-incl input { width: 24px; height: 24px; }

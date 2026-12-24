@@ -87,7 +87,7 @@ export function fakeApi(opt) {
   };
   if (opt.probe === 'none') delete status.cnc_probe;
   const settings = { 'gcode_macro touch_off': {} };
-  window.fake = { admin: !!opt.admin, calls: [], rest: {}, rates: null,
+  window.fake = { admin: !!opt.admin, calls: [], rest: {}, barRests: Object.assign({}, opt.barRests), rates: null,
     quotes: {}, company: null, customers: [], offers: [], given: 0,
     db: Object.assign({
     machine_type: 'plasma', setup_done: true }, opt.db) };
@@ -128,13 +128,24 @@ export function fakeApi(opt) {
         }
         return { value: window.fake.rest };
       }
+      if (p.namespace === 'unimo_bar_rests') {
+        if (!Object.keys(window.fake.barRests).length) {
+          throw new Error("Namespace 'unimo_bar_rests' not found");
+        }
+        return { value: window.fake.barRests };
+      }
       return { value: window.fake.db };
     case 'server.database.delete_item':
-      delete window.fake.rest[p.key];
+      delete (p.namespace === 'unimo_bar_rests' ? window.fake.barRests
+        : window.fake.rest)[p.key];
       return {};
     case 'server.database.post_item':
       if (p.namespace === 'unimo_remnants') {
         window.fake.rest[p.key] = p.value;
+        return { value: p.value };
+      }
+      if (p.namespace === 'unimo_bar_rests') {
+        window.fake.barRests[p.key] = p.value;
         return { value: p.value };
       }
       window.fake.db[p.key] = p.value;

@@ -8,7 +8,7 @@
 // a point in the English one. No DOM and no other module, so the tests of
 // the geometry can use it.
 
-function lang() {
+export function lang() {
   try {
     const s = JSON.parse(localStorage.getItem('unimo-studio-settings')
       || '{}');

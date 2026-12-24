@@ -25,30 +25,54 @@ const RAD = Math.PI / 180;
 //    shares one slanted cut and saves w = long - short per pair.
 // A piece with two slanted ends is counted without any saving (the plan of
 // step D will treat it).
-function kerfAlong(kerf, tilt) {
+export function kerfAlong(kerf, tilt) {
   return kerf / Math.cos((tilt || 0) * RAD);
 }
 
+// What one unit of the plan takes from the bar (the single source of the
+// lengths: consumption() and the cutting plan of cam-plan.js use it).
 // piece: {length, lengthShort|null, ends: [{angle}, {angle}]}
+// kind: 'pair' (two pieces turned against each other, one slanted end
+// each, they share one slanted cut), 'lone' (one piece with a slanted end)
+// or 'single' (no slanted end, or two of them: no saving).
+export function slant(piece) {
+  return piece.ends.map((e) => e.angle || 0).filter((a) => a > 0);
+}
+
+export function unitUse(piece, kind, o) {
+  const k = o.kerf;
+  const L = piece.length;
+  const tilts = slant(piece);
+  if (kind === 'pair') {
+    const w = piece.lengthShort ? L - piece.lengthShort : 0;
+    return 2 * L - w + kerfAlong(k, tilts[0]) + k;
+  }
+  if (kind === 'lone') return L + kerfAlong(k, tilts[0]);
+  if (!tilts.length) return L + k;
+  return L + Math.max(...tilts.map((a) => kerfAlong(k, a)));
+}
+
 export function consumption(piece, n, o) {
   const k = o.kerf;
   const L = piece.length;
-  const tilts = piece.ends.map((e) => e.angle || 0).filter((a) => a > 0);
+  const tilts = slant(piece);
   if (n <= 0) return { used: 0, pairs: 0, saved: 0, shared: false };
   if (!tilts.length) {
-    return { used: n * (L + k), pairs: 0, saved: 0, shared: false };
+    return { used: n * unitUse(piece, 'single', o), pairs: 0, saved: 0,
+      shared: false };
   }
   if (tilts.length === 1) {
     const w = piece.lengthShort ? L - piece.lengthShort : 0;
     const kS = kerfAlong(k, tilts[0]);
     const pairs = Math.floor(n / 2);
     const lone = n % 2;
-    return { used: pairs * (2 * L - w + kS + k) + (lone ? L + kS : 0),
-      pairs, saved: pairs * w, shared: true, kerfSlant: kS };
+    return { used: pairs * unitUse(piece, 'pair', o)
+      + (lone ? unitUse(piece, 'lone', o) : 0),
+    pairs, saved: pairs * w, shared: true, kerfSlant: kS };
   }
   const kS = Math.max(...tilts.map((a) => kerfAlong(k, a)));
-  return { used: n * (L + kS), pairs: 0, saved: 0, shared: false,
-    kerfSlant: kS, noSaving: true };
+  return { used: n * unitUse(piece, 'single', o), pairs: 0, saved: 0,
+    shared: false, kerfSlant: kS, noSaving: true };
 }
 
 // remainder of one bar with n pieces on it

@@ -188,6 +188,9 @@ export class Prepare {
     else if (a === 'step-open') this.step.open(b.dataset.id);
     else if (a === 'mode') this.setMode(b.dataset.mode);
     else if (a.startsWith('prof-')) this.ctx.profileView.click(a);
+    else if (a.startsWith('plan-') || a.startsWith('br-')) {
+      this.step.plan.click(a, b.dataset);
+    }
     else if (a.startsWith('step-')) this.step.click(a);
     else if (a.startsWith('rest-')) this.rest.click(a, b.dataset);
     else if (a.startsWith('cost-')) this.cost.click(a);
@@ -212,6 +215,7 @@ export class Prepare {
     if (!k) return;
     if (k.startsWith('step:')) { this.step.edit(k.slice(5), el.value); return; }
     if (this.ctx.profileView.change(k, el.value)) return;
+    if (this.step.plan.change(k, el.value, el)) return;
     if (k.startsWith('rest:')) { this.rest.change(k.slice(5), el.value); return; }
     if (k.startsWith('cost:')) { this.cost.change(k.slice(5), el); return; }
     if (k === 'rest-sheet') {

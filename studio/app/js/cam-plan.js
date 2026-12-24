@@ -1,0 +1,212 @@
+// Unimo Studio CAM: the cutting plan of bars (tubes) - which piece lies on
+// which bar and every cut with its position. No DOM, unit tested.
+//
+// Copyright (C) 2026  Lukáš Koprivňák
+//
+// This file may be distributed under the terms of the GNU GPLv3 license.
+//
+// The rules are those of the approved cutting plan v5 (CNC only):
+//  - positions are measured from the original free end of the bar (zero),
+//    along one straight line on "side 1": the side where the pieces A are
+//    longer,
+//  - cut 0 squares the start of the bar: `start` mm plus one kerf,
+//  - pieces with a slanted end lie turned against each other: A (turned
+//    0 deg) and B (turned 180 deg) share one slanted cut,
+//  - a kerf follows EVERY piece, also the last one; a slanted cut takes
+//    kerf / cos(angle) along the bar (angle from the square cut),
+//  - the chuck holds the last `chuck` mm of the bar: they cannot be cut and
+//    belong to the remainder.
+// The lengths come from cam-bar.js (unitUse), the same code as the
+// remainder shown on the Profile screen (step C): one source.
+import { BAR_DEFAULTS, slant, unitUse, kerfAlong } from './cam-bar.js';
+import { dec } from './fmt.js';
+
+export const MIN_REST_DEFAULT = 300;
+
+// what step 0.8.0 will fill in (rotary axis, window, bar feed, finding the
+// new end by touch, stages with overlap): kept in the plan as empty data
+export const RESERVED = { rotary_axis: null, window_mm: null,
+  feed_per_burn: null, touch_new_end: null, stages: null };
+
+const r2 = (v) => Math.round(v * 100) / 100;
+
+// the section of a record: same key = same profile (bars can be shared)
+export function profileKey(rec) {
+  const p = rec.profile;
+  if (rec.kind === 'tube') return 'tube:' + r2(p.od) + 'x' + r2(p.wall);
+  return 'rect:' + r2(p.w) + 'x' + r2(p.h) + 'x' + r2(p.wall);
+}
+
+// "Ø40×2" or "40×20×2" (the name of the kind is added by the screen)
+export function dimsOf(rec) {
+  const p = rec.profile;
+  return rec.kind === 'tube'
+    ? 'Ø' + dec(p.od, 2) + '×' + dec(p.wall, 2)
+    : dec(p.w, 2) + '×' + dec(p.h, 2) + '×' + dec(p.wall, 2);
+}
+
+export function optionsOf(opts) {
+  return Object.assign({ minRest: MIN_REST_DEFAULT }, BAR_DEFAULTS, opts);
+}
+
+function pieceOf(rec) {
+  const p = rec.profile;
+  return { length: p.length, lengthShort: p.lengthShort, ends: p.ends };
+}
+
+// units of one part: a pair of pieces, a lone slanted piece, a single piece
+function unitsOf(part, o) {
+  const tilts = slant(part.piece);
+  const out = [];
+  if (tilts.length === 1) {
+    for (let i = 0; i < Math.floor(part.qty / 2); i++) {
+      out.push({ part, kind: 'pair',
+        use: unitUse(part.piece, 'pair', o) });
+    }
+    if (part.qty % 2) {
+      out.push({ part, kind: 'lone', use: unitUse(part.piece, 'lone', o) });
+    }
+  } else {
+    for (let i = 0; i < part.qty; i++) {
+      out.push({ part, kind: 'single',
+        use: unitUse(part.piece, 'single', o) });
+    }
+  }
+  return out;
+}
+
+// the cuts of one bar, in the order they are made
+function cutsOf(bar, o, label) {
+  const cuts = [];
+  const lead = o.start + o.kerf;
+  cuts.push({ kind: 'square', angle: 0, from: 0, width: lead, to: lead,
+    label: '', turn: null });
+  let p = lead;
+  for (const u of bar.units) {
+    const part = u.part;
+    const pc = part.piece;
+    const L = pc.length;
+    const tilt = Math.max(0, ...slant(pc));
+    const lens = { long: L, short: pc.lengthShort };
+    const n = ++part.count;
+    const kS = kerfAlong(o.kerf, tilt);
+    const add = (c) => cuts.push(Object.assign({ part: part.id,
+      lens }, c));
+    if (u.kind === 'pair') {
+      const short = pc.lengthShort || L;
+      add({ kind: 'slant', angle: tilt, from: p + L, width: kS,
+        to: p + L + kS, label: label(part, 'A' + n), turn: 0,
+        shared: true });
+      const end = p + L + kS + short;
+      add({ kind: 'straight', angle: 0, from: end, width: o.kerf,
+        to: end + o.kerf, label: label(part, 'B' + n), turn: 180,
+        lens: { long: L, short: pc.lengthShort } });
+      p = end + o.kerf;
+    } else if (u.kind === 'lone') {
+      add({ kind: 'slant', angle: tilt, from: p + L, width: kS,
+        to: p + L + kS, label: label(part, 'A' + n), turn: 0 });
+      p += L + kS;
+    } else if (!tilt) {
+      add({ kind: 'straight', angle: 0, from: p + L, width: o.kerf,
+        to: p + L + o.kerf, label: label(part, String(n)), turn: null });
+      p += L + o.kerf;
+    } else {
+      add({ kind: 'slant', angle: tilt, from: p + L, width: kS,
+        to: p + L + kS, label: label(part, String(n)), turn: null });
+      p += L + kS;
+    }
+  }
+  cuts.forEach((c, i) => { c.no = i; });
+  return { cuts, end: p };
+}
+
+// recs: the saved profile records; rests: the bar remnants of the stock
+// ({id, key, material, length, state}); opts: bar, start, kerf, chuck,
+// minRest, useRests.
+// -> {ok, problems: [{key, args}], groups, bars, opts, reserved}
+export function buildPlan(recs, rests, opts) {
+  const o = optionsOf(opts);
+  const problems = [];
+  const lead = o.start + o.kerf;
+  const list = (recs || []).filter((r) => r && r.profile && r.qty > 0);
+  const plan = { ok: false, problems, groups: [], bars: [], opts: o,
+    reserved: Object.assign({}, RESERVED) };
+  if (!list.length) {
+    problems.push({ key: 'no_profiles', args: {} });
+    return plan;
+  }
+  if (!(o.bar > lead + o.chuck)) {
+    problems.push({ key: 'bar_short', args: { bar: o.bar, lead, chuck:
+      o.chuck } });
+    return plan;
+  }
+  const byKey = new Map();
+  for (const rec of list) {
+    const key = profileKey(rec) + '|' + (rec.material || '');
+    if (!byKey.has(key)) {
+      byKey.set(key, { key: profileKey(rec), material: rec.material || '',
+        kind: rec.kind, dims: dimsOf(rec), parts: [], bars: [] });
+    }
+    byKey.get(key).parts.push({ id: rec.id, name: rec.name,
+      qty: Math.floor(rec.qty), piece: pieceOf(rec), count: 0 });
+  }
+  const free = (o.useRests === false ? [] : (rests || [])).filter((r) =>
+    r.state === 'free' && r.length > 0).map((r) => Object.assign({}, r));
+  let no = 0;
+  for (const g of byKey.values()) {
+    const cap = o.bar - lead - o.chuck;
+    let bad = false;
+    for (const part of g.parts) {
+      const min = slant(part.piece).length === 1
+        ? unitUse(part.piece, 'lone', o) : unitUse(part.piece, 'single', o);
+      if (min > cap + 1e-9) {
+        bad = true;
+        problems.push({ key: 'too_long', args: { name: part.name,
+          need: min, cap } });
+      }
+    }
+    plan.groups.push(g);
+    if (bad) continue;
+    const units = [];
+    g.parts.forEach((part) => units.push(...unitsOf(part, o)));
+    // the longest first: a reasonable layout, the measures are what counts
+    units.sort((a, b) => b.use - a.use);
+    const matching = free.filter((r) => r.key === g.key
+      && (r.material || '') === g.material && !r.taken);
+    const bars = [];
+    const open = (len, rest) => {
+      const b = { len, rest, room: len - lead - o.chuck, units: [] };
+      bars.push(b);
+      return b;
+    };
+    for (const u of units) {
+      let b = bars.find((x) => x.room >= u.use - 1e-9);
+      if (!b) {
+        const cand = matching.filter((r) => !r.taken
+          && r.length - lead - o.chuck >= u.use - 1e-9)
+          .sort((x, y) => x.length - y.length)[0];
+        if (cand) { cand.taken = true; b = open(cand.length, cand); }
+        else b = open(o.bar, null);
+      }
+      b.units.push(u);
+      b.room -= u.use;
+    }
+    const label = (part, mark) => (g.parts.length > 1
+      ? part.name + ' ' : '') + mark;
+    for (const b of bars) {
+      const { cuts, end } = cutsOf(b, o, label);
+      const rest = b.len - end;
+      const restLen = Math.floor(rest * 10) / 10;
+      const bar = { no: ++no, group: g.key, length: b.len,
+        restId: b.rest ? b.rest.id : '', restLabel: b.rest ? b.rest.label
+          || '' : '', cuts, end, lead, rest, chuck: o.chuck,
+        usable: Math.max(0, rest - o.chuck), restLen,
+        keep: restLen >= o.minRest,
+        pieces: cuts.filter((c) => c.label !== '').length };
+      g.bars.push(bar);
+      plan.bars.push(bar);
+    }
+  }
+  plan.ok = !problems.length;
+  return plan;
+}

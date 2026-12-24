@@ -12,6 +12,7 @@ import { t } from './i18n.js';
 import { STEP_MAX_BYTES } from './cam-step.js';
 import { dec, bodies } from './fmt.js';
 import { modeBarHtml } from './work-mode.js';
+import { CutPlanView } from './cut-plan-view.js';
 
 const LIST_KEY = 'step_profiles';
 const ACTIVE_KEY = 'profile_active';
@@ -40,6 +41,7 @@ export class StepImport {
     this.worker = null;
     this.timer = null;
     this.editId = '';
+    this.plan = new CutPlanView(prep, this, prep.ctx.profileView);
   }
 
   // ---- reading ---------------------------------------------------------
@@ -448,7 +450,9 @@ export class StepImport {
   profileScreen() {
     const e = this.prep.ctx.esc;
     if (this.phase === 'review' || this.phase === 'edit') return this.review();
-    return this.modeBar() + '<h3>' + e(t('prof_h')) + '</h3>' + this.html();
+    const body = this.plan.view === 'plan' ? this.plan.html()
+      : '<h3>' + e(t('prof_h')) + '</h3>' + this.html();
+    return this.modeBar() + this.plan.tabs() + body;
   }
 
   nameField() {
