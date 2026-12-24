@@ -170,6 +170,11 @@ for (const s of SCREENS) {
       const u = await open(s, { db: { step_profiles: { v: 1, list: [REC] },
         profile_active: { v: 1, id: 'p1' } } });
       await u.page.locator('#mode-run [data-mode=profile]').tap();
+      await u.page.waitForSelector('#profile-run .prof-more');
+      const more = () => u.page.evaluate(() => {
+        document.querySelector('#profile-run .prof-more').open = true;
+      });
+      await more();
       await u.page.waitForSelector('#profile-run .prof-bars');
       assert.match(await u.page.textContent('#profile-run'), /188,54 mm/);
       await u.page.fill('#profile-run [data-k="plan:chuck"]', '100');

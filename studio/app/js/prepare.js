@@ -136,7 +136,7 @@ export class Prepare {
     return l.find((m) => m.name === this.material) || l[0] || null;
   }
 
-  profile() {
+  sheetProfile() {
     const p = this.ctx.store.get(TORCH_KEY, null);
     return p && p.v === TORCH_VERSION ? p
       : { v: TORCH_VERSION, nozzles: [], extra: [] };
@@ -255,7 +255,7 @@ export class Prepare {
     else if (k === 'nozzle') this.nozzle = v;
     else if (k === 'fname') this.fname = v.replace(/[^\w.-]/g, '_') || 'unimo-cam';
     else if (k.startsWith('extra:')) {
-      const p = this.profile();
+      const p = this.sheetProfile();
       const [, i, part] = k.split(':');
       p.extra[Number(i)][part] = v;
       this.saveProfile(p);
@@ -333,7 +333,7 @@ export class Prepare {
   async addNozzle() {
     const name = ($('cam-nz-name').value || '').trim();
     if (!name) return;
-    const p = this.profile();
+    const p = this.sheetProfile();
     if (!p.nozzles.some((n) => n.name === name)) {
       p.nozzles.push({ name, note: $('cam-nz-note').value.trim() });
     }
@@ -343,14 +343,14 @@ export class Prepare {
   }
 
   async addExtra() {
-    const p = this.profile();
+    const p = this.sheetProfile();
     p.extra.push({ k: '', v: '' });
     await this.saveProfile(p);
     this.render();
   }
 
   async rmExtra(i) {
-    const p = this.profile();
+    const p = this.sheetProfile();
     p.extra.splice(i, 1);
     await this.saveProfile(p);
     this.render();
@@ -820,7 +820,7 @@ export class Prepare {
     const r = this.compute();
     const mat = this.mat();
     if (!r || !r.cuts.length || !mat) return '';
-    const p = this.profile();
+    const p = this.sheetProfile();
     const info = { date: new Date().toISOString().slice(0, 10),
       type: 'sheet',
       title: this.files.map((x) => x.name).join(', ') };
@@ -1037,7 +1037,7 @@ export class Prepare {
 
   r_torch() {
     const e = this.ctx.esc;
-    const p = this.profile();
+    const p = this.sheetProfile();
     const nz = '<option value="">' + e(t('cam_nozzle_none')) + '</option>'
       + p.nozzles.map((n) => '<option' + (n.name === this.nozzle
         ? ' selected' : '') + ' value="' + e(n.name) + '">' + e(n.name
