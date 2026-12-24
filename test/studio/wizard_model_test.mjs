@@ -272,6 +272,34 @@ assert.ok(!/by-id/.test(patched));
   // a board with fewer outputs: the count comes from the board
   assert.equal(W.slotCount(cat.boards.bigtreetech_skr_mini_e3_v3_0), 4);
 }
+// ---- A2: the second motor of A (the rear chuck) ----
+{
+  const r = W.newState();
+  r.board = 'manta_m8p_v2';
+  W.setRole(r, 'M5', 'a'); W.setRole(r, 'M6', 'a2');
+  assert.equal(W.slotRoles(r).M5, 'a');
+  assert.equal(W.slotRoles(r).M6, 'a2');
+  assert.equal(r.axes.a.motors, 2);
+  // changing A keeps A2; releasing A2 gives one motor again
+  W.setRole(r, 'M7', 'a');
+  assert.equal(W.slotRoles(r).M7, 'a');
+  assert.equal(W.slotRoles(r).M6, 'a2');
+  const sim = W.simAxesBlock(r);
+  assert.match(sim, /\[manual_stepper a2\]/);
+  assert.match(sim, /follower: a2/);
+  W.setRole(r, 'M6', '');
+  assert.equal(r.axes.a.motors, 1);
+  assert.ok(!W.simAxesBlock(r).includes('follower'));
+  // one output cannot be A2 and something else
+  W.setRole(r, 'M6', 'a2'); W.setRole(r, 'M6', 'lin');
+  assert.equal(W.slotRoles(r).M6, 'lin');
+  assert.equal(r.axes.a.motors, 1);
+  // the generated config of the real board has both motors and the link
+  r.axes.a.ports = ['M5', 'M6']; r.axes.a.motors = 2;
+  const cfg = W.generateConfig(r, cat).text;
+  assert.match(cfg, /\[manual_stepper a2\]/);
+  assert.match(cfg, /follower: a2/);
+}
 // ---- "use in the simulation": the real config never replaces the sim ----
 {
   const simCfg = fs.readFileSync(new URL(

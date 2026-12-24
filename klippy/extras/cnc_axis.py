@@ -28,6 +28,10 @@
 #   torch_guard: True             # rotate only with the torch above the bar
 #   axis_y / axis_height / table_z / clearance / max_radius / chuck_length /
 #   chuck_dia                     # the geometry of the rotary axis (below)
+#   follower: a2                  # a second motor (a [manual_stepper a2])
+#                                 # that turns together with this axis (the
+#                                 # rear chuck): same steps in the same
+#                                 # moment, one stop stops both
 #
 # The torch guard is checked HERE, in the core, for every client (Studio,
 # the API, a console): a rotation is refused unless the torch is above the
@@ -113,6 +117,11 @@ class CncAxis:
         for key in GEO_KEYS:
             self.geo[key] = config.getfloat(key, self.geo[key])
         self.geo_file = None
+        self.follower_name = config.get('follower', None)
+        if self.follower_name and self.home != 'none':
+            raise config.error("[cnc_axis %s]: a follower cannot be "
+                               "combined with homing" % (self.name,))
+        self.follower = None
         sa = self.printer.get_start_args()
         self.batch = bool(sa.get('debuginput'))
         cfg_file = sa.get('config_file')
@@ -162,6 +171,15 @@ class CncAxis:
             raise self.printer.config_error(
                 "[cnc_axis %s] needs a [manual_stepper %s] section"
                 % (self.name, self.name))
+        if self.follower_name:
+            self.follower = self.printer.lookup_object(
+                'manual_stepper ' + self.follower_name, None)
+            if self.follower is None:
+                raise self.printer.config_error(
+                    "[cnc_axis %s]: follower needs a [manual_stepper %s]"
+                    % (self.name, self.follower_name))
+            self.follower.pos_min = self.follower.pos_max = None
+            self.follower.do_set_position(self.stepper.commanded_pos)
         if self.home != 'none' and not self.stepper.can_home:
             raise self.printer.config_error(
                 "[cnc_axis %s]: home needs an endstop_pin in "
@@ -207,6 +225,8 @@ class CncAxis:
     def _zero(self):
         self.phys_offset += self.get_position()
         self.stepper.do_set_position(self.comp)
+        if self.follower is not None:
+            self.follower.do_set_position(self.comp)
         self.zeroed = True
 
     def is_moving(self):
@@ -321,8 +341,11 @@ class CncAxis:
 
     def _run(self, goal, vmax):
         st = self.stepper
+        fo = self.follower
         if self.batch:
             st.do_move(goal, vmax, self.accel)
+            if fo is not None:
+                fo.do_move(goal, vmax, self.accel)
             return
         mcu = self.printer.lookup_object('mcu')
         v = 0.
@@ -333,8 +356,10 @@ class CncAxis:
             if abs(dist) < 1e-9:
                 break
             v, step = ramp_step(v, abs(dist), vmax, self.accel, DT)
-            st.do_move(st.commanded_pos + d * step, max(step / DT, MIN_V),
-                       0., sync=False)
+            pos = st.commanded_pos + d * step
+            st.do_move(pos, max(step / DT, MIN_V), 0., sync=False)
+            if fo is not None:
+                fo.do_move(pos, max(step / DT, MIN_V), 0., sync=False)
             pause()
         # a stop (not an E-stop: that one stops the MCU itself) slows the
         # axis down with its own acceleration instead of cutting the steps
@@ -344,11 +369,15 @@ class CncAxis:
             step = v * DT
             if step <= 1e-9:
                 break
-            st.do_move(st.commanded_pos + d * step, max(v, MIN_V), 0.,
-                       sync=False)
+            pos = st.commanded_pos + d * step
+            st.do_move(pos, max(v, MIN_V), 0., sync=False)
+            if fo is not None:
+                fo.do_move(pos, max(v, MIN_V), 0., sync=False)
             pause()
         if not self.printer.is_shutdown():
             st.sync_print_time()
+            if fo is not None:
+                fo.sync_print_time()
 
     def _pace(self, mcu):
         # waits until the queued steps are only LOOK seconds ahead
@@ -586,6 +615,7 @@ class CncAxis:
             'min': self.pos_min, 'max': self.pos_max,
             'max_speed': self.max_speed, 'accel': self.accel,
             'backlash': self.backlash, 'last_stop': self.stop_reason,
+            'follower': self.follower_name or '',
         }
         if self.kind == 'rotary' and self.guard:
             toolhead = self.printer.lookup_object('toolhead', None)

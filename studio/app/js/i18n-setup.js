@@ -356,16 +356,18 @@ export const SETUP = {
   // motor outputs and roles, auxiliary axes (v0.7.2)
   su3r_h: ['Výstupy motorov', 'Motor outputs'],
   su3r_p: ['Každému výstupu dosky priraď úlohu: os X, X2 (druhý motor '
-    + 'portálu), Y, Y2, Z, Z2, otočná os A, pomocná lineárna alebo '
+    + 'portálu), Y, Y2, Z, Z2, otočná os A, A2 (druhý motor osi A, zadné skľučovadlo), pomocná lineárna alebo '
     + 'pomocná otočná os. Počet výstupov je z vybranej dosky.',
   'Give every output of the board a job: axis X, X2 (second gantry motor), '
-    + 'Y, Y2, Z, Z2, rotary axis A, an auxiliary linear or an auxiliary '
+    + 'Y, Y2, Z, Z2, rotary axis A, A2 (second motor of A, the rear chuck), an auxiliary linear or an auxiliary '
     + 'rotary axis. The number of outputs comes from the chosen board.'],
   su3r_none: ['nepoužitý', 'unused'],
   su3r_lin: ['pomocná lineárna os (mm)', 'auxiliary linear axis (mm)'],
   su3r_rot: ['pomocná otočná os (°)', 'auxiliary rotary axis (°)'],
   su3r_lin_s: ['lin.', 'lin.'], su3r_rot_s: ['otoč.', 'rot.'],
   su3r_a: ['otočná os A', 'rotary axis A'],
+  su3r_a2: ['A2 (druhý motor osi A, súbežne s A)',
+    'A2 (second motor of axis A, in step with A)'],
   su3r_second: ['druhý motor', 'second motor'],
   su3r_used: ['už používa %port%', 'already used by %port%'],
   su3r_name: ['Názov osi (napr. Posuv tyče)', 'Axis name (e.g. Bar feed)'],

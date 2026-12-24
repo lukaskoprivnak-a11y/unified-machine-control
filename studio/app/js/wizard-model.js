@@ -207,7 +207,8 @@ export function axisNames(s) {
 // ---- roles of the motor outputs (M1..Mn of the chosen board) ----------
 // What each output does, derived from the ports of the axes (so the old
 // per-axis choice and the table of roles are one and the same data)
-export const ROLES = ['x', 'x2', 'y', 'y2', 'z', 'z2', 'a', 'lin', 'rot'];
+export const ROLES = ['x', 'x2', 'y', 'y2', 'z', 'z2', 'a', 'a2', 'lin',
+  'rot'];
 
 export function slotRoles(s) {
   const out = {};
@@ -220,6 +221,11 @@ export function slotRoles(s) {
   }
   if (activeAxes(s).includes('a') && s.axes.a.ports[0]
       && s.axes.a.ports[0] !== 'manual') out[s.axes.a.ports[0]] = 'a';
+  // A2: the second motor of A (the rear chuck), turns together with A
+  if (activeAxes(s).includes('a') && s.axes.a.motors === 2
+      && s.axes.a.ports[1] && s.axes.a.ports[1] !== 'manual') {
+    out[s.axes.a.ports[1]] = 'a2';
+  }
   for (const k of auxKeys(s)) {
     const p = s.axes[k].ports[0];
     if (p && p !== 'manual') out[p] = isRotary(s.axes[k]) ? 'rot' : 'lin';
@@ -265,12 +271,17 @@ export function setRole(s, slot, role) {
   const base = role[0];
   const second = role.length === 2;
   if (base === 'a') {
-    for (const k of [0, 1]) {
-      if (s.axes.a.ports[k]) s.axes.a.ports[k] = null;
-    }
+    const keep = second ? s.axes.a.ports[0] : null;
+    const second2 = second ? null : s.axes.a.ports[1];
     rotaryDefaults(s.axes.a);
     s.axes.a.enabled = true;
-    s.axes.a.ports = [slot, null];
+    if (second) {
+      s.axes.a.ports = [keep, slot];
+      s.axes.a.motors = 2;
+    } else {
+      s.axes.a.ports = [slot, second2];
+      s.axes.a.motors = second2 ? 2 : 1;
+    }
     s.extra_axes = 'yes';
     return;
   }
@@ -392,7 +403,7 @@ export function validate(s, cat) {
       }
     }
   }
-  for (const a of ['x', 'y', 'z']) {
+  for (const a of ['x', 'y', 'z', 'a']) {
     const ax = s.axes[a];
     // a second motor needs the first one (X2 without X is meaningless)
     if (ax.motors === 2 && !ax.ports[0] && ax.ports[1]) {
@@ -596,8 +607,27 @@ export function toPrinterCfg(s, cat, opts) {
         : '# TODO endstop pin'));
     }
     L.push('');
+    const two = a === 'a' && ax.motors === 2;
+    if (two) {
+      // the rear chuck: its own motor, the same set-up as A
+      const slot2 = slotOf(b, ax.ports[1], ax, 1);
+      L.push('# A2 (the second motor of A, turns together with it)'
+        + (slot2 ? ' on ' + slot2.id : ' (TODO port)'),
+      '[manual_stepper ' + nm + '2]',
+      'step_pin: ' + (slot2 ? slot2.step : 'TODO'),
+      'dir_pin: ' + (ax.invert ? '!' : '')
+        + (slot2 ? slot2.dir.replace(/^!/, '') : 'TODO'),
+      'enable_pin: ' + (slot2 ? slot2.enable : '!TODO'),
+      'microsteps: ' + ax.microstep,
+      'rotation_distance: ' + f(rotationDistance(ax)),
+      'full_steps_per_rotation: ' + axisDrive(ax).steps_rev, '');
+      if (ax.driver_kind === 'onboard') {
+        tmc.push({ name: 'manual_stepper ' + nm + '2', ax, slot: slot2 });
+      }
+    }
     L.push('[cnc_axis ' + nm + ']', 'kind: ' + (rot ? 'rotary' : 'linear'),
       'role: ' + (a === 'a' ? 'rotary_a' : 'aux'), 'label: ' + label);
+    if (two) L.push('follower: ' + nm + '2');
     if (!rot) {
       L.push('position_min: ' + f(ax.travel_min),
         'position_max: ' + f(ax.travel_max));
@@ -680,11 +710,22 @@ export function simAxesBlock(s) {
   const names = axisNames(s);
   const L = [SIM_BEGIN, '# Written by the setup wizard for the simulation: '
     + 'virtual pins, nothing goes to a board.', ''];
+  const n = extraAxes(s).length;
   extraAxes(s).forEach((a, i) => {
     const ax = s.axes[a];
     const nm = names[a];
     const rot = isRotary(ax);
     const base = 3 * i;
+    if (a === 'a' && ax.motors === 2) {
+      // A2 on virtual pins after those of all the axes
+      L.push('[manual_stepper ' + nm + '2]',
+        'step_pin: gpiochip1/gpio' + (3 * n),
+        'dir_pin: ' + (ax.invert ? '!' : '') + 'gpiochip1/gpio' + (3 * n + 1),
+        'enable_pin: !gpiochip1/gpio' + (3 * n + 2),
+        'microsteps: ' + ax.microstep,
+        'rotation_distance: ' + f(rotationDistance(ax)),
+        'full_steps_per_rotation: ' + axisDrive(ax).steps_rev, '');
+    }
     L.push('[manual_stepper ' + nm + ']',
       'step_pin: gpiochip1/gpio' + base,
       'dir_pin: ' + (ax.invert ? '!' : '') + 'gpiochip1/gpio' + (base + 1),
@@ -695,6 +736,7 @@ export function simAxesBlock(s) {
       '[cnc_axis ' + nm + ']', 'kind: ' + (rot ? 'rotary' : 'linear'),
       'role: ' + (a === 'a' ? 'rotary_a' : 'aux'),
       'label: ' + axisLabel(s, a));
+    if (a === 'a' && ax.motors === 2) L.push('follower: ' + nm + '2');
     if (!rot) {
       L.push('position_min: ' + f(ax.travel_min),
         'position_max: ' + f(ax.travel_max));

@@ -780,7 +780,7 @@ export class SetupWizard {
       const cur = roles[sl.id] || '';
       const opts = [['', t('su3r_none')]].concat(W.ROLES.map((r) => [r,
         r === 'lin' ? t('su3r_lin') : r === 'rot' ? t('su3r_rot')
-          : r === 'a' ? t('su3r_a') : r.toUpperCase()
+          : r === 'a2' ? t('su3r_a2') : r === 'a' ? t('su3r_a') : r.toUpperCase()
             + (r.length === 2 ? ' (' + t('su3r_second') + ')' : '')]));
       h += '<div class="su-role"><b>' + this.esc(sl.id) + '</b><select '
         + 'data-role="' + this.esc(sl.id) + '" aria-label="' + this.esc(sl.id)
