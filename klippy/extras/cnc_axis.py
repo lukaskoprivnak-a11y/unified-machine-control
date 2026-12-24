@@ -725,7 +725,8 @@ class CncAxis:
                 except Exception:
                     torch_z = None
             st.update({
-                'guard': True, 'geometry': dict(self.geo, chuck_x=self.chuck_x()),
+                'guard': True,
+                'geometry': dict(self.geo, chuck_x=self.chuck_x()),
                 'keepout_xmax': self.keepout_xmax(),
                 'profile_radius': self.profile_radius,
                 'radius': self.effective_radius(),
