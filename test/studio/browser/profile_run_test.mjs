@@ -24,7 +24,7 @@ after(async () => {
   if (srv) srv.close();
 });
 
-async function open(size, view, settings) {
+async function open(size, view, settings, axes) {
   const ctx = await browser.newContext({ hasTouch: true,
     viewport: size || { width: 1180, height: 820 } });
   const page = calm(await ctx.newPage());
@@ -38,7 +38,7 @@ async function open(size, view, settings) {
   });
   await page.addInitScript((v) => localStorage.setItem('unimo-studio-settings', JSON.stringify({ view3d: v })),
     view || 'on');
-  await page.addInitScript(fakeApi, { admin: true,
+  await page.addInitScript(fakeApi, { admin: true, axes,
     settings: settings || CFG,
     db: { step_profiles: { v: 1, list: [REC] } } });
   await page.goto('http://127.0.0.1:' + srv.address().port + '/studio/');
@@ -252,3 +252,31 @@ for (const size of [{ width: 820, height: 1180 }, { width: 1180, height: 820 },
     await u.close();
   });
 }
+
+test('operation: the machine dimensions come from the core and stay '
+  + 'adjustable', async () => {
+  const u = await open(null, 'on', { stepper_x: { position_min: -42,
+    position_max: 2542 }, stepper_y: { position_min: -10,
+    position_max: 1260 }, stepper_z: { position_min: 0, position_max: 294 } },
+  'machine');
+  const { page } = u;
+  // the work area 2500 x 1250 (not the travel), Z travel 294
+  await page.waitForFunction(() => /2\D?500 × 1\D?250 mm/.test(
+    document.querySelector('#profile-run').textContent));
+  assert.match(await txt(page), /zdvih osi Z 294/);
+  const val = (k) => page.inputValue('#profile-run [data-k="sim:s:' + k
+    + '"]');
+  assert.equal(await val('axisH'), '130');
+  assert.equal(await val('y'), '625');
+  // the window ends where the torch reaches (X 2542)
+  assert.equal(await val('window'), '2442');
+  // a value the user changes stays, the others keep following the machine
+  await page.fill('#profile-run [data-k="sim:s:axisH"]', '140');
+  await page.locator('#profile-run [data-k="sim:s:axisH"]').blur();
+  await page.waitForFunction(() => document.querySelector(
+    '#profile-run [data-k="sim:s:axisH"]').value === '140');
+  assert.equal(await val('y'), '625');
+  assert.ok(await painted(page, 'over') > 2000);
+  assert.deepEqual(u.errors, []);
+  await u.close();
+});

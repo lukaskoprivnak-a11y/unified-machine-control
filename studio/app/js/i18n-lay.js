@@ -240,6 +240,9 @@ export const LAY = {
     + 'rest sticks out beyond the table with the chuck. After a stage is '
     + 'burned the bar is pushed inward by the burned length. Rotate the '
     + 'view by dragging, zoom with two fingers or the wheel.'],
+  sim_chuck_front: ['Predné skľučovadlo (valčeky od X {x})',
+    'Front chuck (rollers from X {x})'],
+  sim_reach: ['Horák najďalej X {x}', 'Torch reaches X {x} at most'],
   sim_table: ['Stôl {x} × {y} mm', 'Table {x} × {y} mm'],
   sim_window: ['Okno pálenia {w} mm', 'Burn window {w} mm'],
   sim_exag: ['priečny rozmer tyče zväčšený {k}×, dĺžky v mierke',

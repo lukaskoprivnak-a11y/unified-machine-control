@@ -2627,6 +2627,17 @@ prepare = new Prepare(Object.assign({}, ctx, { store, offers, workMode,
   goRun: () => showTab('run'), can: (a) => access.can(a),
   user: () => access.user() }));
 ctx.profileItems = (rates) => prepare.step.plan.offerItems(rates);
+// the geometry of the rotary axis of a bar (kept by the core), or null
+function rotaryGeometry() {
+  for (const k of Object.keys(api.status)) {
+    if (/^cnc_axis /.test(k) && api.status[k].role === 'rotary_a'
+        && api.status[k].geometry) {
+      return Object.assign({}, api.status[k].geometry,
+        { keepout_xmax: api.status[k].keepout_xmax });
+    }
+  }
+  return null;
+}
 prepare.profile.sim = new ProfileRun({ esc, store, table: () => {
   const cfg = api.settings || {};
   const ax = (k) => {
@@ -2634,8 +2645,12 @@ prepare.profile.sim = new ProfileRun({ esc, store, table: () => {
     return c.position_max === undefined ? 0
       : c.position_max - (c.position_min || 0);
   };
-  return { x: ax('stepper_x'), y: ax('stepper_y'), z: ax('stepper_z') };
-} }, prepare);
+  // the work area the user set (the rotary axis geometry), else the travel
+  const g = rotaryGeometry();
+  return { x: (g && g.table_x > 0) ? g.table_x : ax('stepper_x'),
+    y: (g && g.table_y > 0) ? g.table_y : ax('stepper_y'),
+    z: ax('stepper_z') };
+}, geo: () => rotaryGeometry() }, prepare);
 prepare.profile.sim.host = () => {
   renderProfileRun();
   if (ui.tab === 'prepare') prepare.render();

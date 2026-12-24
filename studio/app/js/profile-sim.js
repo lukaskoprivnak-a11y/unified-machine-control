@@ -19,7 +19,8 @@ const RAD = Math.PI / 180;
 
 export const SIM_DEFAULTS = { axisH: 150, window: 2500, side: 'right',
   clearance: 5, margin: 100, standoff: 3, rapid: 12000, pushSpeed: 6000,
-  feed: 2000, pierce: 0.5, zTravel: 0 };
+  feed: 2000, pierce: 0.5, zTravel: 0, chuckBore: 0, chuckX: 0, chuckR: 0,
+  reach: 0, gap: 25, xmax: 0 };
 
 export function setupOf(v) {
   return Object.assign({}, SIM_DEFAULTS, v || {});
@@ -218,9 +219,11 @@ export function checkSetup(setup, table, recs, bar) {
       out.push({ key: 'sim_w_y', args: { y: y0, r: rmax, w: table.y } });
     }
   }
-  if (table && table.x > 0 && o.margin + o.window > table.x) {
+  // the torch reaches o.xmax (the machine), else the work area
+  const reachX = o.xmax > 0 ? o.xmax : (table && table.x) || 0;
+  if (reachX > 0 && o.margin + o.window > reachX + 1e-9) {
     out.push({ key: 'sim_w_window', args: { w: o.window,
-      x: table.x - o.margin } });
+      x: reachX - o.margin } });
   }
   if (o.zTravel > 0 && o.axisH + rmax + o.standoff > o.zTravel) {
     out.push({ key: 'sim_w_z', args: { need: o.axisH + rmax + o.standoff,

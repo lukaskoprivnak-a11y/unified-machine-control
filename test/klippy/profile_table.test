@@ -1,0 +1,16 @@
+# The profile table: homes, A and A2 turn, the gantry reaches X 2542 only
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG profile_table.cfg
+
+G28
+G90
+G0 Z250
+G0 X2542 Y1260
+G0 X-42 Y-10
+CNC_AXIS_JOG AXIS=a DELTA=90
+CNC_AXIS_GOTO AXIS=a POS=0
+CNC_AXIS_ZERO AXIS=a

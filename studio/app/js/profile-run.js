@@ -50,6 +50,7 @@ export class ProfileRun {
       torch: new Camera({ yaw: -32, pitch: 24 }) };
     this.pans = { over: { x: 0, y: 0 }, torch: { x: 0, y: 0 } };
     this.caches = {};
+    this.ov = {};              // the fields the user changed (kept)
     this.setup = this.loadSetup();
     this.tl = null;
     this.key = '';
@@ -66,15 +67,45 @@ export class ProfileRun {
     }
     const s = this.ctx.store.get(KEY, null);
     if (s && s.v === 1) v = s.setup;
-    return Object.assign({}, SIM_DEFAULTS, v || {});
+    // only what differs from the defaults is the user's own: the rest
+    // follows the machine (geometry of the core)
+    this.ov = {};
+    for (const [k, x] of Object.entries(v || {})) {
+      if (x !== SIM_DEFAULTS[k]) this.ov[k] = x;
+    }
+    return Object.assign({}, SIM_DEFAULTS, this.ov);
+  }
+
+  // The machine's own values (geometry of the rotary axis, kept by the
+  // core) are the defaults of the set-up; a value the user changed stays
+  applyGeo() {
+    const g = this.ctx.geo ? this.ctx.geo() : null;
+    if (!g) return;
+    const map = { axisH: g.axis_height, y: g.axis_y,
+      chuckBore: g.chuck_bore, chuckX: g.chuck_x, chuckR: g.chuck_radius,
+      reach: g.gantry_reach, gap: g.keepout_gap };
+    for (const [k, v] of Object.entries(map)) {
+      if (this.ov[k] === undefined && Number.isFinite(v) && v > 0) {
+        this.setup[k] = v;
+      }
+    }
+    // the torch reaches X keepout_xmax: the burning window ends there
+    if (g.keepout_xmax > 0) this.setup.xmax = g.keepout_xmax;
+    if (this.ov.window === undefined && g.keepout_xmax > 0) {
+      this.setup.window = Math.max(0, g.keepout_xmax
+        - (this.ov.margin === undefined ? this.setup.margin
+          : this.ov.margin));
+    }
   }
 
   async saveSetup() {
     try {
-      localStorage.setItem(LOCAL, JSON.stringify(this.setup));
+      localStorage.setItem(LOCAL, JSON.stringify(Object.assign({},
+        SIM_DEFAULTS, this.ov)));
     } catch (e) { /* this page only */ }
     try {
-      await this.ctx.store.set(KEY, { v: 1, setup: this.setup });
+      await this.ctx.store.set(KEY, { v: 1, setup: Object.assign({},
+        SIM_DEFAULTS, this.ov) });
     } catch (e) { /* an operator cannot write the store: kept locally */ }
   }
 
@@ -97,6 +128,7 @@ export class ProfileRun {
   }
 
   prepare() {
+    this.applyGeo();
     const pi = this.planInfo();
     if (!pi) { this.tl = null; return null; }
     const rows = this.prep.profile.torchRows();
@@ -168,6 +200,40 @@ export class ProfileRun {
     items.push({ text: f('sim_window', { w: dec(o.window, 0) }),
       at: [(wx0 + wx1) / 2, mp.y0 - 160, 4], size: 12, color: '#ffd23f',
       dy: -12 });
+    // the fixed front chuck of the machine and the reach of the gantry
+    if (o.chuckX > 0 && o.chuckR > 0 && mp.dir > 0) {
+      const ring = (x, r, col, w) => {
+        const pts = [];
+        for (let k = 0; k <= 36; k++) {
+          const a = k * 10 * RAD;
+          pts.push([x, mp.y0 + r * Math.cos(a), mp.z0 + r * Math.sin(a)]);
+        }
+        items.push({ line: pts, stroke: col, w, tok: '' });
+      };
+      const x0c = o.chuckX;
+      const x1c = o.chuckX + 150;
+      ring(x0c, o.chuckR, '#7a8591', 2);
+      ring(x1c, o.chuckR, '#4f5963', 1.5);
+      if (o.chuckBore > 0) ring(x0c, o.chuckBore / 2, '#c0392b', 1.5);
+      for (const a of [0, 90, 180, 270]) {
+        const c = Math.cos(a * RAD);
+        const sn = Math.sin(a * RAD);
+        items.push({ line: [[x0c, mp.y0 + o.chuckR * c, mp.z0 + o.chuckR * sn],
+          [x1c, mp.y0 + o.chuckR * c, mp.z0 + o.chuckR * sn]],
+        stroke: '#4f5963', w: 1.5, tok: '' });
+      }
+      items.push({ text: f('sim_chuck_front', { x: dec(x0c, 0) }),
+        at: [x0c + 75, mp.y0, mp.z0 + o.chuckR + 30], size: 12,
+        color: '#c8ced6' });
+      if (o.reach > 0) {
+        // the furthest X of the torch: the gantry stays this far in front
+        const lim = o.chuckX - o.gap - o.reach;
+        items.push({ line: [[lim, 0, 3], [lim, TY, 3]], stroke: '#e74c3c',
+          w: 2, dash: [6, 4] });
+        items.push({ text: f('sim_reach', { x: dec(lim, 0) }),
+          at: [lim, TY + 5, 3], size: 11, color: '#e74c3c', dy: -4 });
+      }
+    }
     // the bar: its pieces, the scrap at the start, the remainder, the chuck
     const sc = ex;
     const n = simple ? 10 : 24;
@@ -257,6 +323,8 @@ export class ProfileRun {
       cache.pts = [[x0, 0, 0], [x1, 0, 0], [x0, TY, 0], [x1, TY, 0],
         [xf00, TY / 2, o0.axisH + 260], [barEnd + dir0 * 420, TY / 2, 0],
         // the far end of the bar and the chuck, high and wide: not clipped
+        [o0.chuckX > 0 ? o0.chuckX + 160 : barEnd, TY / 2 - (o0.chuckR || 260),
+          o0.axisH + (o0.chuckR || 260)],
         [barEnd, TY / 2 - 260, o0.axisH + 260],
         [barEnd, TY / 2 + 260, o0.axisH - 260],
         [xf00, TY / 2 - 260, o0.axisH - 260]];
@@ -647,6 +715,7 @@ export class ProfileRun {
       if (key === 'side') this.setup.side = v === 'left' ? 'left' : 'right';
       else this.setup[key] = Math.max(0, Number(String(v).replace(',', '.'))
         || 0);
+      this.ov[key] = this.setup[key];
       this.key = '';
       this.saveSetup();
     } else return false;
