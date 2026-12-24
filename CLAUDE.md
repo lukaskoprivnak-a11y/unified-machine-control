@@ -5,6 +5,14 @@
 - **Kód, názvy premenných, komentáre v kóde a commit správy po anglicky** (projekt má byť open-source).
 - Odpovedaj stručne a vecne. Pri väčších zmenach najprv krátko popíš plán.
 
+## Komunikácia s LuKom (LuKo, 2026-12-24, platí trvalo)
+LuKo nesmie zbytočne čakať. Správy idú do hlavného chatu projektu (cez koordinátora, `send_message` na `@parent`).
+1. **Hneď po nasadení na VM** napíš správu, ktorá začína presne „HOTOVO: vX.Y.Z-rc je na VM, môžeš testovať“, a pod ňu krátky zoznam testov.
+2. **Ak na LuKa čakáš alebo si zaseknutý**, napíš hneď „ČAKÁM NA TEBA: …“ a čo potrebuješ.
+3. **Zoznam úloh (checklist) aktualizuj pred každou záverečnou správou.** Hotová práca nesmie ostať ako rozpracovaná.
+4. **Pri práci dlhšej ako hodinu** pošli každú hodinu jednu vetu: čo robíš a čo ostáva.
+5. **Upozornenie na telefón** pri bodoch 1 a 2: vlákno projektu ho posiela koordinátor spolu s prepošlaním správy do hlavného chatu. Ak by `cnc` vedelo poslať notifikáciu samo, použi ju; inak to LuKovi napíš.
+
 ## Cieľ projektu
 Open-source univerzálny riadiaci systém pre stroje: 3D tlačiarne, CNC frézy, plazmu, laser,
 neskôr robotické ramená a celé výrobné linky (podávanie, pálenie, zváranie).
