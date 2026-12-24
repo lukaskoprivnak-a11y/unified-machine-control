@@ -1,4 +1,4 @@
-# Unimo Studio – profily (rúry a joklové): návod pre operátora (verzia 0.7.1)
+# Unimo Studio – profily (rúry a joklové): návod pre operátora (verzia 0.7.2)
 
 Tento návod popisuje režim **Profil** v Príprave a Prevádzke. Rezanie profilov
 na stroji (NC kód, otočná os) príde až vo verzii **0.8.0**; teraz si profily
@@ -59,6 +59,12 @@ V Prevádzke v režime Profil vidíš **celý stôl** s tyčou, horákom a skľu
 voľným koncom pod horákom, zvyšok presahuje za stôl. Dva pohľady: celok a
 detail horáka (v mierke).
 
+**Jeden väčší obraz** a tlačidlo **Celá tyč / Horák**, ktoré prepína pohľad
+(Celá tyč: stôl, celá 6 m tyč, skľučovadlo a horák bez orezania; Horák: detail v
+mierke). Text o etape a reze je priamo na obraze aj nad ním, takže ho vidíš bez
+posúvania. Hore je **jedno** krátke upozornenie (SIMULÁCIA, nič sa nepošle,
+ŠTART a NC kód profilov sú zablokované). Nápisy sa neprekrývajú.
+
 * **Hrať / Pauza / Od začiatku**, rýchlosť 1×, 5×, 20×, 100×, **posuvník času**,
   výber **Prejsť na rez**. Vidieť horák, jeho dráhu, otáčanie tyče, už vypálené
   rezy a odpadnuté diely. Pri jokle sa horák v rohoch dvíha.
@@ -74,6 +80,45 @@ detail horáka (v mierke).
   profily je zablokovaný aj na serveri.
 * **E-STOP, STOP, ŠTART a POZASTAVIŤ** ostávajú na rovnakom mieste, 3D ich
   nezakrýva.
+
+## 4a. Os A a pomocné osi (od 0.7.2)
+Stroj bez týchto osí sa správa presne ako doteraz. Os A a pomocné osi vzniknú
+tak, že v **sprievodcovi (krok Doska → Výstupy motorov)** priradíš výstupu
+motora úlohu. Počet výstupov je z vybranej dosky (M8P: M1 až M8).
+
+* **Úlohy výstupov:** nepoužitý, X, X2 (druhý motor portálu), Y, Y2, Z, Z2,
+  otočná os A, pomocná lineárna os (mm), pomocná otočná os (°). Pomocnú os
+  pomenuješ sám (napr. Posuv tyče, Stôl). Jeden výstup poháňa jeden motor a
+  X, Y, Z či A má každá len jednu úlohu: obsadený výstup alebo rola je
+  zašedená a pri nej je napísané prečo. Dvakrát zadaný pin sprievodca
+  nepustí. Nakreslená doska ukáže, čo ktorý výstup robí.
+* **Nastavenie osi:** pri otočnej osi sú **kroky na stupeň** a pole pre
+  **prevod**, nie kroky na mm; driver, mikrokrok, smer, rýchlosť, zrýchlenie,
+  vôľa prevodu, rozsah (lineárna) a referovanie (žiadne / min / max koncový
+  spínač). Os A nemá koncové spínače. Pri X + X2 sú dva koncové spínače na
+  vyrovnanie portálu.
+* **Prevádzka:** zobrazia sa len nastavené osi: poloha, **Nula** a ručný posun.
+  Os A: otáčanie o 0,1° / 1° / 10° / 90°, **Otočiť na** 0 / 90 / 180 / 270° a
+  **Zarovnanie jokera dotykom** (Dotyk 1, Dotyk 2, Vypočítať sklon, Zarovnať:
+  z dvoch dotykov hornej steny sa vypočíta sklon a os A sa o neho opraví).
+  Pomocné osi sa v tejto verzii hýbu **len ručne**, program ich neriadi.
+* **Ochrana horáka:** os A sa otočí len vtedy, keď je horák nad najvyšším
+  bodom profilu pri otáčaní plus rezerva. Inak jadro otáčanie **odmietne s
+  vysvetlením** (to platí aj pre API a konzolu, nielen pre Studio).
+* **Nastavenie → Osi:** geometria osi A (poloha Y, výška nad stolom, rezerva,
+  najväčší polomer, neprepáliteľná dĺžka a najväčší priemer skľučovadla),
+  **Zmerať os dotykom** a **Kalibrácia prevodu** (otoč o zadaný uhol, zadaj čo
+  sa skutočne otočilo, dostaneš opravenú hodnotu a po zálohe ju zapíšeš do
+  configu).
+* **E-STOP, STOP a obmedzenia:** E-STOP a STOP fungujú bez prihlásenia a
+  zastavia aj tieto osi; pohyb osí vyžaduje prihlásenie, limity a ochrana
+  horáka platia pre všetky.
+* **Simulácia na VM:** os A a pomocné osi sa dajú nastaviť v sprievodcovi cez
+  **Použiť v simulácii** (sprievodca na simulovanom stroji **nikdy** nezapíše
+  config skutočnej dosky). Príkaz `SIM_PROFILE Y= Z= TILT= [WIDTH=] [AXIS=a]
+  [OFF=1]` vytvorí virtuálnu šikmú hornú stenu profilu pre dotyk; sondu treba
+  najprv overiť (Sondovanie → Overiť vstup, v simulácii cez `SIM_INPUT`).
+* **START a NC kód profilov** zostávajú zablokované do 0.8.0.
 
 ## 5. 3D alebo 2D
 Kreslí sa **v zariadení, kde je Studio otvorené**, bez internetu a bez cudzej

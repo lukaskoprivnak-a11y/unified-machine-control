@@ -176,7 +176,7 @@ class SimIO:
         sh = self.sheet
         if sh.get('kind') == 'profile':
             ax = self.printer.lookup_object('cnc_axis ' + sh['axis'], None)
-            ang = sh['tilt'] + (ax.get_position() if ax is not None else 0.)
+            ang = sh['tilt'] + (ax.get_physical() if ax is not None else 0.)
             dy = y - sh['y']
             if abs(dy) > sh['width'] / 2.:
                 return -1e9       # beside the wall: nothing to touch

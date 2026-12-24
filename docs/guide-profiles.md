@@ -1,4 +1,4 @@
-# Unimo Studio – profiles (tubes and rectangular tubes): operator guide (version 0.7.1)
+# Unimo Studio – profiles (tubes and rectangular tubes): operator guide (version 0.7.2)
 
 This guide describes the **Profile** mode of Prepare and Operation. Cutting
 profiles on the machine (NC code, rotary axis) comes in version **0.8.0**; for
@@ -61,7 +61,12 @@ The cards are the same, in the same order, as for a sheet:
 In Operation in Profile mode you see the **whole table** with the bar, the torch
 and the chuck (the table size comes from the machine configuration). The bar
 lies along X on the table, its free end under the torch, the rest sticks out
-beyond the table. Two views: the whole and the torch detail (to scale).
+beyond the table. **One bigger picture** and the **Whole bar / Torch** button
+switch the view (Whole bar: the table, the whole 6 m bar, the chuck and the
+torch, nothing clipped; Torch: the detail to scale). The text about the stage
+and the cut is on the picture itself and above it, so you see it without
+scrolling. There is **one** short notice on top (SIMULATION, nothing is sent,
+START and NC code of profiles are blocked). Labels do not overlap.
 
 * **Play / Pause / From the start**, speed 1×, 5×, 20×, 100×, the **time
   slider**, **Jump to a cut**. You see the torch, its path, the bar turning,
@@ -79,6 +84,49 @@ beyond the table. Two views: the whole and the torch detail (to scale).
   START for profiles is blocked also on the server.
 * **E-STOP, STOP, START and PAUSE** stay in the same place, the 3D never covers
   them.
+
+## 4a. Axis A and auxiliary axes (from 0.7.2)
+A machine without these axes behaves exactly as before. Axis A and auxiliary
+axes are created by giving a motor output a job in the **wizard (Board step →
+Motor outputs)**. The number of outputs comes from the chosen board (M8P: M1 to
+M8).
+
+* **Jobs of the outputs:** unused, X, X2 (second gantry motor), Y, Y2, Z, Z2,
+  rotary axis A, auxiliary linear axis (mm), auxiliary rotary axis (°). You
+  name an auxiliary axis yourself (e.g. Bar feed, Table). One output drives one
+  motor and X, Y, Z or A has one job each: a taken output or role is greyed
+  out and says why. A pin typed twice is refused. The drawn board shows what
+  each output does.
+* **Axis set-up:** a rotary axis has **steps per degree** and a field for the
+  **gear**, not steps per mm; driver, microstepping, direction, speed,
+  acceleration, backlash, range (linear) and homing (none / min / max end
+  switch). Axis A has no end switches. X + X2 have two end switches to square
+  the gantry.
+* **Operation:** only the axes that are set up are shown: position, **Zero**
+  and manual moves. Axis A: turns of 0.1° / 1° / 10° / 90°, **Turn to**
+  0 / 90 / 180 / 270° and **Levelling the joker by touch** (Touch 1, Touch 2,
+  Compute the tilt, Level: the tilt is computed from two touches of the top
+  wall and axis A is corrected by it). Auxiliary axes move **by hand only** in
+  this version, no program drives them.
+* **Torch guard:** axis A turns only when the torch is above the highest point
+  of the profile while it turns plus a reserve. Otherwise the core **refuses
+  the turn and explains why** (also for the API and the console, not only for
+  Studio).
+* **Settings → Axes:** the geometry of axis A (Y position, height above the
+  table, reserve, largest radius, non-cuttable length and largest diameter of
+  the chuck), **Measure the axis by touch** and **Calibrating the gearbox**
+  (turn by an angle, enter what really happened, you get the corrected value
+  and write it to the config after a backup).
+* **E-STOP, STOP and limits:** E-STOP and STOP work without a login and stop
+  these axes too; moving them needs a login; limits and the torch guard apply
+  to all.
+* **Simulation on the VM:** set axis A and the auxiliary axes in the wizard with
+  **Use in the simulation** (on a simulated machine the wizard **never** writes
+  the config of a real board). The command `SIM_PROFILE Y= Z= TILT= [WIDTH=]
+  [AXIS=a] [OFF=1]` creates a virtual tilted top wall of a profile for the
+  touch; the probe has to be verified first (Probing → Verify the input, in the
+  simulation with `SIM_INPUT`).
+* **START and NC code of profiles** stay blocked until 0.8.0.
 
 ## 5. 3D or 2D
 The drawing is computed **on the device where Studio is open**, offline and with

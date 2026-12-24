@@ -1,6 +1,6 @@
 # ROADMAP – Unimo
 
-Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-24 (v0.7.1-rc na VM, stabilná je v0.6.0)
+Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-24 (v0.7.2-rc na VM, stabilná je v0.6.0)
 (posledná stabilná verzia je v0.6.0).
 
 **Pravidlo verzií (LuKo, 2026-12-22):** Vždy je len jedna rozpracovaná verzia. Na VM je vX.Y.Z-rc a po LuKovom „schvaľujem“ vyjde presne tá istá ako stabilná vX.Y.Z pre Raspberry, bez zmien v kóde.
@@ -118,8 +118,17 @@ Od tejto verzie platí číslovanie `vX.Y.Z-rc` (bez čísla za `rc`); 0.7.0 sa 
 - [x] Simulácia pohybu: horák, dráha, otáčanie tyče, vypálené rezy, dvíhanie horáka na jokle, Hrať/Pauza, rýchlosť, časový posuvník, skok na rez, etapy s posunmi tyče (6 m a okno 2 500 mm = 3 etapy), označenie SIMULÁCIA, nič sa neposiela do stroja, START pre profily blokovaný aj na serveri.
 - [x] 3D počíta zariadenie, kde je Studio otvorené (vlastný vykresľovač, bez knižnice, offline); na slabom zariadení 2D pohľad, voľba v Nastaveniach.
 - [x] Návod pre operátora SK/EN: `docs/navod-profily.md`, `docs/guide-profiles.md`; návrh `docs/design/profily-3d.md`.
-- [ ] Známa drobnosť (na ďalšiu verziu, ak LuKo chce): v Prevádzke v režime Profil na šírku sa v 3D prekrývajú nápisy „Stôl“ a „Okno pálenia“. Snímky: `docs/design/snimky-0.7.1/`.
-- [ ] Čaká na test LuKa na iPade (na šírku, na výšku) a 1280×1024; stabilná 0.7.1 až po „schvaľujem“.
+- [x] Známa drobnosť s prekrývajúcimi sa nápismi opravená v 0.7.2. Snímky: `docs/design/snimky-0.7.1/`.
+- LuKo otestoval 0.7.1-rc: v poriadku okrem pohľadu v Prevádzke a Exporte; opravené v 0.7.2-rc. **0.7.1 sa nevydáva ako stabilná.**
+
+## Verzia 0.7.2 – jeden pohľad, os A a pomocné osi (v0.7.2-rc, 2026-12-24)
+- [x] Prevádzka aj Export / Páliť: **jeden väčší 3D obraz** a tlačidlo „Celá tyč / Horák“; Celá tyč ukáže stôl, celú 6 m tyč, skľučovadlo a horák bez orezania; text o etape a reze je na obraze aj nad ním; **jedno** krátke upozornenie namiesto dvoch žltých; nápisy sa neprekrývajú (rozmiestnenie v obraze). E-STOP, STOP, ŠTART a POZASTAVIŤ ostávajú na rovnakom mieste.
+- [x] Jadro: modul `cnc_axis` (`[manual_stepper]` + `[cnc_axis]`): os A a pomocné osi, limity, rýchlosť, zrýchlenie, vôľa prevodu, referovanie; ručné pohyby (`CNC_AXIS_JOG/GOTO/ZERO/HOME/STOP`), geometria (`CNC_AXIS_GEOMETRY`), dotyk a zarovnanie jokera (`CNC_AXIS_TOUCH/ALIGN`). **Ochrana horáka sa kontroluje v jadre** pre každého klienta; E-STOP a STOP zastavia aj tieto osi; program ich zatiaľ neriadi. Stroj bez týchto osí sa správa presne ako predtým.
+- [x] Sprievodca: **všetky výstupy motorov dosky** (počet z dosky) s úlohami X, X2, Y, Y2, Z, Z2, A, pomocná lineárna / otočná os (vlastný názov); dvojité použitie výstupu alebo pinu sa nedovolí a vysvetlí; os A s krokmi na stupeň a prevodom; generátor zapisuje platné `[manual_stepper]` + `[cnc_axis]` (predtým neplatné `[stepper_a]`); upozornenie na pracovnú plochu ostavšiu na predvolenej hodnote; súhrn (tlačidlá Upraviť, orezané texty) opravený; na simulovanom stroji **nikdy nezapíše config skutočnej dosky**, ponúkne „Použiť v simulácii“ (záloha, bez zápisu na dosku).
+- [x] Prevádzka: panel nastavených osí (poloha, Nula, ručný posun, otáčanie o 0,1 / 1 / 10 / 90°, na 0 / 90 / 180 / 270°, zarovnanie jokera dotykom); Nastavenie → Osi: geometria, meranie osi dotykom, kalibrácia prevodu.
+- [x] Simulácia: `SIM_PROFILE` (virtuálna šikmá horná stena profilu pre dotyk), osi v simulovanom configu cez sprievodcu.
+- [x] Rozsah Z na VM: v configu aj v stave jadra je 280 mm (nič s 180 nie je v nastavení); číslo 180 mm bolo pravdepodobne „treba 180 mm“ z varovania simulácie (výška osi 150 + polomer + odstup). Teraz sa pri rozmeroch stola v Prevádzke píše aj zdvih Z.
+- [ ] Čaká na test LuKa (iPad na šírku a na výšku, 1280×1024); stabilná 0.7.2 až po „schvaľujem“. START a NC kód profilov zostávajú zablokované do 0.8.0.
 
 ## Ďalšie verzie
 - **0.8.0** – plne pripravené rezanie profilov (otočná os, NC kód, okno pálenia na stroji, nový koniec dotykom).

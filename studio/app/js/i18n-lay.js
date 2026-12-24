@@ -216,8 +216,9 @@ export const LAY = {
   sim_push_to: ['o {d} mm (na {p} mm)', 'by {d} mm (to {p} mm)'],
   sim_push_none: ['koniec', 'end'],
   sim_setup_h: ['Nastavenie scény', 'Scene set-up'],
-  sim_table_cfg: ['Rozmery stola z konfigurácie stroja: {x} × {y} mm.',
-    'Table size from the machine configuration: {x} × {y} mm.'],
+  sim_table_cfg: ['Rozmery stola z konfigurácie stroja: {x} × {y} mm, zdvih '
+    + 'osi Z {z} mm.', 'Table size from the machine configuration: {x} × {y} '
+    + 'mm, Z travel {z} mm.'],
   sim_table_unknown: ['Rozmery stola v konfigurácii stroja nie sú: scéna '
     + 'používa náhradné 3000 × 1500 mm.',
   'The machine configuration has no table size: the scene uses a '

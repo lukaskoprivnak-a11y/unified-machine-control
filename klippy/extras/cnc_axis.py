@@ -122,6 +122,8 @@ class CncAxis:
             self._load_geometry()
         self.stepper = None
         self.comp = 0.            # backlash: 0 after +, -backlash after -
+        self.phys_offset = 0.     # where the shaft really is = position + this
+                                  # (zero moves the number, not the shaft)
         self.moving = False
         self.abort = False
         self.homed = False
@@ -169,6 +171,7 @@ class CncAxis:
         try:
             motion = self.printer.lookup_object('cnc_motion', None)
             if motion is not None:
+                motion.register_realtime_params('CNC_AXIS_STOP', self.stop_all)
                 motion.register_realtime('CNC_AXIS_STOP', self.stop_all)
         except Exception:
             logging.exception("cnc_axis: realtime stop not registered")
@@ -196,6 +199,15 @@ class CncAxis:
         if self.stepper is None:
             return 0.
         return self.stepper.commanded_pos - self.comp
+
+    def get_physical(self):
+        # where the shaft really is (zero changes the number, not the shaft)
+        return self.get_position() + self.phys_offset
+
+    def _zero(self):
+        self.phys_offset += self.get_position()
+        self.stepper.do_set_position(self.comp)
+        self.zeroed = True
 
     def is_moving(self):
         return self.moving
@@ -314,23 +326,45 @@ class CncAxis:
             return
         mcu = self.printer.lookup_object('mcu')
         v = 0.
+        d = 1. if goal > st.commanded_pos else -1.
+        pause = self._pace(mcu)
         while not self.abort and not self.printer.is_shutdown():
             dist = goal - st.commanded_pos
             if abs(dist) < 1e-9:
                 break
-            d = 1. if dist > 0 else -1.
             v, step = ramp_step(v, abs(dist), vmax, self.accel, DT)
             st.do_move(st.commanded_pos + d * step, max(step / DT, MIN_V),
                        0., sync=False)
+            pause()
+        # a stop (not an E-stop: that one stops the MCU itself) slows the
+        # axis down with its own acceleration instead of cutting the steps
+        while (self.abort and not self.printer.is_shutdown()
+               and v > MIN_V):
+            v = max(0., v - self.accel * DT)
+            step = v * DT
+            if step <= 1e-9:
+                break
+            st.do_move(st.commanded_pos + d * step, max(v, MIN_V), 0.,
+                       sync=False)
+            pause()
+        if not self.printer.is_shutdown():
+            st.sync_print_time()
+
+    def _pace(self, mcu):
+        # waits until the queued steps are only LOOK seconds ahead
+        st = self.stepper
+
+        def pause():
             now = self.reactor.monotonic()
             ahead = st.next_cmd_time - mcu.estimated_print_time(now)
             if ahead > LOOK:
                 self.reactor.pause(now + (ahead - LOOK))
-        if not self.printer.is_shutdown():
-            st.sync_print_time()
+        return pause
 
     def stop_all(self, gcmd=None):
-        self.stop_axis('stop')
+        # every extra axis: a stop is never limited to one of them
+        for _, ax in self.printer.lookup_objects('cnc_axis'):
+            ax.stop_axis('stop')
         return "Axis stop"
 
     def stop_axis(self, reason='stop'):
@@ -369,8 +403,7 @@ class CncAxis:
     def cmd_CNC_AXIS_ZERO(self, gcmd):
         if self.moving:
             raise gcmd.error("Axis %s is moving" % (self.label,))
-        self.stepper.do_set_position(self.comp)
-        self.zeroed = True
+        self._zero()
         gcmd.respond_info("%s: zero" % (self.label,))
 
     cmd_CNC_AXIS_STOP_help = "Stop an extra axis at once"
@@ -409,6 +442,7 @@ class CncAxis:
             self.moving = False
         self.stepper.do_set_position(self.home_position)
         self.comp = 0.
+        self.phys_offset = -self.home_position
         self.homed = True
         self.zeroed = True
         gcmd.respond_info("%s: homed at %.3f" % (self.label,
@@ -531,8 +565,7 @@ class CncAxis:
                           % (self.label, tilt, fix))
         if gcmd.get_int('APPLY', 0):
             self.move_to(self.get_position() + fix, self._speed(gcmd))
-            self.stepper.do_set_position(self.comp)
-            self.zeroed = True
+            self._zero()
             self.last_align['applied'] = True
             self.align_pts = {}
             gcmd.respond_info("%s levelled, zero set" % (self.label,))

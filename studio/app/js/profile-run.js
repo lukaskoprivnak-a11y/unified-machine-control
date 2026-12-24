@@ -521,7 +521,8 @@ export class ProfileRun {
       + 'min="0" step="' + (step || 'any') + '" data-k="sim:s:' + k
       + '" value="' + e(String(v)) + '"></label>';
     s += '<h4>' + e(t('sim_setup_h')) + '</h4><p class="muted">'
-      + e(tb.known ? f('sim_table_cfg', { x: dec(tb.x, 0), y: dec(tb.y, 0) })
+      + e(tb.known ? f('sim_table_cfg', { x: dec(tb.x, 0), y: dec(tb.y, 0),
+        z: dec(tb.z || 0, 0) })
         : t('sim_table_unknown')) + '</p><div class="cam-grid">'
       + fld('axisH', 'sim_axis', this.setup.axisH)
       + fld('y', 'sim_y', this.setup.y || (tb.y ? tb.y / 2 : 0))
