@@ -207,3 +207,42 @@ test('PDF: a long plan goes on more pages, every cut is there', () => {
     bold: font('bold') }, { date: '2026-12-24', lang: 'en' });
   assert.ok(pages(pdf) >= 5, 'pages ' + pages(pdf));
 });
+
+// ---- a slanted cut leans through the wall: "the piece fits without an
+// overhang" moves the cut by t * tan(angle) ----
+test('overhang: the cut moves by wall * tan(angle) towards the chosen piece',
+  () => {
+    const rec = { v: 1, type: 'profile', kind: 'tube', qty: 2,
+      material: 'S235', id: 'o1', name: 'o',
+      profile: { length: 500, lengthShort: 460,
+        ends: [{ angle: 45, azimuth: 0 }, { angle: 0, azimuth: 0 }],
+        holes: [], od: 40, wall: 3 } };
+    const base = buildPlan([rec], [], {}).bars[0];
+    const a = buildPlan([rec], [], { overhang: 'a' }).bars[0];
+    const b = buildPlan([rec], [], { overhang: 'b' }).bars[0];
+    const s0 = base.cuts.find((c) => c.kind === 'slant');
+    const sa = a.cuts.find((c) => c.kind === 'slant');
+    const sb = b.cuts.find((c) => c.kind === 'slant');
+    // wall 3 mm at 45 deg: 3 mm
+    assert.ok(Math.abs(sa.shift + 3) < 1e-9);
+    assert.ok(Math.abs(sb.shift - 3) < 1e-9);
+    assert.ok(Math.abs(sa.from - (s0.from - 3)) < 1e-9);
+    assert.ok(Math.abs(sb.from - (s0.from + 3)) < 1e-9);
+    // the lengths 500 / 460 change by the shift, the originals stay known
+    assert.ok(Math.abs(sa.lens.long - 497) < 1e-9);
+    assert.ok(Math.abs(sa.lens.short - 457) < 1e-9);
+    assert.deepEqual(sa.nom, { long: 500, short: 460 });
+    // the pair: A shorter, B longer by the same, the bar is used the same
+    const bb = a.cuts.find((c) => c.label.startsWith('B'));
+    assert.ok(Math.abs(bb.lens.long - 503) < 1e-9);
+    assert.equal(a.end, base.end);
+    // no overhang option: nothing moves; a square cut never moves
+    assert.equal(s0.shift, 0);
+    assert.equal(base.cuts[0].shift, undefined);
+    // the azimuth of the slanted end: a wall seen from the side leans less
+    const side = JSON.parse(JSON.stringify(rec));
+    side.profile.ends[0].azimuth = 60;
+    const sd = buildPlan([side], [], { overhang: 'a' }).bars[0]
+      .cuts.find((c) => c.kind === 'slant');
+    assert.ok(Math.abs(sd.shift + 1.5) < 1e-6);
+  });

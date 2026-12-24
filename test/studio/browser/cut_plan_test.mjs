@@ -224,3 +224,24 @@ test('stock: a remnant is added by hand and changes state', async () => {
   assert.deepEqual(u.errors, []);
   await u.close();
 });
+
+test('plan: "piece fits without overhang" moves the slanted cuts and shows '
+  + 'the change', async () => {
+  const u = await open(SCREENS[0]);
+  const { page } = u;
+  // wall 2 mm at 45 deg: the deviation is shown for the profile
+  assert.match(await body(u), /stena 2 mm, 45° → odchýlka až 2,00 mm/);
+  await page.selectOption('#cam-body [data-k="cp:overhang"]', 'a');
+  await page.waitForFunction(() => /Posunutých šikmých rezov: 6/.test(
+    document.querySelector('#cam-body').textContent));
+  const second = await page.$$eval('.plan-cuts tbody tr:nth-child(2) td',
+    (tds) => tds.map((x) => x.textContent));
+  // the first slanted cut: 2 mm towards piece A, the lengths follow
+  assert.equal(second[3], '506,00');
+  assert.equal(second[6], '498,00 / 458,00 (500,00 / 460,00)');
+  await page.selectOption('#cam-body [data-k="cp:overhang"]', 'off');
+  await page.waitForFunction(() => !/Posunutých šikmých/.test(
+    document.querySelector('#cam-body').textContent));
+  assert.deepEqual(u.errors, []);
+  await u.close();
+});

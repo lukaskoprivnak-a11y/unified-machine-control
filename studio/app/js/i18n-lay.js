@@ -197,6 +197,25 @@ export const LAY = {
   sim_time: ['Čas simulácie', 'Simulation time'],
   sim_now: ['Etapa {stage}/{n} · rez {cut} · {phase}',
     'Stage {stage}/{n} · cut {cut} · {phase}'],
+  plan_oh_h: ['Šikmý rez', 'Slanted cut'],
+  plan_oh_l: ['Kus pri šikmom reze', 'Piece at a slanted cut'],
+  plan_oh_off: ['Štandardne (bez posunu)', 'Standard (no shift)'],
+  plan_oh_a: ['Kus A dosadne bez presahu', 'Piece A fits without overhang'],
+  plan_oh_b: ['Kus B dosadne bez presahu', 'Piece B fits without overhang'],
+  plan_oh_p: ['Šikmý rez prechádza stenou naklonene: pri hrúbke t a uhle α '
+    + 'sa vonkajšia a vnútorná plocha líšia o t·tan α·cos(azimut). Voľba '
+    + 'posunie rez v X o túto odchýlku tak, aby materiál vybraného kusa '
+    + 'nepresahoval rovinu rezu. Dĺžky kusov v pláne sa o posun zmenia (v '
+    + 'zátvorke sú pôvodné).',
+  'A slanted cut leans through the wall: for a wall t and an angle α the '
+    + 'outer and the inner face differ by t·tan α·cos(azimuth). The choice '
+    + 'moves the cut in X by that amount so that the material of the chosen '
+    + 'piece does not pass the plane of the cut. The lengths of the pieces '
+    + 'change by the shift (the original ones are in brackets).'],
+  plan_oh_row: ['{name}: stena {wall} mm, {angle}° → odchýlka až {d} mm',
+    '{name}: wall {wall} mm, {angle}° → deviation up to {d} mm'],
+  plan_oh_shift: ['Posunutých šikmých rezov: {n}, najviac o {d} mm.',
+    'Shifted slanted cuts: {n}, by {d} mm at most.'],
   sim_p_turn: ['otáčanie tyče (horák zhasnutý)', 'turning the bar (torch off)'],
   sim_speed: ['rýchlosť po povrchu {v} mm/min ({pct} %, obmedzuje os {by})',
     'surface speed {v} mm/min ({pct} %, limited by axis {by})'],

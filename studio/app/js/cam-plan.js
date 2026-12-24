@@ -14,6 +14,11 @@
 //    0 deg) and B (turned 180 deg) share one slanted cut,
 //  - a kerf follows EVERY piece, also the last one; a slanted cut takes
 //    kerf / cos(angle) along the bar (angle from the square cut),
+//  - a slanted cut through a wall of thickness t leans by t * tan(angle) *
+//    cos(azimuth) from the outer to the inner face. With `overhang` 'a' or
+//    'b' the cut is moved by that much so that the material of piece A (or
+//    B) does not pass the plane of the cut: the lengths of the pieces change
+//    by the shift (shown in the plan), the bar needs the same length,
 //  - the chuck holds the last `chuck` mm of the bar: they cannot be cut and
 //    belong to the remainder.
 // The lengths come from cam-bar.js (unitUse), the same code as the
@@ -107,6 +112,19 @@ function unitsFromTokens(parts, tokens, o, seen) {
   return out;
 }
 
+// how far the cut plane leans through the wall (mm): t * tan * cos(az)
+export function overhangOf(wall, ends) {
+  let best = 0;
+  for (const e of ends || []) {
+    const a = Math.abs(Number(e && e.angle) || 0);
+    if (!a) continue;
+    const az = (Number(e.azimuth) || 0) * Math.PI / 180;
+    best = Math.max(best, wall * Math.tan(a * Math.PI / 180)
+      * Math.abs(Math.cos(az)));
+  }
+  return best;
+}
+
 // the cuts of one bar, in the order they are made
 function cutsOf(bar, o, label) {
   const cuts = [];
@@ -122,33 +140,42 @@ function cutsOf(bar, o, label) {
     const lens = { long: L, short: pc.lengthShort };
     const n = ++part.count;
     const kS = kerfAlong(o.kerf, tilt);
+    // the cut plane leans through the wall: move the cut so that the
+    // chosen piece does not pass the plane (A: towards A, B: towards B)
+    const lean = tilt ? overhangOf(part.wall, pc.ends) : 0;
+    const sh = o.overhang === 'a' ? -lean : o.overhang === 'b' ? lean : 0;
+    const note = tilt ? { lean, shift: sh, nom: lens } : {};
+    const sl = (x) => (x === null || x === undefined ? x : x + sh);
     const add = (c) => cuts.push(Object.assign({ part: part.id,
-      lens }, c));
+      lens }, note, c));
     const tk = u.tokens || [];
     if (u.kind === 'pair') {
       const short = pc.lengthShort || L;
-      add({ kind: 'slant', angle: tilt, from: p + L, width: kS,
-        to: p + L + kS, label: label(part, 'A' + n), turn: 0,
-        shared: true, tok: tk[0] });
+      add({ kind: 'slant', angle: tilt, from: p + L + sh, width: kS,
+        to: p + L + sh + kS, label: label(part, 'A' + n), turn: 0,
+        shared: true, tok: tk[0],
+        lens: { long: L + sh, short: sl(pc.lengthShort) } });
       const end = p + L + kS + short;
       add({ kind: 'straight', angle: 0, from: end, width: o.kerf,
         to: end + o.kerf, label: label(part, 'B' + n), turn: 180, tok: tk[1],
-        lens: { long: L, short: pc.lengthShort } });
+        lens: { long: L - sh, short: pc.lengthShort === null
+          || pc.lengthShort === undefined ? pc.lengthShort
+            : pc.lengthShort - sh } });
       p = end + o.kerf;
     } else if (u.kind === 'lone') {
-      add({ kind: 'slant', angle: tilt, from: p + L, width: kS,
-        to: p + L + kS, label: label(part, 'A' + n), turn: 0,
-        tok: tk[0] });
-      p += L + kS;
+      add({ kind: 'slant', angle: tilt, from: p + L + sh, width: kS,
+        to: p + L + sh + kS, label: label(part, 'A' + n), turn: 0,
+        tok: tk[0], lens: { long: L + sh, short: sl(pc.lengthShort) } });
+      p += L + sh + kS;
     } else if (!tilt) {
       add({ kind: 'straight', angle: 0, from: p + L, width: o.kerf,
         to: p + L + o.kerf, label: label(part, String(n)), turn: null, tok: tk[0] });
       p += L + o.kerf;
     } else {
-      add({ kind: 'slant', angle: tilt, from: p + L, width: kS,
-        to: p + L + kS, label: label(part, String(n)), turn: null,
-        tok: tk[0] });
-      p += L + kS;
+      add({ kind: 'slant', angle: tilt, from: p + L + sh, width: kS,
+        to: p + L + sh + kS, label: label(part, String(n)), turn: null,
+        tok: tk[0], lens: { long: L + sh, short: sl(pc.lengthShort) } });
+      p += L + sh + kS;
     }
   }
   cuts.forEach((c, i) => { c.no = i; });
@@ -183,7 +210,8 @@ export function buildPlan(recs, rests, opts) {
         kind: rec.kind, dims: dimsOf(rec), parts: [], bars: [] });
     }
     byKey.get(key).parts.push({ id: rec.id, name: rec.name,
-      qty: Math.floor(rec.qty), piece: pieceOf(rec), count: 0 });
+      qty: Math.floor(rec.qty), piece: pieceOf(rec), count: 0,
+      wall: Number(rec.profile.wall) || 0 });
   }
   const free = (o.useRests === false ? [] : (rests || [])).filter((r) =>
     r.state === 'free' && r.length > 0).map((r) => Object.assign({}, r));

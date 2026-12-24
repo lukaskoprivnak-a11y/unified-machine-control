@@ -6,7 +6,8 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import { t } from './i18n.js';
 import { dec, fix } from './fmt.js';
-import { buildPlan, optionsOf, profileKey, dimsOf } from './cam-plan.js';
+import { buildPlan, optionsOf, profileKey, dimsOf, overhangOf }
+  from './cam-plan.js';
 import { BarRests } from './bar-rests.js';
 import { cutPlanPdf } from './cut-plan-pdf.js';
 import { profileItems } from './cost-profile.js';
@@ -34,6 +35,7 @@ export class CutPlanView {
     this.view = 'profiles';          // profiles | plan
     this.off = new Set();            // profile ids left out of the plan
     this.useRests = true;
+    this.overhang = 'off';           // off | a | b: slanted cut shift
     this.show = 'free';
     this.form = { profile: '', length: '', place: '', note: '' };
     this.pdf = null;                 // {sig, url, name}
@@ -55,7 +57,7 @@ export class CutPlanView {
 
   options() {
     const o = Object.assign(optionsOf(this.pv.plan()),
-      { useRests: this.useRests });
+      { useRests: this.useRests, overhang: this.overhang });
     if (this.lay && this.lay.layout) o.layout = this.lay.layout;
     return o;
   }
@@ -92,6 +94,9 @@ export class CutPlanView {
 
   change(k, v, el) {
     if (k === 'cp:use') this.useRests = !!el.checked;
+    else if (k === 'cp:overhang') {
+      this.overhang = v === 'a' || v === 'b' ? v : 'off';
+    }
     else if (k.startsWith('cp:incl:')) {
       const id = k.slice(8);
       if (el.checked) this.off.delete(id); else this.off.add(id);
@@ -223,7 +228,28 @@ export class CutPlanView {
       + this.num('minRest', 'plan_min_rest', o.minRest) + '</div>'
       + '<label class="plan-incl"><input type="checkbox" data-k="cp:use"'
       + (this.useRests ? ' checked' : '') + '> <span>'
-      + e(t('plan_use_rests')) + '</span></label>';
+      + e(t('plan_use_rests')) + '</span></label>' + this.overhangHtml();
+  }
+
+  // the choice for a slanted cut and what the wall thickness does to it
+  overhangHtml() {
+    const e = this.prep.ctx.esc;
+    const recs = this.records().filter((r) => r.profile
+      && (r.profile.ends || []).some((x) => x && Number(x.angle) > 0));
+    if (!recs.length) return '';
+    const opt = (v, key) => '<option value="' + v + '"' + (this.overhang
+      === v ? ' selected' : '') + '>' + e(t(key)) + '</option>';
+    return '<h4>' + e(t('plan_oh_h')) + '</h4><label class="cam-f"><span>'
+      + e(t('plan_oh_l')) + '</span><select data-k="cp:overhang">'
+      + opt('off', 'plan_oh_off') + opt('a', 'plan_oh_a')
+      + opt('b', 'plan_oh_b') + '</select></label><p class="muted">'
+      + e(t('plan_oh_p')) + '</p><ul class="cam-files">' + recs.map((r) => {
+        const lean = overhangOf(Number(r.profile.wall) || 0, r.profile.ends);
+        return '<li>' + e(f('plan_oh_row', { name: r.name,
+          wall: dec(Number(r.profile.wall) || 0, 2),
+          angle: dec(Math.max(...r.profile.ends.map((x) => Number(x && x
+            .angle) || 0)), 0), d: fix(lean, 2) })) + '</li>';
+      }).join('') + '</ul>';
   }
 
   pargs(p) {
@@ -245,9 +271,11 @@ export class CutPlanView {
     const cols = ['no', 'what', 'angle', 'from', 'width', 'to', 'len',
       'piece', 'turn'];
     const rows = bar.cuts.map((c) => {
-      const len = c.label ? (c.lens.short !== null && c.lens.short
-        !== undefined ? fix(c.lens.long, 2) + ' / ' + fix(c.lens.short, 2)
-        : fix(c.lens.long, 2)) : '';
+      const lenOf = (l) => (l.short !== null && l.short !== undefined
+        ? fix(l.long, 2) + ' / ' + fix(l.short, 2) : fix(l.long, 2));
+      let len = c.label ? lenOf(c.lens) : '';
+      // a shifted cut: the change against the nominal lengths is shown
+      if (c.label && c.shift && c.nom) len += ' (' + lenOf(c.nom) + ')';
       const cells = [c.no, t('plan_w_' + c.kind), c.kind === 'square' ? ''
         : fix(c.angle, 0) + '°', fix(c.from, 2), fix(c.width, 2),
       fix(c.to, 2), len, c.label, c.turn === null || c.turn === undefined
@@ -256,6 +284,7 @@ export class CutPlanView {
         ? ' class="num"' : '') + '>' + e(String(x)) + '</td>').join('')
         + '</tr>';
     }).join('');
+    const shifted = bar.cuts.filter((c) => c.shift && c.kind === 'slant');
     let act = '';
     const o = plan.opts;
     if (bar.restLen > 0) {
@@ -277,6 +306,9 @@ export class CutPlanView {
       + '<tr>' + cols.map((k, j) => '<th' + (j > 1 && j < 7 ? ' class="num"'
         : '') + '>' + e(t('plan_c_' + k)) + '</th>').join('') + '</tr>'
       + '</thead><tbody>' + rows + '</tbody></table></div>'
+      + (shifted ? '<p class="muted">' + e(f('plan_oh_shift', { n: shifted
+        .length, d: fix(Math.max(...shifted.map((c) => Math.abs(c.shift))),
+        2) })) + '</p>' : '')
       + '<p><b>' + e(f('plan_rest_line', { rest: fix(bar.rest, 2),
         chuck: dec(bar.chuck, 0) })) + '</b></p>'
       + (act ? '<div class="seg plan-act">' + act + '</div>' : '')
