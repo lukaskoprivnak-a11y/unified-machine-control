@@ -5,7 +5,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, fakeApi } from './studio_page.mjs';
+import { serve, launch, fakeApi, calm } from './studio_page.mjs';
 
 const SCREENS = [
   { name: 'iPad', width: 1180, height: 820, touch: true },
@@ -28,7 +28,7 @@ after(async () => {
 async function open(screen, opt, ready) {
   const ctx = await browser.newContext({ hasTouch: screen.touch,
     viewport: { width: screen.width, height: screen.height } });
-  const page = await ctx.newPage();
+  const page = calm(await ctx.newPage());
   page.setDefaultTimeout(15000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -182,7 +182,7 @@ for (const s of SCREENS) {
 test('plan: without a saved profile it says why', async () => {
   const ctx = await browser.newContext({ hasTouch: true,
     viewport: { width: 1180, height: 820 } });
-  const page = await ctx.newPage();
+  const page = calm(await ctx.newPage());
   page.setDefaultTimeout(15000);
   await page.addInitScript(fakeApi, { admin: true });
   await page.goto('http://127.0.0.1:' + srv.address().port + '/studio/');

@@ -5,7 +5,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, fakeApi } from './studio_page.mjs';
+import { serve, launch, fakeApi, settle, calm } from './studio_page.mjs';
 
 const SCREENS = [
   { name: 'iPhone', width: 390, height: 844, touch: true },
@@ -32,7 +32,7 @@ after(async () => {
 async function open(screen, opt) {
   const ctx = await browser.newContext({ hasTouch: screen.touch,
     viewport: { width: screen.width, height: screen.height } });
-  const page = await ctx.newPage();
+  const page = calm(await ctx.newPage());
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -62,7 +62,7 @@ async function open(screen, opt) {
 
 // The keypad is open and nothing lies above any of its buttons
 async function keypadOnTop(page) {
-  await page.waitForTimeout(150);
+  await settle(page);
   assert.equal(await page.isVisible('#keypad'), true, 'keypad is open');
   const bad = await page.evaluate(() => [...document.querySelectorAll(
     '#keypad button')].filter((b) => b.offsetParent).filter((b) => {
@@ -83,7 +83,7 @@ async function enter(u, digits, next) {
     } else await u.page.keyboard.press(d);
   }
   await u.press('#keypad [data-kp=ok]');
-  await u.page.waitForTimeout(150);
+  await settle(u.page);
   if (next) return;
   assert.equal(await u.page.isVisible('#keypad'), false, 'keypad closed');
 }
@@ -103,7 +103,7 @@ for (const s of SCREENS) {
       assert.equal(await u.page.textContent(dim + ' b'), '345');
       // and it is kept after a reload
       await u.page.reload();
-      await u.page.waitForTimeout(500);
+      await settle(u.page);
       await u.tab('prepare');
       await u.press('[data-cam=sub][data-sub=shapes]');
       assert.equal(await u.page.textContent(dim + ' b'), '345');
@@ -201,7 +201,7 @@ test('a tap outside still closes the keypad', async () => {
   await u.press('[data-axis=X]');
   await keypadOnTop(u.page);
   await u.page.touchscreen.tap(5, 1000);
-  await u.page.waitForTimeout(100);
+  await settle(u.page);
   assert.equal(await u.page.isVisible('#keypad'), false);
   await u.close();
 });
@@ -231,7 +231,7 @@ for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
       const undo = '[data-cam=lay-undo]';
       await page.waitForSelector(undo);       // the worker has finished
       await page.locator('#cam-canvas').scrollIntoViewIfNeeded();
-      await page.waitForTimeout(100);
+      await settle(page);
       assert.equal(await page.isDisabled(undo), true);
       assert.equal(await page.isDisabled('[data-cam=lay-turn]'), true);
       // the default rectangles lie side by side from the corner 10, 10
@@ -245,7 +245,7 @@ for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
         await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2);
         await page.mouse.move(...to, { steps: 4 });
         await page.mouse.up();
-        await page.waitForTimeout(100);
+        await settle(page);
       };
       const red = () => page.locator('.cam-warn').filter({
         hasText: /Červené|Red parts/ }).count();
@@ -310,7 +310,7 @@ for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
       await u.press('[data-cam=rest-save]');
       await page.waitForFunction(() => Object.keys(window.fake.rest)
         .length === 2);
-      await page.waitForTimeout(200);
+      await settle(page);
       r = await list();
       assert.equal(r.find((x) => x.label === 'Z-001').state, 'used');
       const z2 = r.find((x) => x.label === 'Z-002');
@@ -326,7 +326,7 @@ for (const s of [SCREENS[0], SCREENS[SCREENS.length - 1]]) {
           + s.name.replace(/\W/g, '') + '.png', fullPage: true });
       }
       await u.press('[data-cam=rest-state][data-state=scrap]');
-      await page.waitForTimeout(200);
+      await settle(page);
       assert.equal((await list()).find((x) => x.label === 'Z-002').state,
         'scrap');
       // back to a new sheet with the former size
@@ -379,7 +379,7 @@ for (const s of SCREENS) {
       const page = u.page;
       const shot = async (n) => {
         if (process.env.SHOTS) {
-          await page.waitForTimeout(200);
+          await settle(page);
           await page.screenshot({ path: process.env.SHOTS + '/' + n + '-'
             + s.name.replace(/\W/g, '') + '.png' });
         }
@@ -614,7 +614,7 @@ const banner = (u) => u.page.textContent('#alarm-text');
 test('connection lost: general text, no VM and no tablet', async () => {
   const u = await open(PC, {});
   await u.page.evaluate(() => window.fake.drop());
-  await u.page.waitForTimeout(300);
+  await settle(u.page);
   const text = await banner(u);
   assert.match(text, /na tej istej sieti a je riadiaca jednotka stroja zapnutá/);
   assert.doesNotMatch(text, /VM|tablet/i);
@@ -635,7 +635,7 @@ for (const from of ['this panel', 'another panel']) {
     }
     await u.page.waitForSelector('.power-screen');
     await u.page.evaluate(() => window.fake.drop());
-    await u.page.waitForTimeout(300);
+    await settle(u.page);
     assert.equal(await banner(u), 'Systém sa reštartuje…');
     assert.match(await u.page.textContent('.power-screen h3'),
                  /Systém sa reštartuje/);
@@ -683,7 +683,7 @@ for (const s of SCREENS) {
       await u.press('#btn-stop');
       await u.press('.stop-ask [data-a=end]');
       await u.press('#btn-estop');
-      await u.page.waitForTimeout(200);
+      await settle(u.page);
       assert.equal(await u.page.isVisible('#keypad'), false);
       assert.deepEqual(await sent(u), ['CNC_HOLD', 'CNC_HOLD', 'CNC_STOP',
         'printer.emergency_stop']);
@@ -699,12 +699,12 @@ for (const s of SCREENS) {
       if (r.method() === 'POST') http.push(new URL(r.url()).pathname);
     });
     const up = await down(u, s, '#btn-estop');
-    await u.page.waitForTimeout(100);
+    await settle(u.page);
     assert.equal(await estops(u), 1);
     assert.deepEqual(http, ['/printer/emergency_stop']);
     assert.equal(await u.page.locator('.modal-back').count(), 0);
     await up();
-    await u.page.waitForTimeout(100);
+    await settle(u.page);
     assert.equal(await estops(u), 1);             // not once more
     assert.equal(await u.page.isVisible('#keypad'), false);
     assert.deepEqual(u.errors, []);
@@ -787,7 +787,7 @@ test('STOP without a login: ending works, continuing asks for the PIN',
     await u.press('.stop-ask [data-a=on]');
     await u.page.waitForSelector('#keypad:not([hidden])');
     await enter(u, '1234');
-    await u.page.waitForTimeout(300);
+    await settle(u.page);
     // nothing started by the PIN alone, the window is still there
     assert.deepEqual(await sent(u), ['CNC_HOLD']);
     assert.equal(await asks(u), 1);
@@ -843,7 +843,7 @@ test('E-STOP without a connection: HTTP, and a loud error if that fails',
       return r.fulfill({ status: code, body: '{}' });
     });
     await u.press('#btn-estop');
-    await u.page.waitForTimeout(200);
+    await settle(u.page);
     assert.equal(hits, 1);
     assert.equal(await u.page.locator('.toast-err').count(), 0);
     code = 502;
@@ -863,13 +863,13 @@ for (const s of [SCREENS[0], PC]) {
       await u.press(sel);
       await enter(u, '1234');
       await u.page.waitForFunction(() => window.fake.admin);
-      await u.page.waitForTimeout(500);
+      await settle(u.page);
       assert.equal(await u.page.locator('.modal-back').count(), 0, sel);
       assert.deepEqual(await sent(u), [], sel);
       assert.match(await u.page.textContent('.toast'), /novým ťuknutím/);
       if (sel === '#btn-zero-all') {       // the new tap does it
         await u.press(sel);
-        await u.page.waitForTimeout(200);
+        await settle(u.page);
         assert.deepEqual(await sent(u), ['G10 L20 P0 X0 Y0 Z0']);
       }
       assert.deepEqual(u.errors, []);
@@ -884,7 +884,7 @@ test('not logged in: console and an unlisted control', async () => {
   await u.page.fill('#console-input', 'G0 X10');
   await u.page.press('#console-input', 'Enter');
   await enter(u, '1234');
-  await u.page.waitForTimeout(400);
+  await settle(u.page);
   assert.deepEqual(await sent(u), []);
   assert.equal(await u.page.inputValue('#console-input'), 'G0 X10');
   await u.close();
@@ -936,8 +936,8 @@ for (const s of SCREENS) {
       // a plain message comes and goes, the error stays
       await u.page.evaluate(() => window.studio.toast('Uložené'));
       assert.equal(await u.page.locator('.toast').count(), 2);
-      await u.page.waitForTimeout(4300);
-      assert.equal(await u.page.locator('.toast').count(), 1);
+      await u.page.waitForFunction(() => document.querySelectorAll(
+        '.toast').length === 1, null, { timeout: 15000 });
       // the buttons that stop the machine are not covered
       const cov = await u.page.evaluate(() => {
         const b = document.getElementById('btn-estop').getBoundingClientRect();
@@ -955,6 +955,7 @@ for (const s of SCREENS) {
       await say(NO_CONTACT);
       assert.equal(await errs(), 0);
       // ... a new failure later does
+      // real-time: the same error is told again only after 2 s
       await u.page.waitForTimeout(2100);
       await say(NO_CONTACT);
       assert.equal(await errs(), 1);
@@ -969,7 +970,7 @@ for (const s of SCREENS) {
       const lost = { 'cnc_tool torch': { phase: 'off',
         pause_reason: 'arc_lost' } };
       await status(lost);
-      await u.page.waitForTimeout(300);
+      await settle(u.page);
       if (process.env.SHOTS) {
         await u.page.screenshot({ path: process.env.SHOTS + '/job-'
           + s.name.replace(/\W/g, '') + '.png' });
@@ -977,13 +978,13 @@ for (const s of SCREENS) {
       await closeNote(u, '#pv-msg-close');
       await status(Object.assign({ toolhead: { position: [1, 2, 3, 0] } },
         lost));
-      await u.page.waitForTimeout(400);
+      await settle(u.page);
       assert.equal(await u.page.isVisible('#pv-msg'), false);
       // the next loss of the arc is a new message
       await status({ 'cnc_tool torch': { pause_reason: '' } });
-      await u.page.waitForTimeout(300);
+      await settle(u.page);
       await status(lost);
-      await u.page.waitForTimeout(300);
+      await settle(u.page);
       assert.equal(await u.page.isVisible('#pv-msg'), true);
       await u.close();
     });
@@ -1025,11 +1026,11 @@ test('probing: an input that is not verified is checked by hand first',
     assert.match(await u.page.textContent('.toast-err'), /nie je overený/);
     assert.equal(await u.page.isDisabled('[data-cycle=touch]'), true);
     await u.press('[data-probe-verify]');
-    await u.page.waitForSelector('#pv-step');
+    // the check runs by itself in the fake and closes with a message
     await u.page.waitForSelector('.modal-back', { state: 'detached' });
     await u.page.evaluate(() => window.fake.notify('notify_status_update',
       [{ cnc_probe: { input_verified: true } }]));
-    await u.page.waitForTimeout(300);
+    await settle(u.page);
     assert.equal(await u.page.isVisible('#probe-why'), false);
     assert.deepEqual(await sent(u), []);          // nothing moved
     await u.press('[data-cycle=touch]');
@@ -1041,7 +1042,7 @@ test('probing: an input that is not verified is checked by hand first',
 test('power menu asks for the PIN first', async () => {
   const u = await open(PC, {});
   await u.press('#hdr-power');
-  await u.page.waitForTimeout(200);
+  await settle(u.page);
   assert.equal(await u.page.locator('.power-modal').count(), 0);
   await enter(u, '1234');
   await u.press('.power-modal [data-a=shutdown]');
@@ -1060,7 +1061,7 @@ test('update: the tap is answered at once, steps are Slovak', async () => {
   await u.press('#settings-menu [data-sec=updates]');
   await u.press('[data-act=upd-uni-start]');
   await u.press('.modal-back [data-a="1"]');
-  await u.page.waitForTimeout(200);
+  await settle(u.page);
   // the backup still runs: the message is there, the button is gone
   assert.match(await u.page.textContent('.upd-prog'),
                /Pripravujem aktualizáciu…/);
@@ -1073,7 +1074,7 @@ test('update: the tap is answered at once, steps are Slovak', async () => {
     document.querySelector('.upd-pct').textContent));
   assert.doesNotMatch(await u.page.textContent('.upd-prog'), /Web interface/);
   await u.page.evaluate(() => window.fake.drop());
-  await u.page.waitForTimeout(300);
+  await settle(u.page);
   assert.match(await banner(u), /Unimo sa aktualizuje/);
   assert.equal(await u.page.evaluate(() => window.fake.calls.filter((c) =>
     c[0] === 'server.unimo_update.start').length), 1);
@@ -1116,7 +1117,7 @@ for (const started of [false, true]) {
     await openUpdates(u);
     await u.press('[data-act=upd-uni-start]');
     await u.press('.modal-back [data-a="1"]');
-    await u.page.waitForTimeout(200);
+    await settle(u.page);
     await u.page.evaluate((on) => {
       window.fake.blink();
       if (on) {
@@ -1165,7 +1166,7 @@ test('parts of different versions: warning and no START', async () => {
       .print_stats || {});
     if (ps.filename === 'a.gcode' && ps.state === 'standby') break;
     assert.ok(n < 50, 'the page did not take the status');
-    await u.page.waitForTimeout(100);
+    await settle(u.page);
   }
   await u.press('#btn-start');
   await u.page.waitForSelector('.toast-err');
@@ -1206,8 +1207,9 @@ for (const s of [SCREENS[4], SCREENS[5]]) {
     // a touch screen that also acts as a mouse must not show the pointer
     for (let i = 0; i < 8; i++) {
       await u.page.mouse.move(200 + i * 40, 300);
-      await u.page.waitForTimeout(20);
+      await u.page.waitForTimeout(20);   // real-time: the pointer guard
     }
+    // real-time: the guard ignores a mouse for a while after a touch
     if (!s.touch) await u.page.waitForTimeout(4200);
     await u.page.mouse.move(300, 500);
     await u.page.mouse.move(600, 700, { steps: 4 });
@@ -1275,7 +1277,7 @@ test('while the torch ignites the phase, torch, line and speed agree',
         gcode_move: { position: [0, 0, 0, 0], gcode_position: [0, 0, 0, 0] },
         virtual_sdcard: { file_position: TEXT.indexOf('M3'),
           is_active: true } }, more));
-      await u.page.waitForTimeout(250);
+      await settle(u.page);
       return { phase: await tileText(u, 'Fáza'),
         torch: await tileText(u, 'Horák'),
         line: await u.page.textContent('#gl-cur'),
@@ -1327,7 +1329,7 @@ test('an old error goes away with a new start or a resume', async () => {
     await status(u, { print_stats: { state: from, filename: 'a.gcode',
       message: from === 'error' ? 'Hlava nedosadla na plech do 40 mm.' : '' },
     'cnc_tool torch': { last_error: 'Hlava nedosadla na plech do 40 mm.' } });
-    await u.page.waitForTimeout(250);
+    await settle(u.page);
     const seen = () => u.page.evaluate(() => /nedosadla/.test(
       document.getElementById('tool-tiles').textContent
       + (document.getElementById('pv-msg').hidden ? ''
@@ -1336,7 +1338,7 @@ test('an old error goes away with a new start or a resume', async () => {
     assert.equal(await seen(), true, from);
     await status(u, { print_stats: { state: 'printing', message: '' },
       'cnc_tool torch': { last_error: '' } });
-    await u.page.waitForTimeout(250);
+    await settle(u.page);
     assert.equal(await seen(), false, from);
     await u.close();
   }
@@ -1352,7 +1354,7 @@ for (const s of SCREENS) {
         state_message: "MCU 'mcu' shutdown: " + why + '\nOnce the underlying'
           + ' issue is corrected, use the FIRMWARE_RESTART command' },
       cnc_safety: { state: 'estop', reason: why } });
-      await u.page.waitForTimeout(250);
+      await settle(u.page);
       assert.equal(await u.page.textContent('#alarm-text'),
                    'Núdzové zastavenie: stroj stojí, horák je vypnutý');
       assert.equal(await u.page.isVisible('#alarm-steps'), true);
@@ -1375,7 +1377,7 @@ for (const s of SCREENS) {
     await status(u, { cnc_safety: { state: 'alarm',
       reason: "Lost communication with MCU 'mcu'" }, webhooks: {
       state: 'shutdown', state_message: 'x' } });
-    await u.page.waitForTimeout(250);
+    await settle(u.page);
     assert.equal(await u.page.textContent('#alarm-text'),
                  'ALARM: Stratilo sa spojenie s riadiacou doskou.');
     assert.equal(await u.page.isVisible('#alarm-steps'), false);
@@ -1391,7 +1393,7 @@ test('header: no button lies over another in any width', async () => {
                        { admin: true });
   for (const w of WIDTHS) {
     await u.page.setViewportSize({ width: w, height: 1024 });
-    await u.page.waitForTimeout(100);
+    await settle(u.page);
     const r = await u.page.evaluate(() => {
       const el = [...document.querySelectorAll('.topbar > *')].filter((x) =>
         x.offsetWidth && !x.classList.contains('grow'));
@@ -1432,7 +1434,7 @@ for (const s of SCREENS.concat([{ name: 'iPad half', width: 678,
       ['!! ' + m]), msg);
     await status(u, { print_stats: { state: 'error', filename: 'a.gcode',
       message: msg }, 'cnc_tool torch': { phase: 'off', last_error: msg } });
-    await u.page.waitForTimeout(400);
+    await settle(u.page);
     const look = () => u.page.evaluate(() => {
       const R = (q) => document.querySelector(q).getBoundingClientRect();
       const m = R('#pv-msg');
@@ -1495,17 +1497,17 @@ for (const s of [SCREENS[1], PC]) {
           + s.name.replace(/\W/g, '') + '.png' });
       }
       await u.press('.start-check [data-a=no]');
-      await u.page.waitForTimeout(200);
+      await settle(u.page);
       assert.equal(await starts(u), 0);
       // confirmed values: starts, and the resume of this run does not ask
       await u.press('#btn-start');
       await u.press('.start-check [data-a=vals]');
-      await u.page.waitForTimeout(500);
+      await settle(u.page);
       assert.equal(await starts(u), 1);
       await status(u, HELD);
-      await u.page.waitForTimeout(200);
+      await settle(u.page);
       await u.press('#btn-start');
-      await u.page.waitForTimeout(200);
+      await settle(u.page);
       assert.equal(await u.page.locator('.start-check').count(), 0);
       assert.ok((await sent(u)).includes('CNC_RESUME'));
       await u.close();
@@ -1520,11 +1522,17 @@ test('a material chosen before START is set and then it starts', async () => {
   assert.equal(await u.page.isDisabled('.start-check [data-a=use]'), true);
   await u.page.selectOption('.start-check select', { index: 1 });
   const name = await u.page.inputValue('.start-check select');
-  await u.press('.start-check [data-a=use]');
-  await u.page.waitForTimeout(200);
+  // the page now waits for the core to report the material: a plain click
+  // (press() would wait until that waiting is over)
+  await u.page.evaluate(() => document.querySelector(
+    '.start-check [data-a=use]').click());
+  await u.page.waitForFunction(() => window.fake.calls.some((c) =>
+    c[0] === 'printer.gcode.script' && /SET_CNC_TOOL/.test(c[1].script)),
+  null, { timeout: 15000 });
   assert.equal(await starts(u), 0);              // waits for the core
   await status(u, { 'cnc_tool torch': { material: name } });
-  await u.page.waitForTimeout(500);
+  await u.page.waitForFunction(() => window.fake.calls.some((c) => c[0]
+    === 'printer.print.start'), null, { timeout: 15000 });
   assert.ok((await sent(u)).some((c) => c.startsWith('SET_CNC_TOOL')
     && c.includes('MATERIAL="' + name + '"')));
   assert.equal(await starts(u), 1);
@@ -1543,7 +1551,7 @@ test('resume without a material asks, START button and STOP window',
     assert.ok(!(await sent(u)).includes('CNC_RESUME'));
     assert.equal(await u.page.locator('.start-check select').count(), 0);
     await u.press('.start-check [data-a=vals]');
-    await u.page.waitForTimeout(200);
+    await settle(u.page);
     assert.ok((await sent(u)).includes('CNC_RESUME'));
     assert.equal(await asks(u), 0);
     await u.close();
@@ -1558,7 +1566,7 @@ test('simulated sheet off: offers to switch it on', async () => {
   await u.page.waitForSelector('.start-check');
   assert.equal(await starts(u), 0);
   await u.press('.start-check [data-a=on]');
-  await u.page.waitForTimeout(500);
+  await settle(u.page);
   assert.ok((await sent(u)).some((c) => c.startsWith('SIM_SHEET Z=')));
   assert.equal(await starts(u), 1);
   await u.close();

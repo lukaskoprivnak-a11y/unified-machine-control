@@ -7,7 +7,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, fakeApi } from './studio_page.mjs';
+import { serve, launch, fakeApi, calm } from './studio_page.mjs';
 
 const REC = { v: 1, type: 'profile', kind: 'tube', qty: 24, material: 'S235',
   id: 'p1', name: 'rura_40x2', saved: '2026-12-24',
@@ -33,7 +33,7 @@ after(async () => {
 async function open(view, list, size) {
   const ctx = await browser.newContext({ hasTouch: true,
     viewport: size || { width: 1180, height: 820 } });
-  const page = await ctx.newPage();
+  const page = calm(await ctx.newPage());
   page.setDefaultTimeout(15000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

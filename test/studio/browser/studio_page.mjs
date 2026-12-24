@@ -302,10 +302,87 @@ export function fakeApi(opt) {
     close() { this.readyState = 3; }
   };
   window.WebSocket.OPEN = 1;
+  // What the page is still going to do by itself: timers shorter than a
+  // second, requests, animation frames. settle() waits for nothing left.
+  const busy = { ids: new Set(), fetches: 0 };
+  const setT = window.setTimeout.bind(window);
+  const clearT = window.clearTimeout.bind(window);
+  window.setTimeout = (fn, ms, ...args) => {
+    if (typeof fn !== 'function' || ms > 800) return setT(fn, ms, ...args);
+    const id = setT((...a) => { busy.ids.delete(id); return fn(...a); }, ms,
+      ...args);
+    busy.ids.add(id);
+    return id;
+  };
+  window.clearTimeout = (id) => { busy.ids.delete(id); clearT(id); };
+  const raf = window.requestAnimationFrame.bind(window);
+  const caf = window.cancelAnimationFrame.bind(window);
+  window.requestAnimationFrame = (fn) => {
+    const id = raf((t) => { busy.ids.delete('f' + id); fn(t); });
+    busy.ids.add('f' + id);
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => { busy.ids.delete('f' + id); caf(id); };
+  const fetchOf = window.fetch.bind(window);
+  window.fetch = (...args) => {
+    busy.fetches++;
+    const done = () => { busy.fetches--; };
+    const r = fetchOf(...args);
+    r.then(done, done);
+    return r;
+  };
+  window.fake.quiet = () => busy.ids.size === 0 && busy.fetches === 0;
   window.fake.drop = () => { window.fake.down = true;
     window.fake.ws.readyState = 3; window.fake.ws.onclose(); };
   // the connection is lost and comes back by itself
   window.fake.blink = () => { window.fake.drop(); window.fake.down = false; };
   window.fake.notify = (method, params) => window.fake.ws.onmessage({
     data: JSON.stringify({ jsonrpc: '2.0', method, params }) });
+}
+
+// Waits until the page has nothing left to do by itself (short timers,
+// requests, animation frames) for three frames in a row. Use it instead of a
+// pause before a check that something did NOT happen.
+export async function settle(page) {
+  await page.waitForFunction(() => new Promise((ok) => {
+    let calm = 0;
+    const tick = () => {
+      calm = window.fake.quiet() ? calm + 1 : 0;
+      if (calm >= 3) ok(true);
+      else requestAnimationFrame(tick);
+    };
+    tick();
+  }), null, { timeout: 15000 });
+}
+
+// Every action on the page (tap, click, fill, ...) returns only when the
+// page has settled, so that the next check sees the finished result and no
+// test has to guess a pause.
+export function calm(page) {
+  const act = new Set(['tap', 'click', 'dblclick', 'press', 'fill', 'check',
+    'uncheck', 'selectOption', 'dispatchEvent']);
+  const nav = new Set(['first', 'last', 'nth', 'locator', 'filter']);
+  const wrap = (loc) => new Proxy(loc, { get(t, k) {
+    const v = t[k];
+    if (typeof v !== 'function') return v;
+    if (act.has(k)) {
+      return async (...a) => { const r = await v.apply(t, a); await settle(page);
+        return r; };
+    }
+    if (nav.has(k)) return (...a) => wrap(v.apply(t, a));
+    return v.bind(t);
+  } });
+  const loc = page.locator.bind(page);
+  page.locator = (...a) => wrap(loc(...a));
+  for (const k of ['fill', 'press', 'click', 'selectOption', 'check',
+    'dispatchEvent']) {
+    const f = page[k].bind(page);
+    page[k] = async (...a) => { const r = await f(...a); await settle(page);
+      return r; };
+  }
+  const tap = page.touchscreen.tap.bind(page.touchscreen);
+  page.touchscreen.tap = async (...a) => { await tap(...a); await settle(page); };
+  const up = page.mouse.up.bind(page.mouse);
+  page.mouse.up = async (...a) => { await up(...a); await settle(page); };
+  return page;
 }

@@ -6,7 +6,7 @@
 // All names, prices and data here are made up.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, fakeApi } from './studio_page.mjs';
+import { serve, launch, fakeApi, settle, calm } from './studio_page.mjs';
 import { buildPlan } from '../../../studio/app/js/cam-plan.js';
 import { profileItems } from '../../../studio/app/js/cost-profile.js';
 
@@ -34,7 +34,7 @@ after(async () => {
 async function open(screen) {
   const ctx = await browser.newContext({ hasTouch: screen.touch,
     viewport: { width: screen.width, height: screen.height } });
-  const page = await ctx.newPage();
+  const page = calm(await ctx.newPage());
   page.setDefaultTimeout(15000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -134,7 +134,7 @@ test('a tube item can be added to an existing offer, sheets stay', async () => {
     '#offer .of-it').length === 2);
   // again: the tube items are replaced, not doubled
   await page.locator('#offer [data-oa=add-prof]').tap();
-  await page.waitForTimeout(300);
+  await settle(page);
   assert.equal(await page.locator('#offer .of-it').count(), 2);
   assert.deepEqual(u.errors, []);
   await u.close();

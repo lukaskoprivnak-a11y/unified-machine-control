@@ -6,7 +6,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { serve, launch, fakeApi } from './studio_page.mjs';
+import { serve, launch, fakeApi, calm } from './studio_page.mjs';
 
 const SCREENS = [
   { name: 'iPad', width: 1180, height: 820, touch: true },
@@ -25,7 +25,7 @@ after(async () => {
 async function open(screen) {
   const ctx = await browser.newContext({ hasTouch: screen.touch,
     viewport: { width: screen.width, height: screen.height } });
-  const page = await ctx.newPage();
+  const page = calm(await ctx.newPage());
   page.setDefaultTimeout(20000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

@@ -6,7 +6,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, fakeApi } from './studio_page.mjs';
+import { serve, launch, fakeApi, settle, calm } from './studio_page.mjs';
 
 const REC = { v: 1, type: 'profile', kind: 'tube', qty: 12, material: 'S235',
   id: 'p1', name: 'rura_40x2', saved: '2026-12-24',
@@ -27,7 +27,7 @@ after(async () => {
 async function open(size, view, settings) {
   const ctx = await browser.newContext({ hasTouch: true,
     viewport: size || { width: 1180, height: 820 } });
-  const page = await ctx.newPage();
+  const page = calm(await ctx.newPage());
   page.setDefaultTimeout(15000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -103,7 +103,7 @@ test('operation: play, pause, speed, time slider, jump to a cut; nothing is '
       .textContent));
   await page.locator('#profile-run [data-cam=sim-play]').tap();
   const t1 = await page.textContent('#profile-run .sim-time');
-  await page.waitForTimeout(300);
+  await settle(page);
   assert.equal(await page.textContent('#profile-run .sim-time'), t1,
     'paused');
   // the slider
