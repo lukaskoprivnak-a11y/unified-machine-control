@@ -125,6 +125,7 @@ class Bridge:
         # Job running on the board
         self.job = None     # {'name', 'board', 'start', 'state', 'msg'}
         self.job_state = 'standby'
+        self.reset_check = False
         self.job_message = ''
         self.job_progress = 0.
         self.job_size = 0
@@ -246,7 +247,9 @@ class Bridge:
             self.version = grbl.parse_version(line) or self.version
             self.refresh_needed = True
             if self.job_state in ('printing', 'paused'):
-                self.finish_job('cancelled', 'FluidNC was reset')
+                # A banner also comes with a new connection to a board that
+                # still runs the program: the next status report decides
+                self.reset_check = True
         self.respond(line)
 
     def must_home(self):
@@ -325,6 +328,11 @@ class Bridge:
     # ---------------------------------------------------------- job
     def track_job(self, st):
         sd = st.get('sd')
+        if self.reset_check:
+            self.reset_check = False
+            if sd is None and st['state'] not in ('Run', 'Hold', 'Jog',
+                                                  'Door'):
+                self.finish_job('cancelled', 'FluidNC was reset')
         if sd is not None:
             self.job_progress = sd[0] / 100.
             self.count_pierces()

@@ -411,9 +411,21 @@ class BridgeTest(unittest.IsolatedAsyncioTestCase):
         await self.until(lambda: self.st('webhooks')['state'] == 'ready',
                          10.)
         self.assertIn(self.st('print_stats')['state'],
-                      ('printing', 'complete'))
+                      ('printing', 'complete'), self.st('print_stats'))
         await self.until(lambda: self.st('print_stats')['state']
                          == 'complete', 40.)
+
+    async def test_board_reset_cancels_the_job(self):
+        # A real reset (Ctrl-X) ends the program
+        await self.home()
+        await self.write_prog('long.nc', 'G0 X10 Y10\nM3\n'
+                              + 'G1 X400 F6000\nG1 X10\n' * 3 + 'M5\n')
+        await self.c.gcode('SDCARD_PRINT_FILE FILENAME="long.nc"')
+        await self.until(lambda: self.st('print_stats')['state']
+                         == 'printing')
+        self.emu.machine.realtime(0x18)
+        await self.until(lambda: self.st('print_stats')['state']
+                         == 'cancelled', 10., msg='reset not noticed')
 
     async def test_emergency_stop(self):
         await self.home()
