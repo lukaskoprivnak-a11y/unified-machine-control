@@ -11,7 +11,8 @@ import { dec, fix } from './fmt.js';
 import { Camera, draw, meshItems } from './scene3d.js';
 import { piecesOf, pieceMesh, plainMesh, across } from './bar-geo.js';
 import { section, endShift } from './cam-bar.js';
-import { timeline, stateAt, checkSetup, setupOf, speedWarnings, SIM_DEFAULTS }
+import { timeline, stateAt, checkSetup, setupOf, speedWarnings, supportHits,
+  parseSupports, SIM_DEFAULTS }
   from './profile-sim.js';
 import { simpleView } from './view-mode.js';
 import { COLORS } from './layout-view.js';
@@ -143,6 +144,13 @@ export class ProfileRun {
       this.warn = checkSetup(Object.assign({ y: tb.y / 2 }, setup,
         this.setup.y ? { y: this.setup.y } : {}), tb, pi.recs, pi.bar);
       this.warn = (this.warn || []).concat(speedWarnings(this.tl, setup));
+      const hits = supportHits(this.tl, pi.bar, setup, tb);
+      if (hits.length) {
+        this.warn.push({ key: 'sim_w_support', args: {
+          cuts: hits.map((h) => h.cut).join(', '),
+          x: hits.map((h) => dec(h.support.x, 0)).filter((v, i, a) => a
+            .indexOf(v) === i).join(', ') } });
+      }
       this.caches = {};
       this.T = Math.min(this.T, this.tl.total);
     }
@@ -201,6 +209,23 @@ export class ProfileRun {
     items.push({ text: f('sim_window', { w: dec(o.window, 0) }),
       at: [(wx0 + wx1) / 2, mp.y0 - 160, 4], size: 12, color: '#ffd23f',
       dy: -12 });
+    // supports under the bar (set by hand): a box across the table
+    for (const sp of parseSupports(o.supports)) {
+      const x0 = sp.x - sp.w / 2;
+      const x1 = sp.x + sp.w / 2;
+      const zt = Math.max(0, mp.z0 - across(recs[0]) / 2 - 4);
+      const b = [[x0, mp.y0 - 90, 0], [x1, mp.y0 - 90, 0],
+        [x1, mp.y0 + 90, 0], [x0, mp.y0 + 90, 0],
+        [x0, mp.y0 - 90, zt], [x1, mp.y0 - 90, zt],
+        [x1, mp.y0 + 90, zt], [x0, mp.y0 + 90, zt]];
+      for (const q of [[4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6],
+        [1, 2, 6, 5], [0, 3, 7, 4]]) {
+        items.push({ poly: q.map((i) => b[i]), fill: '#8a6d3b',
+          stroke: '#5c4624', w: 1 });
+      }
+      items.push({ text: f('sim_sup_lbl', { x: dec(sp.x, 0), w: dec(sp.w, 0)
+      }), at: [sp.x, mp.y0 + 110, 0], size: 11, color: '#d9b26f' });
+    }
     // the fixed front chuck of the machine and the reach of the gantry
     if (o.chuckX > 0 && o.chuckR > 0 && mp.dir > 0) {
       const ring = (x, r, col, w) => {
@@ -625,7 +650,16 @@ export class ProfileRun {
       + fld('aA', 'sim_l_aa', this.setup.aA) + fld('rMin', 'sim_l_rm',
         this.setup.rMin) + fld('lift', 'sim_l_lf', this.setup.lift)
       + '</div></details>'
-      + '<p class="muted">' + e(t('sim_help')) + '</p></div>';
+      + '<div class="cam-grid"><label class="cam-f"><span>' + e(t('sim_sup'))
+      + '</span><input type="text" data-k="sim:s:supports" placeholder="'
+      + e(t('sim_sup_ph')) + '" value="' + e(String(this.setup.supports
+        || '')) + '"></label><label class="cam-f"><span>' + e(t('sim_hold'))
+      + '</span><select data-k="sim:s:hold"><option value="0"' + (this.setup
+        .hold ? '' : ' selected') + '>' + e(t('sim_hold_off'))
+      + '</option><option value="1"' + (this.setup.hold ? ' selected' : '')
+      + '>' + e(t('sim_hold_on')) + '</option></select></label></div>'
+      + '<p class="muted">' + e(t('sim_help')) + ' ' + e(t('sim_thc'))
+      + '</p></div>';
     return s;
   }
 
@@ -737,6 +771,8 @@ export class ProfileRun {
     } else if (k.startsWith('sim:s:')) {
       const key = k.slice(6);
       if (key === 'side') this.setup.side = v === 'left' ? 'left' : 'right';
+      else if (key === 'supports') this.setup.supports = String(v);
+      else if (key === 'hold') this.setup.hold = String(v) === '1' ? 1 : 0;
       else if (key === 'jokerMode') {
         this.setup.jokerMode = v === 'walls' ? 'walls' : 'smooth';
       }

@@ -6,7 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildPlan } from '../../studio/app/js/cam-plan.js';
-import { stagesOf, timeline, stateAt, checkSetup, radiusAt, maxRadius }
+import { stagesOf, timeline, stateAt, checkSetup, radiusAt, maxRadius,
+  parseSupports, supportHits }
   from '../../studio/app/js/profile-sim.js';
 import { section } from '../../studio/app/js/cam-bar.js';
 import { defaultRows } from '../../studio/app/js/profile-torch.js';
@@ -183,4 +184,41 @@ test('the checks warn about the table, the width and the window', () => {
   const y = checkSetup({ axisH: 150, y: 5 }, { x: 3000, y: 1500 }, [RECT],
     bar);
   assert.ok(y.some((w) => w.key === 'sim_w_y'));
+});
+
+test('supports: parsed, a cut through a support is reported', () => {
+  assert.deepEqual(parseSupports('1200:60, 2200 x 80; zle, 5:'),
+    [{ x: 1200, w: 60 }, { x: 2200, w: 80 }]);
+  assert.deepEqual(parseSupports(''), []);
+  const bar = buildPlan([REC], [], {}).bars[0];
+  const tl = timeline(bar, [REC], { rows: defaultRows() });
+  // the first slanted cut lies at the bar position 508 + 2.1, the free end
+  // of the bar is at the margin 100 on the table: X 610
+  const c = bar.cuts[1];
+  const world = 100 + c.from + c.width / 2;
+  const hit = supportHits(tl, bar, { supports: world.toFixed(0) + ':60' },
+    { x: 3000 });
+  assert.ok(hit.some((h) => h.cut === 1), 'cut 1 is on the support');
+  const free = supportHits(tl, bar, { supports: '50:20' }, { x: 3000 });
+  assert.equal(free.length, 0);
+  assert.deepEqual(supportHits(tl, bar, {}, { x: 3000 }), []);
+});
+
+test('pause before separating: the torch is off and the cut goes on', () => {
+  const bar = buildPlan([REC], [], {}).bars[0];
+  const tl = timeline(bar, [REC], { rows: defaultRows(),
+    setup: { hold: 1, holdTime: 4 } });
+  const holds = tl.segs.filter((s) => s.type === 'hold');
+  assert.equal(holds.length, bar.cuts.length);
+  const h = holds[0];
+  assert.equal(h.dur, 4);
+  const st = stateAt(tl, bar, [REC], (h.t0 + h.t1) / 2);
+  assert.equal(st.phase, 'hold');
+  assert.equal(st.torchOn, false);
+  // after the pause the same cut is burned to its end
+  const next = tl.segs[tl.segs.indexOf(h) + 1];
+  assert.equal(next.type, 'pierce');
+  assert.equal(next.cut, h.cut);
+  const none = timeline(bar, [REC], { rows: defaultRows() });
+  assert.equal(none.segs.filter((s) => s.type === 'hold').length, 0);
 });

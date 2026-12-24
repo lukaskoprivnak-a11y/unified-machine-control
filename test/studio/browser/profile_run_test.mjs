@@ -317,3 +317,26 @@ test('operation: a joker goes slowly round the corners, "by the walls" '
   assert.deepEqual(u.errors, []);
   await u.close();
 });
+
+test('operation: a support in the way of a cut is reported; the pause '
+  + 'before separating is a choice', async () => {
+  const u = await open();
+  const { page } = u;
+  await page.fill('#profile-run [data-k="sim:s:supports"]', '610:60');
+  await page.locator('#profile-run [data-k="sim:s:supports"]').blur();
+  await page.waitForFunction(() => /prechádza podperou \(X 610\)/.test(
+    document.querySelector('#profile-run').textContent));
+  await page.fill('#profile-run [data-k="sim:s:supports"]', '1:10');
+  await page.locator('#profile-run [data-k="sim:s:supports"]').blur();
+  await page.waitForFunction(() => !/prechádza podperou/.test(
+    document.querySelector('#profile-run').textContent));
+  const t0 = await page.textContent('#profile-run .sim-time');
+  await page.selectOption('#profile-run [data-k="sim:s:hold"]', '1');
+  await page.waitForFunction((a) => document.querySelector(
+    '#profile-run .sim-time').textContent !== a, t0);
+  assert.equal(await page.inputValue('#profile-run [data-k="sim:s:hold"]'),
+    '1');
+  assert.match(await txt(page), /THC je pri profiloch vypnuté/);
+  assert.deepEqual(u.errors, []);
+  await u.close();
+});

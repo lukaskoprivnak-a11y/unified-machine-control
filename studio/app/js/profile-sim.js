@@ -28,7 +28,23 @@ export const SIM_DEFAULTS = { axisH: 150, window: 2500, side: 'right',
   // screw 1605 (pitch 5 mm) and the motor speed give the speed; A (and A2)
   // in deg/s, Y, Z in mm/s
   yV: 200, yA: 3000, zPitch: 5, zRpm: 600, zA: 500, aV: 90, aA: 360,
-  rMin: 3, lift: 25, slow: 50 };
+  rMin: 3, lift: 25, slow: 50,
+  // supports under the bar (X of the table and width, mm: "1200:60, 2200:60";
+  // empty = none; the values are decided when the table is finished) and
+  // the pause before a piece is separated (the torch is off)
+  supports: '', hold: 0, holdTime: 4 };
+
+// "1200:60, 2200:60" -> [{x, w}] (bad parts are left out)
+export function parseSupports(str) {
+  const out = [];
+  for (const part of String(str || '').split(/[,;]/)) {
+    const m = /^\s*(-?\d+(?:[.,]\d+)?)\s*[:x×]\s*(\d+(?:[.,]\d+)?)\s*$/
+      .exec(part);
+    if (m) out.push({ x: Number(m[1].replace(',', '.')),
+      w: Number(m[2].replace(',', '.')) });
+  }
+  return out;
+}
 
 export function setupOf(v) {
   return Object.assign({}, SIM_DEFAULTS, v || {});
@@ -140,7 +156,14 @@ export function timeline(bar, recs, opts) {
       cutInfo[ci] = { minK: pl.minK, by: pl.by, mode: pl.mode,
         feed: feed, dur: pl.dur, rec: rec.id };
       pl.parts.forEach((p, k) => {
-        if (k === 0 || pl.mode === 'walls') {
+        if (o.hold && k === pl.parts.length - 1) {
+          // before the piece is separated: the torch is off, the operator
+          // secures the piece, then the cut goes on
+          add({ type: 'hold', stage: stg.no, cut: ci, dur: o.holdTime, x0: x,
+            x1: x, pt: p.samples[0] });
+          add({ type: 'pierce', stage: stg.no, cut: ci, dur: pierce, x0: x,
+            x1: x, pt: p.samples[0] });
+        } else if (k === 0 || pl.mode === 'walls') {
           add({ type: 'pierce', stage: stg.no, cut: ci, dur: pierce, x0: x,
             x1: x, pt: p.samples[0] });
         }
@@ -192,7 +215,7 @@ export function stateAt(tl, bar, recs, T) {
   out.xb = seg.type === 'rapid' ? seg.x0 + (seg.x1 - seg.x0) * f
     : (seg.x1 !== undefined ? seg.x1 : out.s);
   if (c && (seg.type === 'burn' || seg.type === 'pierce'
-      || seg.type === 'turn')) {
+      || seg.type === 'turn' || seg.type === 'hold')) {
     let pt;
     if (seg.type === 'burn') {
       pt = sample(seg.samples, f);
@@ -203,6 +226,8 @@ export function stateAt(tl, bar, recs, T) {
     } else if (seg.type === 'pierce') {
       pt = seg.pt;
       out.torchOn = true;
+    } else if (seg.type === 'hold') {
+      pt = seg.pt;
     } else {
       // the torch is out: up, A turns, down
       pt = sample([seg.from, seg.to], f);
@@ -299,4 +324,29 @@ export function speedWarnings(tl, setup) {
     args: { pct: Math.round(worst.minK * 100), by: worst.by,
       v: Math.round(worst.feed * worst.minK), feed: worst.feed,
       slow: o.slow } }];
+}
+
+// The cuts that pass through a support: [{cut, x, support}] (x = X of the
+// cut on the table). The torch does not cut through a support.
+// xf0/dir: where the free end of the bar is and to which side it lies.
+export function supportHits(tl, bar, setup, table) {
+  const o = setupOf(setup);
+  const sup = parseSupports(o.supports);
+  if (!sup.length) return [];
+  const dir = o.side === 'left' ? -1 : 1;
+  const xf0 = dir > 0 ? o.margin : ((table && table.x) || 0) - o.margin;
+  const out = [];
+  for (const stg of tl.stages) {
+    for (const ci of stg.cuts) {
+      const c = bar.cuts[ci];
+      const world = xf0 + dir * (c.from + c.width / 2 - stg.s0);
+      for (const sp of sup) {
+        // the kerf and the torch reach: half a support and half the cut
+        if (Math.abs(world - sp.x) < sp.w / 2 + c.width / 2) {
+          out.push({ cut: ci, x: world, support: sp });
+        }
+      }
+    }
+  }
+  return out;
 }
