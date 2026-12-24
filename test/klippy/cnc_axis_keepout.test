@@ -1,0 +1,14 @@
+# The gantry does not reach the front chuck (X limit from the geometry)
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_axis.cfg
+SHOULD_FAIL
+
+G28
+G90
+G0 Z250
+G0 X2540
+G0 X2545

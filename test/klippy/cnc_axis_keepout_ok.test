@@ -1,0 +1,14 @@
+# Up to the limit the gantry moves; switching the check off lifts it
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_axis.cfg
+
+G28
+G90
+G0 Z250
+G0 X2542
+CNC_AXIS_GEOMETRY AXIS=a KEEPOUT=0
+G0 X2600

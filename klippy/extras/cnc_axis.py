@@ -52,10 +52,20 @@ DT = 0.04              # one step of the motion (seconds)
 LOOK = 0.12            # how far ahead the steps are committed (seconds)
 MIN_V = 0.05           # slowest speed of a step (units/s)
 GEO_KEYS = ('axis_y', 'axis_height', 'table_z', 'clearance', 'max_radius',
-            'chuck_length', 'chuck_dia')
+            'chuck_length', 'chuck_dia', 'chuck_bore', 'chuck_x',
+            'chuck_radius', 'gantry_reach', 'keepout_gap', 'keepout',
+            'table_x', 'table_y')
 GEO_DEFAULT = {'axis_y': 0., 'axis_height': 150., 'table_z': 0.,
                'clearance': 15., 'max_radius': 60., 'chuck_length': 150.,
-               'chuck_dia': 120.}
+               'chuck_dia': 120.,
+               # the front chuck (0 = not set): the through bore, the X
+               # where its rollers begin, the radius of its turning parts;
+               # the gantry reaches gantry_reach beyond the torch in +X and
+               # keepout_gap must stay free (keepout 1 = checked)
+               'chuck_bore': 0., 'chuck_x': 0., 'chuck_radius': 0.,
+               'gantry_reach': 0., 'keepout_gap': 25., 'keepout': 0.,
+               # the work area as the user sees it (0 = from the travel)
+               'table_x': 0., 'table_y': 0.}
 
 
 def tilt_of(y1, z1, y2, z2):
@@ -186,6 +196,8 @@ class CncAxis:
                 "[manual_stepper %s]" % (self.name, self.name))
         # an axis of its own: the limits are checked here
         self.stepper.pos_min = self.stepper.pos_max = None
+        if self.role == 'rotary_a':
+            self._install_keepout()
         try:
             motion = self.printer.lookup_object('cnc_motion', None)
             if motion is not None:
@@ -193,6 +205,39 @@ class CncAxis:
                 motion.register_realtime('CNC_AXIS_STOP', self.stop_all)
         except Exception:
             logging.exception("cnc_axis: realtime stop not registered")
+
+    # ---- keep out of the front chuck -------------------------------
+    def keepout_xmax(self):
+        # The furthest X the torch may reach (None = not checked): the
+        # gantry (portal and carriage) must stay keepout_gap before the
+        # rollers of the front chuck
+        g = self.geo
+        if g['keepout'] < 0.5 or g['chuck_x'] <= 0.:
+            return None
+        return g['chuck_x'] - g['keepout_gap'] - g['gantry_reach']
+
+    def _install_keepout(self):
+        toolhead = self.printer.lookup_object('toolhead')
+        kin = toolhead.get_kinematics()
+        orig = kin.check_move
+        me = self
+
+        def check_move(move):
+            orig(move)
+            lim = me.keepout_xmax()
+            if lim is not None and move.end_pos[0] > lim + 1e-9:
+                raise move.move_error(bi(
+                    "Zrážka s predným skľučovadlom: X %.1f mm je za "
+                    "hranicou %.1f mm (portál musí zostať %.0f mm pred "
+                    "valčekmi na X %.0f)."
+                    % (move.end_pos[0], lim, me.geo['keepout_gap'],
+                       me.geo['chuck_x']),
+                    "Collision with the front chuck: X %.1f mm is beyond "
+                    "the limit %.1f mm (the gantry must stay %.0f mm in "
+                    "front of the rollers at X %.0f)."
+                    % (move.end_pos[0], lim, me.geo['keepout_gap'],
+                       me.geo['chuck_x'])))
+        kin.check_move = check_move
 
     def _load_geometry(self):
         try:
@@ -497,7 +542,13 @@ class CncAxis:
                  ('TABLE_Z', 'table_z', None), ('CLEARANCE', 'clearance', 0.),
                  ('RADIUS', 'max_radius', 1.),
                  ('CHUCK_LEN', 'chuck_length', 0.),
-                 ('CHUCK_DIA', 'chuck_dia', 0.))
+                 ('CHUCK_DIA', 'chuck_dia', 0.),
+                 ('CHUCK_BORE', 'chuck_bore', 0.),
+                 ('CHUCK_X', 'chuck_x', None),
+                 ('CHUCK_RADIUS', 'chuck_radius', 0.),
+                 ('REACH', 'gantry_reach', 0.),
+                 ('GAP', 'keepout_gap', 0.), ('KEEPOUT', 'keepout', 0.),
+                 ('TABLE_X', 'table_x', 0.), ('TABLE_Y', 'table_y', 0.))
         new = dict(self.geo)
         for par, key, lo in names:
             v = gcmd.get_float(par, None, minval=lo, maxval=5000.) \
@@ -627,6 +678,7 @@ class CncAxis:
                     torch_z = None
             st.update({
                 'guard': True, 'geometry': dict(self.geo),
+                'keepout_xmax': self.keepout_xmax(),
                 'profile_radius': self.profile_radius,
                 'radius': self.effective_radius(),
                 'clear_z': round(self.clear_z(), 3), 'torch_z': torch_z,
