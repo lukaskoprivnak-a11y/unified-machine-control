@@ -1329,7 +1329,7 @@ a.btn.b-accent { color: var(--accent-soft-text); }
 .sim-banner { margin: 6px 0; padding: 8px 10px; border-radius: var(--radius-s);
   background: var(--orange-soft); color: var(--orange);
   border: 1px solid var(--orange); }
-.sim-cv { display: block; width: 100%; height: 200px; touch-action: none;
+.sim-cv { display: block; width: 100%; height: 320px; touch-action: none;
   background: var(--field); border: 1px solid var(--line);
   border-radius: var(--radius-s); margin: 8px 0; }
 .sim-bar { flex-wrap: wrap; align-items: center; }
@@ -1341,4 +1341,4 @@ a.btn.b-accent { color: var(--accent-soft-text); }
 .sim-now { margin: 2px 0 8px; }
 .prof-more summary { min-height: 44px; display: flex; align-items: center;
   cursor: pointer; }
-.sim-cv[data-cam=torch] { height: 230px; }
+

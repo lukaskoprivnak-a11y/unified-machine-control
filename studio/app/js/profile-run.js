@@ -45,6 +45,7 @@ export class ProfileRun {
     this.T = 0;
     this.playing = false;
     this.speed = 5;
+    this.view = 'over'; // the one picture: 'over' = whole bar, 'torch'
     this.cams = { over: new Camera({ yaw: -10, pitch: 34 }),
       torch: new Camera({ yaw: -32, pitch: 24 }) };
     this.pans = { over: { x: 0, y: 0 }, torch: { x: 0, y: 0 } };
@@ -225,7 +226,10 @@ export class ProfileRun {
     const kind = cv.dataset.cam || 'over';
     const cam = this.cams[kind];
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const h = kind === 'torch' ? 230 : 200;
+    // as tall as the screen allows (the controls stay in view as well)
+    const h = Math.max(240, Math.min(520, Math.round(
+      (window.innerHeight || 700) * 0.45)));
+    cv.style.height = h + 'px';
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
       cv.width = Math.round(w * dpr);
       cv.height = Math.round(h * dpr);
@@ -251,7 +255,11 @@ export class ProfileRun {
     if (!cache || Math.abs(cache.ex - exWant) > 0.2 * exWant) {
       cache = this.scene(pi, exWant);
       cache.pts = [[x0, 0, 0], [x1, 0, 0], [x0, TY, 0], [x1, TY, 0],
-        [xf00, TY / 2, o0.axisH + 220], [barEnd + dir0 * 420, TY / 2, 0]];
+        [xf00, TY / 2, o0.axisH + 260], [barEnd + dir0 * 420, TY / 2, 0],
+        // the far end of the bar and the chuck, high and wide: not clipped
+        [barEnd, TY / 2 - 260, o0.axisH + 260],
+        [barEnd, TY / 2 + 260, o0.axisH - 260],
+        [xf00, TY / 2 - 260, o0.axisH - 260]];
       this.caches[kind] = cache;
     }
     const sc = cache;
@@ -352,6 +360,13 @@ export class ProfileRun {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText(t('sim_mark'), 10, 8);
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    ctx.fillStyle = '#e6eaf0';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(this.nowText(st) + ' · ' + clock(st.time) + ' / '
+      + clock(this.tl.total), 10, h - 8);
+    ctx.textBaseline = 'top';
     if (kind === 'torch') {
       ctx.font = '11px system-ui, sans-serif';
       ctx.fillStyle = '#aeb7c2';
@@ -391,10 +406,15 @@ export class ProfileRun {
     });
     set('.sim-time', clock(st.time) + ' / ' + clock(this.tl.total));
     set('input.sim-slider', String(Math.round(st.time * 10)));
+    set('.sim-now', this.nowText(st));
+  }
+
+  // the stage and the cut being burned, also drawn on the picture
+  nowText(st) {
     const nst = this.tl.stages.length;
     const cutNo = st.seg && st.seg.cut >= 0 ? st.seg.cut : -1;
-    set('.sim-now', f('sim_now', { stage: st.stage, n: nst,
-      cut: cutNo < 0 ? '–' : cutNo, phase: t('sim_p_' + st.phase) }));
+    return f('sim_now', { stage: st.stage, n: nst,
+      cut: cutNo < 0 ? '–' : cutNo, phase: t('sim_p_' + st.phase) });
   }
 
   tick(now) {
@@ -430,24 +450,29 @@ export class ProfileRun {
   }
 
   // ---- markup -------------------------------------------------------------------
-  html() {
+  // blocked: the one notice also says START is blocked (Operation, Export)
+  html(blocked) {
     const e = this.ctx.esc;
     const pi = this.prepare();
-    let s = '<div class="sim"><div class="sim-banner" role="status"><b>'
-      + e(t('sim_banner')) + '</b> ' + e(t('sim_banner2')) + '</div>';
+    let s = '<div class="sim"><div class="sim-banner' + (blocked
+      ? ' prof-block' : '') + '" role="status"><b>' + e(t('sim_banner'))
+      + '</b> ' + e(t('sim_banner2')) + (blocked ? ' ' + e(t('sim_blocked'))
+        : '') + '</div>';
     if (!pi) {
       return s + '<p class="muted">' + e(t('sim_none')) + '</p></div>';
     }
     const tb = this.table();
     const plan = pi.plan;
-    s += '<canvas class="sim-cv" data-cam="over" role="img" aria-label="'
-      + e(t('sim_aria')) + '"></canvas><canvas class="sim-cv" '
-      + 'data-cam="torch" role="img" aria-label="' + e(t('sim_aria2'))
-      + '"></canvas>';
+    const tv = this.view === 'torch';
+    s += '<p class="sim-now muted" aria-live="off"></p><canvas class="sim-cv" '
+      + 'data-cam="' + this.view + '" role="img" aria-label="'
+      + e(t(tv ? 'sim_aria2' : 'sim_aria')) + '"></canvas>';
     s += '<div class="seg sim-bar"><button class="b-accent" '
       + 'data-cam="sim-play">' + e(t(this.playing ? 'sim_pause' : 'sim_play'))
       + '</button><button class="b-dim" data-cam="sim-reset">'
-      + e(t('sim_reset')) + '</button><button class="b-dim" '
+      + e(t('sim_reset')) + '</button><button class="b-accent" '
+      + 'data-cam="sim-switch" aria-label="' + e(t('sim_switch')) + '">'
+      + e(t(tv ? 'sim_all' : 'sim_torchv')) + '</button><button class="b-dim" '
       + 'data-cam="sim-view">' + e(t('sim_view')) + '</button>'
       + '<span class="seg sim-speed" role="group" aria-label="'
       + e(t('sim_speed')) + '">' + SPEEDS.map((v) => '<button class="'
@@ -457,7 +482,7 @@ export class ProfileRun {
       + '<input class="sim-slider" type="range" min="0" max="'
       + Math.round(this.tl.total * 10) + '" step="1" value="0" '
       + 'data-k="sim:t" aria-label="'
-      + e(t('sim_time')) + '"></label><p class="sim-now muted"></p>';
+      + e(t('sim_time')) + '"></label>';
     // jump to a cut
     const cuts = pi.bar.cuts;
     s += '<label class="cam-f"><span>' + e(t('sim_jump')) + '</span>'
@@ -589,6 +614,10 @@ export class ProfileRun {
       if (this.playing) this.pause(); else this.play();
     } else if (a === 'sim-reset') { this.pause(); this.T = 0; }
     else if (a === 'sim-speed') this.speed = Number(d.v);
+    else if (a === 'sim-switch') {
+      this.view = this.view === 'torch' ? 'over' : 'torch';
+      this.caches = {};
+    }
     else if (a === 'sim-view') {
       this.cams.over.yaw = -10;
       this.cams.over.pitch = 34;

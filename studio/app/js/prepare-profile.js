@@ -287,15 +287,14 @@ export class ProfilePrep {
   // ---- 6 Export / Páliť --------------------------------------------------
   r_export() {
     const e = this.prep.ctx.esc;
-    let h = '<h3>' + e(t('pp_ex_h')) + '</h3><div class="pv-msg warn '
-      + 'prof-block" role="status"><b>' + e(t('prof_blocked_h')) + '</b> '
-      + e(t('pp_ex_blocked')) + '</div><div class="seg">'
+    let h = '<h3>' + e(t('pp_ex_h')) + '</h3><div class="seg">'
       + '<button class="b-dim" data-cam="pp-nc" disabled>'
       + e(t('cam_download')) + '</button><button class="b-dim" '
       + 'data-cam="pp-nc2" disabled>' + e(t('cam_save')) + '</button>'
       + '<button class="b-dim" data-cam="pp-nc3" disabled>'
       + e(t('cam_save_open')) + '</button></div>';
-    if (this.sim) h += this.sim.html();
+    h += this.sim ? this.sim.html(true) : '<p class="muted">'
+      + e(t('sim_blocked')) + '</p>';
     return h;
   }
 

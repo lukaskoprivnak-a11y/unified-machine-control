@@ -140,6 +140,7 @@ export function draw(ctx, w, h, cam, items, opts) {
     }
   }
   list.sort((a, b) => b.depth - a.depth);
+  const placed = []; // boxes of the labels already drawn (no overlapping)
   for (const e of list) {
     const it = e.it;
     if (it.poly) {
@@ -182,7 +183,27 @@ export function draw(ctx, w, h, cam, items, opts) {
       ctx.textAlign = it.align || 'center';
       ctx.textBaseline = it.base || 'middle';
       const p = e.pr[0];
-      ctx.fillText(it.text, p[0] + (it.dx || 0), p[1] + (it.dy || 0));
+      const tw = ctx.measureText(it.text).width;
+      const th = (it.size || 12) + 3;
+      const al = it.align || 'center';
+      let x = p[0] + (it.dx || 0);
+      // keep the label on the picture
+      const lo = al === 'center' ? tw / 2 : al === 'right' ? tw : 0;
+      x = Math.max(4 + lo, Math.min(w - 4 - (tw - lo), x));
+      let y = p[1] + (it.dy || 0);
+      const hit = (yy) => {
+        const x0 = x - lo;
+        return placed.some((b) => x0 < b[2] && x0 + tw > b[0]
+          && yy - th / 2 < b[3] && yy + th / 2 > b[1]);
+      };
+      // move a label that would cover another one up and down in turn
+      for (let k = 1; k <= 8 && hit(y); k++) {
+        const y0 = p[1] + (it.dy || 0);
+        const dy = Math.ceil(k / 2) * th * (k % 2 ? -1 : 1);
+        y = y0 + dy;
+      }
+      placed.push([x - lo, y - th / 2, x - lo + tw, y + th / 2]);
+      ctx.fillText(it.text, x, y);
     }
   }
   return boxes;

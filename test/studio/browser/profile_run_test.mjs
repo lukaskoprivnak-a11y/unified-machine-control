@@ -78,7 +78,14 @@ test('operation: the table and the bar in 3D, SIMULATION marked, START blocked',
     assert.match(await txt(page), /SIMULÁCIA/);
     assert.match(await txt(page), /Do stroja sa nič nepošle/);
     assert.ok(await painted(page, 'over') > 2000);
+    // one picture; the button switches whole bar <-> torch
+    assert.equal(await page.locator('#profile-run canvas.sim-cv').count(), 1);
+    await page.locator('#profile-run [data-cam=sim-switch]').tap();
+    await page.waitForSelector('#profile-run canvas[data-cam=torch]');
+    assert.equal(await page.locator('#profile-run canvas.sim-cv').count(), 1);
     assert.ok(await painted(page, 'torch') > 2000);
+    await page.locator('#profile-run [data-cam=sim-switch]').tap();
+    await page.waitForSelector('#profile-run canvas[data-cam=over]');
     // the table size comes from the configuration, nothing is hard-coded
     assert.match(await txt(page), /Rozmery stola z konfigurácie stroja: 3\D?000 × 1\D?500 mm/);
     // 12 pieces on a 6 m bar with a 2500 mm window: three stages
@@ -120,6 +127,8 @@ test('operation: play, pause, speed, time slider, jump to a cut; nothing is '
   await page.selectOption('#profile-run [data-k="sim:cut"]', '12');
   assert.match(await page.textContent('#profile-run .sim-now'),
     /Etapa 3\/3 · rez 12 /);
+  await page.locator('#profile-run [data-cam=sim-switch]').tap();
+  await page.waitForSelector('#profile-run canvas[data-cam=torch]');
   assert.ok(await painted(page, 'torch') > 2000);
   // no command left the page: only reads
   const calls = await page.evaluate((n) => window.fake.calls.slice(n)
@@ -209,3 +218,37 @@ test('operation: a frame is drawn fast enough (3D)', async () => {
   assert.ok(ms < 120, 'frame ' + ms.toFixed(1) + ' ms');
   await u.close();
 });
+
+for (const size of [{ width: 820, height: 1180 }, { width: 1180, height: 820 },
+  { width: 1280, height: 1024 }]) {
+  test('operation: one notice, one picture, the stage text in view ('
+    + size.width + '×' + size.height + ')', async () => {
+    const u = await open(size);
+    const { page } = u;
+    // one short notice (SIMULATION + START blocked), no second yellow box
+    assert.equal(await page.locator('#profile-run .sim-banner').count(), 1);
+    assert.equal(await page.locator('#profile-run .pv-msg.prof-block')
+      .count(), 0);
+    assert.match(await page.textContent('#profile-run .sim-banner'),
+      /SIMULÁCIA.*otočná os/);
+    await page.locator('#profile-run canvas.sim-cv').scrollIntoViewIfNeeded();
+    // the picture, the stage text and the buttons are on one screen
+    const r = await page.evaluate(() => {
+      const box = (sel) => {
+        const b = document.querySelector(sel).getBoundingClientRect();
+        return { top: b.top, bottom: b.bottom, left: b.left, right: b.right };
+      };
+      return { cv: box('#profile-run canvas.sim-cv'),
+        now: box('#profile-run .sim-now'),
+        sw: box('#profile-run [data-cam=sim-switch]'),
+        h: window.innerHeight, w: window.innerWidth };
+    });
+    assert.ok(r.now.top >= 0 && r.now.bottom <= r.h, 'stage text in view');
+    assert.ok(r.cv.top >= 0 && r.cv.bottom <= r.h, 'picture in view');
+    assert.ok(r.cv.right <= r.w + 1 && r.cv.left >= -1, 'not too wide');
+    assert.ok(r.cv.bottom - r.cv.top >= 240, 'big enough');
+    assert.ok(r.sw.bottom <= r.h + 60, 'switch near');
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
+}

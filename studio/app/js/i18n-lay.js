@@ -171,10 +171,15 @@ export const LAY = {
     'Prices and offers are for a user with the right.'],
   // simulation / the table in Operation
   sim_banner: ['SIMULÁCIA', 'SIMULATION'],
-  sim_banner2: ['Do stroja sa nič nepošle: ide iba o výpočet a kreslenie v '
-    + 'tomto zariadení. Rezanie profilov príde vo verzii 0.8.0.',
-  'Nothing is sent to the machine: it is only computed and drawn on this '
-    + 'device. Cutting profiles comes in version 0.8.0.'],
+  sim_banner2: ['Do stroja sa nič nepošle.', 'Nothing is sent to the machine.'],
+  sim_blocked: ['ŠTART a NC kód profilov sú zablokované, kým nie je hotová '
+    + 'otočná os (verzia 0.8.0).',
+  'START and NC code of profiles stay blocked until the rotary axis is '
+    + 'finished (version 0.8.0).'],
+  sim_all: ['Celá tyč', 'Whole bar'],
+  sim_torchv: ['Horák', 'Torch'],
+  sim_switch: ['Prepnúť pohľad: celá tyč alebo horák',
+    'Switch the view: whole bar or torch'],
   sim_mark: ['SIMULÁCIA', 'SIMULATION'],
   sim_none: ['Na simuláciu treba aspoň jeden uložený profil a rezný plán.',
     'The simulation needs at least one saved profile and a cutting plan.'],

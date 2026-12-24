@@ -1081,7 +1081,7 @@ function renderProfileRun() {
   const rec = prepare.step.active();
   let h = '<div class="panel-title">' + esc(t('prof_h')) + '</div>';
   const why = workMode.startProblem();
-  if (why) {
+  if (why && !rec) {
     h += '<div class="pv-msg warn prof-block" role="status"><b>'
       + esc(t('prof_blocked_h')) + '</b> ' + esc(why) + '</div>';
   }
@@ -1096,7 +1096,7 @@ function renderProfileRun() {
         + 'value="' + esc(r.id) + '"' + (r.id === rec.id ? ' selected' : '')
         + '>' + esc(r.name) + '</option>').join('') + '</select></label>';
     }
-    h += prepare.profile.sim ? prepare.profile.sim.html() : '';
+    h += prepare.profile.sim ? prepare.profile.sim.html(!!why) : '';
     h += '<details class="prof-more"><summary>' + esc(t('prof_h') + ': '
       + rec.name) + '</summary>' + profileView.html(rec) + '</details>';
   }
