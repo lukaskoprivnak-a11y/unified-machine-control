@@ -70,7 +70,8 @@ test('the timeline: rapid, pierce, burn per cut, push between stages', () => {
 test('smooth: the bar turns once round per cut, the torch follows the '
   + 'surface of a rectangular tube', () => {
   const bar = buildPlan([RECT], [], {}).bars[0];
-  const tl = timeline(bar, [RECT], { rows: defaultRows() });
+  const tl = timeline(bar, [RECT], { rows: defaultRows(),
+    setup: { jokerMode: 'smooth' } });
   const cut0 = tl.segs.filter((s) => s.type === 'burn' && s.cut === 0);
   assert.equal(cut0.length, 9, 'walls and corners');
   const t0 = cut0[0].t0;
@@ -113,7 +114,8 @@ test('speed along the surface: the slowest axis decides, below 50 % warns',
     const rows = defaultRows();
     const speed = (rec, o) => {
       const bar = buildPlan([rec], [], {}).bars[0];
-      const tl = timeline(bar, [rec], { rows, setup: o });
+      const tl = timeline(bar, [rec], { rows, setup: Object.assign(
+        { jokerMode: 'smooth', aV: 90 }, o) });
       return tl.cutInfo[0];
     };
     // a tube: only A turns (134 deg/s needed at 2800 mm/min, 90 available)
@@ -221,4 +223,16 @@ test('pause before separating: the torch is off and the cut goes on', () => {
   assert.equal(next.cut, h.cut);
   const none = timeline(bar, [REC], { rows: defaultRows() });
   assert.equal(none.segs.filter((s) => s.type === 'hold').length, 0);
+});
+
+test('defaults: a joker is burned by the walls, A turns 360 deg/s', () => {
+  const rec = JOKER(100);
+  const bar = buildPlan([rec], [], {}).bars[0];
+  const tl = timeline(bar, [rec], { rows: defaultRows() });
+  assert.equal(tl.cutInfo[0].mode, 'walls');
+  assert.equal(tl.setup.aV, 360);
+  // a tube at the table feed needs 134 deg/s: no limit by A now
+  const tube = buildPlan([REC], [], {}).bars[0];
+  const t2 = timeline(tube, [REC], { rows: defaultRows() });
+  assert.equal(t2.cutInfo[0].minK, 1);
 });

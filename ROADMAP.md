@@ -134,9 +134,9 @@ Od tejto verzie platí číslovanie `vX.Y.Z-rc` (bez čísla za `rc`); 0.7.0 sa 
 Do VM sa nasadí až po LuKovom potvrdení, že 0.7.2-rc je otestovaná; jeho nálezy z testu sa doplnia.
 - [x] Rozmery stroja z 3D modelu v simulácii (plocha 2500 × 1250, X −42…2542, Y −10…1260, Z 294 so skrutkou 1605, kroky X/Y/Z/A, os tyče Y 625 / výška 130, predné skľučovadlo Ø174 od X 2650, polomer 215, najväčší jokel 120): `config/profile-table-sim-overrides.cfg`, `scripts/sim-profile-machine.sh`; Studio ich berie z jadra, všetko nastaviteľné.
 - [x] A2: druhý motor osi A (`follower`), súbežne s A, jeden stop zastaví oba; rola A2 v sprievodcovi.
-- [x] Zrážka portálu s predným skľučovadlom (X nad 2500, vôľa 25 mm) sa kontroluje v jadre; hranica je v 3D.
+- [x] Zrážka portálu a suportu s predným skľučovadlom sa počíta **podľa výšky** (suport od 308 mm / 125 mm, nosník od 370 mm / 230 mm, valčeky do 308 mm od X 2650, vyššie časti do 345 mm od X 2701, vôľa 25 mm): jadro nepustí pohyb za X 2500, hranica je v 3D. Predpoklad: výšky platia s horákom hore a so Z sa nemenia.
 - [x] Skutočná rýchlosť po povrchu v simulácii (A/A2, Y, Z + zrýchlenia), upozornenie pod 50 %, nastaviteľné limity osí (predpoklady).
-- [x] Jokel: „Plynulo“ / „Po stenách“ (tyč stojí, horák zhasne a zdvihne sa, A o 90°).
+- [x] Jokel: „Plynulo“ / „Po stenách“ (predvolené; tyč stojí, horák zhasne a zdvihne sa, A o 90°). Os A v simulácii 360 °/s, zrýchlenie nastaviteľné.
 - [x] Šikmý rez: „Kus A / B dosadne bez presahu“ (posun o t·tan α·cos azimut, dĺžky sa zmenia a ukážu).
 - [x] Podpery a pauza pred oddelením kusa ako nastaviteľné hodnoty; neodrezateľný zvyšok ostáva nastaviteľný. THC pri profiloch vypnuté.
 - [x] Tabuľka rýchlostí pre jokel 40×40×3, 100×100×4, 120×120: `docs/design/vedenie-horaka-rychlosti.md` (návrh vedenia horáka nebol na cnc dostupný, doplniť porovnanie s kap. 6).

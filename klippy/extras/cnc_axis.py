@@ -52,20 +52,53 @@ DT = 0.04              # one step of the motion (seconds)
 LOOK = 0.12            # how far ahead the steps are committed (seconds)
 MIN_V = 0.05           # slowest speed of a step (units/s)
 GEO_KEYS = ('axis_y', 'axis_height', 'table_z', 'clearance', 'max_radius',
-            'chuck_length', 'chuck_dia', 'chuck_bore', 'chuck_x',
-            'chuck_radius', 'gantry_reach', 'keepout_gap', 'keepout',
-            'table_x', 'table_y')
+            'chuck_length', 'chuck_dia', 'chuck_bore', 'chuck_radius',
+            'keepout_gap', 'keepout', 'table_x', 'table_y')
+# text values: "z:value, z:value" (see parse_parts)
+STR_KEYS = ('gantry', 'chuck_parts')
 GEO_DEFAULT = {'axis_y': 0., 'axis_height': 150., 'table_z': 0.,
                'clearance': 15., 'max_radius': 60., 'chuck_length': 150.,
                'chuck_dia': 120.,
-               # the front chuck (0 = not set): the through bore, the X
-               # where its rollers begin, the radius of its turning parts;
-               # the gantry reaches gantry_reach beyond the torch in +X and
-               # keepout_gap must stay free (keepout 1 = checked)
-               'chuck_bore': 0., 'chuck_x': 0., 'chuck_radius': 0.,
-               'gantry_reach': 0., 'keepout_gap': 25., 'keepout': 0.,
+               # the front chuck (0 = not set): the through bore and the
+               # radius of its turning parts; keepout_gap must stay free
+               # around the parts of the chuck (keepout 1 = checked)
+               'chuck_bore': 0., 'chuck_radius': 0.,
+               'keepout_gap': 25., 'keepout': 0.,
                # the work area as the user sees it (0 = from the travel)
                'table_x': 0., 'table_y': 0.}
+
+
+def parse_parts(text):
+    # "308:125, 370:230" -> [(308., 125.), (370., 230.)]; bad parts are
+    # left out
+    out = []
+    for part in str(text or '').replace(';', ',').split(','):
+        bits = part.strip().split(':')
+        if len(bits) != 2:
+            continue
+        try:
+            out.append((float(bits[0]), float(bits[1])))
+        except ValueError:
+            pass
+    return out
+
+
+def keepout_limit(gantry, chuck, gap):
+    # The furthest X of the torch before the gantry meets the front chuck.
+    # gantry: [(z_from, reach)]: a part of the gantry (the carriage, the
+    # beam) hangs from the height z_from upwards and reaches `reach` mm
+    # beyond the torch in +X. chuck: [(z_top, x_from)]: a part of the chuck
+    # fills the heights 0..z_top from the X x_from on. Parts that are at
+    # the same height (within the gap) must stay `gap` apart in X. Returns
+    # None when nothing can meet.
+    best = None
+    for zf, reach in gantry:
+        for zt, xs in chuck:
+            if zf < zt + gap:
+                lim = xs - gap - reach
+                if best is None or lim < best:
+                    best = lim
+    return best
 
 
 def tilt_of(y1, z1, y2, z2):
@@ -126,6 +159,8 @@ class CncAxis:
         self.geo = dict(GEO_DEFAULT)
         for key in GEO_KEYS:
             self.geo[key] = config.getfloat(key, self.geo[key])
+        for key in STR_KEYS:
+            self.geo[key] = config.get(key, '')
         self.geo_file = None
         self.follower_name = config.get('follower', None)
         if self.follower_name and self.home != 'none':
@@ -208,13 +243,20 @@ class CncAxis:
 
     # ---- keep out of the front chuck -------------------------------
     def keepout_xmax(self):
-        # The furthest X the torch may reach (None = not checked): the
-        # gantry (portal and carriage) must stay keepout_gap before the
-        # rollers of the front chuck
+        # The furthest X the torch may reach (None = not checked): at every
+        # height the gantry (carriage, beam) must stay keepout_gap away from
+        # the parts of the front chuck. The heights of the gantry are those
+        # of the machine with the torch up (assumption: they do not change
+        # with Z) and the whole width of Y is taken (the beam spans it).
         g = self.geo
-        if g['keepout'] < 0.5 or g['chuck_x'] <= 0.:
+        if g['keepout'] < 0.5:
             return None
-        return g['chuck_x'] - g['keepout_gap'] - g['gantry_reach']
+        return keepout_limit(parse_parts(g['gantry']),
+                             parse_parts(g['chuck_parts']), g['keepout_gap'])
+
+    def chuck_x(self):
+        parts = parse_parts(self.geo['chuck_parts'])
+        return min([p[1] for p in parts]) if parts else 0.
 
     def _install_keepout(self):
         toolhead = self.printer.lookup_object('toolhead')
@@ -228,15 +270,15 @@ class CncAxis:
             if lim is not None and move.end_pos[0] > lim + 1e-9:
                 raise move.move_error(bi(
                     "Zrážka s predným skľučovadlom: X %.1f mm je za "
-                    "hranicou %.1f mm (portál musí zostať %.0f mm pred "
-                    "valčekmi na X %.0f)."
-                    % (move.end_pos[0], lim, me.geo['keepout_gap'],
-                       me.geo['chuck_x']),
+                    "hranicou %.1f mm (suport a nosník portálu musia "
+                    "zostať %.0f mm od častí skľučovadla v rovnakej "
+                    "výške)."
+                    % (move.end_pos[0], lim, me.geo['keepout_gap']),
                     "Collision with the front chuck: X %.1f mm is beyond "
-                    "the limit %.1f mm (the gantry must stay %.0f mm in "
-                    "front of the rollers at X %.0f)."
-                    % (move.end_pos[0], lim, me.geo['keepout_gap'],
-                       me.geo['chuck_x'])))
+                    "the limit %.1f mm (the carriage and the gantry beam "
+                    "must stay %.0f mm from the parts of the chuck at the "
+                    "same height)."
+                    % (move.end_pos[0], lim, me.geo['keepout_gap'])))
         kin.check_move = check_move
 
     def _load_geometry(self):
@@ -246,6 +288,9 @@ class CncAxis:
             for key in GEO_KEYS:
                 if key in data:
                     self.geo[key] = float(data[key])
+            for key in STR_KEYS:
+                if key in data:
+                    self.geo[key] = str(data[key])
         except (IOError, OSError, ValueError):
             pass
 
@@ -544,12 +589,15 @@ class CncAxis:
                  ('CHUCK_LEN', 'chuck_length', 0.),
                  ('CHUCK_DIA', 'chuck_dia', 0.),
                  ('CHUCK_BORE', 'chuck_bore', 0.),
-                 ('CHUCK_X', 'chuck_x', None),
                  ('CHUCK_RADIUS', 'chuck_radius', 0.),
-                 ('REACH', 'gantry_reach', 0.),
                  ('GAP', 'keepout_gap', 0.), ('KEEPOUT', 'keepout', 0.),
                  ('TABLE_X', 'table_x', 0.), ('TABLE_Y', 'table_y', 0.))
         new = dict(self.geo)
+        for par, key in (('GANTRY', 'gantry'), ('CHUCK_PARTS',
+                                                'chuck_parts')):
+            v = gcmd.get(par, None)
+            if v is not None:
+                new[key] = v
         for par, key, lo in names:
             v = gcmd.get_float(par, None, minval=lo, maxval=5000.) \
                 if lo is not None else gcmd.get_float(par, None,
@@ -677,7 +725,7 @@ class CncAxis:
                 except Exception:
                     torch_z = None
             st.update({
-                'guard': True, 'geometry': dict(self.geo),
+                'guard': True, 'geometry': dict(self.geo, chuck_x=self.chuck_x()),
                 'keepout_xmax': self.keepout_xmax(),
                 'profile_radius': self.profile_radius,
                 'radius': self.effective_radius(),

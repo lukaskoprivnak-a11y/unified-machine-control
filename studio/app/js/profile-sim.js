@@ -21,13 +21,13 @@ const RAD = Math.PI / 180;
 export const SIM_DEFAULTS = { axisH: 150, window: 2500, side: 'right',
   clearance: 5, margin: 100, standoff: 3, rapid: 12000, pushSpeed: 6000,
   feed: 2000, pierce: 0.5, zTravel: 0, chuckBore: 0, chuckX: 0, chuckR: 0,
-  reach: 0, gap: 25, xmax: 0,
-  // how a rectangular section is burned: 'smooth' | 'walls'
-  jokerMode: 'smooth',
+  gap: 25, xmax: 0,
+  // how a rectangular section is burned: 'walls' (default) | 'smooth'
+  jokerMode: 'walls',
   // limits of the axes: ASSUMPTIONS until measured on the machine. Z: ball
   // screw 1605 (pitch 5 mm) and the motor speed give the speed; A (and A2)
   // in deg/s, Y, Z in mm/s
-  yV: 200, yA: 3000, zPitch: 5, zRpm: 600, zA: 500, aV: 90, aA: 360,
+  yV: 200, yA: 3000, zPitch: 5, zRpm: 600, zA: 500, aV: 360, aA: 360,
   rMin: 3, lift: 25, slow: 50,
   // supports under the bar (X of the table and width, mm: "1200:60, 2200:60";
   // empty = none; the values are decided when the table is finished) and

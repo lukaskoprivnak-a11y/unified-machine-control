@@ -268,8 +268,8 @@ test('operation: the machine dimensions come from the core and stay '
     + '"]');
   assert.equal(await val('axisH'), '130');
   assert.equal(await val('y'), '625');
-  // the window ends where the torch reaches (X 2542)
-  assert.equal(await val('window'), '2442');
+  // the window ends where the torch reaches (X 2500 by the heights)
+  assert.equal(await val('window'), '2400');
   // a value the user changes stays, the others keep following the machine
   await page.fill('#profile-run [data-k="sim:s:axisH"]', '140');
   await page.locator('#profile-run [data-k="sim:s:axisH"]').blur();
@@ -292,6 +292,12 @@ test('operation: a joker goes slowly round the corners, "by the walls" '
   + 'does not', async () => {
   const u = await open(null, 'on', null, 'machine', JOKER);
   const { page } = u;
+  // the default is "by the walls": no warning, the corners are not slowed
+  assert.equal(await page.inputValue('#profile-run [data-k="sim:s:'
+    + 'jokerMode"]'), 'walls');
+  assert.doesNotMatch(await txt(page), /skutočná rýchlosť po povrchu na/);
+  await page.selectOption('#profile-run [data-k="sim:s:jokerMode"]',
+    'smooth');
   await page.waitForFunction(() => /skutočná rýchlosť po povrchu na \d+ %/
     .test(document.querySelector('#profile-run').textContent));
   const txt0 = await txt(page);
@@ -300,8 +306,6 @@ test('operation: a joker goes slowly round the corners, "by the walls" '
     'walls');
   await page.waitForFunction(() => !/skutočná rýchlosť po povrchu na/.test(
     document.querySelector('#profile-run').textContent));
-  assert.equal(await page.inputValue('#profile-run [data-k="sim:s:'
-    + 'jokerMode"]'), 'walls');
   // the limits are adjustable: a faster Z screw lifts the speed
   await page.selectOption('#profile-run [data-k="sim:s:jokerMode"]',
     'smooth');

@@ -95,10 +95,11 @@ export function fakeApi(opt) {
       geometry: opt.axes === 'machine' ? { axis_y: 625, axis_height: 130,
         table_z: 0, clearance: 15, max_radius: 85, chuck_length: 150,
         chuck_dia: 174, chuck_bore: 174, chuck_x: 2650, chuck_radius: 215,
-        gantry_reach: 83, keepout_gap: 25, keepout: 1, table_x: 2500,
+        gantry: '308:125, 370:230', chuck_parts: '308:2650, 345:2701',
+        keepout_gap: 25, keepout: 1, table_x: 2500,
         table_y: 1250 } : { axis_y: 300, axis_height: 100, table_z: 0,
         clearance: 15, max_radius: 40, chuck_length: 150, chuck_dia: 120 },
-      keepout_xmax: opt.axes === 'machine' ? 2542 : null,
+      keepout_xmax: opt.axes === 'machine' ? 2500 : null,
       profile_radius: 0, radius: 40, clear_z: 155, torch_z: 30,
       align: null, align_points: {} };
     status['cnc_axis feed'] = { name: 'feed', label: 'Feed', kind: 'linear',

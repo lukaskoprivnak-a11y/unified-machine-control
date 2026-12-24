@@ -26,6 +26,40 @@ class TiltTest(unittest.TestCase):
             cnc_axis.tilt_of(0, 0, 2, 1)
 
 
+class KeepoutTest(unittest.TestCase):
+    GANTRY = cnc_axis.parse_parts("308:125, 370:230")
+    CHUCK = cnc_axis.parse_parts("308:2650, 345:2701")
+
+    def test_parse(self):
+        self.assertEqual(cnc_axis.parse_parts("308:125, 370:230"),
+                         [(308., 125.), (370., 230.)])
+        self.assertEqual(cnc_axis.parse_parts("bad, 1:x; 5:6"), [(5., 6.)])
+        self.assertEqual(cnc_axis.parse_parts(""), [])
+
+    def test_limit_by_height(self):
+        # the carriage (from 308) meets the rollers (up to 308) because of
+        # the gap: 2650 - 25 - 125; the beam (from 370) is above the chuck
+        self.assertEqual(
+            cnc_axis.keepout_limit(self.GANTRY, self.CHUCK, 25.), 2500.)
+
+    def test_higher_carriage_is_only_stopped_by_the_upper_parts(self):
+        g = cnc_axis.parse_parts("340:125, 370:230")
+        # 340 is above the rollers (308 + 25) but within the upper parts
+        self.assertEqual(cnc_axis.keepout_limit(g, self.CHUCK, 25.),
+                         2701. - 25. - 125.)
+
+    def test_everything_above_the_chuck_is_free(self):
+        g = cnc_axis.parse_parts("400:300")
+        self.assertIsNone(cnc_axis.keepout_limit(g, self.CHUCK, 25.))
+
+    def test_the_gap_counts_in_height_too(self):
+        g = cnc_axis.parse_parts("370:230")
+        self.assertIsNone(cnc_axis.keepout_limit(g, self.CHUCK, 25.))
+        # a wider gap puts the beam within reach of the highest point
+        self.assertEqual(cnc_axis.keepout_limit(g, self.CHUCK, 30.),
+                         2701. - 30. - 230.)
+
+
 class ClearTest(unittest.TestCase):
     GEO = {'table_z': 0., 'axis_height': 100., 'clearance': 15.,
            'max_radius': 40.}

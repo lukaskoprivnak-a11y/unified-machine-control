@@ -132,13 +132,13 @@ motora úlohu. Počet výstupov je z vybranej dosky (M8P: M1 až M8).
   úlohu „A2“; oba motory dostávajú kroky naraz a jeden stop, E-STOP alebo
   chyba zastaví oba.
 * **Zrážka s predným skľučovadlom:** jadro nepustí portál ďalej než
-  `valčeky − rezerva − dosah portálu` (X 2542 pri 25 mm vôli); platí pre každého
+  podľa výšky (suport od 308 mm siaha 125 mm, nosník od 370 mm 230 mm; valčeky skľučovadla od X 2650 do 308 mm, vyššie časti od X 2701 do 345 mm; vôľa 25 mm), pri týchto predpokladoch X 2500; platí pre každého
   klienta. Hranica je v 3D červená.
 * **Rýchlosť po povrchu:** simulácia počíta, ako rýchlo musia ísť osi A/A2, Y a Z
   pri zadanej rýchlosti rezu (vrátane Z skrutky 1605). Skutočná rýchlosť sa
   píše pri pálení; keď klesne pod 50 %, objaví sa upozornenie. Limity osí
   (Prevádzka → Limity osí) sú zatiaľ predpoklady.
-* **Jokel:** „Plynulo“ (A sa točí cez rohy, Y a Z idú po kružnici okolo
+* **Jokel** (predvolene „Po stenách“): „Plynulo“ (A sa točí cez rohy, Y a Z idú po kružnici okolo
   stredu rohu) alebo „Po stenách“ (tyč stojí, vypáli sa stena vrátane
   rohov, horák zhasne, zdvihne sa, A sa otočí o 90° a znova prepáli).
 * **Šikmý rez (Príprava → Rezný plán):** voľba „Kus A / B dosadne bez

@@ -84,7 +84,7 @@ export class ProfileRun {
     if (!g) return;
     const map = { axisH: g.axis_height, y: g.axis_y,
       chuckBore: g.chuck_bore, chuckX: g.chuck_x, chuckR: g.chuck_radius,
-      reach: g.gantry_reach, gap: g.keepout_gap };
+      gap: g.keepout_gap };
     for (const [k, v] of Object.entries(map)) {
       if (this.ov[k] === undefined && Number.isFinite(v) && v > 0) {
         this.setup[k] = v;
@@ -251,9 +251,10 @@ export class ProfileRun {
       items.push({ text: f('sim_chuck_front', { x: dec(x0c, 0) }),
         at: [x0c + 75, mp.y0, mp.z0 + o.chuckR + 30], size: 12,
         color: '#c8ced6' });
-      if (o.reach > 0) {
-        // the furthest X of the torch: the gantry stays this far in front
-        const lim = o.chuckX - o.gap - o.reach;
+      if (o.xmax > 0) {
+        // the furthest X of the torch: by height the carriage and the
+        // beam of the gantry stay a gap away from the parts of the chuck
+        const lim = o.xmax;
         items.push({ line: [[lim, 0, 3], [lim, TY, 3]], stroke: '#e74c3c',
           w: 2, dash: [6, 4] });
         items.push({ text: f('sim_reach', { x: dec(lim, 0) }),

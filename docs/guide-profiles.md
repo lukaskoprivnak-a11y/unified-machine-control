@@ -141,13 +141,13 @@ M8).
   can be given the role "A2"; both motors get their steps at the same moment
   and one stop, E-STOP or a fault stops both.
 * **Collision with the front chuck:** the core does not let the gantry go
-  beyond `rollers - gap - reach of the gantry` (X 2542 for a 25 mm gap), for
+  beyond by height (the carriage from 308 mm reaches 125 mm, the beam from 370 mm 230 mm; chuck rollers from X 2650 up to 308 mm, higher parts from X 2701 up to 345 mm; 25 mm gap), with these assumptions X 2500, for
   every client. The limit is red in 3D.
 * **Surface speed:** the simulation computes how fast axes A/A2, Y and Z must
   go at the wanted cutting speed (with the 1605 Z screw). The real speed is
   shown while burning; below 50 % a warning appears. The axis limits
   (Operation → Axis limits) are assumptions so far.
-* **Joker:** "Smooth" (A turns round the corners, Y and Z go on a circle about
+* **Joker** ("By the walls" is the default): "Smooth" (A turns round the corners, Y and Z go on a circle about
   the centre of the corner) or "By the walls" (the bar stands, a wall is
   burned corners included, the torch goes out and up, A turns by 90 deg and
   it pierces again).
