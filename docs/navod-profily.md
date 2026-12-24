@@ -1,4 +1,4 @@
-# Unimo Studio – profily (rúry a joklové): návod pre operátora (verzia 0.7.2)
+# Unimo Studio – profily (rúry a joklové): návod pre operátora (verzia 0.7.4)
 
 Tento návod popisuje režim **Profil** v Príprave a Prevádzke. Rezanie profilov
 na stroji (NC kód, otočná os) príde až vo verzii **0.8.0**; teraz si profily
@@ -148,6 +148,37 @@ motora úlohu. Počet výstupov je z vybranej dosky (M8P: M1 až M8).
   nereže; „Pozastaviť pred oddelením kusa“ vloží pauzu s vypnutým horákom.
   THC je pri profiloch vypnuté. Podrobnosti a tabuľka:
   `docs/design/vedenie-horaka-rychlosti.md`.
+
+## 4c. Zoznam osí a predvoľba „Môj stroj“ (od 0.7.4)
+Osi pridávaš v **zozname osí** bez návratu do kroku Doska: v sprievodcovi je to
+krok 8 „Osi a výstupy motorov“, a rovnaký zoznam otvoríš aj v
+**Nastavenie → Osi → „Osi a výstupy: + Pridať os“** bez prechodu celým
+sprievodcom.
+
+* **Počítadlo** hore ukazuje obsadené výstupy dosky, napr. „6 z 8“. Počet
+  výstupov je z vybranej dosky (M8P: M1 až M8) a dajú sa obsadiť všetky.
+* **+ Pridať os:** vyberieš úlohu (X, X2, Y, Y2, Z, Z2, A, A2, pomocná
+  lineárna alebo pomocná otočná os) a výstup; pomocná os dostane názov.
+  Úloha, ktorá už existuje, alebo druhý motor bez hlavnej osi je zašedený a
+  pri ňom je napísané prečo. Obsadený výstup sa nedá vybrať dvakrát.
+* **Karta osi:** výstup (zmena presunie motor na iný voľný výstup), smer
+  (Normálny / Invertovaný), **Upraviť** a **Odstrániť**. Hlavné osi X, Y, Z sa
+  nedajú odstrániť (stroj ich potrebuje), len presunúť na iný výstup.
+  Odstránenie A odstráni aj A2.
+* **Súbežné motory** (X2, Y2, Z2, A2) preberú nastavenie hlavnej osi (krok,
+  prúd, driver, prevod); samostatne sa im mení len výstup a smer.
+* **Použiť v simulácii** (v zozname osí alebo v zhrnutí) zapíše osi do
+  simulovaného stroja; po reštarte jadra sa ukážu v Prevádzke (A, A2 a
+  pomocné osi) a prežijú reštart. X2, Y2, Z2 sú motory osí X, Y, Z.
+* **Predvoľba „Môj stroj“:** jedným tlačidlom X, X2, Y, Z, A, A2 na M1–M6,
+  kroky a prevody z 3D modelu (X 16,977 / Y 48 / Z 320 st/mm, A 26,667 st/°
+  pri 6:1), motory 2,0 A, rozmery X −42…2542, Y −10…1260, Z 294. Všetko sa dá
+  zmeniť. Rozmery sú simulačné: na skutočnom stroji ich najprv zmeraj.
+* Obrazovka osi A: „Priemer obrobku“ je v nej s vysvetlením (z neho sa počíta
+  bezpečná výška horáka pri otáčaní). Sprievodca sa správa rovnako na iPade na
+  šírku, na výšku aj pri 1280 × 1024: dlhý formulár sa posúva, nič sa neorezáva.
+* **Zrážka s predným skľučovadlom:** vôľa v X (`keepout_gap`) a zvislá vôľa
+  (`keepout_zgap`, predvolene 5 mm) sú samostatné čísla.
 
 ## 5. 3D alebo 2D
 Kreslí sa **v zariadení, kde je Studio otvorené**, bez internetu a bez cudzej

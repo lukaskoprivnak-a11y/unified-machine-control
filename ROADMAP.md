@@ -142,6 +142,16 @@ Do VM sa nasadí až po LuKovom potvrdení, že 0.7.2-rc je otestovaná; jeho n�
 - [x] Tabuľka rýchlostí pre jokel 40×40×3, 100×100×4, 120×120: `docs/design/vedenie-horaka-rychlosti.md` (návrh vedenia horáka nebol na cnc dostupný, doplniť porovnanie s kap. 6).
 - [ ] Rozmery sa nepoužívajú na skutočnom stroji, kým sa nezmerajú. START a NC kód profilov zostávajú zablokované do 0.8.0.
 
+## Verzia 0.7.4 – zoznam osí v sprievodcovi (rozpracovaná, 2026-12-24)
+Z testu 0.7.3-rc (funguje) a LuKových požiadaviek. Na VM až keď je všetko hotové a CI zelená.
+- [x] Zvislá vôľa `keepout_zgap` (predvolene 5 mm) oddelená od vôle v X; limit X 2500 ostáva, kým sa nezmeria skutočná vôľa suportu nad valčekmi (testy podľa výšky: suport/valčeky, suport/vyššie časti, nosník/345).
+- [x] Zoznam osí v sprievodcovi (krok 8) a „+ Pridať os“: obsadiť sa dá všetkých 8 výstupov bez návratu do kroku Doska; úloha X2/Y2/Z2/A/A2/pomocná lineárna/otočná + názov; karta osi (výstup, smer, upraviť, odstrániť); počítadlo „6 z 8“; súbežné motory preberú nastavenie hlavnej osi, samostatne len výstup a smer.
+- [x] To isté v Nastavenie → Osi („Osi a výstupy: + Pridať os“) bez prechodu celým sprievodcom; „Použiť v simulácii“, reštart jadra, osi v Prevádzke.
+- [x] Oprava obrazovky osi A (polia dvakrát a orezané: príčinou bolo stĺpcové rozloženie, teraz jeden stĺpec s posúvaním), „Priemer obrobku“ s vysvetlením; prehliadačový test všetkých krokov sprievodcu na iPade na šírku/na výšku a 1280 × 1024.
+- [x] Predvoľba „Môj stroj“ (X, X2, Y, Z, A, A2; kroky a prevody z 3D modelu, motory 2,0 A).
+- [x] Test: 8 osí v simulácii (klippy `axes_eight`), model a prehliadač; test na VM: 8 osí, reštart, E-STOP.
+- [ ] Stabilná verzia až na „schvaľujem“ (0.7.3 sa nevydáva samostatne).
+
 ## Ďalšie verzie
 - **0.8.0** – plne pripravené rezanie profilov (otočná os, NC kód, okno pálenia na stroji, nový koniec dotykom).
 - **0.9.0** – ovládanie posuvného stola.

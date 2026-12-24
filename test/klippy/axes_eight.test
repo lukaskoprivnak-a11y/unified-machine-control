@@ -1,0 +1,20 @@
+# Eight outputs in use: every added axis moves and one stop stops them all
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG axes_eight.cfg
+
+G28
+G90
+CNC_AXIS_JOG AXIS=a DELTA=30
+CNC_AXIS_JOG AXIS=posuv_tyce DELTA=20
+CNC_AXIS_JOG AXIS=stol DELTA=20
+CNC_AXIS_JOG AXIS=otocny_stol DELTA=30
+CNC_AXIS_GOTO AXIS=a POS=0
+CNC_AXIS_GOTO AXIS=posuv_tyce POS=0
+CNC_AXIS_GOTO AXIS=stol POS=0
+CNC_AXIS_GOTO AXIS=otocny_stol POS=0
+CNC_AXIS_STOP AXIS=a
+G1 X10 Y10 F3000

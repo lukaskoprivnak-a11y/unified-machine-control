@@ -1,4 +1,4 @@
-# Unimo Studio – profiles (tubes and rectangular tubes): operator guide (version 0.7.2)
+# Unimo Studio – profiles (tubes and rectangular tubes): operator guide (version 0.7.4)
 
 This guide describes the **Profile** mode of Prepare and Operation. Cutting
 profiles on the machine (NC code, rotary axis) comes in version **0.8.0**; for
@@ -158,6 +158,43 @@ M8).
   the torch does not cut through them; "Pause before separating a piece"
   inserts a pause with the torch off. THC is off for profiles. Details and the
   table: `docs/design/vedenie-horaka-rychlosti.md`.
+
+## 4c. List of axes and the preset "My machine" (from 0.7.4)
+Add axes in the **list of axes** without going back to the Board step: in the
+wizard it is step 8 "Axes and motor outputs", and the same list opens from
+**Settings → Axes → "Axes and outputs: + Add axis"** without walking through
+the wizard.
+
+* The **counter** at the top shows the used outputs of the board, e.g. "6 of
+  8". The number comes from the chosen board (M8P: M1 to M8) and all of them
+  can be used.
+* **+ Add axis:** choose the role (X, X2, Y, Y2, Z, Z2, A, A2, auxiliary
+  linear or rotary axis) and the output; an auxiliary axis gets a name. A role
+  that exists already, or a second motor without its main axis, is greyed
+  with the reason. An output cannot be chosen twice.
+* **Axis card:** the output (changing it moves the motor to another free
+  output), the direction (Normal / Inverted), **Edit** and **Remove**. The
+  main axes X, Y, Z cannot be removed (the machine needs them), only moved.
+  Removing A removes A2 too.
+* **Parallel motors** (X2, Y2, Z2, A2) take over the settings of the main axis
+  (step, current, driver, gearing); only their output and direction are their
+  own.
+* **Use in the simulation** (in the list or in the summary) writes the axes
+  into the simulated machine; after the core restarts they show in Operation
+  (A, A2 and the auxiliary axes) and survive a restart. X2, Y2, Z2 are motors
+  of the axes X, Y, Z.
+* **Preset "My machine":** one button gives X, X2, Y, Z, A, A2 on M1–M6, steps
+  and gearing from the 3D model (X 16.977 / Y 48 / Z 320 st/mm, A 26.667
+  st/deg at 6:1), motors 2.0 A, dimensions X −42…2542, Y −10…1260, Z 294.
+  Everything can be changed. The dimensions are for the simulation: measure
+  the real machine first.
+* The axis A screen: "Workpiece diameter" is there with an explanation (it
+  gives the safe torch height while A turns). The wizard behaves the same on
+  an iPad in landscape, in portrait and at 1280 × 1024: a long form scrolls,
+  nothing is cut off.
+* **Collision with the front chuck:** the clearance in X (`keepout_gap`) and
+  the vertical clearance (`keepout_zgap`, 5 mm by default) are separate
+  numbers.
 
 ## 5. 3D or 2D
 The drawing is computed **on the device where Studio is open**, offline and with

@@ -437,6 +437,9 @@ console.log('wizard model (v0.7.4 axis list): ok');
   assert.equal(W.usedOutputs(q, b), 8);
   assert.deepEqual(W.validate(q, cat).filter((p) => p.level === 'err'), []);
   const sim = W.simAxesBlock(q);
+  // the klippy test config holds exactly this block
+  assert.ok(fs.readFileSync(new URL('../klippy/axes_eight.cfg',
+    import.meta.url), 'utf8').includes(sim), 'test/klippy/axes_eight.cfg');
   assert.equal((sim.match(/^\[cnc_axis /gm) || []).length, 4);
   assert.equal((sim.match(/^\[manual_stepper /gm) || []).length, 5);
   assert.match(sim, /follower: a2/);
