@@ -118,6 +118,7 @@ Od tejto verzie platí číslovanie `vX.Y.Z-rc` (bez čísla za `rc`); 0.7.0 sa 
 - [x] Simulácia pohybu: horák, dráha, otáčanie tyče, vypálené rezy, dvíhanie horáka na jokle, Hrať/Pauza, rýchlosť, časový posuvník, skok na rez, etapy s posunmi tyče (6 m a okno 2 500 mm = 3 etapy), označenie SIMULÁCIA, nič sa neposiela do stroja, START pre profily blokovaný aj na serveri.
 - [x] 3D počíta zariadenie, kde je Studio otvorené (vlastný vykresľovač, bez knižnice, offline); na slabom zariadení 2D pohľad, voľba v Nastaveniach.
 - [x] Návod pre operátora SK/EN: `docs/navod-profily.md`, `docs/guide-profiles.md`; návrh `docs/design/profily-3d.md`.
+- [ ] Známa drobnosť (na ďalšiu verziu, ak LuKo chce): v Prevádzke v režime Profil na šírku sa v 3D prekrývajú nápisy „Stôl“ a „Okno pálenia“. Snímky: `docs/design/snimky-0.7.1/`.
 - [ ] Čaká na test LuKa na iPade (na šírku, na výšku) a 1280×1024; stabilná 0.7.1 až po „schvaľujem“.
 
 ## Ďalšie verzie
