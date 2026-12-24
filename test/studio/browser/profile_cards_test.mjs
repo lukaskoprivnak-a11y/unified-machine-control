@@ -168,6 +168,8 @@ test('cards: Export is blocked with the reason, the simulation is there, '
   assert.match(await text(page), /SIMULÁCIA/);
   await u.go('cost');
   await page.waitForSelector('[data-cam=plan-offer]');
+  await page.waitForFunction(() => /Cenník profilov/.test(
+    document.querySelector('#cam-body').textContent));
   assert.match(await text(page), /Cenník profilov/);
   await u.go('rest');
   await page.waitForSelector('[data-k="br:length"]');

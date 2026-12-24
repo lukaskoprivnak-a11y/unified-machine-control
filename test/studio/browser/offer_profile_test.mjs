@@ -70,7 +70,9 @@ for (const s of SCREENS) {
     await page.locator('#cam-body [data-mode=profile]').tap();
     await page.locator('#cam-body [data-sub=cost]').tap();
     await page.waitForSelector('[data-cam=plan-offer]');
-    // the rates of tubes are on this screen (admin)
+    // the rates of tubes are on this screen (admin), loaded after the button
+    await page.waitForFunction(() => /Cenník profilov/.test(
+      document.querySelector('#cam-body').textContent));
     assert.match(await page.textContent('#cam-body'), /Cenník profilov/);
     assert.match(await page.textContent('#cam-body'), /Cena za rovný rez/);
     // what the price should be: the same functions, the same inputs
