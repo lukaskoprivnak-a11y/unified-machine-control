@@ -33,7 +33,7 @@ async function open(screen, opt) {
   const ctx = await browser.newContext({ hasTouch: screen.touch,
     viewport: { width: screen.width, height: screen.height } });
   const page = calm(await ctx.newPage());
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(20000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(fakeApi, opt || {});

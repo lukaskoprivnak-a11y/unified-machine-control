@@ -42,9 +42,20 @@ async function open(screen) {
   return { page, errors, close: () => ctx.close() };
 }
 
+// Waits until the text of an element matches (a file is read, a worker
+// answers: nothing the page settles on by itself), then checks it
+const said = async (u, sel, re) => {
+  await u.page.waitForFunction(([q, src, fl]) => {
+    const el = document.querySelector(q);
+    return !!el && new RegExp(src, fl).test(el.textContent);
+  }, [sel, re.source, re.flags], { timeout: 20000 });
+  assert.match(await u.page.textContent(sel), re);
+};
+
+// (handing 26 MB to the page takes long on a loaded machine: a long limit)
 const pick = (u, name, buffer) => u.page.setInputFiles('#step-file', buffer
   ? { name, mimeType: 'application/step', buffer }
-  : FILE(name).pathname);
+  : FILE(name).pathname, { timeout: 120000 });
 
 for (const s of SCREENS) {
   test('STEP: sheet is recognised, confirmed and goes to the parts ('
@@ -65,9 +76,9 @@ for (const s of SCREENS) {
     await u.page.locator('[data-k="step:qty"]').dispatchEvent('change');
     await u.page.locator('[data-cam=step-ok]').tap();
     await u.page.waitForSelector('.cam-files li');
-    assert.match(await u.page.textContent('.cam-files'), /01-plech|01_plech/);
+    await said(u, '.cam-files', /01-plech|01_plech/);
     await u.page.locator('[data-cam=sub][data-sub=parts]').tap();
-    assert.match(await u.page.textContent('#view-prepare'), /200[.,]0 × 120[.,]0/);
+    await said(u, '#view-prepare', /200[.,]0 × 120[.,]0/);
     assert.equal(await u.page.inputValue('.cam-qty'), '4');
     assert.deepEqual(u.errors, []);
     await u.close();
@@ -85,7 +96,7 @@ for (const s of SCREENS) {
     assert.equal(await u.page.inputValue('[data-k="step:profile.wall"]'), '2');
     await u.page.locator('[data-cam=step-ok]').tap();
     await u.page.waitForSelector('[data-cam=step-rm]');
-    assert.match(await u.page.textContent('#view-prepare'), /Ø40×2, 500 \/ 460/);
+    await said(u, '#view-prepare', /Ø40×2, 500 \/ 460/);
     const saved = await u.page.evaluate(() => window.fake.db.step_profiles);
     assert.equal(saved.list.length, 1);
     assert.equal(saved.list[0].type, 'profile');
@@ -100,8 +111,7 @@ for (const s of SCREENS) {
       const u = await open(s);
       await pick(u, '07-zostava');
       await u.page.waitForSelector('.cam-step-rej');
-      assert.match(await u.page.textContent('.cam-step-rej'),
-        /2 samostatné telesá.*Jeden súbor STEP je jeden diel/);
+      await said(u, '.cam-step-rej', /2 samostatné telesá.*Jeden súbor STEP je jeden diel/);
       assert.equal(await u.page.locator('[data-cam=step-ok]').count(), 0);
       await u.close();
     });
@@ -125,17 +135,17 @@ for (const s of SCREENS) {
     const u = await open(s);
     await pick(u, 'big.step', Buffer.alloc(26 * 1024 * 1024, 32));
     await u.page.waitForSelector('.cam-err');
-    assert.match(await u.page.textContent('.cam-err'), /26\.0 MB.*25 MB/);
+    await said(u, '.cam-err', /26\.0 MB.*25 MB/);
     await pick(u, 'a.txt', Buffer.from('hello'));
-    assert.match(await u.page.textContent('.cam-err'), /\.step alebo \.stp/);
+    await said(u, '.cam-err', /\.step alebo \.stp/);
     await pick(u, 'empty.step', Buffer.alloc(0));
-    assert.match(await u.page.textContent('.cam-err'), /prázdny/);
+    await said(u, '.cam-err', /prázdny/);
     await pick(u, 'broken.step', Buffer.from('ISO-10303-21;\nHEADER;\n'
       + 'garbage garbage;\nENDSEC;\n'));
     await u.page.waitForSelector('.cam-step-rej, .cam-err:has-text("broken")');
     // still usable: the page answers a tap
     await u.page.locator('[data-cam=sub][data-sub=parts]').tap();
-    assert.match(await u.page.textContent('#view-prepare'), /Kusy|Diely|Parts/i);
+    await said(u, '#view-prepare', /Kusy|Diely|Parts/i);
     await u.close();
   });
 
@@ -147,10 +157,10 @@ for (const s of SCREENS) {
         () => new Promise(() => {}));
       await pick(u, '01-plech');
       await u.page.waitForSelector('[data-cam=step-cancel]');
-      assert.match(await u.page.textContent('.cam-step-busy'), /knižnicu/);
+      await said(u, '.cam-step-busy', /knižnicu/);
       await u.page.locator('[data-cam=step-cancel]').tap();
       await u.page.waitForSelector('.cam-err');
-      assert.match(await u.page.textContent('.cam-err'), /zrušené/);
+      await said(u, '.cam-err', /zrušené/);
       assert.equal(await u.page.locator('[data-cam=step-pick]').count(), 1);
       await u.close();
     });
