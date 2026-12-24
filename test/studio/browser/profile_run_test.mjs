@@ -24,7 +24,7 @@ after(async () => {
   if (srv) srv.close();
 });
 
-async function open(size, view, settings, axes) {
+async function open(size, view, settings, axes, rec) {
   const ctx = await browser.newContext({ hasTouch: true,
     viewport: size || { width: 1180, height: 820 } });
   const page = calm(await ctx.newPage());
@@ -40,7 +40,7 @@ async function open(size, view, settings, axes) {
     view || 'on');
   await page.addInitScript(fakeApi, { admin: true, axes,
     settings: settings || CFG,
-    db: { step_profiles: { v: 1, list: [REC] } } });
+    db: { step_profiles: { v: 1, list: [rec || REC] } } });
   await page.goto('http://127.0.0.1:' + srv.address().port + '/studio/');
   await page.waitForFunction(() => {
     const b = document.querySelector('#tabs [data-tab=prepare]');
@@ -277,6 +277,43 @@ test('operation: the machine dimensions come from the core and stay '
     '#profile-run [data-k="sim:s:axisH"]').value === '140');
   assert.equal(await val('y'), '625');
   assert.ok(await painted(page, 'over') > 2000);
+  assert.deepEqual(u.errors, []);
+  await u.close();
+});
+
+const JOKER = { v: 1, type: 'profile', kind: 'rect', qty: 4, material: 'S235',
+  id: 'j1', name: 'jokel_100x100x4', saved: '2026-12-24',
+  profile: { length: 500, lengthShort: null,
+    ends: [{ angle: 0, azimuth: 0 }, { angle: 0, azimuth: 0 }],
+    holes: [], w: 100, h: 100, wall: 4, rOuter: 0, sideAzimuth: 0,
+    uncertain: [] }, reserved: {} };
+
+test('operation: a joker goes slowly round the corners, "by the walls" '
+  + 'does not', async () => {
+  const u = await open(null, 'on', null, 'machine', JOKER);
+  const { page } = u;
+  await page.waitForFunction(() => /skutočná rýchlosť po povrchu na \d+ %/
+    .test(document.querySelector('#profile-run').textContent));
+  const txt0 = await txt(page);
+  assert.match(txt0, /obmedzuje os Z/);
+  await page.selectOption('#profile-run [data-k="sim:s:jokerMode"]',
+    'walls');
+  await page.waitForFunction(() => !/skutočná rýchlosť po povrchu na/.test(
+    document.querySelector('#profile-run').textContent));
+  assert.equal(await page.inputValue('#profile-run [data-k="sim:s:'
+    + 'jokerMode"]'), 'walls');
+  // the limits are adjustable: a faster Z screw lifts the speed
+  await page.selectOption('#profile-run [data-k="sim:s:jokerMode"]',
+    'smooth');
+  await page.locator('#profile-run .sim-limits summary').click();
+  await page.fill('#profile-run [data-k="sim:s:zRpm"]', '3000');
+  await page.locator('#profile-run [data-k="sim:s:zRpm"]').blur();
+  const pct0 = Number(/povrchu na (\d+) %/.exec(txt0)[1]);
+  await page.waitForFunction((p0) => {
+    const m = /povrchu na (\d+) %/.exec(document.querySelector(
+      '#profile-run').textContent);
+    return m && Number(m[1]) > p0;
+  }, pct0);
   assert.deepEqual(u.errors, []);
   await u.close();
 });

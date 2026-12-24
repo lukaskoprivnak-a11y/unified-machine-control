@@ -11,7 +11,7 @@ import { dec, fix } from './fmt.js';
 import { Camera, draw, meshItems } from './scene3d.js';
 import { piecesOf, pieceMesh, plainMesh, across } from './bar-geo.js';
 import { section, endShift } from './cam-bar.js';
-import { timeline, stateAt, checkSetup, setupOf, SIM_DEFAULTS }
+import { timeline, stateAt, checkSetup, setupOf, speedWarnings, SIM_DEFAULTS }
   from './profile-sim.js';
 import { simpleView } from './view-mode.js';
 import { COLORS } from './layout-view.js';
@@ -142,6 +142,7 @@ export class ProfileRun {
       this.tl = timeline(pi.bar, pi.recs, { setup, rows });
       this.warn = checkSetup(Object.assign({ y: tb.y / 2 }, setup,
         this.setup.y ? { y: this.setup.y } : {}), tb, pi.recs, pi.bar);
+      this.warn = (this.warn || []).concat(speedWarnings(this.tl, setup));
       this.caches = {};
       this.T = Math.min(this.T, this.tl.total);
     }
@@ -396,29 +397,30 @@ export class ProfileRun {
     const X = mp.xf0 + mp.dir * (st.xb - st.s);
     const Zs = mp.z0 + st.zLift * sc.ex;
     const Zt = Zs + sc.o.standoff;
-    const tip = [X, mp.y0, Zt];
+    const Y0 = mp.y0 + st.ty * sc.ex;
+    const tip = [X, Y0, Zt];
     const ring = [];
     for (let k = 0; k < 10; k++) {
       const a = 2 * Math.PI * k / 10;
-      ring.push([X + 13 * Math.cos(a), mp.y0 + 13 * Math.sin(a), Zt + 70]);
+      ring.push([X + 13 * Math.cos(a), Y0 + 13 * Math.sin(a), Zt + 70]);
     }
     const nozzle = [];
     for (let k = 0; k < 10; k++) {
       const a = 2 * Math.PI * k / 10;
-      nozzle.push([X + 3 * Math.cos(a), mp.y0 + 3 * Math.sin(a), Zt]);
+      nozzle.push([X + 3 * Math.cos(a), Y0 + 3 * Math.sin(a), Zt]);
     }
     for (let k = 0; k < 10; k++) {
       const k2 = (k + 1) % 10;
       items.push({ poly: [nozzle[k], nozzle[k2], ring[k2], ring[k]],
         fill: '#d8dde4', stroke: '#9aa3ae', w: 0.5 });
     }
-    items.push({ line: [[X, mp.y0, Zt + 70], [X, mp.y0, Zt + 190]],
+    items.push({ line: [[X, Y0, Zt + 70], [X, Y0, Zt + 190]],
       stroke: '#d8dde4', w: 6 });
     if (st.torchOn) {
-      items.push({ line: [tip, [X, mp.y0, Zs - 8]], stroke: '#8fd0ff',
+      items.push({ line: [tip, [X, Y0, Zs - 8]], stroke: '#8fd0ff',
         w: 3, bias: 1e-2 });
     }
-    items.push({ text: f('sim_torch', {}), at: [X, mp.y0, Zt + 215],
+    items.push({ text: f('sim_torch', {}), at: [X, Y0, Zt + 215],
       size: 11, color: '#d8dde4' });
     const hit = draw(ctx, w, h, cam, items, { simple, xf });
     void hit;
@@ -481,8 +483,14 @@ export class ProfileRun {
   nowText(st) {
     const nst = this.tl.stages.length;
     const cutNo = st.seg && st.seg.cut >= 0 ? st.seg.cut : -1;
-    return f('sim_now', { stage: st.stage, n: nst,
+    let line = f('sim_now', { stage: st.stage, n: nst,
       cut: cutNo < 0 ? '–' : cutNo, phase: t('sim_p_' + st.phase) });
+    if (st.speed) {
+      // the real speed along the surface (the slowest axis decides)
+      line += ' · ' + f('sim_speed', { v: dec(st.speed.v, 0),
+        pct: st.speed.pct, by: st.speed.by || '–' });
+    }
+    return line;
   }
 
   tick(now) {
@@ -600,7 +608,23 @@ export class ProfileRun {
         === 'left' ? '' : ' selected') + '>' + e(t('sim_side_r'))
       + '</option><option value="left"' + (this.setup.side === 'left'
         ? ' selected' : '') + '>' + e(t('sim_side_l')) + '</option>'
-      + '</select></label></div>'
+      + '</select></label>'
+      + '<label class="cam-f"><span>' + e(t('sim_jmode')) + '</span><select '
+      + 'data-k="sim:s:jokerMode"><option value="smooth"' + (this.setup
+        .jokerMode === 'walls' ? '' : ' selected') + '>' + e(t('sim_jm_s'))
+      + '</option><option value="walls"' + (this.setup.jokerMode === 'walls'
+        ? ' selected' : '') + '>' + e(t('sim_jm_w')) + '</option></select>'
+      + '</label></div>'
+      + '<details class="sim-limits"><summary>' + e(t('sim_lim_h'))
+      + '</summary><p class="muted">' + e(t('sim_lim_p')) + '</p>'
+      + '<div class="cam-grid">'
+      + fld('yV', 'sim_l_yv', this.setup.yV) + fld('yA', 'sim_l_ya',
+        this.setup.yA) + fld('zPitch', 'sim_l_zp', this.setup.zPitch)
+      + fld('zRpm', 'sim_l_zr', this.setup.zRpm) + fld('zA', 'sim_l_za',
+        this.setup.zA) + fld('aV', 'sim_l_av', this.setup.aV)
+      + fld('aA', 'sim_l_aa', this.setup.aA) + fld('rMin', 'sim_l_rm',
+        this.setup.rMin) + fld('lift', 'sim_l_lf', this.setup.lift)
+      + '</div></details>'
       + '<p class="muted">' + e(t('sim_help')) + '</p></div>';
     return s;
   }
@@ -713,6 +737,9 @@ export class ProfileRun {
     } else if (k.startsWith('sim:s:')) {
       const key = k.slice(6);
       if (key === 'side') this.setup.side = v === 'left' ? 'left' : 'right';
+      else if (key === 'jokerMode') {
+        this.setup.jokerMode = v === 'walls' ? 'walls' : 'smooth';
+      }
       else this.setup[key] = Math.max(0, Number(String(v).replace(',', '.'))
         || 0);
       this.ov[key] = this.setup[key];

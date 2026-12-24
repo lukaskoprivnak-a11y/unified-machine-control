@@ -14,13 +14,21 @@
 // by the burned length, so that its new free end is where the old one was.
 import { section, endShift } from './cam-bar.js';
 import { rowFor } from './profile-torch.js';
+import { cutPlan, moveTime, axisLimits } from './profile-path.js';
 
 const RAD = Math.PI / 180;
 
 export const SIM_DEFAULTS = { axisH: 150, window: 2500, side: 'right',
   clearance: 5, margin: 100, standoff: 3, rapid: 12000, pushSpeed: 6000,
   feed: 2000, pierce: 0.5, zTravel: 0, chuckBore: 0, chuckX: 0, chuckR: 0,
-  reach: 0, gap: 25, xmax: 0 };
+  reach: 0, gap: 25, xmax: 0,
+  // how a rectangular section is burned: 'smooth' | 'walls'
+  jokerMode: 'smooth',
+  // limits of the axes: ASSUMPTIONS until measured on the machine. Z: ball
+  // screw 1605 (pitch 5 mm) and the motor speed give the speed; A (and A2)
+  // in deg/s, Y, Z in mm/s
+  yV: 200, yA: 3000, zPitch: 5, zRpm: 600, zA: 500, aV: 90, aA: 360,
+  rMin: 3, lift: 25, slow: 50 };
 
 export function setupOf(v) {
   return Object.assign({}, SIM_DEFAULTS, v || {});
@@ -100,6 +108,7 @@ export function timeline(bar, recs, opts) {
   const byId = new Map(recs.map((r) => [r.id, r]));
   const st = stagesOf(bar, o.window);
   const segs = [];
+  const cutInfo = {};
   let t = 0;
   let torch = 0;                   // bar position of the torch (relative)
   const add = (seg) => {
@@ -119,16 +128,32 @@ export function timeline(bar, recs, opts) {
       const feed = row ? row.feed : o.feed;
       const pierce = row ? row.pierce : o.pierce;
       const tilt = Math.tan((c.angle || 0) * RAD);
-      const len = perimeter(pts) * Math.sqrt(1 + tilt * tilt);
+      const slant = Math.sqrt(1 + tilt * tilt);
       const x = c.from + c.width / 2;
       const dist = Math.abs(x - torch);
       add({ type: 'rapid', stage: stg.no, cut: ci, dur: dist / (o.rapid / 60)
         + 0.2, x0: torch, x1: x });
       torch = x;
-      add({ type: 'pierce', stage: stg.no, cut: ci, dur: pierce, x0: x,
-        x1: x });
-      add({ type: 'burn', stage: stg.no, cut: ci, dur: len / (feed / 60),
-        x0: x, x1: x });
+      // how the torch and the axes go round the section (speed model)
+      const pl = cutPlan(pr, rec.kind, o.jokerMode, Object.assign({}, o,
+        { pierce }), feed / 60, slant);
+      cutInfo[ci] = { minK: pl.minK, by: pl.by, mode: pl.mode,
+        feed: feed, dur: pl.dur, rec: rec.id };
+      pl.parts.forEach((p, k) => {
+        if (k === 0 || pl.mode === 'walls') {
+          add({ type: 'pierce', stage: stg.no, cut: ci, dur: pierce, x0: x,
+            x1: x, pt: p.samples[0] });
+        }
+        add({ type: 'burn', stage: stg.no, cut: ci, dur: p.dur, x0: x, x1: x,
+          samples: p.samples, k: p.k, by: p.by, v: p.v * 60, feed,
+          last: k === pl.parts.length - 1 });
+        if (pl.mode === 'walls' && k < pl.parts.length - 1) {
+          const nx = pl.parts[k + 1].samples[0];
+          add({ type: 'turn', stage: stg.no, cut: ci, dur: pl.turn, x0: x,
+            x1: x, from: p.samples[p.samples.length - 1], to: nx,
+            lift: pl.turnLift });
+        }
+      });
     }
     if (stg.push > 0) {
       add({ type: 'push', stage: stg.no, cut: -1, dur: stg.push
@@ -136,7 +161,8 @@ export function timeline(bar, recs, opts) {
       s1: stg.end });
     }
   }
-  return { segs, total: t, stages: st.stages, errors: st.errors, setup: o };
+  return { segs, total: t, stages: st.stages, errors: st.errors, setup: o,
+    cutInfo };
 }
 
 // the state at time T (s)
@@ -147,13 +173,13 @@ export function stateAt(tl, bar, recs, T) {
     || tl.segs[tl.segs.length - 1];
   const out = { time, seg, stage: seg ? seg.stage : 0, s: 0, phi: 0,
     burned: [], burning: -1, xb: 0, phase: seg ? seg.type : 'idle',
-    zLift: 0, torchOn: false };
+    zLift: 0, ty: 0, torchOn: false, speed: null };
   if (!seg) return out;
   const f = seg.dur > 0 ? (time - seg.t0) / seg.dur : 1;
   const byId = new Map(recs.map((r) => [r.id, r]));
   // the burned cuts: every earlier segment of type burn
   for (const sg of tl.segs) {
-    if (sg.type === 'burn' && sg.t1 <= time + 1e-9 && sg !== seg) {
+    if (sg.type === 'burn' && sg.last && sg.t1 <= time + 1e-9 && sg !== seg) {
       out.burned.push(sg.cut);
     }
   }
@@ -165,32 +191,56 @@ export function stateAt(tl, bar, recs, T) {
   const rec = c ? (byId.get(c.part) || recs[0]) : recs[0];
   out.xb = seg.type === 'rapid' ? seg.x0 + (seg.x1 - seg.x0) * f
     : (seg.x1 !== undefined ? seg.x1 : out.s);
-  if (seg.type === 'burn' && c) {
-    out.burning = seg.cut;
-    out.phi = 360 * f;
-    out.torchOn = true;
-  } else if (seg.type === 'pierce') out.torchOn = true;
-  if (c && (seg.type === 'burn' || seg.type === 'pierce')) {
-    const pr = rec.profile;
-    const pts = section(pr, rec.kind, 120);
-    const phi = out.phi;
-    const alpha = 90 - phi;
+  if (c && (seg.type === 'burn' || seg.type === 'pierce'
+      || seg.type === 'turn')) {
+    let pt;
+    if (seg.type === 'burn') {
+      pt = sample(seg.samples, f);
+      out.burning = seg.cut;
+      out.torchOn = true;
+      out.speed = { v: seg.v, pct: Math.round(100 * seg.k), by: seg.by,
+        feed: seg.feed };
+    } else if (seg.type === 'pierce') {
+      pt = seg.pt;
+      out.torchOn = true;
+    } else {
+      // the torch is out: up, A turns, down
+      pt = sample([seg.from, seg.to], f);
+      const up = f < 0.25 ? f / 0.25 : f > 0.75 ? (1 - f) / 0.25 : 1;
+      pt = [pt[0], pt[1], pt[2] + seg.lift * up];
+    }
+    out.phi = pt[0];
+    out.ty = pt[1];
+    out.zLift = pt[2];
     if (c.angle) {
       // the cut plane is slanted: the torch follows it while the bar turns
+      const pr = rec.profile;
+      const pts = section(pr, rec.kind, 120);
       const end = { angle: c.angle, azimuth: 0 };
-      const q = pts.reduce((b, p) => (Math.abs(Math.atan2(p[1], p[0])
-        / RAD - alpha) < Math.abs(Math.atan2(b[1], b[0]) / RAD - alpha)
-        ? p : b), pts[0]);
-      out.xb -= endShift(end, pts, q) - Math.tan(c.angle * RAD)
+      const ph = pt[0] * RAD;
+      const qu = pt[1] * Math.cos(ph) + pt[2] * Math.sin(ph);
+      const qv = -pt[1] * Math.sin(ph) + pt[2] * Math.cos(ph);
+      out.xb -= endShift(end, pts, [qu, qv]) - Math.tan(c.angle * RAD)
         * across(pts) / 2;
     }
-    out.zLift = radiusAt(pts, alpha);
   } else if (rec) {
     out.zLift = 0;
   }
   out.rec = rec;
   void o;
   return out;
+}
+
+// a point of a list of samples at the fraction f (0..1) of its length
+function sample(list, f) {
+  const n = list.length - 1;
+  const x = Math.max(0, Math.min(1, f)) * n;
+  const i = Math.min(n - 1, Math.floor(x));
+  const r = x - i;
+  const a = list[i];
+  const b = list[i + 1];
+  return [a[0] + (b[0] - a[0]) * r, a[1] + (b[1] - a[1]) * r,
+    a[2] + (b[2] - a[2]) * r];
 }
 
 function across(pts) {
@@ -234,4 +284,19 @@ export function checkSetup(setup, table, recs, bar) {
     for (const e of st.errors) out.push(e);
   }
   return out;
+}
+
+// A warning when an axis cannot keep up and the real speed along the
+// surface falls under `slow` % of the wanted one (one for the worst cut)
+export function speedWarnings(tl, setup) {
+  const o = setupOf(setup);
+  let worst = null;
+  for (const info of Object.values(tl.cutInfo || {})) {
+    if (!worst || info.minK < worst.minK) worst = info;
+  }
+  if (!worst || worst.minK * 100 >= o.slow - 1e-9) return [];
+  return [{ key: o.jokerMode === 'walls' ? 'sim_w_slow_w' : 'sim_w_slow',
+    args: { pct: Math.round(worst.minK * 100), by: worst.by,
+      v: Math.round(worst.feed * worst.minK), feed: worst.feed,
+      slow: o.slow } }];
 }

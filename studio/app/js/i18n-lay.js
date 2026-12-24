@@ -197,6 +197,40 @@ export const LAY = {
   sim_time: ['Čas simulácie', 'Simulation time'],
   sim_now: ['Etapa {stage}/{n} · rez {cut} · {phase}',
     'Stage {stage}/{n} · cut {cut} · {phase}'],
+  sim_p_turn: ['otáčanie tyče (horák zhasnutý)', 'turning the bar (torch off)'],
+  sim_speed: ['rýchlosť po povrchu {v} mm/min ({pct} %, obmedzuje os {by})',
+    'surface speed {v} mm/min ({pct} %, limited by axis {by})'],
+  sim_w_slow: ['Pri tomto reze klesne skutočná rýchlosť po povrchu na {pct} % '
+    + 'zadanej ({v} namiesto {feed} mm/min, obmedzuje os {by}). Pod {slow} % '
+    + 'sa rez nepodarí dobre. Skús voľbu „Po stenách“ alebo pomalšie '
+    + 'parametre.',
+  'In this cut the real surface speed falls to {pct} % of the wanted one '
+    + '({v} instead of {feed} mm/min, axis {by} limits it). Below {slow} % '
+    + 'the cut will not be good. Try "By the walls" or slower parameters.'],
+  sim_w_slow_w: ['Aj po stenách klesne rýchlosť na {pct} % zadanej ({v} '
+    + 'namiesto {feed} mm/min, obmedzuje os {by}).',
+  'Even by the walls the speed falls to {pct} % of the wanted one ({v} '
+    + 'instead of {feed} mm/min, axis {by}).'],
+  sim_jmode: ['Jokel / pravouhlý profil', 'Joker / rectangular profile'],
+  sim_jm_s: ['Plynulo (A sa točí cez rohy)', 'Smooth (A turns round corners)'],
+  sim_jm_w: ['Po stenách (tyč stojí, horák zhasne a zdvihne sa)',
+    'By the walls (the bar stands, the torch goes out and up)'],
+  sim_lim_h: ['Limity osí (predpoklady)', 'Axis limits (assumptions)'],
+  sim_lim_p: ['Zatiaľ nie sú namerané, sú to nastaviteľné predpoklady. Z: '
+    + 'rýchlosť vyplýva zo stúpania skrutky 1605 (5 mm) a otáčok motora. '
+    + 'A aj A2 sa točia rovnako.',
+  'Not measured yet, these are adjustable assumptions. Z: the speed follows '
+    + 'from the pitch of the 1605 ball screw (5 mm) and the motor speed. A '
+    + 'and A2 turn the same.'],
+  sim_l_yv: ['Y rýchlosť (mm/s)', 'Y speed (mm/s)'],
+  sim_l_ya: ['Y zrýchlenie (mm/s²)', 'Y acceleration (mm/s²)'],
+  sim_l_zp: ['Z stúpanie skrutky (mm)', 'Z screw pitch (mm)'],
+  sim_l_zr: ['Z otáčky motora max. (ot/min)', 'Z motor speed max. (rpm)'],
+  sim_l_za: ['Z zrýchlenie (mm/s²)', 'Z acceleration (mm/s²)'],
+  sim_l_av: ['A rýchlosť (°/s)', 'A speed (°/s)'],
+  sim_l_aa: ['A zrýchlenie (°/s²)', 'A acceleration (°/s²)'],
+  sim_l_rm: ['Najmenší polomer rohu (mm)', 'Smallest corner radius (mm)'],
+  sim_l_lf: ['Zdvih horáka pri otáčaní (mm)', 'Torch lift when turning (mm)'],
   sim_p_rapid: ['presun', 'moving'],
   sim_p_pierce: ['prepálenie', 'piercing'],
   sim_p_burn: ['pálenie', 'burning'],

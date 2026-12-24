@@ -66,25 +66,102 @@ test('the timeline: rapid, pierce, burn per cut, push between stages', () => {
   assert.equal(z.s > 0, true);
 });
 
-test('the bar turns once per cut and the torch lifts on a rectangular tube',
+test('smooth: the bar turns once round per cut, the torch follows the '
+  + 'surface of a rectangular tube', () => {
+  const bar = buildPlan([RECT], [], {}).bars[0];
+  const tl = timeline(bar, [RECT], { rows: defaultRows() });
+  const cut0 = tl.segs.filter((s) => s.type === 'burn' && s.cut === 0);
+  assert.equal(cut0.length, 9, 'walls and corners');
+  const t0 = cut0[0].t0;
+  const t1 = cut0[cut0.length - 1].t1;
+  const phis = [];
+  const zs = [];
+  const tys = [];
+  for (let k = 0; k <= 60; k++) {
+    const st = stateAt(tl, bar, [RECT], t0 + (t1 - t0) * k / 60 - 1e-6 * (k
+      === 60 ? 1 : 0));
+    phis.push(st.phi);
+    zs.push(st.zLift);
+    tys.push(st.ty);
+  }
+  // one full turn (the bar turns the other way round: the sign)
+  assert.ok(Math.abs(Math.min(...phis) - Math.max(...phis)) > 340);
+  // the torch is lifted by the corners and goes along the walls
+  assert.ok(Math.max(...zs) - Math.min(...zs) > 3, 'z follows the surface');
+  assert.ok(Math.max(...tys) - Math.min(...tys) > 15, 'y along the walls');
+  const tube = buildPlan([REC], [], {}).bars[0];
+  const t2 = timeline(tube, [REC], { rows: defaultRows() });
+  const b2 = t2.segs.find((s) => s.type === 'burn');
+  const r2 = [0, 0.3, 0.6].map((f) => stateAt(t2, tube, [REC],
+    b2.t0 + b2.dur * f).zLift);
+  assert.ok(Math.max(...r2) - Math.min(...r2) < 0.5, 'a tube: no lift');
+  const y2 = [0, 0.3, 0.6].map((f) => stateAt(t2, tube, [REC],
+    b2.t0 + b2.dur * f).ty);
+  assert.ok(Math.max(...y2) - Math.min(...y2) < 0.5, 'a tube: no Y');
+});
+
+const JOKER = (n) => ({ v: 1, type: 'profile', kind: 'rect', qty: 2,
+  material: 'S235', id: 'j' + n, name: 'j' + n,
+  profile: { length: 500, lengthShort: null,
+    ends: [{ angle: 0, azimuth: 0 }, { angle: 0, azimuth: 0 }],
+    holes: [], w: n, h: n, wall: n === 40 ? 3 : 4, rOuter: 0,
+    sideAzimuth: 0 } });
+
+test('speed along the surface: the slowest axis decides, below 50 % warns',
   () => {
-    const bar = buildPlan([RECT], [], {}).bars[0];
-    const tl = timeline(bar, [RECT], { rows: defaultRows() });
-    const burn = tl.segs.find((s) => s.type === 'burn');
-    const mid = stateAt(tl, bar, [RECT], (burn.t0 + burn.t1) / 2);
-    assert.ok(Math.abs(mid.phi - 180) < 1);
-    const radii = [];
-    for (let k = 0; k <= 20; k++) {
-      radii.push(stateAt(tl, bar, [RECT], burn.t0 + burn.dur * k / 20)
-        .zLift);
+    const rows = defaultRows();
+    const speed = (rec, o) => {
+      const bar = buildPlan([rec], [], {}).bars[0];
+      const tl = timeline(bar, [rec], { rows, setup: o });
+      return tl.cutInfo[0];
+    };
+    // a tube: only A turns (134 deg/s needed at 2800 mm/min, 90 available)
+    const tube = speed(REC, {});
+    assert.equal(tube.by, 'A');
+    assert.ok(tube.minK > 0.6 && tube.minK < 0.75);
+    assert.ok(Math.abs(speed(REC, { aV: 134 }).minK - 1) < 0.02);
+    // a joker 100 x 100 goes round the corners with Y and Z: far below
+    // half, and the ball screw 1605 (5 mm) is faster than 1204 (4 mm)
+    const j5 = speed(JOKER(100), {});
+    const j4 = speed(JOKER(100), { zPitch: 4 });
+    assert.equal(j5.by, 'Z');
+    assert.ok(j5.minK < 0.2);
+    assert.ok(Math.abs(j4.minK / j5.minK - 0.8) < 0.02);
+    // the bigger the joker, the slower the corner
+    assert.ok(speed(JOKER(120), {}).minK < speed(JOKER(40), {}).minK);
+    // by the walls the corners are not a problem (Y is fast)
+    const w = speed(JOKER(100), { jokerMode: 'walls' });
+    assert.equal(w.minK, 1);
+    assert.equal(w.mode, 'walls');
+  });
+
+test('by the walls: four walls, the torch goes out, A turns, pierces again',
+  () => {
+    const rec = JOKER(100);
+    const bar = buildPlan([rec], [], {}).bars[0];
+    const tl = timeline(bar, [rec], { rows: defaultRows(),
+      setup: { jokerMode: 'walls' } });
+    const of = (type) => tl.segs.filter((s) => s.cut === 0
+      && s.type === type);
+    assert.equal(of('burn').length, 4);
+    assert.equal(of('turn').length, 3);
+    assert.equal(of('pierce').length, 4);
+    // while a wall is burned the bar does not turn; in a turn the torch is out
+    for (const b of of('burn')) {
+      const a = stateAt(tl, bar, [rec], b.t0 + 1e-6);
+      const z = stateAt(tl, bar, [rec], b.t1 - 1e-6);
+      assert.ok(Math.abs(a.phi - z.phi) < 1e-6);
+      assert.equal(a.torchOn, true);
     }
-    assert.ok(Math.max(...radii) - Math.min(...radii) > 3, 'lifts');
-    const tube = buildPlan([REC], [], {}).bars[0];
-    const t2 = timeline(tube, [REC], { rows: defaultRows() });
-    const b2 = t2.segs.find((s) => s.type === 'burn');
-    const r2 = [0, 0.3, 0.6].map((f) => stateAt(t2, tube, [REC],
-      b2.t0 + b2.dur * f).zLift);
-    assert.ok(Math.max(...r2) - Math.min(...r2) < 0.5, 'a tube: no lift');
+    const turn = of('turn')[0];
+    const mid = stateAt(tl, bar, [rec], (turn.t0 + turn.t1) / 2);
+    assert.equal(mid.torchOn, false);
+    const p0 = stateAt(tl, bar, [rec], turn.t0 + 1e-6).phi;
+    const p1 = stateAt(tl, bar, [rec], turn.t1 - 1e-6).phi;
+    assert.ok(Math.abs(Math.abs(p1 - p0) - 90) < 0.1, 'turns by 90 deg');
+    // the torch is lifted in the middle of the turn
+    const base = stateAt(tl, bar, [rec], turn.t0 + 1e-6).zLift;
+    assert.ok(mid.zLift > base + 20);
   });
 
 test('radius of the section in a direction', () => {
