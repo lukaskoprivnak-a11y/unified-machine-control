@@ -9,6 +9,9 @@ import { dec, fix } from './fmt.js';
 import { buildPlan, optionsOf, profileKey, dimsOf } from './cam-plan.js';
 import { BarRests } from './bar-rests.js';
 import { cutPlanPdf } from './cut-plan-pdf.js';
+import { profileItems } from './cost-profile.js';
+import { newOffer } from './offer.js';
+import * as settings from './settings.js';
 
 const FONTS = ['regular', 'bold'].map((n) => new URL(
   '../fonts/inter-pdf-' + n + '.ttf', import.meta.url));
@@ -67,6 +70,7 @@ export class CutPlanView {
       if (a === 'plan-tab') { await this.open(d.tab); return; }
       if (a === 'plan-pdf') await this.makePdf();
       else if (a === 'plan-save') await this.saveBar(Number(d.i));
+      else if (a === 'plan-offer') await this.makeOffer();
       else if (a === 'plan-src') {
         await this.rests.setState(d.id, 'used');
       } else if (a === 'br-state') await this.rests.setState(d.id, d.state);
@@ -93,6 +97,31 @@ export class CutPlanView {
     else return false;
     this.prep.render();
     return true;
+  }
+
+  // the lines of an offer: the tubes of the plan with their prices
+  async offerItems(rates) {
+    await this.rests.load();
+    const plan = this.plan();
+    if (!plan.ok) return { items: [], missing: [], problem: 'of_prof_none' };
+    return profileItems(plan, this.records(), rates);
+  }
+
+  async makeOffer() {
+    const c = this.prep.ctx;
+    const { offers, editor } = c;
+    await offers.load();
+    const r = await this.offerItems(offers.rates);
+    if (!r.items.length) {
+      c.toast(t(r.problem || 'of_prof_none'));
+      return;
+    }
+    const o = newOffer({ company: offers.company, user: offers.user(),
+      now: Date.now(), lang: settings.get('lang'), job_no: '', calc: null,
+      mat: null, rates: offers.rates });
+    o.items = r.items;
+    o.profile_missing = r.missing;
+    await editor.open(o);
   }
 
   async saveBar(i) {
@@ -179,7 +208,8 @@ export class CutPlanView {
   }
 
   html() {
-    const e = this.prep.ctx.esc;
+    const c = this.prep.ctx;
+    const e = c.esc;
     const list = this.step.list();
     let s = '<h3>' + e(t('plan_h')) + '</h3><p class="muted">'
       + e(t('plan_intro')) + '</p>';
@@ -215,6 +245,11 @@ export class CutPlanView {
       kerf: dec(o.kerf, 2), chuck: dec(o.chuck, 2) })) + '</p>';
     plan.bars.forEach((bar, i) => { s += this.barHtml(plan, bar, i); });
     s += this.pdfHtml(plan);
+    if (c.can('settings')) {
+      s += '<div class="seg plan-act"><button class="b-accent" data-cam='
+        + '"plan-offer">' + e(t('plan_offer')) + '</button></div>'
+        + this.prep.cost.profileForm(this.records());
+    }
     return s + this.stock(list);
   }
 

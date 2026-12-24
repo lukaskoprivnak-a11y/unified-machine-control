@@ -2586,6 +2586,7 @@ prepare = new Prepare(Object.assign({}, ctx, { store, offers, workMode,
   editor: offerEditor, openCompany: () => offerEditor.openCompany(),
   goRun: () => showTab('run'), can: (a) => access.can(a),
   user: () => access.user() }));
+ctx.profileItems = (rates) => prepare.step.plan.offerItems(rates);
 workLog = new History(Object.assign({}, ctx, { offers, editor: offerEditor,
   can: (a) => access.can(a), user: () => access.user(),
   material: () => ({ name: (api.status[api.toolName()] || {}).material

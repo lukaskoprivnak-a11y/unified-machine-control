@@ -21,16 +21,19 @@ export const DEFAULT_RATES = {
   kg: {},                  // price per kg: {s235: 1.2, ...}
   density: {},             // kg/m3 when other than DENSITY
   sheets: {},              // price of a whole sheet: {name: {price, w, h}}
+  profile: {               // tubes (step E): by: {key: 'm'|'kg'}, price: {key:
+    by: {}, price: {},     // price per m}; cuts and handling in money
+    cut_straight: 0, cut_slant: 0, handling: 0 },
   valid_days: 14,
   logo: null,              // {w, h, jpeg: base64}, on the machine only
   firm: { name: '', address: '', ids: '', contact: '' },
 };
 export const AREAS = ['strip', 'sheet', 'net'];
-const DENSITY = { s235: 7850, s355: 7850, ss: 7900 };
+export const DENSITY = { s235: 7850, s355: 7850, ss: 7900 };
 
 export function withDefaults(r) {
   const o = Object.assign({}, DEFAULT_RATES, r || {});
-  for (const k of ['kg', 'density', 'sheets', 'firm']) {
+  for (const k of ['kg', 'density', 'sheets', 'firm', 'profile']) {
     o[k] = Object.assign({}, DEFAULT_RATES[k], (r && r[k]) || {});
   }
   // before v0.5.0-rc.3 the time was guessed from these two

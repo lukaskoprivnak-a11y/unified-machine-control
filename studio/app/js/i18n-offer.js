@@ -117,6 +117,22 @@ export const OFFER = {
   of_admin: ['Len pre Správcu, nie je v PDF',
     'Administrator only, not in the PDF'],
   of_cost_parts: ['Náklady na diely', 'Costs of the parts'],
+  of_kind: ['Druh', 'Kind'],
+  of_k_all: ['Všetko', 'All'],
+  of_k_sheet: ['Plech', 'Sheet'],
+  of_k_profile: ['Profil', 'Tube'],
+  of_sum: ['Spolu {n} ponúk: {s}', 'Total {n} offers: {s}'],
+  of_stat_sheet: ['plech {n} ks, {kg} kg', 'sheet {n} pcs, {kg} kg'],
+  of_stat_profile: ['profil {n} ks, {m} m, {kg} kg',
+    'tube {n} pcs, {m} m, {kg} kg'],
+  of_cost_tubes: ['Náklady na profily', 'Costs of the tubes'],
+  of_add_prof: ['Profily z plánu', 'Tubes from the plan'],
+  of_prof_none: ['Nie je čo pridať: ulož profil a vytvor rezný plán v '
+    + 'Príprave (režim Profil).', 'Nothing to add: save a profile and make '
+    + 'a cutting plan in Prepare (Profile mode).'],
+  of_prof_added: ['Profily z plánu: {n} položiek (nahradili predošlé '
+    + 'položky profilov).', 'Tubes from the plan: {n} items (they replaced '
+    + 'the earlier tube items).'],
   of_cost_own: ['Náklady na vlastné položky', 'Costs of own items'],
   of_planned: ['Plánovaná prirážka', 'Planned markup'],
   of_recalc: ['Vrátiť vypočítané ceny', 'Back to the calculated prices'],

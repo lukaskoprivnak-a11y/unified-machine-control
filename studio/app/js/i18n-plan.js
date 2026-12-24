@@ -95,4 +95,27 @@ export const PLAN = {
   plan_del_q: ['Vymazať zvyšok {l} z evidencie?',
     'Delete remnant {l} from the stock?'],
   plan_len: ['{len} mm', '{len} mm'],
+  plan_offer: ['Vytvoriť ponuku z plánu', 'Make an offer from the plan'],
+  pf_h: ['Cenník profilov', 'Tube prices'],
+  pf_by: ['cena materiálu', 'material price'],
+  pf_by_kg: ['za kilogram (z prierezu a hustoty)',
+    'per kilogram (from the section and the density)'],
+  pf_by_m: ['za meter', 'per metre'],
+  pf_price_m: ['{l}: cena za meter ({c}/m)', '{l}: price per metre ({c}/m)'],
+  pf_price_kg: ['{m}: cena za kg ({c}/kg)', '{m}: price per kg ({c}/kg)'],
+  pf_cut_straight: ['Cena za rovný rez ({c})', 'Price of a straight cut ({c})'],
+  pf_cut_slant: ['Cena za šikmý rez ({c})', 'Price of a slanted cut ({c})'],
+  pf_handling: ['Manipulácia na kus ({c})', 'Handling per piece ({c})'],
+  pf_note: ['Materiál sa účtuje podľa dĺžky tyče, ktorú kusy v pláne '
+    + 'zaberú (zvyšok, ktorý sa vráti do evidencie, sa neúčtuje; odpad áno). '
+    + 'Rezy sa účtujú za každý rez podľa plánu, zdieľaný šikmý rez raz. '
+    + 'Prirážka je % z nákladov (rovnaká ako pri plechoch). Čas stroja sa pri '
+    + 'profiloch neráta, nahrádza ho cena za rez. Cenník je len na stroji a '
+    + 'v Zálohách.', 'The material is charged by the length of bar that '
+    + 'the pieces take in the plan (a remainder that goes back to the stock '
+    + 'is not charged, scrap is). Cuts are charged per cut of the plan, a '
+    + 'shared slanted cut once. The markup is a % of the costs (the same as '
+    + 'for sheets). Machine time is not counted for tubes, the price of a '
+    + 'cut replaces it. The prices are only on the machine and in the '
+    + 'backups.'],
 };

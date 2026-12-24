@@ -47,5 +47,6 @@ node --test test/studio/browser/keypad_test.mjs \
     test/studio/browser/step_import_test.mjs \
     test/studio/browser/profile_mode_test.mjs \
     test/studio/browser/cut_plan_test.mjs \
+    test/studio/browser/offer_profile_test.mjs \
     | grep -E '^not ok|^# (pass|fail)'
 step "ALL OK"

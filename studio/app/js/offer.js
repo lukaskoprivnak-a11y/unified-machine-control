@@ -130,10 +130,11 @@ export function totals(o, company) {
     .reduce((s, it) => s + num(it.cost) * num(it.qty), 0);
   const parts = costOf('part');
   const own = costOf('own');
-  const cost = parts + own;
+  const tubes = costOf('profile');
+  const cost = parts + own + tubes;
   const profit = net - cost;
   return { sub, disc, net, vat, total: cents(net + vat), payer: v.payer,
-    rate: v.rate, parts, own, cost, profit,
+    rate: v.rate, parts, own, tubes, cost, profit,
     markup: cost > 0 ? profit / cost : null,
     margin: net > 0 ? profit / net : null };
 }
@@ -157,7 +158,8 @@ export function warnings(o, company) {
   }
   if (o.items.some((it) => it.kind === 'part'
     && num(it.qty) !== num(it.calc_qty))) w.push('qty');
-  if (o.calc && o.calc.missing && o.calc.missing.length) w.push('rates');
+  if ((o.calc && o.calc.missing && o.calc.missing.length)
+    || (o.profile_missing && o.profile_missing.length)) w.push('rates');
   return w;
 }
 
@@ -241,6 +243,8 @@ const T = {
   sum: ['Spolu', 'Total'],
   sum_net: ['Spolu bez DPH', 'Total excl. VAT'],
   steel: ['Oceľ {v}', 'Steel {v}'],
+  k_tube: ['Rúra', 'Tube'],
+  k_rect: ['Jokel', 'Rectangular tube'],
   kg: ['{v} kg/ks', '{v} kg/pc'],
   sub: ['Medzisúčet', 'Subtotal'],
   disc: ['Zľava', 'Discount'],
@@ -284,9 +288,46 @@ export const showDay = (iso) => {
 };
 export const unitName = (u, lang) => (lang === 'en' && UNITS_EN[u]) || u;
 
+// Tube or rectangular tube: section, material, length (both when slanted),
+// weight of a piece, note
+function profileText(it, l, showKg) {
+  const out = [tr(l, it.kindOf === 'rect' ? 'k_rect' : 'k_tube') + ' '
+    + (it.dims || '')];
+  if (it.material) {
+    out.push(it.steel && /^S\d/.test(it.material)
+      ? tr(l, 'steel', { v: it.material }) : it.material);
+  }
+  if (it.length > 0) {
+    out.push(short(it.length, 2, l) + (it.lengthShort > 0
+      ? ' / ' + short(it.lengthShort, 2, l) : '') + ' mm');
+  }
+  if (showKg && it.kg > 0) out.push(tr(l, 'kg', { v: dec(it.kg, 2, l) }));
+  if (it.note) out.push(it.note);
+  return out.join(', ');
+}
+
+// Pieces, kilograms and metres of an offer, sheets and tubes apart
+export function offerStats(o) {
+  const z = () => ({ pcs: 0, kg: 0, m: 0 });
+  const r = { sheet: z(), profile: z() };
+  for (const it of o.items || []) {
+    const q = num(it.qty);
+    if (it.kind === 'part') {
+      r.sheet.pcs += q;
+      r.sheet.kg += num(it.kg) * q;
+    } else if (it.kind === 'profile') {
+      r.profile.pcs += q;
+      r.profile.kg += num(it.kg) * q;
+      r.profile.m += num(it.m) * q;
+    }
+  }
+  return r;
+}
+
 // Material, thickness, size and weight of a part, or the note
 export function itemText(it, o) {
   const l = o.lang;
+  if (it.kind === 'profile') return profileText(it, l, o.show_kg);
   if (it.kind !== 'part') return it.note || '';
   const out = [];
   if (it.material) {

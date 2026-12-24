@@ -15,6 +15,7 @@ import { machineParams, toolParams, toolWithMaterial } from './job-time.js';
 import { withDefaults, calculate, jobData, group, density, AREAS }
   from './cost.js';
 import { money, dec, symbol, newOffer } from './offer.js';
+import { profileKey, dimsOf } from './cam-plan.js';
 import * as settings from './settings.js';
 import { hidden, hideButton } from './offer-store.js';
 
@@ -133,6 +134,8 @@ export class Cost {
     if (k in this.form) {
       this.form[k] = k === 'repeat' ? Math.min(1000, Math.max(1,
         Math.floor(pos))) : String(v).slice(0, 60);
+    } else if (k.startsWith('pf|')) {
+      this.profileChange(k.slice(3), v, pos);
     } else {
       const d = this.draft;
       const mat = this.p.mat();
@@ -150,6 +153,67 @@ export class Cost {
       }
     }
     this.p.render();
+  }
+
+  // the rates of tubes (step E), edited on the screen of the cutting plan
+  // keys: by|<key>, price|<key>, kg|<material>, cut_straight, cut_slant,
+  // handling
+  profileChange(k, v, pos) {
+    const R = this.draft.profile;
+    const [a, b] = [k.split('|')[0], k.split('|').slice(1).join('|')];
+    if (a === 'by') {
+      if (v === 'm') R.by[b] = 'm'; else delete R.by[b];
+    } else if (a === 'price') R.price[b] = pos;
+    else if (a === 'kg') this.draft.kg[b] = pos;
+    else if (['cut_straight', 'cut_slant', 'handling'].includes(a)) R[a] = pos;
+  }
+
+  profileForm(recs) {
+    const e = this.p.ctx.esc;
+    if (!this.allowed()) return '';
+    if (!this.draft) {
+      this.load();
+      return '<p class="muted">' + e(t('cost_load')) + '</p>';
+    }
+    const d = this.draft;
+    const R = d.profile;
+    const cur = symbol(d.currency);
+    const keys = new Map();
+    const mats = new Map();
+    for (const r of recs) {
+      keys.set(profileKey(r), t('step_kind_' + r.kind) + ' ' + dimsOf(r));
+      if (r.material) {
+        mats.set(String(r.material).toLowerCase().replace(/\s+/g, ''),
+          r.material);
+      }
+    }
+    const n = (k, label, val) => this.num(k, label, val);
+    let s = '<h4>' + e(t('pf_h')) + '</h4>';
+    if (this.dirty()) s += '<p class="cam-warn">' + e(t('cost_unsaved')) + '</p>';
+    s += '<div class="cam-grid cost-grid">';
+    for (const [key, label] of keys) {
+      s += '<label class="cam-f"><span>' + e(label + ': ' + t('pf_by'))
+        + '</span><select data-k="cost:pf|by|' + e(key) + '"><option '
+        + 'value="kg"' + (R.by[key] === 'm' ? '' : ' selected') + '>'
+        + e(t('pf_by_kg')) + '</option><option value="m"'
+        + (R.by[key] === 'm' ? ' selected' : '') + '>' + e(t('pf_by_m'))
+        + '</option></select></label>';
+      if (R.by[key] === 'm') {
+        s += n('pf|price|' + key, f('pf_price_m', { c: cur, l: label }),
+          R.price[key]);
+      }
+    }
+    for (const [mk, name] of mats) {
+      s += n('pf|kg|' + mk, f('pf_price_kg', { c: cur, m: name }), d.kg[mk]);
+    }
+    s += n('pf|cut_straight', f('pf_cut_straight', { c: cur }),
+      R.cut_straight) + n('pf|cut_slant', f('pf_cut_slant', { c: cur }),
+      R.cut_slant) + n('pf|handling', f('pf_handling', { c: cur }),
+      R.handling) + '</div><p class="muted">' + e(t('pf_note')) + '</p>'
+      + '<div class="seg"><button class="b-accent" data-cam="cost-rates"'
+      + (this.dirty() ? '' : ' disabled') + '>' + e(t('cost_rates_save'))
+      + '</button></div>';
+    return s;
   }
 
   async click(a) {

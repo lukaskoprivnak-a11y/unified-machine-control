@@ -12,6 +12,7 @@ import * as settings from './settings.js';
 import { fill, hidden, hideButton } from './offer-store.js';
 import { compareTable } from './history-cost.js';
 import * as O from './offer.js';
+import { dec, fix } from './fmt.js';
 
 const norm = (s) => String(s || '').normalize('NFD')
   .replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -27,7 +28,7 @@ export class OfferList {
     this.list = null;
     this.sel = null;
     this.err = '';
-    this.flt = { q: '', state: '', year: '' };
+    this.flt = { q: '', state: '', year: '', kind: '' };
   }
 
   async load() {
@@ -50,6 +51,7 @@ export class OfferList {
     const f = this.flt;
     const q = norm(f.q.trim());
     return this.list.filter((o) => (!f.state || o.state === f.state)
+      && (!f.kind || hasKind(o, f.kind))
       && (!f.year || String(o.date).startsWith(f.year))
       && (!q || norm([o.number, o.job_no, (o.customer || {}).name,
         ...o.items.map((i) => i.name)].join(' ')).includes(q)));
@@ -123,7 +125,11 @@ export class OfferList {
         (s) => [s, t('of_st_' + s)]))) + '</select></label><label '
         + 'class="cam-f"><span>' + e(t('of_year')) + '</span><select '
         + 'data-of="year">' + opt([['', t('of_all')]].concat(this.years()
-        .map((y) => [y, y]))) + '</select></label></div><div id="of-rows">'
+        .map((y) => [y, y]))) + '</select></label><label class="cam-f">'
+        + '<span>' + e(t('of_kind')) + '</span><select data-of="kind">'
+        + opt([['', t('of_k_all')], ['sheet', t('of_k_sheet')],
+          ['profile', t('of_k_profile')]]) + '</select></label></div>'
+        + '<div id="of-sum" class="muted"></div><div id="of-rows">'
         + '</div>' : p('muted', t('of_none')))
       + this.quotes.html();
   }
@@ -138,6 +144,11 @@ export class OfferList {
       }
     }
     const l = this.shown();
+    const sum = document.getElementById('of-sum');
+    if (sum) {
+      this.ctx.setHtml(sum, l.length ? this.ctx.esc(fill('of_sum', {
+        n: l.length, s: statsText(sumStats(l, this.flt.kind)) })) : '');
+    }
     this.ctx.setHtml(root, l.length ? l.map((o) => this.row(o)).join('')
       : '<p class="muted">' + this.ctx.esc(t('of_nothing')) + '</p>');
   }
@@ -151,11 +162,14 @@ export class OfferList {
       + '" data-h="' + a + '" data-id="' + o.id + '"' + (extra || '') + '>'
       + e(label) + '</button>';
     const sent = ['sent', 'accepted', 'rejected'].includes(o.state);
+    const st = statsText(sumStats([o], ''));
     return '<div class="cost-q of-row"><div class="cost-q-h"><span><b>'
       + e(O.fullNumber(Object.assign({}, o, { lang: settings.get('lang') })))
       + '</b><br><span class="muted">' + e([(o.customer || {}).name || '–',
         O.showDay(o.date), o.job_no !== o.number ? o.job_no : '']
-        .filter((x) => x).join(' · ')) + '</span></span><span class="of-st of-'
+        .filter((x) => x).join(' · ')) + (st ? '<br><span class="muted '
+        + 'of-stats">' + e(st) + '</span>' : '') + '</span><span '
+        + 'class="of-st of-'
       + o.state + '">' + e(t('of_st_' + o.state)) + '</span><b>' + e(eur)
       + (hidden() ? '' : '<small' + (s.margin < 0 ? ' class="of-low"' : '')
         + '>' + e(fill('of_i_margin', { m: s.margin === null ? '–'
@@ -177,6 +191,38 @@ export class OfferList {
     return compareTable(this.ctx.esc, o.calc, o.actual, r.plan, r.real,
       ' ' + O.symbol(o.currency));
   }
+}
+
+// sheets and tubes of an offer, for the filter and the sums
+function hasKind(o, kind) {
+  const s = O.offerStats(o);
+  return kind === 'profile' ? s.profile.pcs > 0 : s.sheet.pcs > 0;
+}
+
+// kind: '' (all), 'sheet' or 'profile': what is counted
+function sumStats(list, kind) {
+  const r = { sheet: { pcs: 0, kg: 0, m: 0 }, profile: { pcs: 0, kg: 0, m: 0 } };
+  for (const o of list) {
+    const s = O.offerStats(o);
+    for (const k of ['sheet', 'profile']) {
+      if (kind && kind !== k) continue;
+      for (const q of ['pcs', 'kg', 'm']) r[k][q] += s[k][q];
+    }
+  }
+  return r;
+}
+
+function statsText(r) {
+  const out = [];
+  if (r.sheet.pcs) {
+    out.push(fill('of_stat_sheet', { n: dec(r.sheet.pcs, 0),
+      kg: fix(r.sheet.kg, 1) }));
+  }
+  if (r.profile.pcs) {
+    out.push(fill('of_stat_profile', { n: dec(r.profile.pcs, 0),
+      m: fix(r.profile.m, 2), kg: fix(r.profile.kg, 1) }));
+  }
+  return out.join(' · ');
 }
 
 const FIELDS = ['name', 'person', 'address', 'ico', 'dic', 'icdph', 'email'];

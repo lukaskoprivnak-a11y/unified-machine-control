@@ -153,6 +153,8 @@ export class OfferEditor {
         const last = this.el.querySelector('[data-o=name][data-i="'
           + (o.items.length - 1) + '"]');
         if (last) last.scrollIntoView({ block: 'center' });
+      } else if (a === 'add-prof') {
+        await this.addProfiles();
       } else if (a === 'rm') {
         const it = o.items[Number(d.i)];
         if (await c.confirmBox(fill('of_rm_q', { n: it.name || '–' }))) {
@@ -195,6 +197,22 @@ export class OfferEditor {
     } catch (e) {
       c.toast(fill('of_fail', { err: e.message }));
     } finally { this.busy = false; }
+  }
+
+  // the tubes of the saved profiles with the cutting plan: they replace
+  // the tube items of this offer, the sheets are not touched
+  async addProfiles() {
+    const o = this.o;
+    const r = await this.ctx.profileItems(this.store.rates);
+    if (!r.items.length) {
+      this.ctx.toast(t(r.problem || 'of_prof_none'));
+      return;
+    }
+    o.items = o.items.filter((it) => it.kind !== 'profile')
+      .concat(r.items);
+    o.profile_missing = r.missing;
+    this.render();
+    this.ctx.toast(fill('of_prof_added', { n: r.items.length }));
   }
 
   async save(send) {
@@ -344,7 +362,9 @@ export class OfferEditor {
       + panel('of_items', '<div class="of-items">' + (o.items.length
         ? o.items.map((it, n) => this.itemHtml(it, n)).join('')
         : '<p class="muted">' + e(t('of_no_items')) + '</p>') + '</div>'
-        + '<div class="seg of-act">' + OWN.map(([k], n) => '<button '
+        + '<div class="seg of-act"><button class="b-accent" data-oa='
+        + '"add-prof">+ ' + e(t('of_add_prof')) + '</button>'
+        + OWN.map(([k], n) => '<button '
           + 'class="b-dim" data-oa="add" data-n="' + n + '">+ '
           + e(t(k || 'of_own_other')) + '</button>').join('') + '</div>'
         + '<label class="of-check"><input type="checkbox" data-o="show_kg"'
@@ -434,8 +454,9 @@ export class OfferEditor {
     put('admin', '<h3>' + e(t('of_admin')) + '</h3>'
       + (w.length ? '<ul class="cam-warn">' + w.map((k) => '<li>'
         + e(fill('of_w_' + k, args)) + '</li>').join('') + '</ul>' : '')
-      + kv(t('of_cost_parts'), eur(s.parts)) + kv(t('of_cost_own'),
-      eur(s.own)) + kv(t('cost_profit'), eur(s.profit),
+      + kv(t('of_cost_parts'), eur(s.parts))
+      + (s.tubes ? kv(t('of_cost_tubes'), eur(s.tubes)) : '')
+      + kv(t('of_cost_own'), eur(s.own)) + kv(t('cost_profit'), eur(s.profit),
       s.profit < 0 ? 'of-low' : '')
       + kv(t('cost_markup'), pct(s.markup))
       + kv(t('cost_margin'), pct(s.margin), 'of-big')
