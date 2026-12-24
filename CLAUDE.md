@@ -11,7 +11,7 @@ LuKo nesmie zbytočne čakať. Správy idú do hlavného chatu projektu (cez koo
 2. **Ak na LuKa čakáš alebo si zaseknutý**, napíš hneď „ČAKÁM NA TEBA: …“ a čo potrebuješ.
 3. **Zoznam úloh (checklist) aktualizuj pred každou záverečnou správou.** Hotová práca nesmie ostať ako rozpracovaná.
 4. **Pri práci dlhšej ako hodinu** pošli každú hodinu jednu vetu: čo robíš a čo ostáva.
-5. **Upozornenie na telefón a iPad** pri správach „HOTOVO:“ a „ČAKÁM NA TEBA:“ sa posiela VŽDY (nástroj `PushNotification`, správa pod 200 znakov, na začiatku „HOTOVO:“ / „ČAKÁM NA TEBA:“), aj keď sa zdá, že LuKo je v chate. Správu nikdy nezadržuj preto, že je preč. Ak upozornenie odoslať nevieš alebo zlyhá, napíš LuKovi presne prečo.
+5. **Upozornenie na telefón a iPad** pošli priamo z `cnc` nástrojom `PushNotification` pri KAŽDEJ správe „HOTOVO:“ a „ČAKÁM NA TEBA:“ (text pod 200 znakov, začína týmto slovom), aj keď sa zdá, že LuKo je v chate. Upozornenie z hlavného chatu (koordinátor) nestačí a nemusí prísť. Správu nikdy nezadržuj preto, že je preč. Ak nástroj odpovie chybou alebo nie je dostupný, napíš LuKovi presne prečo.
 
 ## Cieľ projektu
 Open-source univerzálny riadiaci systém pre stroje: 3D tlačiarne, CNC frézy, plazmu, laser,
