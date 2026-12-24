@@ -59,6 +59,29 @@ class KeepoutTest(unittest.TestCase):
         self.assertEqual(cnc_axis.keepout_limit(g, self.CHUCK, 30.),
                          2701. - 30. - 230.)
 
+    def test_pairs_by_height_with_a_vertical_clearance(self):
+        c = cnc_axis.parse_parts("308:125")
+        b = cnc_axis.parse_parts("370:230")
+        # carriage vs rollers: heights touch (308 = 308), overlap with 5
+        self.assertEqual(cnc_axis.keepout_limit(
+            c, [(308., 2650.)], 25., 5.), 2650. - 25. - 125.)
+        # without any vertical clearance they do not overlap
+        self.assertIsNone(cnc_axis.keepout_limit(
+            c, [(308., 2650.)], 25., 0.))
+        # carriage vs the upper parts (up to 345): always overlap
+        self.assertEqual(cnc_axis.keepout_limit(
+            c, [(345., 2701.)], 25., 0.), 2701. - 25. - 125.)
+        # beam vs the highest point 345: clear at 5 mm, meets at 30 mm
+        self.assertIsNone(cnc_axis.keepout_limit(
+            b, [(345., 2701.)], 25., 5.))
+        self.assertEqual(cnc_axis.keepout_limit(
+            b, [(345., 2701.)], 25., 30.), 2701. - 25. - 230.)
+
+    def test_measured_clearance_lets_the_carriage_pass_the_rollers(self):
+        # zgap 0: only the upper parts limit (2551), beyond X 2542
+        self.assertEqual(cnc_axis.keepout_limit(
+            self.GANTRY, self.CHUCK, 25., 0.), 2551.)
+
 
 class ClearTest(unittest.TestCase):
     GEO = {'table_z': 0., 'axis_height': 100., 'clearance': 15.,

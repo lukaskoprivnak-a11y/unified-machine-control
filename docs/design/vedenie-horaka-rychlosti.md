@@ -27,8 +27,13 @@ Výšky (nad roštom, z 3D modelu; platia s horákom hore, v simulácii sa so Z
 nemenia): spodok suportu od 308 mm siaha 125 mm od osi horáka k X+, nosník
 portálu od 370 mm siaha 230 mm; valčeky skľučovadla do výšky 308 mm od X 2650,
 časti nad 308 mm (až po 345 mm, najvyšší bod pri otáčaní 130 + 215) od X 2701.
-Časti v rovnakej výške (aj s rezervou 25 mm) sa nesmú priblížiť na menej než
-25 mm. Z toho jadro vypočíta hranicu X (suport proti valčekom: 2650 − 25 −
+Dvojica dielov sa porovnáva, ak výšky nie sú voľné: spodok dielu portálu je
+nižšie než horný okraj dielu skľučovadla + zvislá vôľa `keepout_zgap` (predvolene
+5 mm; výšky, ktoré sa presne dotýkajú, napr. 308 a 308, sa preto považujú za
+prekryté). Také diely sa nesmú priblížiť v X na menej než `keepout_gap` (25 mm).
+Ak sa nameria skutočná zvislá vôľa medzi suportom a valčekmi, nastaví sa
+`keepout_zgap: 0` a suport potom narazí len na vyššie časti (hranica 2551, teda
+nad X 2542). Z toho jadro vypočíta hranicu X (suport proti valčekom: 2650 − 25 −
 125 = **2500**; nosník je nad skľučovadlom). Kontroluje sa pre celé Y
 (konzervatívne, nosník prechádza celou šírkou).
 
@@ -38,7 +43,7 @@ VM). A2 je druhý `[manual_stepper a2]` spojený s osou A voľbou
 `follower: a2` v `[cnc_axis a]`: oba motory dostávajú kroky v tom istom
 okamihu a jeden stop (E-STOP, STOP, pozastavenie, vypnutie jadra) zastaví
 oba. Zrážku s predným skľučovadlom stráži jadro pre každého klienta
-(`[cnc_axis a]`: `gantry`, `chuck_parts`, `keepout_gap`); Studio hranicu
+(`[cnc_axis a]`: `gantry`, `chuck_parts`, `keepout_gap`, `keepout_zgap`); Studio hranicu
 nakreslí červenou.
 
 ## Model pohybu

@@ -53,7 +53,7 @@ LOOK = 0.12            # how far ahead the steps are committed (seconds)
 MIN_V = 0.05           # slowest speed of a step (units/s)
 GEO_KEYS = ('axis_y', 'axis_height', 'table_z', 'clearance', 'max_radius',
             'chuck_length', 'chuck_dia', 'chuck_bore', 'chuck_radius',
-            'keepout_gap', 'keepout', 'table_x', 'table_y')
+            'keepout_gap', 'keepout_zgap', 'keepout', 'table_x', 'table_y')
 # text values: "z:value, z:value" (see parse_parts)
 STR_KEYS = ('gantry', 'chuck_parts')
 GEO_DEFAULT = {'axis_y': 0., 'axis_height': 150., 'table_z': 0.,
@@ -61,9 +61,10 @@ GEO_DEFAULT = {'axis_y': 0., 'axis_height': 150., 'table_z': 0.,
                'chuck_dia': 120.,
                # the front chuck (0 = not set): the through bore and the
                # radius of its turning parts; keepout_gap must stay free
-               # around the parts of the chuck (keepout 1 = checked)
+               # around the parts of the chuck in X, keepout_zgap in height
+               # (keepout 1 = checked)
                'chuck_bore': 0., 'chuck_radius': 0.,
-               'keepout_gap': 25., 'keepout': 0.,
+               'keepout_gap': 25., 'keepout_zgap': 5., 'keepout': 0.,
                # the work area as the user sees it (0 = from the travel)
                'table_x': 0., 'table_y': 0.}
 
@@ -83,18 +84,23 @@ def parse_parts(text):
     return out
 
 
-def keepout_limit(gantry, chuck, gap):
+def keepout_limit(gantry, chuck, gap, zgap=None):
     # The furthest X of the torch before the gantry meets the front chuck.
     # gantry: [(z_from, reach)]: a part of the gantry (the carriage, the
     # beam) hangs from the height z_from upwards and reaches `reach` mm
     # beyond the torch in +X. chuck: [(z_top, x_from)]: a part of the chuck
-    # fills the heights 0..z_top from the X x_from on. Parts that are at
-    # the same height (within the gap) must stay `gap` apart in X. Returns
+    # fills the heights 0..z_top from the X x_from on. A pair of parts is
+    # compared only when their heights are not clear of each other: the
+    # gantry part starts lower than z_top + zgap (the vertical clearance;
+    # equal heights, i.e. no clearance at all, count as overlapping as
+    # long as zgap > 0). Such a pair must stay `gap` apart in X. Returns
     # None when nothing can meet.
+    if zgap is None:
+        zgap = gap
     best = None
     for zf, reach in gantry:
         for zt, xs in chuck:
-            if zf < zt + gap:
+            if zf < zt + zgap:
                 lim = xs - gap - reach
                 if best is None or lim < best:
                     best = lim
@@ -252,7 +258,8 @@ class CncAxis:
         if g['keepout'] < 0.5:
             return None
         return keepout_limit(parse_parts(g['gantry']),
-                             parse_parts(g['chuck_parts']), g['keepout_gap'])
+                             parse_parts(g['chuck_parts']), g['keepout_gap'],
+                             g['keepout_zgap'])
 
     def chuck_x(self):
         parts = parse_parts(self.geo['chuck_parts'])
@@ -590,7 +597,8 @@ class CncAxis:
                  ('CHUCK_DIA', 'chuck_dia', 0.),
                  ('CHUCK_BORE', 'chuck_bore', 0.),
                  ('CHUCK_RADIUS', 'chuck_radius', 0.),
-                 ('GAP', 'keepout_gap', 0.), ('KEEPOUT', 'keepout', 0.),
+                 ('GAP', 'keepout_gap', 0.), ('ZGAP', 'keepout_zgap', 0.),
+                 ('KEEPOUT', 'keepout', 0.),
                  ('TABLE_X', 'table_x', 0.), ('TABLE_Y', 'table_y', 0.))
         new = dict(self.geo)
         for par, key in (('GANTRY', 'gantry'), ('CHUCK_PARTS',

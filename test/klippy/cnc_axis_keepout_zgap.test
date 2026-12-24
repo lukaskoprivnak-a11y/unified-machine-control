@@ -1,0 +1,13 @@
+# A measured vertical clearance (ZGAP 0) lets the carriage pass the rollers
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_axis.cfg
+
+G28
+G90
+G0 Z250
+CNC_AXIS_GEOMETRY AXIS=a ZGAP=0
+G0 X2540
