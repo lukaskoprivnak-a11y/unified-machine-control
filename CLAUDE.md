@@ -74,7 +74,7 @@ Projekt je odvodený od Klippera, ktorý je pod licenciou **GNU GPL v3 (alebo no
 
 ## Git
 - Predvolená vetva GitHubu je `main` (Unimo, vydania sa značkujú z nej). Vetva `master` = zrkadlo upstreamu Klippera, nemazať. **Vývoj na vlastných vetvách** (napr. `feature/cnc-mode`), zlučovanie cez pull request.
-- Verzie: PATCH (0.3.x) iba opravy chýb, MINOR (0.x.0) nové funkcie alebo zmeny UI, 1.0.0 až keď LuKo povie, že stroj reže v ostrej výrobe. Kandidáti majú príponu `-rc.N`. Poznámky vydania SK + EN s riadkom „Vyžaduje nový firmvér dosky: áno/nie“ / „Requires new board firmware: yes/no“ (zistí `scripts/fw-changed.sh <predošlý-tag> <nový-tag>`), `unimo-studio.zip` ako PRVÝ asset, licencia `unimo-studio_LICENSE-GPLv3.txt`.
+- Verzie: PATCH (0.3.x) iba opravy chýb, MINOR (0.x.0) nové funkcie alebo zmeny UI, 1.0.0 až keď LuKo povie, že stroj reže v ostrej výrobe. Kandidáti majú príponu `-rc` bez čísla (`vX.Y.Z-rc`), pozri „Číslovanie verzií“. Poznámky vydania SK + EN s riadkom „Vyžaduje nový firmvér dosky: áno/nie“ / „Requires new board firmware: yes/no“ (zistí `scripts/fw-changed.sh <predošlý-tag> <nový-tag>`), `unimo-studio.zip` ako PRVÝ asset, licencia `unimo-studio_LICENSE-GPLv3.txt`.
 - **CI pravidlo (LuKo, trvalé):** po KAŽDOM pushi `gh run watch <id> --exit-status` a čakať na výsledok; na začiatku úlohy `gh run list --limit 10`. Pri zlyhaní hneď zistiť príčinu z logu (`gh run view <id> --log-failed`), opraviť (nestabilný test natrvalo, nie len re-run) a LuKovi stručne napísať, čo to bolo. **Nikdy nehlásiť hotovo ani nevydávať pri červenom CI.**
 - **Pred každým pushom (LuKo, 2026-12-21):** spustiť lokálne `scripts/ci-local.sh` (whitespace, import a CNC testy jadra aj v Pythone 2, testy jadra, regresia tlače, python a node testy, test v prehliadači). Nepushovať, kým neskončí „ALL OK“.
 - **Kam sa pushuje:** predvolená vetva je `main`; kým sa používa aj `feature/cnc-mode`, pushuj na obe naraz: `git push origin HEAD:main HEAD:feature/cnc-mode`. CI beží na oboch a čaká sa na oba behy. Tag vydania sa robí z commitu, ktorý je na `main`.
@@ -88,12 +88,13 @@ Projekt je odvodený od Klippera, ktorý je pod licenciou **GNU GPL v3 (alebo no
 - Kompilácia firmvéru: `make menuconfig` → `make` → výstup v `out/klipper.bin`.
 
 ## Postup zmien a vydávania (LuKo, 2026-12-21, platí trvalo)
-- **Zmeny sa nasadzujú iba na VM Studio** (`http://192.168.1.170:8084/studio/`) ako testovacie verzie `vX.Y.Z-rc.N`. Na GitHube sa vydávajú **výhradne ako Pre-release** (`--prerelease`), aby ich Pi bez zapnutých testovacích verzií neponúkalo. Overiť: `gh release view <tag> --json isPrerelease`.
+- **Zmeny sa nasadzujú iba na VM Studio** (`http://192.168.1.170:8084/studio/`) ako testovacie verzie `vX.Y.Z-rc`. Na GitHube sa vydávajú **výhradne ako Pre-release** (`--prerelease`), aby ich Pi bez zapnutých testovacích verzií neponúkalo. Overiť: `gh release view <tag> --json isPrerelease`.
 - **Po každom nasadení na VM** pošli LuKovi stručný zoznam, čo testovať (po slovensky, konkrétne kroky v UI).
 - **Stabilnú verziu (Latest) vydaj až na LuKovo výslovné „schvaľujem“.** Stabilná verzia zahrnie všetky zmeny od poslednej stabilnej (všetky -rc medzitým). Bez „schvaľujem“ nikdy nevydávaj ako Latest ani nepovyšuj rc na stabilnú.
-- **Jedna rozpracovaná verzia (LuKo, 2026-12-22, platí trvalo):** Vždy je len jedna rozpracovaná verzia. Na VM je `vX.Y.Z-rc.N` a po LuKovom „schvaľujem“ vyjde presne tá istá ako stabilná `vX.Y.Z` pre Raspberry, bez zmien v kóde.
+- **Jedna rozpracovaná verzia (LuKo, 2026-12-22, platí trvalo):** Vždy je len jedna rozpracovaná verzia. Na VM je `vX.Y.Z-rc` a po LuKovom „schvaľujem“ vyjde presne tá istá ako stabilná `vX.Y.Z` pre Raspberry, bez zmien v kóde.
   - Opravy idú do rozpracovanej verzie. Samostatnú opravnú verziu urob len pri vážnej bezpečnostnej chybe na skutočnom stroji a najprv sa LuKa opýtaj.
   - Novú verziu začni, až keď je predošlá vydaná.
+- **Číslovanie verzií (LuKo, 2026-12-24, platí trvalo od 0.7.1):** Už žiadne `-rc.1`, `-rc.2`. VM dostane tag `vX.Y.Z-rc` (napr. `v0.7.1-rc`); Raspberry presne ten istý kód ako stabilnú `X.Y.Z` po „schvaľujem“. Každá ďalšia verzia na VM zvýši posledné číslo aj pri oprave (0.7.1-rc, 0.7.2-rc …); čísla na Raspberry sa smú preskočiť. Verzia 0.7.0 sa nevydáva ako stabilná, nasleduje 0.7.1-rc. Význam: 0.8.0 = plne pripravené rezanie profilov, 0.9.0 = ovládanie posuvného stola, 1.0.0 = finálna. Poradie: `0.7.0-rc.3 < 0.7.1-rc < 0.7.1 < 0.7.2-rc`; stabilný kanál `-rc` nikdy neponúka (testy `test_releases.py`, `updates_version_test.mjs`).
 - CI pravidlá (nižšie v časti Git) platia ako doteraz.
 
 - **ROADMAP.md (LuKo, 2026-12-21, platí trvalo):** plán prác v koreni repozitára (po slovensky). Pri KAŽDOM vydaní (aj rc) a pri zmene plánu ho aktualizuj: odškrtni hotové, doplň novú verziu a dátum. Vydanie bez aktualizovaného ROADMAP.md nie je hotové.

@@ -32,6 +32,24 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(c('v1.0.0', 'v1.0.0'), 0)
         self.assertIsNone(c('abc', 'v1.0.0'))
 
+    def test_numbering_x_y_z_rc(self):
+        # rule since 0.7.1: vX.Y.Z-rc on the VM, X.Y.Z on the Raspberry
+        c = releases.compare_versions
+        self.assertGreater(c('v0.7.1-rc', 'v0.7.0-rc.3'), 0)
+        self.assertGreater(c('v0.7.1-rc', 'v0.7.0'), 0)
+        self.assertLess(c('v0.7.1-rc', 'v0.7.1'), 0)
+        self.assertLess(c('v0.7.1-rc', 'v0.7.2-rc'), 0)
+        self.assertLess(c('v0.7.2-rc', 'v0.7.2'), 0)
+        rel = [{'tag_name': 'v0.7.0', 'body': ''},
+               {'tag_name': 'v0.7.1-rc', 'prerelease': True, 'body': ''},
+               {'tag_name': 'v0.7.2-rc', 'prerelease': True, 'body': ''}]
+        self.assertEqual(releases.select_releases(rel, 'v0.6.0', False)[0]
+                         ['tag'], 'v0.7.0')
+        self.assertEqual([r['tag'] for r in releases.select_releases(
+            rel, 'v0.6.0', True)], ['v0.7.2-rc', 'v0.7.1-rc', 'v0.7.0'])
+        self.assertEqual(releases.select_releases(
+            rel[1:], 'v0.7.0', False), [])
+
     def test_stable_only(self):
         tags = [r['tag'] for r in releases.select_releases(
             REL, 'v0.3.0', False)]

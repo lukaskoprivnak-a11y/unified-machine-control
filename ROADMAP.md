@@ -3,13 +3,14 @@
 Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-23 (v0.6.0 stabilná)
 (posledná stabilná verzia je v0.6.0).
 
-**Pravidlo verzií (LuKo, 2026-12-22):** Vždy je len jedna rozpracovaná verzia. Na VM je vX.Y.Z-rc.N a po LuKovom „schvaľujem“ vyjde presne tá istá ako stabilná vX.Y.Z pre Raspberry, bez zmien v kóde.
+**Pravidlo verzií (LuKo, 2026-12-22):** Vždy je len jedna rozpracovaná verzia. Na VM je vX.Y.Z-rc a po LuKovom „schvaľujem“ vyjde presne tá istá ako stabilná vX.Y.Z pre Raspberry, bez zmien v kóde.
 - Opravy idú do rozpracovanej verzie. Samostatná opravná verzia iba pri vážnej bezpečnostnej chybe na skutočnom stroji a až po otázke LuKovi.
 - Nová verzia sa začne, až keď je predošlá vydaná.
 
 ## Verzie
-- **0.x** priebežne (PATCH = opravy, MINOR = nové funkcie), kandidáti `-rc.N` iba ako pre-release na VM.
-- **0.9.0** = kandidát pred ostrým testom.
+- **0.x** priebežne, kandidáti `vX.Y.Z-rc` (bez čísla za `rc`) iba ako pre-release na VM. Od 0.7.1 každá ďalšia verzia na VM zvýši posledné číslo aj pri oprave (0.7.1-rc, 0.7.2-rc …); na Raspberry vyjde ten istý kód ako stabilná X.Y.Z, čísla sa smú preskočiť. Verzia 0.7.0 sa nevydáva ako stabilná.
+- **0.8.0** = plne pripravené rezanie profilov.
+- **0.9.0** = ovládanie posuvného stola.
 - **1.0.0** = prvá ostrá zákazka odrezaná od začiatku do konca.
 
 ## 1. Teraz: elektronika v rozvádzači

@@ -12,6 +12,11 @@ test('release candidates and releases are ordered', () => {
   assert.ok(compareVersions('v0.1.10-rc', 'v0.1.9-rc') > 0);
   assert.ok(compareVersions('v0.1.2', 'v0.1.2-rc') > 0);
   assert.equal(compareVersions('v0.1.2-rc', 'v0.1.2-rc'), 0);
+  assert.ok(compareVersions('v0.7.1-rc', 'v0.7.0-rc.3') > 0);
+  assert.ok(compareVersions('v0.7.1', 'v0.7.1-rc') > 0);
+  assert.ok(compareVersions('v0.7.2-rc', 'v0.7.1') > 0);
+  assert.ok(compareVersions('v0.7.1-rc', 'v0.7.2-rc') < 0);
+  assert.equal(releaseTag('v0.7.1-rc-0-g1a2b3c4'), 'v0.7.1-rc');
   assert.equal(compareVersions('v0.11.0-11-g73e8d79', 'v0.1.0'), null);
 });
 
