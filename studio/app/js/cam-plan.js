@@ -58,18 +58,50 @@ function pieceOf(rec) {
 function unitsOf(part, o) {
   const tilts = slant(part.piece);
   const out = [];
+  let n = 0;
+  const tok = () => part.id + '#' + (++n);
   if (tilts.length === 1) {
     for (let i = 0; i < Math.floor(part.qty / 2); i++) {
-      out.push({ part, kind: 'pair',
+      out.push({ part, kind: 'pair', tokens: [tok(), tok()],
         use: unitUse(part.piece, 'pair', o) });
     }
     if (part.qty % 2) {
-      out.push({ part, kind: 'lone', use: unitUse(part.piece, 'lone', o) });
+      out.push({ part, kind: 'lone', tokens: [tok()],
+        use: unitUse(part.piece, 'lone', o) });
     }
   } else {
     for (let i = 0; i < part.qty; i++) {
-      out.push({ part, kind: 'single',
+      out.push({ part, kind: 'single', tokens: [tok()],
         use: unitUse(part.piece, 'single', o) });
+    }
+  }
+  return out;
+}
+
+// the units that a bar's ordered pieces (tokens "partId#n") make: two
+// neighbouring pieces of a part with one slanted end share a cut (a pair)
+function unitsFromTokens(parts, tokens, o, seen) {
+  const byId = new Map(parts.map((p) => [p.id, p]));
+  const ok = [];
+  for (const tk of tokens) {
+    const i = tk.lastIndexOf('#');
+    const part = byId.get(tk.slice(0, i));
+    const k = Number(tk.slice(i + 1));
+    if (!part || !(k >= 1 && k <= part.qty) || seen.has(tk)) continue;
+    seen.add(tk);
+    ok.push({ tk, part });
+  }
+  const out = [];
+  for (let i = 0; i < ok.length; i++) {
+    const { tk, part } = ok[i];
+    const one = slant(part.piece).length === 1;
+    if (one && ok[i + 1] && ok[i + 1].part === part) {
+      out.push({ part, kind: 'pair', tokens: [tk, ok[i + 1].tk],
+        use: unitUse(part.piece, 'pair', o) });
+      i++;
+    } else {
+      out.push({ part, kind: one ? 'lone' : 'single', tokens: [tk],
+        use: unitUse(part.piece, one ? 'lone' : 'single', o) });
     }
   }
   return out;
@@ -92,27 +124,30 @@ function cutsOf(bar, o, label) {
     const kS = kerfAlong(o.kerf, tilt);
     const add = (c) => cuts.push(Object.assign({ part: part.id,
       lens }, c));
+    const tk = u.tokens || [];
     if (u.kind === 'pair') {
       const short = pc.lengthShort || L;
       add({ kind: 'slant', angle: tilt, from: p + L, width: kS,
         to: p + L + kS, label: label(part, 'A' + n), turn: 0,
-        shared: true });
+        shared: true, tok: tk[0] });
       const end = p + L + kS + short;
       add({ kind: 'straight', angle: 0, from: end, width: o.kerf,
-        to: end + o.kerf, label: label(part, 'B' + n), turn: 180,
+        to: end + o.kerf, label: label(part, 'B' + n), turn: 180, tok: tk[1],
         lens: { long: L, short: pc.lengthShort } });
       p = end + o.kerf;
     } else if (u.kind === 'lone') {
       add({ kind: 'slant', angle: tilt, from: p + L, width: kS,
-        to: p + L + kS, label: label(part, 'A' + n), turn: 0 });
+        to: p + L + kS, label: label(part, 'A' + n), turn: 0,
+        tok: tk[0] });
       p += L + kS;
     } else if (!tilt) {
       add({ kind: 'straight', angle: 0, from: p + L, width: o.kerf,
-        to: p + L + o.kerf, label: label(part, String(n)), turn: null });
+        to: p + L + o.kerf, label: label(part, String(n)), turn: null, tok: tk[0] });
       p += L + o.kerf;
     } else {
       add({ kind: 'slant', angle: tilt, from: p + L, width: kS,
-        to: p + L + kS, label: label(part, String(n)), turn: null });
+        to: p + L + kS, label: label(part, String(n)), turn: null,
+        tok: tk[0] });
       p += L + kS;
     }
   }
@@ -144,7 +179,7 @@ export function buildPlan(recs, rests, opts) {
   for (const rec of list) {
     const key = profileKey(rec) + '|' + (rec.material || '');
     if (!byKey.has(key)) {
-      byKey.set(key, { key: profileKey(rec), material: rec.material || '',
+      byKey.set(key, { id: key, key: profileKey(rec), material: rec.material || '',
         kind: rec.kind, dims: dimsOf(rec), parts: [], bars: [] });
     }
     byKey.get(key).parts.push({ id: rec.id, name: rec.name,
@@ -179,17 +214,51 @@ export function buildPlan(recs, rests, opts) {
       bars.push(b);
       return b;
     };
-    for (const u of units) {
-      let b = bars.find((x) => x.room >= u.use - 1e-9);
-      if (!b) {
-        const cand = matching.filter((r) => !r.taken
-          && r.length - lead - o.chuck >= u.use - 1e-9)
-          .sort((x, y) => x.length - y.length)[0];
-        if (cand) { cand.taken = true; b = open(cand.length, cand); }
-        else b = open(o.bar, null);
+    const lay = o.layout && o.layout[g.id];
+    if (lay && lay.length) {
+      // a manual arrangement: the order of the pieces on every bar
+      const seen = new Set();
+      for (const lb of lay) {
+        const rest = lb.src ? matching.find((r) => r.id === lb.src
+          && !r.taken) : null;
+        if (rest) rest.taken = true;
+        const b = open(rest ? rest.length : o.bar, rest);
+        b.units = unitsFromTokens(g.parts, lb.tokens || [], o, seen);
+        for (const u of b.units) b.room -= u.use;
       }
-      b.units.push(u);
-      b.room -= u.use;
+      // pieces that the arrangement does not know (more pieces now)
+      const extra = [];
+      for (const part of g.parts) {
+        for (let k = 1; k <= part.qty; k++) {
+          const tk = part.id + '#' + k;
+          if (!seen.has(tk)) extra.push(tk);
+        }
+      }
+      for (const u of unitsFromTokens(g.parts, extra, o, seen)) {
+        let b = bars.find((x) => x.room >= u.use - 1e-9);
+        if (!b) b = open(o.bar, null);
+        b.units.push(u);
+        b.room -= u.use;
+      }
+      for (let i = bars.length - 1; i >= 0; i--) {
+        if (!bars[i].units.length) {
+          if (bars[i].rest) bars[i].rest.taken = false;
+          bars.splice(i, 1);
+        }
+      }
+    } else {
+      for (const u of units) {
+        let b = bars.find((x) => x.room >= u.use - 1e-9);
+        if (!b) {
+          const cand = matching.filter((r) => !r.taken
+            && r.length - lead - o.chuck >= u.use - 1e-9)
+            .sort((x, y) => x.length - y.length)[0];
+          if (cand) { cand.taken = true; b = open(cand.length, cand); }
+          else b = open(o.bar, null);
+        }
+        b.units.push(u);
+        b.room -= u.use;
+      }
     }
     const label = (part, mark) => (g.parts.length > 1
       ? part.name + ' ' : '') + mark;
@@ -197,12 +266,16 @@ export function buildPlan(recs, rests, opts) {
       const { cuts, end } = cutsOf(b, o, label);
       const rest = b.len - end;
       const restLen = Math.floor(rest * 10) / 10;
-      const bar = { no: ++no, group: g.key, length: b.len,
+      const over = b.room < -1e-9;
+      if (over) problems.push({ key: 'overfull', args: { no: no + 1 } });
+      const bar = { no: ++no, group: g.key, gid: g.id, over,
+        tokens: b.units.flatMap((u) => u.tokens), length: b.len,
         restId: b.rest ? b.rest.id : '', restLabel: b.rest ? b.rest.label
           || '' : '', cuts, end, lead, rest, chuck: o.chuck,
         usable: Math.max(0, rest - o.chuck), restLen,
         keep: restLen >= o.minRest,
-        pieces: cuts.filter((c) => c.label !== '').length };
+        pieces: cuts.filter((c) => c.label !== '').length,
+        used: b.units.reduce((a, u) => a + u.use, 0) };
       g.bars.push(bar);
       plan.bars.push(bar);
     }

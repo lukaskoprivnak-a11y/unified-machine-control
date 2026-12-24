@@ -76,12 +76,13 @@ for (const s of SCREENS) {
     await u.page.locator('#cam-body [data-mode=profile]').tap();
     // wait for the real state change (the server answers, the screen is
     // redrawn): the sheet tabs disappear; step-pick exists in both modes
-    await u.page.waitForFunction(() => !document.querySelector(
-      '#cam-body [data-sub=nest]')
+    await u.page.waitForFunction(() => document.querySelector(
+      '#cam-body .mode-bar [data-mode=profile].sel')
       && document.querySelector('#cam-body [data-cam=step-pick]'));
     assert.match(await u.page.textContent('#cam-body'), /Profil/);
-    // the tabs of the sheet are gone in Profile mode
-    assert.equal(await u.page.locator('#cam-body [data-sub=nest]').count(), 0);
+    // Profile mode has the same eight cards as the sheet
+    assert.equal(await u.page.locator('#cam-body .cam-tabs button').count(),
+      8);
     await u.tab('run');
     await u.page.waitForSelector('#view-run.profile-mode');
     assert.equal(await u.page.locator('#mode-run [data-mode=profile].sel')

@@ -135,6 +135,24 @@ class ProgramType(unittest.TestCase):
             with self.assertRaises(Err):
                 run(p.check_program('/printer/print/start', {'filename': n}))
 
+    def test_profile_start_is_blocked_on_the_server_in_the_simulation_release(
+            self):
+        # 0.7.1: the simulation in Studio sends nothing; whatever else tries
+        # to START a profile program (the API, the queue, the core's own
+        # command) is refused by the server until the rotary axis is ready
+        self.assertFalse(A.ROTARY_READY)
+        self.write('prof.gcode', '(unimo-type: profile)\nG21\n')
+        p = make(self.root, 'profile', queue=('prof.gcode',))
+        with self.assertRaises(Err) as e:
+            run(p.check_program('/printer/print/start',
+                                {'filename': 'prof.gcode'}))
+        self.assertEqual(e.exception.code, 409)
+        with self.assertRaises(Err):
+            run(p.check_program('/server/job_queue/start', {}))
+        with self.assertRaises(Err):
+            run(p.check_script_program(
+                {'script': 'SDCARD_PRINT_FILE FILENAME=prof.gcode'}))
+
     def test_other_ways_to_start(self):
         self.write('prof.gcode', '(unimo-type: profile)\nG21\n')
         s = make(self.root, 'sheet', queue=('prof.gcode',))

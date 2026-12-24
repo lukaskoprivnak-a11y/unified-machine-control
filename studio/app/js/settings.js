@@ -12,6 +12,7 @@ export const DEFAULTS = {
   size: 'touch',       // touch | compact
   kbd: 'auto',         // auto | always | never (on-screen keypad)
   units: 'mm',         // mm | in (display only)
+  view3d: 'auto',      // auto | on | off (3D view of profiles; off = 2D)
   sleep: '10',         // minutes, '0' = never
   sound: true,
   hide_costs: false,   // price: costs and margin not on this screen

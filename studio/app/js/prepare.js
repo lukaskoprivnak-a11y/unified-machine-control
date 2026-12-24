@@ -21,6 +21,7 @@ import { Remnants } from './prepare-rest.js';
 import { Cost } from './prepare-cost.js';
 import { previewSvg } from './cam-shape-view.js';
 import { StepImport } from './step-import.js';
+import { ProfilePrep } from './prepare-profile.js';
 import { fix } from './fmt.js';
 
 const $ = (id) => document.getElementById(id);
@@ -67,6 +68,7 @@ export class Prepare {
     this.rest = new Remnants(this);
     this.cost = new Cost(this);
     this.step = new StepImport(this);
+    this.profile = new ProfilePrep(this);
     this.restore();
     const root = $('view-prepare');
     root.addEventListener('click', (ev) => this.click(ev));
@@ -86,7 +88,8 @@ export class Prepare {
     root.addEventListener('pointercancel', (ev) => this.dragEnd(ev));
     // a finger on a part moves the part, anywhere else it scrolls the page
     root.addEventListener('touchstart', (ev) => {
-      if (this.sub === 'nest' && ev.touches.length === 1
+      if (this.sub === 'nest' && !this.ctx.workMode.isProfile()
+        && ev.touches.length === 1
         && this.hit(ev.touches[0]) >= 0) ev.preventDefault();
     }, { passive: false });
     ctx.store.addEventListener('change', () => {
@@ -156,6 +159,7 @@ export class Prepare {
     this.sub = sub;
     if (sub === 'cost') this.cost.load();
     this.render();
+    if (this.ctx.workMode.isProfile()) this.profile.enter(sub);
     $('views').scrollTop = 0;
   }
 
@@ -188,7 +192,13 @@ export class Prepare {
     else if (a === 'step-open') this.step.open(b.dataset.id);
     else if (a === 'mode') this.setMode(b.dataset.mode);
     else if (a.startsWith('prof-')) this.ctx.profileView.click(a);
-    else if (a.startsWith('plan-') || a.startsWith('br-')) {
+    else if (a.startsWith('pp-') && this.profile.click(a, b.dataset)) return;
+    else if (a.startsWith('sim-') && this.profile.sim) {
+      this.profile.sim.click(a, b.dataset);
+    }
+    else if (a.startsWith('lay-') && this.ctx.workMode.isProfile()) {
+      this.profile.lay.click(a, b.dataset);
+    } else if (a.startsWith('plan-') || a.startsWith('br-')) {
       this.step.plan.click(a, b.dataset);
     }
     else if (a.startsWith('step-')) this.step.click(a);
@@ -214,6 +224,12 @@ export class Prepare {
     const k = el.dataset.k;
     if (!k) return;
     if (k.startsWith('step:')) { this.step.edit(k.slice(5), el.value); return; }
+    if (k.startsWith('pp:') && this.profile.change(k, el.value, el)) return;
+    if (k.startsWith('lay:') && this.profile.lay.change(k, el.value)) return;
+    if (k.startsWith('sim:') && this.profile.sim) {
+      this.profile.sim.change(k, el.value);
+      return;
+    }
     if (this.ctx.profileView.change(k, el.value)) return;
     if (this.step.plan.change(k, el.value, el)) return;
     if (k.startsWith('rest:')) { this.rest.change(k.slice(5), el.value); return; }
@@ -869,7 +885,8 @@ export class Prepare {
     if (this.drag) return;                    // the drawing is in use
     const c = this.ctx;
     if (c.workMode.isProfile()) {
-      c.setHtml($('cam-body'), this.step.profileScreen());
+      c.setHtml($('cam-body'), this.profile.screen());
+      this.profile.after();
       return;
     }
     const tabs = SUBS.map((s) => '<button data-cam="sub" data-sub="' + s

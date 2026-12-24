@@ -1,0 +1,211 @@
+// Studio in a browser: the table with the bar in 3D and the simulation of
+// burning profiles (Operation, Profile mode)
+//
+// Copyright (C) 2026  Lukáš Koprivňák
+//
+// This file may be distributed under the terms of the GNU GPLv3 license.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { serve, launch, fakeApi } from './studio_page.mjs';
+
+const REC = { v: 1, type: 'profile', kind: 'tube', qty: 12, material: 'S235',
+  id: 'p1', name: 'rura_40x2', saved: '2026-12-24',
+  profile: { length: 500, lengthShort: 460,
+    ends: [{ angle: 45, azimuth: 0 }, { angle: 0, azimuth: 0 }],
+    holes: [], od: 40, wall: 2, uncertain: [] }, reserved: {} };
+const CFG = { stepper_x: { position_max: 3000 },
+  stepper_y: { position_max: 1500 }, stepper_z: { position_max: 300 } };
+
+let srv;
+let browser;
+before(async () => { srv = await serve(); browser = await launch(); });
+after(async () => {
+  if (browser) await browser.close();
+  if (srv) srv.close();
+});
+
+async function open(size, view, settings) {
+  const ctx = await browser.newContext({ hasTouch: true,
+    viewport: size || { width: 1180, height: 820 } });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /sim draw/.test(m.text())) {
+      errors.push(m.text());
+    }
+  });
+  await page.addInitScript((v) => localStorage.setItem('unimo-studio-settings', JSON.stringify({ view3d: v })),
+    view || 'on');
+  await page.addInitScript(fakeApi, { admin: true,
+    settings: settings || CFG,
+    db: { step_profiles: { v: 1, list: [REC] } } });
+  await page.goto('http://127.0.0.1:' + srv.address().port + '/studio/');
+  await page.waitForFunction(() => {
+    const b = document.querySelector('#tabs [data-tab=prepare]');
+    return b && !b.hidden && !document.querySelector('.boot:not([hidden])');
+  });
+  const tab = async (name) => {
+    if (await page.locator('#btn-menu').isVisible()) {
+      await page.locator('#btn-menu').tap();
+    }
+    await page.locator('#tabs [data-tab=' + name + ']').tap();
+  };
+  await tab('prepare');
+  await page.locator('#cam-body [data-mode=profile]').tap();
+  await page.waitForSelector('#cam-body .mode-bar [data-mode=profile].sel');
+  await tab('run');
+  await page.waitForSelector('#view-run.profile-mode');
+  await page.waitForSelector('#profile-run canvas.sim-cv');
+  return { page, tab, errors, close: () => ctx.close() };
+}
+
+const painted = (page, cam) => page.evaluate((c) => {
+  const cv = document.querySelector('#profile-run canvas[data-cam=' + c
+    + ']');
+  const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+  let n = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+  return n;
+}, cam);
+const txt = (page) => page.textContent('#profile-run');
+
+test('operation: the table and the bar in 3D, SIMULATION marked, START blocked',
+  async () => {
+    const u = await open();
+    const { page } = u;
+    assert.match(await txt(page), /SIMULÁCIA/);
+    assert.match(await txt(page), /Do stroja sa nič nepošle/);
+    assert.ok(await painted(page, 'over') > 2000);
+    assert.ok(await painted(page, 'torch') > 2000);
+    // the table size comes from the configuration, nothing is hard-coded
+    assert.match(await txt(page), /Rozmery stola z konfigurácie stroja: 3\D?000 × 1\D?500 mm/);
+    // 12 pieces on a 6 m bar with a 2500 mm window: three stages
+    assert.match(await txt(page), /Etapy: 3/);
+    assert.equal(await page.locator('#profile-run .sim-stages tbody tr')
+      .count(), 3);
+    assert.equal(await page.isDisabled('#btn-start'), true);
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
+
+test('operation: play, pause, speed, time slider, jump to a cut; nothing is '
+  + 'sent to the machine', async () => {
+  const u = await open();
+  const { page } = u;
+  const before = await page.evaluate(() => window.fake.calls.length);
+  await page.locator('#profile-run [data-cam=sim-speed][data-v="100"]').tap();
+  await page.locator('#profile-run [data-cam=sim-play]').tap();
+  await page.waitForFunction(() => /^0[1-9]:|^[1-9]\d:/.test(
+    document.querySelector('#profile-run .sim-time').textContent)
+    || /^00:0[3-9]/.test(document.querySelector('#profile-run .sim-time')
+      .textContent));
+  await page.locator('#profile-run [data-cam=sim-play]').tap();
+  const t1 = await page.textContent('#profile-run .sim-time');
+  await page.waitForTimeout(300);
+  assert.equal(await page.textContent('#profile-run .sim-time'), t1,
+    'paused');
+  // the slider
+  await page.evaluate(() => {
+    const s = document.querySelector('#profile-run input.sim-slider');
+    s.value = String(Math.round(s.max * 0.5));
+    s.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  assert.match(await page.textContent('#profile-run .sim-now'),
+    /Etapa \d\/3/);
+  // jump to a cut
+  await page.selectOption('#profile-run [data-k="sim:cut"]', '5');
+  assert.match(await page.textContent('#profile-run .sim-now'), /rez 5 /);
+  await page.selectOption('#profile-run [data-k="sim:cut"]', '12');
+  assert.match(await page.textContent('#profile-run .sim-now'),
+    /Etapa 3\/3 · rez 12 /);
+  assert.ok(await painted(page, 'torch') > 2000);
+  // no command left the page: only reads
+  const calls = await page.evaluate((n) => window.fake.calls.slice(n)
+    .map((c) => c[0]), before);
+  assert.deepEqual(calls.filter((m) => /gcode|print\.|emergency|cnc|motion/i
+    .test(m)), []);
+  assert.deepEqual(u.errors, []);
+  await u.close();
+});
+
+test('operation: the set-up changes the stages and warns about the table',
+  async () => {
+    const u = await open();
+    const { page } = u;
+    await page.fill('#profile-run [data-k="sim:s:window"]', '3000');
+    await page.locator('#profile-run [data-k="sim:s:window"]')
+      .dispatchEvent('change');
+    await page.waitForFunction(() => /Etapy: 2/.test(
+      document.querySelector('#profile-run').textContent));
+    await page.fill('#profile-run [data-k="sim:s:axisH"]', '15');
+    await page.locator('#profile-run [data-k="sim:s:axisH"]')
+      .dispatchEvent('change');
+    await page.waitForFunction(() => /dotkne stola/.test(
+      document.querySelector('#profile-run').textContent));
+    await page.fill('#profile-run [data-k="sim:s:window"]', '300');
+    await page.locator('#profile-run [data-k="sim:s:window"]')
+      .dispatchEvent('change');
+    await page.waitForFunction(() => /okno pálenia má iba 300 mm/.test(
+      document.querySelector('#profile-run').textContent));
+    // the side the bar sticks out
+    await page.selectOption('#profile-run [data-k="sim:s:side"]', 'left');
+    assert.ok(await painted(page, 'over') > 2000);
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
+
+test('operation: E-STOP, START, PAUSE and STOP are whole and not covered',
+  async () => {
+    for (const size of [{ width: 1180, height: 820 },
+      { width: 820, height: 1180 }, { width: 1280, height: 1024 }]) {
+      const u = await open(size);
+      const { page } = u;
+      for (const sel of ['#btn-estop', '#btn-start', '#btn-pause',
+        '#btn-stop']) {
+        const ok = await page.evaluate((s) => {
+          const el = document.querySelector(s);
+          if (!el) return 'missing';
+          const r = el.getBoundingClientRect();
+          if (r.width < 44 || r.height < 44) return 'small';
+          if (r.bottom > innerHeight + 1 || r.right > innerWidth + 1) {
+            return 'off screen';
+          }
+          const top = document.elementFromPoint(r.left + r.width / 2,
+            r.top + r.height / 2);
+          return el.contains(top) ? 'ok' : 'covered by ' + top.className;
+        }, sel);
+        assert.equal(ok, 'ok', size.width + ' ' + sel);
+      }
+      assert.deepEqual(u.errors, []);
+      await u.close();
+    }
+  });
+
+test('operation: the simple 2D view on a weak device', async () => {
+  const u = await open(undefined, 'off');
+  assert.ok(await painted(u.page, 'over') > 1000);
+  assert.deepEqual(u.errors, []);
+  await u.close();
+});
+
+test('operation: a frame is drawn fast enough (3D)', async () => {
+  const u = await open();
+  const ms = await u.page.evaluate(() => new Promise((res) => {
+    const cv = document.querySelector('#profile-run canvas[data-cam=over]');
+    const s = document.querySelector('#profile-run input.sim-slider');
+    const t0 = performance.now();
+    let n = 0;
+    const step = () => {
+      s.value = String(Math.round(s.max * (n / 30)));
+      s.dispatchEvent(new Event('input', { bubbles: true }));
+      if (++n <= 30) requestAnimationFrame(step);
+      else res((performance.now() - t0) / 30);
+    };
+    void cv;
+    step();
+  }));
+  assert.ok(ms < 120, 'frame ' + ms.toFixed(1) + ' ms');
+  await u.close();
+});

@@ -68,7 +68,7 @@ for (const s of SCREENS) {
     const { page } = u;
     await u.tab('prepare');
     await page.locator('#cam-body [data-mode=profile]').tap();
-    await page.locator('[data-cam=plan-tab][data-tab=plan]').tap();
+    await page.locator('#cam-body [data-sub=cost]').tap();
     await page.waitForSelector('[data-cam=plan-offer]');
     // the rates of tubes are on this screen (admin)
     assert.match(await page.textContent('#cam-body'), /Cenník profilov/);

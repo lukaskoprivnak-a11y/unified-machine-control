@@ -86,7 +86,8 @@ export function fakeApi(opt) {
       : { available: false, running: false, record: null },
   };
   if (opt.probe === 'none') delete status.cnc_probe;
-  const settings = { 'gcode_macro touch_off': {} };
+  const settings = Object.assign({ 'gcode_macro touch_off': {} },
+    opt.settings);
   window.fake = { admin: !!opt.admin, calls: [], rest: {}, barRests: Object.assign({}, opt.barRests), rates: null,
     quotes: {}, company: null, customers: [], offers: [], given: 0,
     db: Object.assign({

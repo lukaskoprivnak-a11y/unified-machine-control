@@ -446,15 +446,6 @@ export class StepImport {
     return modeBarHtml(c.workMode, c.esc, c.jobRunning());
   }
 
-  // the Prepare tab in Profile mode: import, saved profiles
-  profileScreen() {
-    const e = this.prep.ctx.esc;
-    if (this.phase === 'review' || this.phase === 'edit') return this.review();
-    const body = this.plan.view === 'plan' ? this.plan.html()
-      : '<h3>' + e(t('prof_h')) + '</h3>' + this.html();
-    return this.modeBar() + this.plan.tabs() + body;
-  }
-
   nameField() {
     const e = this.prep.ctx.esc;
     return '<label class="cam-f"><span>' + e(t('step_f_name'))

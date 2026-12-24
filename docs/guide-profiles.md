@@ -1,0 +1,92 @@
+# Unimo Studio – profiles (tubes and rectangular tubes): operator guide (version 0.7.1)
+
+This guide describes the **Profile** mode of Prepare and Operation. Cutting
+profiles on the machine (NC code, rotary axis) comes in version **0.8.0**; for
+now you can prepare profiles, lay them out on bars, price them and watch a
+**simulation**. **Nothing is sent to the machine.**
+
+## 1. Switching the mode
+The switch **Sheet | Profile** is at the top of Prepare and Operation. The mode
+is one for the whole system and cannot be switched while a program runs. Sheet
+works as before.
+
+## 2. The cards of Prepare in Profile mode
+The cards are the same, in the same order, as for a sheet:
+
+1. **Import** – load a STEP file with a tube or a rectangular tube. Check the
+   recognised sizes (diameter/width, wall, length, end angles, holes) and save.
+2. **Shapes** – enter a tube or rectangular tube by its dimensions, without
+   STEP: sizes, wall, length, the angles of both ends (0° = square cut), holes
+   (diameter, position from the start, direction). For a rectangular tube choose
+   which side the slanted cut runs across. Wrong values are explained and
+   nothing is saved. The same record as after a STEP import is saved.
+3. **Parts** – the saved profiles: count (− and + buttons, or a number),
+   **Open** (edit), **Remove**, the check box = part of the plan. Totals of
+   pieces, metres and approximate kilograms are below.
+4. **Layout** – pieces on bars, see section 3.
+5. **Torch / nozzle** – cutting parameters by material and wall (current, feed,
+   pierce delay, height, kerf). The sample values are **made up** – change them
+   for your source. Below you see which row applies to which profile.
+6. **Export / Cut** – NC code is **not generated** for profiles yet, the
+   buttons are blocked and the page says why. The simulation is here (section 4).
+7. **Price** – price per metre or kilogram, cuts (straight and slanted),
+   handling. One offer can have sheets and profiles. Rates are visible only to a
+   user with the right.
+8. **Remnants** – the stock of bar remnants by profile, material, length and
+   place.
+
+## 3. Layout on bars (3D)
+* Every bar (6 m by default) is drawn whole, always fitted to the screen width,
+  with the **real parts** (holes, slanted ends); every part has its number and
+  length. The **remainder** and the **chuck** (the last 150 mm) are visible. The
+  cross size of the bar is enlarged for readability – this is written under the
+  picture, lengths are to scale.
+* **Tap a part** to open its detail: rotate by dragging a finger (mouse), zoom
+  with two fingers (wheel). **Whole bar** shows the whole bar, **Piece** goes
+  back to the part.
+* **Moving:** grab a part (or a pair) and drop it on another place of the same
+  bar or on another bar of the same profile and material (also on the zone "New
+  bar"). Cuts, remainder, stages and price are computed again **at once**. Without
+  dragging use the buttons **Move left/right** and the choice **To bar**.
+* **Pair / single pieces:** slanted pieces lie in pairs (A and B) with one shared
+  slanted cut. "Move a pair together" keeps them together. "Move single pieces"
+  splits a pair – the program then shows **how many mm more bar is consumed**.
+* If a part **does not fit** on the bar, the move is refused with the reason
+  (how much is needed and how much is free) and nothing changes.
+* **Sort automatically** returns the automatic order, **Undo** undoes the last
+  step. The manual order is **saved** and never changes by itself.
+* Below the picture are the table of all cuts and the PDF of the cutting plan.
+
+## 4. Operation: the table and the simulation
+In Operation in Profile mode you see the **whole table** with the bar, the torch
+and the chuck (the table size comes from the machine configuration). The bar
+lies along X on the table, its free end under the torch, the rest sticks out
+beyond the table. Two views: the whole and the torch detail (to scale).
+
+* **Play / Pause / From the start**, speed 1×, 5×, 20×, 100×, the **time
+  slider**, **Jump to a cut**. You see the torch, its path, the bar turning,
+  the burned cuts and the dropped parts. On a rectangular tube the torch rises
+  at the corners.
+* **Stages:** the part over the table within the burn window (2 500 mm from the
+  free end by default) is burned, the bar is pushed inward by the burned length
+  and the work goes on. The table shows the number of stages and the push
+  positions (for a 6 m bar and a 2 500 mm window it can be three).
+* **Scene set-up:** axis height above the table (150 mm), position of the bar
+  across the table, the side it sticks out, the window length. The program
+  **warns** if the bar would touch the table when turning, leave the table, the
+  window is longer than the torch reaches, or a part cannot be reached.
+* The picture is always marked **SIMULATION**. Nothing is sent to the machine,
+  START for profiles is blocked also on the server.
+* **E-STOP, STOP, START and PAUSE** stay in the same place, the 3D never covers
+  them.
+
+## 5. 3D or 2D
+The drawing is computed **on the device where Studio is open**, offline and with
+no foreign library. A weak device (a Raspberry with a touch screen) uses a
+simple 2D view. The choice is in **Settings → General → View of profiles**
+(Auto / Always 3D / Always 2D).
+
+## 6. Version numbering
+A test version on the VM is `vX.Y.Z-rc`; the Raspberry gets the same code as the
+stable `X.Y.Z` only after approval. 0.8.0 = fully prepared profile cutting,
+0.9.0 = control of the sliding table, 1.0.0 = final.

@@ -39,6 +39,7 @@ import { OfferEditor } from './offer-editor.js';
 import { CompanyForm } from './offer-company.js';
 import { WorkMode, modeBarHtml } from './work-mode.js';
 import { ProfileView } from './profile-view.js';
+import { ProfileRun } from './profile-run.js';
 
 const AXES = ['X', 'Y', 'Z'];
 const KEEPALIVE_MS = 100;
@@ -1095,9 +1096,12 @@ function renderProfileRun() {
         + 'value="' + esc(r.id) + '"' + (r.id === rec.id ? ' selected' : '')
         + '>' + esc(r.name) + '</option>').join('') + '</select></label>';
     }
-    h += '<h3>' + esc(rec.name) + '</h3>' + profileView.html(rec);
+    h += prepare.profile.sim ? prepare.profile.sim.html() : '';
+    h += '<details class="prof-more"><summary>' + esc(t('prof_h') + ': '
+      + rec.name) + '</summary>' + profileView.html(rec) + '</details>';
   }
-  setHtml(box, h);
+  const changed = setHtml(box, h);
+  if (rec && prepare.profile.sim && changed) prepare.profile.sim.after(box);
 }
 
 function renderOverrides() {
@@ -1465,6 +1469,10 @@ function showTab(tab) {
   });
   $('views').scrollTop = 0;
   if (tab === 'settings') renderSettings();
+  if (tab === 'run' && prepare && workMode && workMode.isProfile()) {
+    renderProfileRun();
+    if (prepare.profile.sim) prepare.profile.sim.draw();
+  }
   if (tab === 'files') files.load();
   if (tab === 'probe') { probe.render(); sheetMap.render(); }
   if (tab === 'materials') { materials.render(); store.load(); }
@@ -1562,6 +1570,9 @@ function renderSettings() {
                                   ['always', t('kbd_always')],
                                   ['never', t('kbd_never')]]))
       + setRow('units', seg('units', [['mm', 'mm'], ['in', 'inch']]))
+      + setRow('view3d', seg('view3d', [['auto', t('kbd_auto')],
+                                        ['on', t('v3_on')],
+                                        ['off', t('v3_off')]]))
       + setRow('sleep', seg('sleep', [['5', '5 min'], ['10', '10 min'],
                                       ['0', t('never')]]))
       + setRow('sound', toggleBtn('data-toggle', 'sound',
@@ -2019,6 +2030,7 @@ function bind() {
       const why = await workMode.set(b.dataset.mode);
       if (why) showToast(t('mode_switch_err').replace('{err}', why));
     } else if (a === 'prof-prepare') showTab('prepare');
+    else if (a.startsWith('sim-')) prepare.profile.sim.click(a, b.dataset);
     else profileView.click(a);
   });
   $('view-run').addEventListener('change', (ev) => {
@@ -2026,7 +2038,19 @@ function bind() {
     const k = el.dataset && el.dataset.k;
     if (k === 'prof-active') {
       prepare.step.setActive(el.value).then(() => renderProfileRun());
+    } else if (k && k.startsWith('sim:')) {
+      prepare.profile.sim.change(k, el.value);
     } else if (k) profileView.change(k, el.value);
+  });
+  // the time slider follows the finger while it moves
+  $('view-run').addEventListener('input', (ev) => {
+    const el = ev.target;
+    if (el.classList && el.classList.contains('sim-slider')) {
+      const sim = prepare.profile.sim;
+      sim.pause();
+      sim.T = Number(el.value) / 10;
+      sim.draw();
+    }
   });
   workMode.addEventListener('change', () => {
     render();
@@ -2587,6 +2611,19 @@ prepare = new Prepare(Object.assign({}, ctx, { store, offers, workMode,
   goRun: () => showTab('run'), can: (a) => access.can(a),
   user: () => access.user() }));
 ctx.profileItems = (rates) => prepare.step.plan.offerItems(rates);
+prepare.profile.sim = new ProfileRun({ esc, store, table: () => {
+  const cfg = api.settings || {};
+  const ax = (k) => {
+    const c = cfg[k] || {};
+    return c.position_max === undefined ? 0
+      : c.position_max - (c.position_min || 0);
+  };
+  return { x: ax('stepper_x'), y: ax('stepper_y'), z: ax('stepper_z') };
+} }, prepare);
+prepare.profile.sim.host = () => {
+  renderProfileRun();
+  if (ui.tab === 'prepare') prepare.render();
+};
 workLog = new History(Object.assign({}, ctx, { offers, editor: offerEditor,
   can: (a) => access.can(a), user: () => access.user(),
   material: () => ({ name: (api.status[api.toolName()] || {}).material

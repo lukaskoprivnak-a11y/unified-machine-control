@@ -47,8 +47,8 @@ async function open(screen, opt, ready) {
   };
   await tab('prepare');
   await page.locator('#cam-body [data-mode=profile]').tap();
-  await page.waitForSelector('#cam-body [data-cam=plan-tab]');
-  await page.locator('#cam-body [data-cam=plan-tab][data-tab=plan]').tap();
+  await page.waitForSelector('#cam-body [data-sub=nest]');
+  await page.locator('#cam-body [data-sub=nest]').tap();
   await page.waitForSelector(ready || '#cam-body .plan-cuts');
   return { page, tab, errors, close: () => ctx.close() };
 }
@@ -136,7 +136,12 @@ for (const s of SCREENS) {
     const first = await u.page.$$eval('.plan-cuts tbody tr:first-child td',
       (tds) => tds.map((x) => x.textContent));
     assert.equal(first[5], '8,00');
-    assert.match(txt, /polica 3/);
+    // the stock card shows the place of the remnant
+    await u.page.locator('#cam-body [data-sub=rest]').tap();
+    await u.page.waitForSelector('.rest-row');
+    assert.match(await body(u), /polica 3/);
+    await u.page.locator('#cam-body [data-sub=nest]').tap();
+    await u.page.waitForSelector('#cam-body .plan-cuts');
     // switched off: a new bar
     await u.page.locator('[data-k="cp:use"]').uncheck();
     await u.page.waitForFunction(() => /nová tyč 6000,00 mm/.test(
@@ -187,8 +192,8 @@ test('plan: without a saved profile it says why', async () => {
   });
   await page.locator('#tabs [data-tab=prepare]').tap();
   await page.locator('#cam-body [data-mode=profile]').tap();
-  await page.waitForSelector('#cam-body [data-cam=plan-tab]');
-  await page.locator('[data-cam=plan-tab][data-tab=plan]').tap();
+  await page.waitForSelector('#cam-body [data-sub=nest]');
+  await page.locator('#cam-body [data-sub=nest]').tap();
   await page.waitForSelector('#cam-body .cam-err');
   assert.match(await page.textContent('#cam-body'),
     /nedá zostaviť bez uloženého profilu/);
@@ -198,6 +203,8 @@ test('plan: without a saved profile it says why', async () => {
 
 test('stock: a remnant is added by hand and changes state', async () => {
   const u = await open(SCREENS[0]);
+  await u.page.locator('#cam-body [data-sub=rest]').tap();
+  await u.page.waitForSelector('[data-k="br:length"]');
   await u.page.fill('[data-k="br:length"]', '1200');
   await u.page.locator('[data-k="br:length"]').dispatchEvent('change');
   await u.page.fill('[data-k="br:place"]', 'polica 1');

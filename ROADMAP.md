@@ -1,6 +1,6 @@
 # ROADMAP – Unimo
 
-Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-23 (v0.6.0 stabilná)
+Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-24 (v0.7.1-rc na VM, stabilná je v0.6.0)
 (posledná stabilná verzia je v0.6.0).
 
 **Pravidlo verzií (LuKo, 2026-12-22):** Vždy je len jedna rozpracovaná verzia. Na VM je vX.Y.Z-rc a po LuKovom „schvaľujem“ vyjde presne tá istá ako stabilná vX.Y.Z pre Raspberry, bez zmien v kóde.
@@ -108,6 +108,22 @@ Nič z toho sa nevydáva ako stabilné bez LuKovho „schvaľujem“.
 - [x] C – režim Plech / Profil (v0.7.0-rc.2, 2026-12-23): prepínač v Príprave a Prevádzke, režim na serveri; program nesie typ (plech/profil) a server odmietne program iného typu (aj cez API a port Moonrakeru); režim sa nedá prepnúť za behu; pohľad Profil (3D tyč, rozvinutý plášť so sínusovkou, obe dĺžky, zvyšok tyče; 12 ks 500/460 = 188,54 mm); START v režime Profil zablokovaný do nastavenia otočnej osi (NC pre profily sa negeneruje). Opravy z rc.1: otvorenie uloženého profilu, takmer rovný koniec = jedna dĺžka, texty a desatinná čiarka. Potvrdené LuKom na iPade (2026-12-24).
 - [x] D – rezný plán (v0.7.0-rc.3, 2026-12-24): schválený vzor v5, iba CNC; rozloženie kusov uložených profilov na tyče, tabuľka VŠETKÝCH rezov (rez 0 = zarovnanie 0–8 mm, zdieľaný šikmý rez, prerez za každým kusom), zvyšok tyče vrátane 150 mm pri skľučovadle (kontrola: 12 ks 500/460 = 5 811,46 a 188,54 mm), PDF A4, evidencia zvyškov tyčí (`unimo_bar_rests`, len na stroji a v zálohách) a ich použitie v ďalšom pláne, dátový model pre 0.8.0 (bez logiky). Návrh: `docs/design/rezny-plan-tyci.md`. Čaká na test LuKa.
 - [x] E – ponuka a história (v0.7.0-rc.3, spolu s D, 2026-12-24): profily v ponuke (€/m alebo €/kg z prierezu a hustoty, cena za rovný a šikmý rez podľa plánu, manipulácia, prirážka ako pri plechoch), jedna ponuka s plechmi aj profilmi, „Vytvoriť ponuku z plánu“ a „Profily z plánu“ v editore, cenník profilov (Správca), História: filter Plech / Profil / Všetko s kusmi, metrami a kilogramami; v PDF nikdy marža, náklad ani sadzby. Návrh: `docs/design/ponuka-profily.md`. Čaká na test LuKa.
+
+## Verzia 0.7.1 – profily ako plnohodnotný režim (v0.7.1-rc, 2026-12-24)
+Od tejto verzie platí číslovanie `vX.Y.Z-rc` (bez čísla za `rc`); 0.7.0 sa nevydá ako stabilná, jej obsah (A–E, rc.3) je v 0.7.1.
+- [x] Číslovanie verzií: `X.Y.Z-rc` < `X.Y.Z`, `0.7.0-rc.3` < `0.7.1-rc` < `0.7.2-rc`; stabilný kanál `-rc` nikdy neponúka (testy v Pythone aj v JS).
+- [x] Príprava v režime Profil: rovnakých osem kariet ako pri plechu (Import, Tvary, Kusy, Rozloženie, Horák / tryska, Export / Páliť, Cena, Zvyšky); Tvary = rúra a jokel podľa rozmerov bez STEP; Kusy = počet, úprava, odstránenie; Horák = parametre podľa materiálu a steny (vymyslené ukážkové hodnoty, upraviteľné); Export zablokovaný s vysvetlením (NC kód až 0.8.0).
+- [x] Rozloženie na tyčiach v 3D: celá tyč so skutočnými dielmi, farby, čísla a dĺžky, zvyšok a skľučovadlo, detail kusa (otáčanie, priblíženie), „Celá tyč“, presúvanie kusov aj pároch prstom a myšou aj medzi tyčami, okamžitý prepočet rezov, zvyšku, etáp a ceny, odmietnutie pri nezmestení, cena rozdelenia šikmého páru, „Zoradiť automaticky“, „Späť“, uložené ručné poradie.
+- [x] Prevádzka v režime Profil: celý stôl (rozmery z konfigurácie stroja) s celou tyčou, horákom a skľučovadlom, nastaviteľná výška osi, poloha Y, strana presahu a okno pálenia (2 500 mm), varovania (dotyk so stolom, mimo stola, okno, dosah Z).
+- [x] Simulácia pohybu: horák, dráha, otáčanie tyče, vypálené rezy, dvíhanie horáka na jokle, Hrať/Pauza, rýchlosť, časový posuvník, skok na rez, etapy s posunmi tyče (6 m a okno 2 500 mm = 3 etapy), označenie SIMULÁCIA, nič sa neposiela do stroja, START pre profily blokovaný aj na serveri.
+- [x] 3D počíta zariadenie, kde je Studio otvorené (vlastný vykresľovač, bez knižnice, offline); na slabom zariadení 2D pohľad, voľba v Nastaveniach.
+- [x] Návod pre operátora SK/EN: `docs/navod-profily.md`, `docs/guide-profiles.md`; návrh `docs/design/profily-3d.md`.
+- [ ] Čaká na test LuKa na iPade (na šírku, na výšku) a 1280×1024; stabilná 0.7.1 až po „schvaľujem“.
+
+## Ďalšie verzie
+- **0.8.0** – plne pripravené rezanie profilov (otočná os, NC kód, okno pálenia na stroji, nový koniec dotykom).
+- **0.9.0** – ovládanie posuvného stola.
+- **1.0.0** – finálna verzia.
 
 ## Nápady na neskôr (nie v 0.7.0)
 - Voľba CNC / píla v reznom pláne: pri píle neplatí 150 mm pri skľučovadle a otvory sú samostatná operácia, PDF pre pílu. LuKo 2026-12-23: teraz sa rieši len plazma.

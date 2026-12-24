@@ -40,6 +40,7 @@ export class CutPlanView {
     this.busy = false;
     this.rests = new BarRests(prep.ctx.api, () => (prep.ctx.user
       ? prep.ctx.user() : ''));
+    this.lay = null;                 // LayoutView: the manual order
   }
 
   async open(view) {
@@ -53,8 +54,10 @@ export class CutPlanView {
   }
 
   options() {
-    return Object.assign(optionsOf(this.pv.plan()),
+    const o = Object.assign(optionsOf(this.pv.plan()),
       { useRests: this.useRests });
+    if (this.lay && this.lay.layout) o.layout = this.lay.layout;
+    return o;
   }
 
   plan() {
@@ -191,15 +194,6 @@ export class CutPlanView {
   }
 
   // ---- screens -------------------------------------------------------
-  tabs() {
-    const e = this.prep.ctx.esc;
-    return '<div class="seg cam-tabs">' + [['profiles', 'plan_tab_profiles'],
-      ['plan', 'plan_tab_plan']].map(([v, k]) => '<button data-cam='
-      + '"plan-tab" data-tab="' + v + '"' + (this.view === v
-      ? ' class="sel" aria-pressed="true"' : ' aria-pressed="false"')
-      + '>' + e(t(k)) + '</button>').join('') + '</div>';
-  }
-
   num(key, label, val) {
     const e = this.prep.ctx.esc;
     return '<label class="cam-f"><span>' + e(t(label)) + '</span><input '
@@ -207,23 +201,21 @@ export class CutPlanView {
       + e(String(val)) + '" step="any" min="0"></label>';
   }
 
-  html() {
-    const c = this.prep.ctx;
-    const e = c.esc;
-    const list = this.step.list();
-    let s = '<h3>' + e(t('plan_h')) + '</h3><p class="muted">'
-      + e(t('plan_intro')) + '</p>';
-    if (!list.length) return s + '<p class="cam-err">' + e(t('plan_none'))
-      + '</p>' + this.stock(list);
-    const o = this.options();
-    s += '<h4>' + e(t('plan_profiles_h')) + '</h4><ul class="cam-files">'
+  inclHtml(list) {
+    const e = this.prep.ctx.esc;
+    return '<h4>' + e(t('plan_profiles_h')) + '</h4><ul class="cam-files">'
       + list.map((r) => '<li><label class="plan-incl"><input type="checkbox" '
         + 'data-k="cp:incl:' + e(r.id) + '"'
         + (this.off.has(r.id) ? '' : ' checked') + '> <span>' + e(r.name)
         + ' <span class="muted">(' + e(this.step.summary(r)) + ', '
         + e(String(r.qty)) + '×' + (r.material ? ', ' + e(r.material) : '')
-        + ')</span></span></label></li>').join('') + '</ul>'
-      + '<h4>' + e(t('plan_options_h')) + '</h4><div class="cam-grid">'
+        + ')</span></span></label></li>').join('') + '</ul>';
+  }
+
+  optionsHtml() {
+    const e = this.prep.ctx.esc;
+    const o = this.options();
+    return '<h4>' + e(t('plan_options_h')) + '</h4><div class="cam-grid">'
       + this.num('bar', 'prof_bar', o.bar)
       + this.num('start', 'prof_start', o.start)
       + this.num('kerf', 'prof_kerf', o.kerf)
@@ -232,25 +224,6 @@ export class CutPlanView {
       + '<label class="plan-incl"><input type="checkbox" data-k="cp:use"'
       + (this.useRests ? ' checked' : '') + '> <span>'
       + e(t('plan_use_rests')) + '</span></label>';
-    const plan = this.plan();
-    if (!plan.ok) {
-      s += plan.problems.map((p) => '<p class="cam-err" role="alert">'
-        + e(f('plan_p_' + p.key, this.pargs(p))) + '</p>').join('');
-      if (plan.problems.some((p) => p.key === 'no_profiles')) {
-        s = s.replace('</p><h4>', '</p><h4>');
-      }
-      return s + this.stock(list);
-    }
-    s += '<p class="muted">' + e(f('plan_how', { start: dec(o.start, 2),
-      kerf: dec(o.kerf, 2), chuck: dec(o.chuck, 2) })) + '</p>';
-    plan.bars.forEach((bar, i) => { s += this.barHtml(plan, bar, i); });
-    s += this.pdfHtml(plan);
-    if (c.can('settings')) {
-      s += '<div class="seg plan-act"><button class="b-accent" data-cam='
-        + '"plan-offer">' + e(t('plan_offer')) + '</button></div>'
-        + this.prep.cost.profileForm(this.records());
-    }
-    return s + this.stock(list);
   }
 
   pargs(p) {

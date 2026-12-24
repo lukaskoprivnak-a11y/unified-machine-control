@@ -1,0 +1,263 @@
+// Unimo Studio: texts of the Profile mode of Prepare and Operation (SK / EN)
+//
+// Copyright (C) 2026  Lukáš Koprivňák
+//
+// This file may be distributed under the terms of the GNU GPLv3 license.
+
+export const LAY = {
+  // layout of pieces on the bars
+  lay_h: ['Rozloženie kusov na tyčiach', 'Layout of pieces on the bars'],
+  lay_intro: ['Celá tyč s pravými dielmi (otvory, šikmé konce). Ťukni na '
+    + 'kus pre detail; kus alebo pár uchop prstom (myšou) a presuň ho na '
+    + 'inú pozíciu alebo na inú tyč. Rezy, zvyšok, etapy aj cena sa hneď '
+    + 'prepočítajú.',
+  'The whole bar with the real parts (holes, slanted ends). Tap a piece '
+    + 'for the detail; grab a piece or a pair with a finger (mouse) and '
+    + 'drop it on another place or bar. Cuts, remainder, stages and price '
+    + 'are computed again at once.'],
+  lay_auto: ['Zoradiť automaticky', 'Sort automatically'],
+  lay_back: ['Späť', 'Undo'],
+  lay_manual: ['Ručné poradie (uložené)', 'Manual order (saved)'],
+  lay_automatic: ['Automatické poradie', 'Automatic order'],
+  lay_m_unit: ['Presúvať pár spolu', 'Move a pair together'],
+  lay_m_piece: ['Presúvať jednotlivé kusy', 'Move single pieces'],
+  lay_simple: ['Zjednodušené (2D) zobrazenie je zapnuté: slabšie '
+    + 'zariadenie. Zmeníš ho v Nastavenie.',
+  'The simplified (2D) view is on: a weak device. Change it in Settings.'],
+  lay_rest: ['Zvyšok {rest} mm vrátane {chuck} mm skľučovadla · kusov: {n}',
+    'Remainder {rest} mm including the {chuck} mm chuck part · pieces: {n}'],
+  lay_new_zone: ['Sem pusti kus pre novú tyč',
+    'Drop a piece here for a new bar'],
+  lay_pick: ['Ťukni na kus tyče: zobrazí sa jeho detail.',
+    'Tap a piece of the bar to see its detail.'],
+  lay_det_h: ['Kus {l} · {len} mm', 'Piece {l} · {len} mm'],
+  lay_det_facts: ['{name}: dĺžka {len} mm, konce {ang}, otvory: {holes}',
+    '{name}: length {len} mm, ends {ang}, holes: {holes}'],
+  lay_d_piece: ['Kus', 'Piece'],
+  lay_d_whole: ['Celá tyč', 'Whole bar'],
+  lay_det_aria: ['Detail kusa', 'Piece detail'],
+  lay_det_help: ['Otáčaj ťahom prsta alebo myšou, priblíž dvoma prstami '
+    + 'alebo kolieskom.',
+  'Rotate by dragging a finger or the mouse, zoom with two fingers or the '
+    + 'wheel.'],
+  lay_det_simple: ['Zjednodušené zobrazenie: bočný pohľad bez otáčania.',
+    'Simplified view: a side view without rotation.'],
+  lay_exag: ['Priečny rozmer tyče je kvôli čitateľnosti zväčšený {k}×; '
+    + 'dĺžky sú v mierke.',
+  'The cross size of the bar is enlarged {k}× to be readable; lengths are '
+    + 'to scale.'],
+  lay_left: ['Posunúť doľava', 'Move left'],
+  lay_right: ['Posunúť doprava', 'Move right'],
+  lay_to_bar: ['Na tyč', 'To bar'],
+  lay_new_bar: ['Nová tyč', 'New bar'],
+  lay_edge: ['Ďalej to nejde: kus je na kraji tyče.',
+    'It cannot go further: the piece is at the end of the bar.'],
+  lay_moved: ['Presunuté ({n} ks). Rezy, zvyšok aj cena sú prepočítané.',
+    'Moved ({n} pcs). Cuts, remainder and price are computed again.'],
+  lay_split: ['Pozor: rozdelil sa šikmý pár, spotreba tyče vzrástla o '
+    + '{mm} mm (párov menej: {n}).',
+  'Note: a slanted pair was split, the bar consumption grew by {mm} mm '
+    + '(fewer pairs: {n}).'],
+  lay_nofit: ['Kus sa tam nezmestí: potrebuje {need} mm, na tyči je '
+    + '{room} mm. Presun sa nevykonal.',
+  'The piece does not fit there: it needs {need} mm, the bar has {room} '
+    + 'mm. Nothing was moved.'],
+  lay_bad: ['Presun sa nedá vykonať. Nič sa nezmenilo.',
+    'The move cannot be made. Nothing changed.'],
+  lay_other_group: ['Kus sa dá presunúť iba na tyč rovnakého profilu a '
+    + 'materiálu.',
+  'A piece can only go to a bar of the same profile and material.'],
+  lay_auto_done: ['Poradie je zasa automatické (tlačidlo Späť ho vráti).',
+    'The order is automatic again (Undo brings it back).'],
+  lay_undone: ['Vrátené o krok späť.', 'Undone.'],
+  plan_p_overfull: ['Tyč č. {no}: kusy sa na ňu nezmestia.',
+    'Bar no. {no}: the pieces do not fit on it.'],
+  set_view3d: ['Zobrazenie profilov', 'View of profiles'],
+  set_view3d_h: ['Automaticky: na slabom zariadení (Raspberry) sa kreslí '
+    + 'jednoduchý 2D pohľad.',
+  'Auto: a weak device (Raspberry) draws a simple 2D view.'],
+  v3_on: ['Vždy 3D', 'Always 3D'],
+  v3_off: ['Vždy 2D', 'Always 2D'],
+  // Prepare, Profile mode: cards
+  pp_material: ['Materiál', 'Material'],
+  pp_sh_h: ['Rúra alebo jokel podľa rozmerov', 'Tube or rectangular tube '
+    + 'by dimensions'],
+  pp_sh_intro: ['Bez súboru STEP: zadaj rozmery, dĺžku, uhly koncov a '
+    + 'otvory. Uloží sa rovnaký záznam ako po importe STEP. Uhol konca je '
+    + 'odklon rezu od kolmého rezu (0 = kolmý).',
+  'Without a STEP file: enter the dimensions, length, end angles and '
+    + 'holes. The same record is saved as after a STEP import. The end '
+    + 'angle is the tilt of the cut from a square cut (0 = square).'],
+  pp_len_long: ['Dĺžka (po špičky najdlhších strán, mm)',
+    'Length (to the tips of the longest sides, mm)'],
+  pp_angle0: ['Uhol konca 1 (°)', 'End 1 angle (°)'],
+  pp_angle1: ['Uhol konca 2 (°)', 'End 2 angle (°)'],
+  pp_across: ['Šikmý rez smeruje naprieč', 'The slanted cut runs across'],
+  pp_across_w: ['širšou stranou (šírka)', 'the wider side (width)'],
+  pp_across_h: ['užšou stranou (výška)', 'the narrower side (height)'],
+  pp_holes_h: ['Otvory', 'Holes'],
+  pp_hole_d: ['Priemer otvoru (mm)', 'Hole diameter (mm)'],
+  pp_hole_pos: ['Poloha od začiatku (mm)', 'Position from the start (mm)'],
+  pp_hole_az: ['Smer otvoru (°)', 'Hole direction (°)'],
+  pp_hole_add: ['Pridať otvor', 'Add a hole'],
+  pp_sh_add: ['Uložiť profil', 'Save the profile'],
+  sh_e_name: ['Zadaj názov.', 'Enter a name.'],
+  sh_e_qty: ['Počet kusov musí byť 1 až 9999.',
+    'The number of pieces must be 1 to 9999.'],
+  sh_e_od: ['Priemer rúry musí byť väčší ako 0.',
+    'The tube diameter must be greater than 0.'],
+  sh_e_wh: ['Šírka aj výška jokla musia byť väčšie ako 0.',
+    'Width and height of the rectangular tube must be greater than 0.'],
+  sh_e_wall: ['Stena musí byť väčšia ako 0 a menšia ako polovica '
+    + 'menšieho rozmeru.',
+  'The wall must be greater than 0 and less than half of the smaller '
+    + 'size.'],
+  sh_e_len: ['Dĺžka musí byť väčšia ako 0.', 'The length must be greater '
+    + 'than 0.'],
+  sh_e_angle: ['Uhol konca musí byť 0 až 75°.',
+    'The end angle must be 0 to 75°.'],
+  sh_e_radius: ['Vonkajší polomer rohu nesmie byť väčší ako polovica '
+    + 'menšieho rozmeru.',
+  'The outer corner radius must not exceed half of the smaller size.'],
+  sh_e_angle_len: ['Šikmé konce spolu zaberú celú dĺžku: predĺž kus alebo '
+    + 'zmenši uhol.',
+  'The slanted ends take the whole length: lengthen the piece or reduce '
+    + 'the angle.'],
+  sh_e_hole_d: ['Otvor {n}: priemer musí byť kladný a menší ako rozmer '
+    + 'profilu.',
+  'Hole {n}: the diameter must be positive and smaller than the profile.'],
+  sh_e_hole_pos: ['Otvor {n}: musí ležať celý v dĺžke kusa.',
+    'Hole {n}: it must lie wholly within the length of the piece.'],
+  pp_parts_h: ['Kusy na rezanie', 'Pieces to cut'],
+  pp_parts_sum: ['Spolu {n} ks, {m} m, približne {kg} kg',
+    'Total {n} pcs, {m} m, about {kg} kg'],
+  pp_cuts_h: ['Tabuľka rezov a PDF', 'Table of cuts and PDF'],
+  pp_wall: ['stena', 'wall'],
+  pp_t_h: ['Parametre horáka podľa materiálu a steny',
+    'Torch parameters by material and wall'],
+  pp_t_intro: ['Ukážkové hodnoty sú vymyslené: uprav ich podľa svojho '
+    + 'zdroja a spotrebných dielov. V 0.7.1 sa nikam do stroja neposielajú.',
+  'The sample values are made up: change them to your source and '
+    + 'consumables. Nothing is sent to the machine in 0.7.1.'],
+  pp_t_from: ['Stena od (mm)', 'Wall from (mm)'],
+  pp_t_to: ['Stena do (mm)', 'Wall to (mm)'],
+  pp_t_amps: ['Prúd (A)', 'Current (A)'],
+  pp_t_feed: ['Posuv (mm/min)', 'Feed (mm/min)'],
+  pp_t_pierce: ['Prepálenie (s)', 'Pierce delay (s)'],
+  pp_t_height: ['Výška horáka (mm)', 'Torch height (mm)'],
+  pp_t_kerf: ['Rez (mm)', 'Kerf (mm)'],
+  pp_t_add: ['Pridať riadok', 'Add a row'],
+  pp_t_reset: ['Vrátiť ukážkové hodnoty', 'Restore the sample values'],
+  pp_t_use_h: ['Čo platí pre uložené profily', 'What applies to the saved '
+    + 'profiles'],
+  pp_t_row: ['{a} A, {v} mm/min, prepálenie {p} s, výška {h} mm',
+    '{a} A, {v} mm/min, pierce {p} s, height {h} mm'],
+  pp_t_none: ['pre tento materiál a stenu nie je riadok',
+    'no row for this material and wall'],
+  pp_t_nosave: ['Parametre sa nepodarilo uložiť: {err}',
+    'The parameters could not be saved: {err}'],
+  pp_ex_h: ['Export / Páliť – profily', 'Export / Cut – profiles'],
+  pp_ex_blocked: ['Rezanie profilov (NC kód, otočná os) pripravuje verzia '
+    + '0.8.0. Teraz si môžeš pozrieť iba simuláciu: do stroja sa nič '
+    + 'nepošle.',
+  'Cutting profiles (NC code, rotary axis) comes in version 0.8.0. For now '
+    + 'you can only watch the simulation: nothing is sent to the machine.'],
+  pp_cost_h: ['Cena profilov', 'Price of profiles'],
+  pp_cost_intro: ['Cena za meter alebo kilogram, rezy (rovné a šikmé) a '
+    + 'manipulácia. Jedna ponuka môže mať plechy aj profily.',
+  'Price per metre or kilogram, cuts (straight and slanted) and handling. '
+    + 'One offer can have sheets and profiles.'],
+  pp_cost_rights: ['Ceny a ponuky vidí iba používateľ s oprávnením.',
+    'Prices and offers are for a user with the right.'],
+  // simulation / the table in Operation
+  sim_banner: ['SIMULÁCIA', 'SIMULATION'],
+  sim_banner2: ['Do stroja sa nič nepošle: ide iba o výpočet a kreslenie v '
+    + 'tomto zariadení. Rezanie profilov príde vo verzii 0.8.0.',
+  'Nothing is sent to the machine: it is only computed and drawn on this '
+    + 'device. Cutting profiles comes in version 0.8.0.'],
+  sim_mark: ['SIMULÁCIA', 'SIMULATION'],
+  sim_none: ['Na simuláciu treba aspoň jeden uložený profil a rezný plán.',
+    'The simulation needs at least one saved profile and a cutting plan.'],
+  sim_bar: ['Tyč', 'Bar'],
+  sim_aria: ['Stôl s tyčou a horákom (simulácia)',
+    'The table with the bar and the torch (simulation)'],
+  sim_aria2: ['Detail horáka a pálenej tyče (simulácia)',
+    'Detail of the torch and the bar being burned (simulation)'],
+  sim_torch_view: ['pohľad na horák, v mierke', 'torch view, to scale'],
+  sim_play: ['Hrať', 'Play'],
+  sim_pause: ['Pauza', 'Pause'],
+  sim_reset: ['Od začiatku', 'From the start'],
+  sim_view: ['Celý pohľad', 'Whole view'],
+  sim_speed: ['Rýchlosť', 'Speed'],
+  sim_time: ['Čas simulácie', 'Simulation time'],
+  sim_now: ['Etapa {stage}/{n} · rez {cut} · {phase}',
+    'Stage {stage}/{n} · cut {cut} · {phase}'],
+  sim_p_rapid: ['presun', 'moving'],
+  sim_p_pierce: ['prepálenie', 'piercing'],
+  sim_p_burn: ['pálenie', 'burning'],
+  sim_p_push: ['posun tyče', 'pushing the bar'],
+  sim_p_idle: ['stojí', 'idle'],
+  sim_jump: ['Prejsť na rez', 'Jump to a cut'],
+  sim_cut: ['Rez {n}: {l} @ {at} mm', 'Cut {n}: {l} @ {at} mm'],
+  sim_stages_h: ['Etapy: {n}', 'Stages: {n}'],
+  sim_e_window: ['Rez {label} potrebuje {need} mm, okno pálenia má iba '
+    + '{window} mm. Zväčši okno alebo skráť kus.',
+  'Cut {label} needs {need} mm, the burn window is only {window} mm. '
+    + 'Enlarge the window or shorten the piece.'],
+  sim_st_no: ['Etapa', 'Stage'],
+  sim_st_cuts: ['Rezy', 'Cuts'],
+  sim_st_burn: ['Pálenie od – do (mm)', 'Burning from – to (mm)'],
+  sim_st_push: ['Posun tyče dovnútra', 'Pushing the bar inward'],
+  sim_push_to: ['o {d} mm (na {p} mm)', 'by {d} mm (to {p} mm)'],
+  sim_push_none: ['koniec', 'end'],
+  sim_setup_h: ['Nastavenie scény', 'Scene set-up'],
+  sim_table_cfg: ['Rozmery stola z konfigurácie stroja: {x} × {y} mm.',
+    'Table size from the machine configuration: {x} × {y} mm.'],
+  sim_table_unknown: ['Rozmery stola v konfigurácii stroja nie sú: scéna '
+    + 'používa náhradné 3000 × 1500 mm.',
+  'The machine configuration has no table size: the scene uses a '
+    + 'substitute 3000 × 1500 mm.'],
+  sim_axis: ['Os tyče nad stolom (mm)', 'Bar axis above the table (mm)'],
+  sim_y: ['Poloha tyče naprieč stolom Y (mm)',
+    'Position of the bar across the table Y (mm)'],
+  sim_win: ['Okno pálenia od voľného konca (mm)',
+    'Burn window from the free end (mm)'],
+  sim_side: ['Strana, na ktorú tyč presahuje', 'Side where the bar sticks '
+    + 'out'],
+  sim_side_r: ['vpravo', 'right'],
+  sim_side_l: ['vľavo', 'left'],
+  sim_help: ['Tyč leží pozdĺž osi X na stole, jej voľný koniec je pod '
+    + 'horákom, zvyšok presahuje za stôl so skľučovadlom. Po vypálení '
+    + 'etapy sa tyč posunie dovnútra o vypálenú dĺžku. Otáčaj pohľad ťahom, '
+    + 'približuj dvoma prstami alebo kolieskom.',
+  'The bar lies along X on the table, its free end under the torch, the '
+    + 'rest sticks out beyond the table with the chuck. After a stage is '
+    + 'burned the bar is pushed inward by the burned length. Rotate the '
+    + 'view by dragging, zoom with two fingers or the wheel.'],
+  sim_table: ['Stôl {x} × {y} mm', 'Table {x} × {y} mm'],
+  sim_window: ['Okno pálenia {w} mm', 'Burn window {w} mm'],
+  sim_exag: ['priečny rozmer tyče zväčšený {k}×, dĺžky v mierke',
+    'cross size of the bar enlarged {k}×, lengths to scale'],
+  sim_chuck: ['Skľučovadlo', 'Chuck'],
+  sim_torch: ['Horák', 'Torch'],
+  sim_w_table: ['Tyč sa pri otáčaní dotkne stola: os je {axis} mm nad '
+    + 'stolom, najväčší polomer profilu {r} mm, rezerva má byť aspoň {c} '
+    + 'mm. Zvýš os.',
+  'The bar would touch the table when turning: the axis is {axis} mm '
+    + 'above the table, the largest radius of the profile is {r} mm, the '
+    + 'clearance should be at least {c} mm. Raise the axis.'],
+  sim_w_y: ['Tyč pri otáčaní vyjde mimo stôl: poloha Y {y} mm, polomer {r} '
+    + 'mm, šírka stola {w} mm.',
+  'The bar would leave the table when turning: Y {y} mm, radius {r} mm, '
+    + 'table width {w} mm.'],
+  sim_w_window: ['Okno pálenia {w} mm je dlhšie, než sa horák dostane nad '
+    + 'stolom ({x} mm od okraja).',
+  'The burn window {w} mm is longer than the torch reaches over the table '
+    + '({x} mm from the edge).'],
+  sim_w_z: ['Horák sa nedvihne dosť vysoko: pri rohu profilu treba {need} '
+    + 'mm, os Z má {z} mm.',
+  'The torch does not rise high enough: the corner of the profile needs '
+    + '{need} mm, the Z axis has {z} mm.'],
+  sim_open_run: ['Simulácia aj stôl v Prevádzke', 'Simulation and table in '
+    + 'Operation'],
+};
