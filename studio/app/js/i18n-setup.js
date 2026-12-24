@@ -353,6 +353,72 @@ export const SETUP = {
   su11_cfg: ['Vygenerovaný config nájdeš v Nastaveniach.',
              'Find the generated config in Settings.'],
   su11_finish: ['Pokračovať na hlavnú obrazovku', 'Continue to the main screen'],
+  // motor outputs and roles, auxiliary axes (v0.7.2)
+  su3r_h: ['Výstupy motorov', 'Motor outputs'],
+  su3r_p: ['Každému výstupu dosky priraď úlohu: os X, X2 (druhý motor '
+    + 'portálu), Y, Y2, Z, Z2, otočná os A, pomocná lineárna alebo '
+    + 'pomocná otočná os. Počet výstupov je z vybranej dosky.',
+  'Give every output of the board a job: axis X, X2 (second gantry motor), '
+    + 'Y, Y2, Z, Z2, rotary axis A, an auxiliary linear or an auxiliary '
+    + 'rotary axis. The number of outputs comes from the chosen board.'],
+  su3r_none: ['nepoužitý', 'unused'],
+  su3r_lin: ['pomocná lineárna os (mm)', 'auxiliary linear axis (mm)'],
+  su3r_rot: ['pomocná otočná os (°)', 'auxiliary rotary axis (°)'],
+  su3r_lin_s: ['lin.', 'lin.'], su3r_rot_s: ['otoč.', 'rot.'],
+  su3r_a: ['otočná os A', 'rotary axis A'],
+  su3r_second: ['druhý motor', 'second motor'],
+  su3r_used: ['už používa %port%', 'already used by %port%'],
+  su3r_name: ['Názov osi (napr. Posuv tyče)', 'Axis name (e.g. Bar feed)'],
+  su3r_why: ['Prečo: jeden výstup poháňa jeden motor, takže ho nemôžu '
+    + 'používať dve osi naraz, a os X, Y, Z či A má každá len jednu úlohu. '
+    + 'Obsadený výstup alebo rola je zašedená.',
+  'Why: one output drives one motor, so two axes cannot share it, and X, '
+    + 'Y, Z or A has one job each. A taken output or role is greyed out.'],
+  su3r_nomap: ['Pre túto dosku nie je mapa výstupov: piny zadáš ručne pri '
+    + 'každej osi.', 'This board has no output map: type the pins by hand '
+    + 'for each axis.'],
+  su4_taken: ['Výstup %port% už používa %who%. Jeden výstup poháňa jeden '
+    + 'motor; najprv ho uvoľni v kroku Doska.',
+  'Output %port% is already used by %who%. One output drives one motor; '
+    + 'free it in the Board step first.'],
+  su4_unit_deg: ['stupne', 'degrees'], su4_unit_mm: ['mm', 'mm'],
+  su4_spd: ['Kroky/° (automaticky)', 'Steps/° (automatic)'],
+  su4_spd_man: ['Kroky/° (ručne)', 'Steps/° (manual)'],
+  su4_vmax_deg: ['Max. rýchlosť (°/min)', 'Max speed (°/min)'],
+  su4_acc_deg: ['Zrýchlenie (°/s²)', 'Acceleration (°/s²)'],
+  su4_backlash: ['Vôľa prevodu (mm)', 'Backlash (mm)'],
+  su4_backlash_deg: ['Vôľa prevodu (°)', 'Backlash (°)'],
+  su4_home: ['Referovanie', 'Homing'],
+  su4_home_none: ['bez koncových spínačov', 'no end switches'],
+  su4_home_es: ['Koncový spínač zadáš v kroku Koncové spínače.',
+    'Set the end switch in the End switches step.'],
+  su8x_none: ['Žiadna ďalšia os. Otočnú os A alebo pomocné osi pridáš tak, '
+    + 'že výstupu motora v kroku Doska priradíš úlohu.',
+  'No extra axis. Add the rotary axis A or auxiliary axes by giving a '
+    + 'motor output a job in the Board step.'],
+  su8x_goto: ['Prejsť na výstupy motorov', 'Go to the motor outputs'],
+  su8x_manual: ['Os A a pomocné osi sa v tejto verzii hýbu len ručne '
+    + '(Prevádzka). Program ich zatiaľ neriadi.', 'The axis A and auxiliary '
+    + 'axes are moved by hand only in this version (Operation). A program '
+    + 'does not drive them yet.'],
+  v_auxname: ['Pomocná os %axis%: zadaj názov osi.', 'Auxiliary axis %axis%: enter a name.'],
+  v_auxdup: ['Pomocná os %axis%: názov sa už používa, zvoľ iný.', 'Auxiliary axis %axis%: the name is taken, choose another.'],
+  v_pair: ['Os %axis%: druhý motor je zadaný bez prvého.', 'Axis %axis%: a second motor without the first one.'],
+  v_sensorless_aux: ['Os %axis%: bezsenzorové referovanie osi A a pomocných osí nie je podporované.', 'Axis %axis%: sensorless homing of A and auxiliary axes is not supported.'],
+  v_ws_default: ['Pracovná plocha ostala na predvolenej hodnote (2700 × 1300 mm, Z 280 mm). Skontroluj, či to je rozmer tvojho stola.', 'The work area is still the default (2700 × 1300 mm, Z 280 mm). Check that it is the size of your table.'],
+  su10_sim: ['Toto je simulácia: uloženie configu skutočnej dosky by '
+    + 'prepísalo simulovaný stroj. Namiesto toho môžeš „Použiť v '
+    + 'simulácii“: prevezme osi, rozmery a os A do simulovaného configu '
+    + '(záloha sa urobí, nič sa nezapíše na dosku).',
+  'This is a simulation: saving the config of a real board would overwrite '
+    + 'the simulated machine. Use "Use in the simulation" instead: it takes '
+    + 'over the axes, the sizes and axis A into the simulated config (a '
+    + 'backup is made, nothing is written to a board).'],
+  su10_use_sim: ['Použiť v simulácii', 'Use in the simulation'],
+  su10_sim_confirm: ['Prepíšem v simulovanom stroji rozmery X, Y, Z a '
+    + 'pridám osi z tohto sprievodcu. Predošlý config sa zálohuje.',
+  'I will change the X, Y, Z sizes of the simulated machine and add the '
+    + 'axes of this wizard. The previous config is backed up.'],
   // validation messages
   v_board: ['Vyber dosku (krok 3).', 'Choose a board (step 3).'],
   v_steps: ['Os %axis%: chýba výpočet krokov/mm.', 'Axis %axis%: steps/mm cannot be calculated.'],

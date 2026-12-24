@@ -280,10 +280,21 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   gap: 8px; padding: 8px 10px; border-radius: 14px;
   background: rgba(var(--wh),.05); min-width: 0; }
 .su-sumc > span { display: flex; flex-direction: column; min-width: 0; }
-.su-sumc b { font-size: 14px; font-weight: 600; overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap; }
-.su-sumc button { min-height: 36px; height: 36px; padding: 0 12px;
-  font-size: 13px; }
+.su-sumc b { font-size: 14px; font-weight: 600; white-space: normal;
+  overflow-wrap: anywhere; }
+.su-sumc > span { flex: 1 1 auto; }
+.su-sumc button { min-height: 44px; height: 44px; padding: 0 12px;
+  font-size: 13px; flex: none; }
+/* the summary spans both columns of the dense form and its cards keep the
+   button inside their own edge */
+.su-form.dense > .su-sum, .su-form.dense > .su-probs { column-span: all; }
+.su-sum { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.su-role { display: flex; align-items: center; gap: 8px; margin: 4px 0;
+  flex-wrap: wrap; }
+.su-role > b { width: 34px; }
+.su-role select, .su-role input { min-height: 44px; flex: 1 1 140px;
+  min-width: 0; }
+.su-chip.used { opacity: .45; }
 .su-probs { display: flex; flex-direction: column; gap: 4px; }
 .su-probs .su-msg { margin: 0; padding: 6px 10px; align-items: center; }
 .su-probs .su-msg span { flex: 1; font-size: 14px; }

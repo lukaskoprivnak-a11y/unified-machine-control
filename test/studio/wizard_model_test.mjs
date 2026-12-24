@@ -209,4 +209,96 @@ const patched = W.patchMcuSection(hand, u, cat.boards.manta_m8p_v2);
 assert.match(patched, /\[mcu\]\nserial: \/dev\/ttyAMA0\nbaud: 250000\nrestart_method: command\n\n\[stepper_x\]\nendstop_pin: !PF4\n/);
 assert.ok(patched.startsWith('# my config\n[machine]'));
 assert.ok(!/by-id/.test(patched));
+
+// ---- roles of the motor outputs, rotary A and auxiliary axes (v0.7.2) ----
+{
+  const r = W.newState();
+  r.board = 'manta_m8p_v2';
+  assert.equal(W.slotCount(cat.boards[r.board]), 8);
+  // one output, one job: a new role frees what the output did before
+  W.setRole(r, 'M1', 'x'); W.setRole(r, 'M2', 'x2'); W.setRole(r, 'M3', 'y');
+  W.setRole(r, 'M4', 'z'); W.setRole(r, 'M5', 'a');
+  W.setRole(r, 'M6', 'rot'); W.setRole(r, 'M7', 'lin');
+  r.axes.u_M7.name = 'Posuv tyče';
+  r.axes.u_M6.name = 'Stôl';
+  assert.deepEqual(W.slotRoles(r), { M1: 'x', M2: 'x2', M3: 'y', M4: 'z',
+    M5: 'a', M6: 'rot', M7: 'lin' });
+  assert.equal(r.axes.x.motors, 2);
+  assert.equal(r.extra_axes, 'yes');
+  assert.deepEqual(W.auxKeys(r), ['u_M6', 'u_M7']);
+  W.setRole(r, 'M2', '');
+  assert.equal(r.axes.x.motors, 1);
+  assert.equal(W.slotRoles(r).M2, undefined);
+  W.setRole(r, 'M2', 'x2');
+  // the unit of rotary axes: steps per degree with a gearbox field
+  r.axes.a.microstep = 16;
+  r.axes.a.rotary.gear = 10;
+  assert.equal(W.axisSteps(r.axes.a).auto, 88.889);
+  assert.equal(W.rotationDistance(r.axes.a), 36);
+  // the generated core config is valid: [manual_stepper] + [cnc_axis],
+  // no [stepper_a]
+  r.axes.a.rotary.workpiece_dia = 80;
+  r.axes.u_M7.home = 'min'; r.axes.u_M7.es.port = 'M7';
+  const cfg = W.toPrinterCfg(r, cat);
+  assert.ok(!/\[stepper_a\]/.test(cfg));
+  assert.match(cfg, /\[manual_stepper a\]\nstep_pin: .*\ndir_pin: .*\n/);
+  assert.match(cfg, /\[cnc_axis a\]\nkind: rotary\nrole: rotary_a\nlabel: A\n/);
+  assert.match(cfg, /\[cnc_axis posuv_tyce\]\nkind: linear\nrole: aux\n/);
+  assert.match(cfg, /\[cnc_axis stol\]\nkind: rotary\nrole: aux\n/);
+  assert.match(cfg, /max_radius: 40\n/);
+  assert.match(cfg, /\[stepper_x1\]/);
+  // validation: names, duplicates
+  assert.deepEqual(W.validate(r, cat).filter((p) => p.level === 'err'
+    && p.key !== 'v_torch' && !/^v_port/.test(p.key)), []);
+  r.axes.u_M6.name = 'posuv tyce';
+  assert.ok(W.validate(r, cat).some((p) => p.key === 'v_auxdup'));
+  r.axes.u_M6.name = '';
+  assert.ok(W.validate(r, cat).some((p) => p.key === 'v_auxname'));
+  // the same pin typed for two jobs is refused
+  const q = W.newState();
+  q.axes.x.ports = ['manual', null]; q.axes.y.ports = ['manual', null];
+  q.axes.x.pins[0] = { step: 'PB1', dir: 'PB2', enable: 'PB3' };
+  q.axes.y.pins[0] = { step: 'PB4', dir: 'pb2', enable: 'PB5' };
+  assert.ok(W.portConflicts(q).some((c) => c.port === 'pin:pb2'));
+  // the work area left on the preset is reported until it is edited
+  const w = W.newState();
+  assert.ok(W.validate(w, cat).some((p) => p.key === 'v_ws_default'));
+  w.ws_edited = true;
+  assert.ok(!W.validate(w, cat).some((p) => p.key === 'v_ws_default'));
+  // the state with auxiliary axes survives a restart of the page
+  const back = W.restore(W.serialize(r));
+  assert.deepEqual(W.slotRoles(back), W.slotRoles(r));
+  assert.equal(back.axes.u_M7.name, 'Posuv tyče');
+  // a board with fewer outputs: the count comes from the board
+  assert.equal(W.slotCount(cat.boards.bigtreetech_skr_mini_e3_v3_0), 4);
+}
+// ---- "use in the simulation": the real config never replaces the sim ----
+{
+  const simCfg = fs.readFileSync(new URL(
+    '../../config/sample-plasma-table-sim.cfg', import.meta.url), 'utf8');
+  const r = W.newState();
+  r.board = 'manta_m8p_v2';
+  W.setRole(r, 'M5', 'a'); W.setRole(r, 'M6', 'lin');
+  r.axes.u_M6.name = 'Feed';
+  r.axes.x.travel_max = 3000; r.axes.z.travel_min = -300;
+  r.axes.a.rotary.workpiece_dia = 80;
+  const out = W.patchSimConfig(simCfg, r);
+  // the pins of the simulated machine are untouched
+  assert.match(out, /\[stepper_x\]\nstep_pin: gpiochip0\/gpio0\n/);
+  assert.ok(!/PF|PB|PC|PD/.test(out.split(W.SIM_BEGIN)[1]));
+  assert.match(out, /position_max: 3000\n/);
+  const zsec = out.split('[stepper_z]')[1].split('\n[')[0];
+  assert.match(zsec, /position_endstop: 300\n/);
+  assert.match(zsec, /position_max: 300\n/);
+  assert.match(out, /\[manual_stepper a\]\nstep_pin: gpiochip1\/gpio0\n/);
+  assert.match(out, /\[cnc_axis feed\]\nkind: linear/);
+  assert.match(out, /max_radius: 40\n/);
+  // once more: the block is replaced, not doubled
+  const again = W.patchSimConfig(out, r);
+  assert.equal(again.split(W.SIM_BEGIN).length, 2);
+  assert.equal(again, out);
+  // no extra axes: the block disappears
+  W.setRole(r, 'M5', ''); W.setRole(r, 'M6', '');
+  assert.ok(!W.patchSimConfig(out, r).includes(W.SIM_BEGIN));
+}
 console.log('wizard model (v0.3.0): ok');

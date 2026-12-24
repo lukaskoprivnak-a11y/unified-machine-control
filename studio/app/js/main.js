@@ -2641,6 +2641,8 @@ mill = new MillPanel(Object.assign({}, ctx, { send,
   can: (a) => access.can(a) }));
 wizard = new SetupWizard(Object.assign({}, ctx, {
   store, access, cfg: () => cfgEditor, mainConfig,
+  // the simulated machine (virtual pins): the wizard must not replace it
+  isSim: () => !!api.status.sim_io,
   coreService: () => ((ui.branding || {}).name || 'unimo').toLowerCase()
     + '-core',
   setLang: (l) => {

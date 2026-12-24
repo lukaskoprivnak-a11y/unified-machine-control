@@ -51,5 +51,6 @@ node --test test/studio/browser/keypad_test.mjs \
     test/studio/browser/profile_layout_test.mjs \
     test/studio/browser/profile_run_test.mjs \
     test/studio/browser/profile_cards_test.mjs \
+    test/studio/browser/setup_wizard_test.mjs \
     | grep -E '^not ok|^# (pass|fail)'
 step "ALL OK"

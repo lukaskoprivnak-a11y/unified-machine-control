@@ -86,6 +86,9 @@ export function fakeApi(opt) {
       : { available: false, running: false, record: null },
   };
   if (opt.probe === 'none') delete status.cnc_probe;
+  // a simulated machine (virtual pins, no board)
+  if (opt.sim) status.sim_io = { arc_fail: false, arc_on: false,
+    torch_on: false, sheet: null };
   const settings = Object.assign({ 'gcode_macro touch_off': {} },
     opt.settings);
   window.fake = { admin: !!opt.admin, calls: [], rest: {}, barRests: Object.assign({}, opt.barRests), rates: null,
@@ -275,6 +278,7 @@ export function fakeApi(opt) {
       return { started: true };
     case 'server.files.get_directory': return { files: [], dirs: [] };
     case 'server.files.post_directory':
+    case 'server.files.copy':
     case 'server.files.zip':
     case 'server.database.post_backup':
     case 'server.studio_history.backup': return {};

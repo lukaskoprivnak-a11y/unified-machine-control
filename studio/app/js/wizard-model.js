@@ -70,7 +70,7 @@ export function boardsOf(cat, family) {
 // ------------------------------------------------------------ state
 export function emptyAxis(axis) {
   const z = axis === 'z';
-  return {
+  const ax = {
     enabled: axis !== 'a', motors: 1, step_deg: 1.8, current: 2.8,
     driver_kind: 'external', driver: 'tb6600', microstep: 8, invert: false,
     drive: z ? 'screw' : 'rack', module: 1.5, teeth: 20, lead: 5, pitch: 2,
@@ -83,9 +83,20 @@ export function emptyAxis(axis) {
     es: {                          // endstop (step 8)
       kind: 'npn', contact: 'nc', dir: 'min', speed: 20, retract: 5,
       port: null, port2: null, pin: '', pin2: '' },
-    // rotary axis A
+    // rotary axis A and auxiliary axes (v0.7.2)
     rotary: { gear: 1, workpiece_dia: 0 },
+    name: '', home: 'none', backlash: 0,
   };
+  return axis === 'a' ? rotaryDefaults(ax) : ax;
+}
+
+// The rotary axis A: degrees, a gearbox, no end switches by default
+function rotaryDefaults(ax) {
+  ax.drive = 'rotary';
+  ax.max_rate = 1800;       // deg/min
+  ax.accel = 360;           // deg/s2
+  ax.home = 'none';
+  return ax;
 }
 
 export function newState() {
@@ -99,7 +110,8 @@ function newStateBase() {
     v: 2, step: 1, machine: 'plasma', cpu: 'stm32', board: '',
     axes: { x: emptyAxis('x'), y: emptyAxis('y'), z: emptyAxis('z'),
             a: emptyAxis('a') },
-    extra_axes: 'no',             // yes | no | skip
+    extra_axes: 'no',             // yes | no (derived from the roles)
+    ws_edited: false,             // the work area was changed by the user
     z: { zero: 'top', probe: 'floating', probe_port: null, probe_pin: '',
          probe_offset: 0 },
     plasma: { torch: null, arc_ok: null, thc: null, lifter: null,
@@ -148,20 +160,154 @@ export function activeAxes(s) {
     && (a !== 'a' || s.extra_axes === 'yes'));
 }
 
+// Auxiliary axes: one per motor output given the role "auxiliary linear /
+// rotary axis" (axes u_<output id>), named by the user
+export function auxKeys(s) {
+  return Object.keys(s.axes).filter((k) => /^u_/.test(k));
+}
+
+// Every axis with a motor and its own set-up form
+export function driveAxes(s) {
+  return activeAxes(s).concat(auxKeys(s));
+}
+
+// Axes written as [manual_stepper] + [cnc_axis]: A and the auxiliary ones
+export function extraAxes(s) {
+  return driveAxes(s).filter((a) => a === 'a' || /^u_/.test(a));
+}
+
+export function isRotary(ax) { return ax.drive === 'rotary'; }
+
+// The name the user sees
+export function axisLabel(s, a) {
+  if (/^u_/.test(a)) return (s.axes[a].name || '').trim() || a.slice(2);
+  return a.toUpperCase();
+}
+
+function slug(name) {
+  return String(name || '').toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+// Section name of an extra axis in machine.cfg (unique, [a-z0-9_])
+export function axisNames(s) {
+  const used = new Set(['x', 'y', 'z']);
+  const out = {};
+  for (const a of extraAxes(s)) {
+    let n = a === 'a' ? 'a' : slug(s.axes[a].name);
+    if (!n || (a !== 'a' && used.has(n))) n = 'aux_' + a.slice(2).toLowerCase();
+    while (used.has(n)) n += '_';
+    used.add(n);
+    out[a] = n;
+  }
+  return out;
+}
+
+// ---- roles of the motor outputs (M1..Mn of the chosen board) ----------
+// What each output does, derived from the ports of the axes (so the old
+// per-axis choice and the table of roles are one and the same data)
+export const ROLES = ['x', 'x2', 'y', 'y2', 'z', 'z2', 'a', 'lin', 'rot'];
+
+export function slotRoles(s) {
+  const out = {};
+  for (const a of ['x', 'y', 'z']) {
+    const ax = s.axes[a];
+    if (ax.ports[0] && ax.ports[0] !== 'manual') out[ax.ports[0]] = a;
+    if (ax.motors === 2 && ax.ports[1] && ax.ports[1] !== 'manual') {
+      out[ax.ports[1]] = a + '2';
+    }
+  }
+  if (activeAxes(s).includes('a') && s.axes.a.ports[0]
+      && s.axes.a.ports[0] !== 'manual') out[s.axes.a.ports[0]] = 'a';
+  for (const k of auxKeys(s)) {
+    const p = s.axes[k].ports[0];
+    if (p && p !== 'manual') out[p] = isRotary(s.axes[k]) ? 'rot' : 'lin';
+  }
+  return out;
+}
+
+// Number of motor outputs of the board (not a fixed 8)
+export function slotCount(b) { return ((b && b.slots) || []).length; }
+
+function freeSlot(s, slot) {
+  for (const a of ['x', 'y', 'z', 'a']) {
+    const ax = s.axes[a];
+    ax.ports.forEach((p, k) => {
+      if (p === slot) {
+        ax.ports[k] = null;
+        if (k === 1) ax.motors = 1;
+      }
+    });
+  }
+  delete s.axes['u_' + slot];
+  if (!s.axes.a.ports[0] && !auxKeys(s).length) s.extra_axes = 'no';
+}
+
+// Give an output a role ('' = unused). A role of the fixed axes can be held
+// by one output only: the previous holder is released.
+export function setRole(s, slot, role) {
+  freeSlot(s, slot);
+  if (!role) return;
+  if (role === 'lin' || role === 'rot') {
+    const ax = emptyAxis('u');
+    ax.enabled = true;
+    ax.travel_min = 0;
+    ax.travel_max = 1000;
+    ax.max_rate = 1200;
+    ax.accel = 200;
+    if (role === 'rot') rotaryDefaults(ax); else ax.drive = 'screw';
+    ax.ports = [slot, null];
+    s.axes['u_' + slot] = ax;
+    s.extra_axes = 'yes';
+    return;
+  }
+  const base = role[0];
+  const second = role.length === 2;
+  if (base === 'a') {
+    for (const k of [0, 1]) {
+      if (s.axes.a.ports[k]) s.axes.a.ports[k] = null;
+    }
+    rotaryDefaults(s.axes.a);
+    s.axes.a.enabled = true;
+    s.axes.a.ports = [slot, null];
+    s.extra_axes = 'yes';
+    return;
+  }
+  const ax = s.axes[base];
+  if (second) { ax.ports[1] = slot; ax.motors = 2; } else ax.ports[0] = slot;
+}
+
+function rawPin(p) {
+  return String(p || '').replace(/^[\^!~\s]+/, '').trim().toLowerCase();
+}
+
 // Every claimed port: [{port, owner}] (owner = text key for the UI)
 export function portClaims(s) {
   const out = [];
-  for (const a of activeAxes(s)) {
+  for (const a of driveAxes(s)) {
     const ax = s.axes[a];
+    const who = axisLabel(s, a);
     for (let k = 0; k < (ax.motors === 2 ? 2 : 1); k++) {
       if (ax.ports[k] && ax.ports[k] !== 'manual') {
         out.push({ port: ax.ports[k], kind: 'motor',
-                                  owner: a.toUpperCase() + (k ? '2' : '') });
+                                  owner: who + (k ? '2' : '') });
+      } else if (ax.ports[k] === 'manual' && ax.pins[k]) {
+        // pins typed by hand count as well: one pin, one job
+        for (const key of ['step', 'dir', 'enable']) {
+          const pin = rawPin(ax.pins[k][key]);
+          if (pin) out.push({ port: 'pin:' + pin, kind: 'pin',
+            owner: who + (k ? '2' : '') });
+        }
       }
     }
-    for (const key of ['port', 'port2']) {
+    for (const [key, pkey] of [['port', 'pin'], ['port2', 'pin2']]) {
       if (ax.es[key]) out.push({ port: 'in:' + ax.es[key], kind: 'input',
-                                 owner: a.toUpperCase() + ' endstop' });
+                                 owner: who + ' endstop' });
+      else if (rawPin(ax.es[pkey])) {
+        out.push({ port: 'pin:' + rawPin(ax.es[pkey]), kind: 'pin',
+          owner: who + ' endstop' });
+      }
     }
   }
   if (s.z.probe_port) {
@@ -200,45 +346,81 @@ export function validate(s, cat) {
   const out = [];
   const b = cat && cat.boards[s.board];
   if (!s.board) out.push({ step: 3, key: 'v_board', level: 'err' });
-  for (const a of activeAxes(s)) {
+  const seen = {};
+  for (const a of driveAxes(s)) {
     const ax = s.axes[a];
+    const label = axisLabel(s, a);
     const step = { x: STEP.axisX, y: STEP.axisY, z: STEP.axisZ,
-                   a: STEP.axisA }[a];
+                   a: STEP.axisA }[a] || STEP.axisA;
+    const rot = isRotary(ax);
     if (!(axisSteps(ax).value > 0)) {
-      out.push({ step, key: 'v_steps', level: 'err', args: { axis: a } });
+      out.push({ step, key: 'v_steps', level: 'err', args: { axis: label } });
     }
-    if (!(Number(ax.travel_max) > Number(ax.travel_min))) {
-      out.push({ step: STEP.workspace, key: 'v_travel', level: 'err', args: { axis: a } });
+    if (!rot && !(Number(ax.travel_max) > Number(ax.travel_min))) {
+      out.push({ step: /^u_/.test(a) ? STEP.axisA : STEP.workspace,
+        key: 'v_travel', level: 'err', args: { axis: label } });
     }
     if (b && !ax.ports[0]) {
-      out.push({ step, key: 'v_port', level: 'err', args: { axis: a } });
+      out.push({ step, key: 'v_port', level: 'err', args: { axis: label } });
     }
     if (ax.motors === 2 && b && !ax.ports[1]) {
-      out.push({ step, key: 'v_port2', level: 'err', args: { axis: a } });
+      out.push({ step, key: 'v_port2', level: 'err', args: { axis: label } });
     }
     if (ax.driver_kind === 'external' && maxStepRate(ax) > 200000) {
-      out.push({ step, key: 'v_rate', level: 'warn', args: { axis: a,
+      out.push({ step, key: 'v_rate', level: 'warn', args: { axis: label,
         rate: maxStepRate(ax) } });
+    }
+    if (/^u_/.test(a)) {
+      // an auxiliary axis needs a name of its own
+      const nm = (ax.name || '').trim();
+      if (!nm) out.push({ step, key: 'v_auxname', level: 'err',
+        args: { axis: label } });
+      else if (seen[slug(nm)] || ['x', 'y', 'z', 'a'].includes(slug(nm))) out.push({ step, key: 'v_auxdup', level: 'err',
+        args: { axis: label } });
+      seen[slug(nm)] = true;
     }
     if (ax.es.kind === 'sensorless') {
       const onboard = ax.driver_kind === 'onboard';
-      if (!onboard) out.push({ step: STEP.limits, key: 'v_sensorless_ext',
-                               level: 'err', args: { axis: a } });
+      if (a === 'a' || /^u_/.test(a)) {
+        if (ax.home !== 'none') out.push({ step, key: 'v_sensorless_aux',
+          level: 'err', args: { axis: label } });
+      } else if (!onboard) out.push({ step: STEP.limits,
+        key: 'v_sensorless_ext', level: 'err', args: { axis: label } });
       else if (s.machine === 'plasma') {
         out.push({ step: STEP.limits, key: 'v_sensorless_heavy', level: 'warn',
-                   args: { axis: a } });
+                   args: { axis: label } });
       }
     }
   }
+  for (const a of ['x', 'y', 'z']) {
+    const ax = s.axes[a];
+    // a second motor needs the first one (X2 without X is meaningless)
+    if (ax.motors === 2 && !ax.ports[0] && ax.ports[1]) {
+      out.push({ step: 3, key: 'v_pair', level: 'err',
+        args: { axis: a.toUpperCase() } });
+    }
+  }
   for (const c of portConflicts(s)) {
-    out.push({ step: 0, key: 'v_conflict', level: 'err', args: c });
+    out.push({ step: 3, key: 'v_conflict', level: 'err', args: c });
   }
   if (s.machine === 'plasma') {
     if (!s.plasma.torch && !s.plasma.torch_pin) {
       out.push({ step: STEP.periph, key: 'v_torch', level: 'err' });
     }
   }
+  if (workspaceIsDefault(s)) {
+    out.push({ step: STEP.workspace, key: 'v_ws_default', level: 'warn' });
+  }
   return out;
+}
+
+// The work area was never changed from the preset: a plasma table of a
+// different size would be limited wrongly
+export function workspaceIsDefault(s) {
+  const p = WORKSPACE_PRESETS[s.machine];
+  if (!p) return false;
+  return ['x', 'y', 'z'].every((a) => Number(s.axes[a].travel_min) === p[a][0]
+    && Number(s.axes[a].travel_max) === p[a][1]) && !s.ws_edited;
 }
 
 // ------------------------------------------------------------ Klipper pin
@@ -330,7 +512,7 @@ export function toPrinterCfg(s, cat, opts) {
     'max_z_velocity: ' + Math.round(s.axes.z.max_rate / 60),
     'max_z_accel: ' + Math.round(s.axes.z.accel), '');
   const tmc = [];
-  for (const a of activeAxes(s)) {
+  for (const a of activeAxes(s).filter((x) => x !== 'a')) {
     const ax = s.axes[a];
     const n = ax.motors === 2 ? 2 : 1;
     for (let k = 0; k < n; k++) {
@@ -383,6 +565,57 @@ export function toPrinterCfg(s, cat, opts) {
         + f(ax.squaring.max_diff) + ' mm)', '');
     }
   }
+  // rotary axis A and auxiliary axes: a motor ([manual_stepper]) wrapped by
+  // [cnc_axis] (limits, speed, backlash, torch guard); moved by hand only
+  const names = axisNames(s);
+  for (const a of extraAxes(s)) {
+    const ax = s.axes[a];
+    const nm = names[a];
+    const label = axisLabel(s, a);
+    const rot = isRotary(ax);
+    const slot = slotOf(b, ax.ports[0], ax, 0);
+    const sect = 'manual_stepper ' + nm;
+    L.push('# ' + label + (slot ? ' on ' + slot.id : ' (TODO port)')
+      + (rot ? ' (rotary, degrees)' : ' (auxiliary, mm)'));
+    L.push('[' + sect + ']');
+    L.push('step_pin: ' + (slot ? slot.step : 'TODO'));
+    L.push('dir_pin: ' + (ax.invert ? '!' : '')
+      + (slot ? slot.dir.replace(/^!/, '') : 'TODO'));
+    L.push('enable_pin: ' + (slot ? slot.enable : '!TODO'));
+    L.push('microsteps: ' + ax.microstep,
+      'rotation_distance: ' + f(rotationDistance(ax)),
+      'full_steps_per_rotation: ' + axisDrive(ax).steps_rev);
+    if (ax.driver_kind === 'external') {
+      const d = (cat.motors.drivers.external.find((x) => x.id === ax.driver)
+        || { pulse_us: 10 });
+      L.push('step_pulse_duration: ' + (d.pulse_us / 1e6).toFixed(6));
+    }
+    if (ax.home !== 'none' && ax.es.kind !== 'sensorless') {
+      const pin = inputPin(b, ax.es.port, ax.es.pin);
+      L.push('endstop_pin: ' + (pin ? sensorPin(pin, ax.es.kind, ax.es.contact)
+        : '# TODO endstop pin'));
+    }
+    L.push('');
+    L.push('[cnc_axis ' + nm + ']', 'kind: ' + (rot ? 'rotary' : 'linear'),
+      'role: ' + (a === 'a' ? 'rotary_a' : 'aux'), 'label: ' + label);
+    if (!rot) {
+      L.push('position_min: ' + f(ax.travel_min),
+        'position_max: ' + f(ax.travel_max));
+    }
+    L.push('max_speed: ' + f(ax.max_rate / 60), 'accel: ' + f(ax.accel),
+      'backlash: ' + f(Math.max(0, Number(ax.backlash) || 0)));
+    if (ax.home !== 'none') {
+      L.push('home: ' + ax.home, 'home_speed: '
+        + Math.max(1, Math.round(ax.es.speed)));
+    }
+    if (a === 'a' && Number(ax.rotary.workpiece_dia) > 0) {
+      L.push('max_radius: ' + f(Number(ax.rotary.workpiece_dia) / 2));
+    }
+    L.push('');
+    if (ax.driver_kind === 'onboard') {
+      tmc.push({ name: sect, ax, slot });
+    }
+  }
   for (const { name, ax, slot } of tmc) {
     const d = cat.motors.drivers.onboard.find((x) => x.id === ax.driver);
     const bus = d ? d.bus : 'uart';
@@ -423,6 +656,94 @@ export function toPrinterCfg(s, cat, opts) {
     if (thc) L.push('# THC input: ' + thc, '');
   }
   return L.join('\n');
+}
+
+// ------------------------------------------------------------ simulation
+// "Use in the simulation": the simulated machine (virtual pins, no board)
+// must never get the config of a real board. Only what the user set up is
+// taken over: the work area of X Y Z and the extra axes, as a block with
+// markers that is replaced the next time. Everything else (pins, drivers)
+// of the simulated machine stays as it is.
+export const SIM_BEGIN = '# --- unimo wizard (simulation) begin ---';
+export const SIM_END = '# --- unimo wizard (simulation) end ---';
+
+function sectionRange(lines, name) {
+  const re = new RegExp('^\\[' + name + '\\]\\s*$');
+  const start = lines.findIndex((l) => re.test(l.replace('\r', '')));
+  if (start < 0) return null;
+  let end = start + 1;
+  while (end < lines.length && !/^\[[^\]]+\]/.test(lines[end])) end++;
+  return [start, end];
+}
+
+export function simAxesBlock(s) {
+  const names = axisNames(s);
+  const L = [SIM_BEGIN, '# Written by the setup wizard for the simulation: '
+    + 'virtual pins, nothing goes to a board.', ''];
+  extraAxes(s).forEach((a, i) => {
+    const ax = s.axes[a];
+    const nm = names[a];
+    const rot = isRotary(ax);
+    const base = 3 * i;
+    L.push('[manual_stepper ' + nm + ']',
+      'step_pin: gpiochip1/gpio' + base,
+      'dir_pin: ' + (ax.invert ? '!' : '') + 'gpiochip1/gpio' + (base + 1),
+      'enable_pin: !gpiochip1/gpio' + (base + 2),
+      'microsteps: ' + ax.microstep,
+      'rotation_distance: ' + f(rotationDistance(ax)),
+      'full_steps_per_rotation: ' + axisDrive(ax).steps_rev, '',
+      '[cnc_axis ' + nm + ']', 'kind: ' + (rot ? 'rotary' : 'linear'),
+      'role: ' + (a === 'a' ? 'rotary_a' : 'aux'),
+      'label: ' + axisLabel(s, a));
+    if (!rot) {
+      L.push('position_min: ' + f(ax.travel_min),
+        'position_max: ' + f(ax.travel_max));
+    }
+    L.push('max_speed: ' + f(ax.max_rate / 60), 'accel: ' + f(ax.accel),
+      'backlash: ' + f(Math.max(0, Number(ax.backlash) || 0)));
+    if (a === 'a' && Number(ax.rotary.workpiece_dia) > 0) {
+      L.push('max_radius: ' + f(Number(ax.rotary.workpiece_dia) / 2));
+    }
+    L.push('');
+  });
+  L.push(SIM_END);
+  return L.join('\n');
+}
+
+// Returns the new text of the simulated machine's config
+export function patchSimConfig(text, s) {
+  const eol = /\r\n/.test(text) ? '\r' : '';
+  let lines = String(text).split('\n');
+  // an earlier block of the wizard goes away first
+  const b0 = lines.findIndex((l) => l.replace('\r', '') === SIM_BEGIN);
+  const b1 = lines.findIndex((l) => l.replace('\r', '') === SIM_END);
+  if (b0 >= 0 && b1 > b0) lines.splice(b0, b1 - b0 + 1);
+  // travel of X, Y, Z: the simulated machine runs from 0 to the length
+  for (const a of ['x', 'y', 'z']) {
+    const r = sectionRange(lines, 'stepper_' + a);
+    if (!r) continue;
+    const len = f(Number(s.axes[a].travel_max) - Number(s.axes[a].travel_min));
+    let old = null;
+    for (let i = r[0] + 1; i < r[1]; i++) {
+      const m = /^position_max\s*[:=]\s*(\S+)/.exec(lines[i]);
+      if (m) { old = m[1]; lines[i] = 'position_max: ' + len + eol; }
+    }
+    for (let i = r[0] + 1; i < r[1]; i++) {
+      // a sensor at the top (Z) moves with the end of the travel
+      const m = /^position_endstop\s*[:=]\s*(\S+)/.exec(lines[i]);
+      if (m && old !== null && m[1] === old) {
+        lines[i] = lines[i].replace(/^(position_endstop\s*[:=]\s*)\S+/,
+          '$1' + len);
+      }
+    }
+  }
+  while (lines.length && lines[lines.length - 1].replace('\r', '') === '') {
+    lines.pop();
+  }
+  if (extraAxes(s).length) {
+    lines.push(eol, ...simAxesBlock(s).split('\n').map((x) => x + eol));
+  }
+  return lines.join('\n') + '\n';
 }
 
 // ------------------------------------------------------------ config.yaml
@@ -519,6 +840,12 @@ export function restore(text) {
     for (const a of ['x', 'y', 'z', 'a']) {
       s.axes[a] = Object.assign(emptyAxis(a), (o.axes || {})[a] || {});
       s.axes[a].es = Object.assign(emptyAxis(a).es, ((o.axes || {})[a] || {}).es);
+    }
+    for (const k of Object.keys(o.axes || {})) {
+      if (/^u_/.test(k)) {
+        s.axes[k] = Object.assign(emptyAxis('u'), o.axes[k]);
+        s.axes[k].es = Object.assign(emptyAxis('u').es, o.axes[k].es);
+      }
     }
     s.z = Object.assign(base.z, o.z);
     s.plasma = Object.assign(base.plasma, o.plasma);

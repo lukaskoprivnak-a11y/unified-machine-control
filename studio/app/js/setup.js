@@ -41,28 +41,37 @@ function sub(text, args) {
 }
 
 // ------------------------------------------------------------ board svg
-function boardSvg(b, hi, pickable) {
+function boardSvg(b, hi, pickable, roles) {
   const slots = (b && b.slots) || [];
   const ins = (b && b.inputs) || [];
   const outs = (b && b.outputs) || [];
-  const cell = (x, y, w, id, kind, label) => {
-    const on = hi.includes(kind + ':' + id);
+  const R = roles || {};
+  const cell = (x, y, w, id, kind, label, role) => {
+    const on = hi.includes(kind + ':' + id) || !!role;
     return '<g' + (pickable ? ' data-pick="' + kind + ':' + id
       + '" style="cursor:pointer"' : '') + '><rect x="' + x + '" y="' + y
-      + '" width="' + w + '" height="34" rx="5" fill="'
-      + (on ? 'var(--accent)' : 'var(--panel)') + '" stroke="'
-      + (on ? 'var(--estop-frame)' : 'var(--ctrl)') + '" stroke-width="'
-      + (on ? 3 : 1.5) + '"/><text x="' + (x + w / 2) + '" y="' + (y + 21)
-      + '" text-anchor="middle" font-size="10" font-weight="700" fill="'
-      + (on ? 'var(--accent-ink)' : 'var(--text)') + '">' + label
-      + '</text></g>';
+      + '" width="' + w + '" height="' + (role !== undefined ? 38 : 34)
+      + '" rx="5" fill="' + (on ? 'var(--accent)' : 'var(--panel)')
+      + '" stroke="' + (on ? 'var(--estop-frame)' : 'var(--ctrl)')
+      + '" stroke-width="' + (on ? 3 : 1.5) + '"/><text x="' + (x + w / 2)
+      + '" y="' + (y + (role ? 15 : 21)) + '" text-anchor="middle" '
+      + 'font-size="10" font-weight="700" fill="' + (on ? 'var(--accent-ink)'
+        : 'var(--text)') + '">' + label + '</text>' + (role
+        ? '<text x="' + (x + w / 2) + '" y="' + (y + 30) + '" text-anchor='
+          + '"middle" font-size="9" fill="var(--accent-ink)">' + role
+          + '</text>' : '') + '</g>';
   };
+  // every motor output of the board (the count is the board's, not fixed)
+  const per = slots.length > 8 ? 5 : 4;
+  const cw = per === 5 ? 54 : 60;
+  const step = per === 5 ? 56 : 66;
+  const rowsM = Math.ceil(slots.length / per);
   let g = '';
-  slots.slice(0, 8).forEach((s, i) => {
-    g += cell(18 + (i % 4) * 66, 18 + Math.floor(i / 4) * 44, 60, s.id,
-              'motor', s.id.replace('stepper_', 'M:').slice(0, 9));
+  slots.forEach((s, i) => {
+    g += cell(18 + (i % per) * step, 18 + Math.floor(i / per) * 46, cw, s.id,
+      'motor', s.id.replace('stepper_', 'M:').slice(0, 9), R[s.id]);
   });
-  const row = 18 + (slots.length > 4 ? 2 : 1) * 44 + 4;
+  const row = 18 + rowsM * 46 + 4;
   ins.slice(0, 12).forEach((s, i) => {
     g += cell(18 + (i % 4) * 66, row + Math.floor(i / 4) * 40, 60, s.id,
               'in', s.id.slice(0, 9));
@@ -178,13 +187,21 @@ export class SetupWizard {
     if (body) body.scrollTop = 0;
   }
 
-  axisOf() { return AXIS_STEP[this.s.step]; }
+  axisOf() {
+    return this.s.step === 8 ? (this.s.axis8 || 'a') : AXIS_STEP[this.s.step];
+  }
 
   // ---------------------------------------------------------- events
   onChange(ev) {
     const el = ev.target;
     if (el.dataset.pw) {
       this.pw[el.dataset.pw] = el.value;
+      return;
+    }
+    if (el.dataset.role) {
+      W.setRole(this.s, el.dataset.role, el.value);
+      this.persist();
+      this.render();
       return;
     }
     const path = el.dataset.bind;
@@ -202,6 +219,10 @@ export class SetupWizard {
     if (m && /\.(drive|step_deg|microstep)$/.test(path)) {
       // a new calculation replaces an old manual value only on request
     }
+    if (/^axes\.[xyz]\.travel_(min|max)$/.test(path) || path === 'z.zero') {
+      this.s.ws_edited = true;
+      this.persist();
+    }
     if (path === 'board') this.resetPorts();
     if (m && /\.driver_kind$/.test(path)) {
       const ax = this.s.axes[m[1]];
@@ -213,6 +234,9 @@ export class SetupWizard {
   }
 
   resetPorts() {
+    // another board: every output is free again
+    for (const k of W.auxKeys(this.s)) delete this.s.axes[k];
+    this.s.extra_axes = 'no';
     for (const a of ['x', 'y', 'z', 'a']) {
       const ax = this.s.axes[a];
       ax.ports = [null, null];
@@ -242,7 +266,18 @@ export class SetupWizard {
     const a = el.dataset.arg;
     if (act === 'next') await this.next();
     else if (act === 'back') this.go(this.s.step - 1);
-    else if (act === 'goto') this.go(Number(a));
+    else if (act === 'goto') {
+      if (el.dataset.ax) this.s.axis8 = el.dataset.ax;
+      this.go(Number(a));
+    } else if (act === 'nema') {
+      const [ax, id] = a.split(':');
+      const pr = this.cat.motors.presets.find((x) => x.id === id);
+      if (pr && this.s.axes[ax]) {
+        this.s.axes[ax].current = pr.current;
+        this.s.axes[ax].step_deg = pr.step_deg;
+        this.persist(); this.render();
+      }
+    }
     else if (act === 'close') this.close();
     else if (act === 'lang') this.ctx.setLang(a);
     else if (act === 'override') {
@@ -252,7 +287,11 @@ export class SetupWizard {
     } else if (act === 'auto') {
       this.s.axes[a].steps_per_mm_override = null;
       this.persist(); this.render();
+    } else if (act === 'ws-preset') {
+      W.applyWorkspace(this.s, W.WORKSPACE_PRESETS.plasma);
+      this.s.ws_edited = true; this.persist(); this.render();
     } else if (act === 'save-cfg') await this.saveConfig();
+    else if (act === 'use-sim') await this.useInSim();
     else if (act === 'copy') this.copyCfg();
     else if (act === 'restart') await this.restartCore();
     else if (act === 'fw-scan') await this.fwScan();
@@ -272,6 +311,8 @@ export class SetupWizard {
     const ax = this.axisOf() && s.axes[this.axisOf()];
     if (s.step <= 8 && s.step >= 5 && kind === 'motor') {
       const k = ax.motors === 2 && ax.ports[0] && !ax.ports[1] ? 1 : 0;
+      // one output, one motor: an output that has a job is not taken over
+      if (W.slotRoles(s)[port] && ax.ports[k] !== port) return;
       ax.ports[k] = port;
     } else if (s.step === W.STEP.limits && kind === 'in') {
       const e = s.axes[s.es_axis || 'x'].es;
@@ -336,6 +377,8 @@ export class SetupWizard {
     const probs = W.validate(this.s, this.cat).filter((p) => p.level === 'err');
     if (probs.length) return;
     if (g.file === 'config.yaml') { c.toast(t('su10_no_core')); return; }
+    // never over a simulated machine (the button is not shown there either)
+    if (c.isSim && c.isSim()) { c.toast(t('su10_sim')); return; }
     if (!(await c.confirmBox(sub(t('su10_confirm_cfg').replace('%s', '%file%'),
       { file: g.file })))) return;
     this.busy = 'save'; this.render();
@@ -346,6 +389,28 @@ export class SetupWizard {
       await cfg.upload(g.file, g.text);
       this.saved = { file: g.file, backup, restarted: false };
       await c.store.set('machine_type', this.s.machine).catch(() => {});
+      c.log(t('su10_save_ok') + ' ' + (backup || '–'));
+    } catch (e) {
+      this.err = e.message;
+    }
+    this.busy = ''; this.render();
+  }
+
+  // On a simulated machine: take over the work area and the extra axes into
+  // the simulated config (a backup first); the board config is not written
+  async useInSim() {
+    const c = this.ctx;
+    const probs = W.validate(this.s, this.cat).filter((p) => p.level === 'err');
+    if (probs.length || !(c.isSim && c.isSim())) return;
+    if (!(await c.confirmBox(t('su10_sim_confirm')))) return;
+    this.busy = 'save'; this.render();
+    try {
+      const cfg = c.cfg();
+      const file = c.mainConfig();
+      const text = await cfg.read(file);
+      const backup = await cfg.backup(file);
+      await cfg.upload(file, W.patchSimConfig(text, this.s));
+      this.saved = { file, backup, restarted: false, sim: true };
       c.log(t('su10_save_ok') + ' ' + (backup || '–'));
     } catch (e) {
       this.err = e.message;
@@ -674,12 +739,72 @@ export class SetupWizard {
       + 'value="">–</option>' + rest.map((x) => '<option value="' + x.id
         + '"' + (s.board === x.id ? ' selected' : '') + '>' + this.esc(x.name)
         + '</option>').join('') + '</select></div>' : '';
+    const roles = W.slotRoles(s);
     return { art: this.art((b ? this.boardPhoto(b, true) : '')
-      + (b ? boardSvg(b, [], false) : this.ctx.plasmaSvg()),
-    b ? t('su3_diag') : ''),
+      + (b ? boardSvg(b, [], false, this.roleLabels(roles)) : this.ctx
+        .plasmaSvg()), b ? t('su3_diag') : ''),
     form: '<h2>' + t('su3_h') + '</h2>' + chips + '<div class="su-f"><label>'
       + t('su3_board') + '</label></div><div class="su-tiles">'
-      + top.map(tile).join('') + '</div>' + pick + note };
+      + top.map(tile).join('') + '</div>' + pick + note + this.rolesHtml(b) };
+  }
+
+  // short names of the roles on the drawn board
+  roleLabels(roles) {
+    const out = {};
+    for (const [slot, r] of Object.entries(roles)) {
+      out[slot] = this.roleName(r, slot, true);
+    }
+    return out;
+  }
+
+  roleName(r, slot, short) {
+    if (r === 'lin' || r === 'rot') {
+      const ax = this.s.axes['u_' + slot];
+      return (ax && ax.name) || t(short ? 'su3r_' + r + '_s' : 'su3r_' + r);
+    }
+    return r === 'a' ? 'A' : r.toUpperCase();
+  }
+
+  // What each motor output (M1..Mn of the chosen board) does. A role of
+  // X, Y, Z, A can be held by one output only: the others are greyed with
+  // the reason, an output with a job cannot be given a second one.
+  rolesHtml(b) {
+    const n = W.slotCount(b);
+    if (!b || !n) return b ? this.msg('warn', t('su3r_nomap')) : '';
+    const roles = W.slotRoles(this.s);
+    const holder = {};
+    for (const [slot, r] of Object.entries(roles)) holder[r] = slot;
+    let h = '<h3>' + t('su3r_h') + ' (' + n + ')</h3><p class="muted">'
+      + t('su3r_p') + '</p><div class="su-roles">';
+    for (const sl of b.slots) {
+      const cur = roles[sl.id] || '';
+      const opts = [['', t('su3r_none')]].concat(W.ROLES.map((r) => [r,
+        r === 'lin' ? t('su3r_lin') : r === 'rot' ? t('su3r_rot')
+          : r === 'a' ? t('su3r_a') : r.toUpperCase()
+            + (r.length === 2 ? ' (' + t('su3r_second') + ')' : '')]));
+      h += '<div class="su-role"><b>' + this.esc(sl.id) + '</b><select '
+        + 'data-role="' + this.esc(sl.id) + '" aria-label="' + this.esc(sl.id)
+        + '">' + opts.map(([v, name]) => {
+          const taken = v && v !== 'lin' && v !== 'rot' && holder[v]
+            && holder[v] !== sl.id;
+          return '<option value="' + v + '"' + (v === cur ? ' selected' : '')
+            + (taken ? ' disabled' : '') + '>' + this.esc(name + (taken
+              ? ' — ' + sub(t('su3r_used'), { port: holder[v] }) : ''))
+            + '</option>';
+        }).join('') + '</select>';
+      if (cur === 'lin' || cur === 'rot') {
+        h += '<input data-bind="axes.u_' + this.esc(sl.id) + '.name" value="'
+          + this.esc(this.s.axes['u_' + sl.id].name) + '" placeholder="'
+          + this.esc(t('su3r_name')) + '" aria-label="' + this.esc(t(
+            'su3r_name')) + '" maxlength="24">';
+      }
+      h += '</div>';
+    }
+    h += '</div><p class="muted">' + t('su3r_why') + '</p>';
+    for (const c of W.portConflicts(this.s)) {
+      h += this.msg('err', sub(t('v_conflict'), c));
+    }
+    return h;
   }
 
   // Work area: ranges of X Y Z (mm) and where Z zero is
@@ -705,24 +830,32 @@ export class SetupWizard {
         + (bad.length ? this.msg('err', t('v_travel_all')) : '') };
   }
 
-  portOptions(path, label, k) {
-    // Motor port chooser (chips of the catalogue ports + manual)
+  portOptions(a, label, k) {
+    // Motor port chooser (chips of the catalogue ports + manual). An output
+    // that already drives another motor cannot be chosen: one output, one
+    // motor (it would be driven by two drivers at once).
     const s = this.s;
-    const a = this.axisOf();
     const ax = s.axes[a];
     const b = this.cat.boards[s.board];
     const slots = (b && b.slots) || [];
     const cur = ax.ports[k];
+    const roles = W.slotRoles(s);
+    let why = '';
     const chips = slots.map((sl) => {
-      const owners = W.portOwners(s, sl.id, a.toUpperCase()
-        + (k ? '2' : '')).filter((o) => !/endstop|probe|torch|arc|thc/
-        .test(o));
+      const taken = roles[sl.id] && cur !== sl.id;
+      if (taken) {
+        why = sub(t('su4_taken'), { port: sl.id, who: this.roleName(
+          roles[sl.id], sl.id) });
+      }
       return '<button class="su-chip' + (cur === sl.id ? ' sel' : '')
-        + (owners.length ? ' used' : '') + '" data-set="axes.' + a
-        + '.ports.' + k + '" data-val="' + this.esc(sl.id) + '" '
-        + 'aria-pressed="' + (cur === sl.id) + '">' + this.esc(sl.id
-          .replace('stepper_', 'M:')) + (owners.length ? ' (' + owners
-          .join(',') + ')' : '') + '</button>';
+        + (taken ? ' used' : '') + '" data-set="axes.' + a + '.ports.' + k
+        + '" data-val="' + this.esc(sl.id) + '" aria-pressed="'
+        + (cur === sl.id) + '"' + (taken ? ' disabled title="' + this.esc(
+          sub(t('su4_taken'), { port: sl.id, who: this.roleName(
+            roles[sl.id], sl.id) })) + '"' : '') + '>' + this.esc(sl.id
+          .replace('stepper_', 'M:')) + (roles[sl.id] ? ' · ' + this
+          .esc(this.roleName(roles[sl.id], sl.id, true)) : '')
+        + '</button>';
     }).join('');
     const manual = '<button class="su-chip' + (cur === 'manual' ? ' sel' : '')
       + '" data-set="axes.' + a + '.ports.' + k + '" data-val="manual">'
@@ -733,12 +866,17 @@ export class SetupWizard {
         .field(p, 'axes.' + a + '.pins.' + k + '.' + p)).join('') + '</div>';
     }
     return '<div class="su-f"><label>' + label + '</label><div '
-      + 'class="su-chips">' + chips + manual + '</div></div>' + pins;
+      + 'class="su-chips">' + chips + manual + '</div></div>' + (why
+        ? '<p class="muted">' + this.esc(why) + '</p>' : '') + pins;
   }
 
+  // The form of one axis: X Y Z, the rotary A and the auxiliary axes
   axisForm(a) {
     const s = this.s;
     const ax = s.axes[a];
+    const rot = W.isRotary(ax);
+    const aux = a === 'a' || /^u_/.test(a);
+    const label = W.axisLabel(s, a);
     const b = this.cat.boards[s.board];
     const M = this.cat.motors;
     const calc = W.axisSteps(ax);
@@ -749,108 +887,133 @@ export class SetupWizard {
     const drv = ax.driver_kind === 'onboard' ? M.drivers.onboard
       : M.drivers.external;
     const rate = W.maxStepRate(ax);
-    const nema = M.presets.map((p) => [p.id, p.name + ' – ' + p.current
-      + ' A']);
-    let form = '<h2>' + t('su4_h') + ' ' + a.toUpperCase() + '</h2>'
-      + this.chips(t('su4_motors'), 'axes.' + a + '.motors', [
-        [1, t('su4_one')], [2, t('su4_two')]], { num: true })
-      + '<div class="su-g2">' + this.select(t('su4_step'), 'axes.' + a
+    const P = 'axes.' + a;
+    let form = '<h2>' + t('su4_h') + ' ' + this.esc(label) + (aux ? ' ('
+      + t(rot ? 'su4_unit_deg' : 'su4_unit_mm') + ')' : '') + '</h2>'
+      + (aux ? '' : this.chips(t('su4_motors'), P + '.motors', [
+        [1, t('su4_one')], [2, t('su4_two')]], { num: true }))
+      + '<div class="su-g2">' + this.select(t('su4_step'), P
         + '.step_deg', [[1.8, '1,8°'], [0.9, '0,9°']], { num: true })
-      + this.field(t('su4_current'), 'axes.' + a + '.current', { num: true })
+      + this.field(t('su4_current'), P + '.current', { num: true })
       + '</div><div class="su-f"><label>' + t('su4_nema') + '</label>'
       + '<div class="su-chips">' + M.presets.map((p) => '<button '
         + 'class="su-chip" data-act="nema" data-arg="' + a + ':' + p.id
         + '">' + p.name + ' · ' + p.current + ' A</button>').join('')
       + '</div></div>'
-      + this.chips(t('su4_driver'), 'axes.' + a + '.driver_kind', [
+      + this.chips(t('su4_driver'), P + '.driver_kind', [
         ['onboard', t('su4_onboard')], ['external', t('su4_external')]])
-      + '<div class="su-g2">' + this.select(t('su4_driver'), 'axes.' + a
+      + '<div class="su-g2">' + this.select(t('su4_driver'), P
         + '.driver', drv.map((d) => [d.id, d.name + (d.bus ? ' ('
           + d.bus.toUpperCase() + ')' : '')]))
-      + this.select(t('su4_micro'), 'axes.' + a + '.microstep',
+      + this.select(t('su4_micro'), P + '.microstep',
         W.MICROSTEPS.map((m) => [m, String(m)]), { num: true }) + '</div>'
-      + this.chips(t('su4_dir'), 'axes.' + a + '.invert', [
-        [false, t('su4_normal')], [true, t('su4_inv')]])
-      + this.chips(t('su4_drive'), 'axes.' + a + '.drive', [
+      + this.chips(t('su4_dir'), P + '.invert', [
+        [false, t('su4_normal')], [true, t('su4_inv')]]);
+    if (rot) {
+      // a rotary axis: steps per DEGREE, a field for the gearbox
+      form += this.field(t('su7_gear'), P + '.rotary.gear', { num: true });
+    } else {
+      form += this.chips(t('su4_drive'), P + '.drive', [
         ['belt', t('su4_belt')], ['rack', t('su4_rack')],
         ['screw', t('su4_screw')]]);
-    if (ax.drive === 'rack') {
-      form += '<div class="su-g2">' + this.field(t('su4_module'), 'axes.' + a
-        + '.module', { num: true }) + this.field(t('su4_teeth'), 'axes.' + a
-        + '.teeth', { num: true }) + '</div>';
-    } else if (ax.drive === 'screw') {
-      form += this.field(t('su4_lead'), 'axes.' + a + '.lead', { num: true });
-    } else if (ax.drive === 'belt') {
-      form += '<div class="su-g2">' + this.field(t('su4_pitch'), 'axes.' + a
-        + '.pitch', { num: true }) + this.field(t('su4_bteeth'), 'axes.' + a
-        + '.belt_teeth', { num: true }) + '</div>';
+      if (ax.drive === 'rack') {
+        form += '<div class="su-g2">' + this.field(t('su4_module'), P
+          + '.module', { num: true }) + this.field(t('su4_teeth'), P
+          + '.teeth', { num: true }) + '</div>';
+      } else if (ax.drive === 'screw') {
+        form += this.field(t('su4_lead'), P + '.lead', { num: true });
+      } else if (ax.drive === 'belt') {
+        form += '<div class="su-g2">' + this.field(t('su4_pitch'), P
+          + '.pitch', { num: true }) + this.field(t('su4_bteeth'), P
+          + '.belt_teeth', { num: true }) + '</div>';
+      }
+      form += this.field(t('su4_ratio'), P + '.ratio', { num: true });
     }
-    if (ax.drive !== 'rotary') {
-      form += this.field(t('su4_ratio'), 'axes.' + a + '.ratio', { num: true });
-    }
-    form += '<div class="su-calc"><span>' + (calc.manual ? t('su4_spm_man')
-      : t('su4_spm')) + '</span><b class="mono">' + fmt(calc.value)
-      + '</b>' + (calc.manual ? '<button data-act="auto" data-arg="' + a
-        + '">' + t('su4_auto') + '</button>' : '<button data-act="override" '
-        + 'data-arg="' + a + '">' + t('su4_override') + '</button>')
-      + '</div>';
+    form += '<div class="su-calc"><span>' + (calc.manual ? t(rot
+      ? 'su4_spd_man' : 'su4_spm_man') : t(rot ? 'su4_spd' : 'su4_spm'))
+      + '</span><b class="mono">' + fmt(calc.value) + '</b>' + (calc.manual
+        ? '<button data-act="auto" data-arg="' + a + '">' + t('su4_auto')
+          + '</button>' : '<button data-act="override" data-arg="' + a
+          + '">' + t('su4_override') + '</button>') + '</div>';
     if (calc.manual) {
-      form += this.field(t('su4_spm_man'), 'axes.' + a
+      form += this.field(t(rot ? 'su4_spd_man' : 'su4_spm_man'), P
         + '.steps_per_mm_override', { num: true });
     }
-    form += '<div class="su-g2">' + this.field(t('su4_vmax'), 'axes.' + a
-      + '.max_rate', { num: true }) + this.field(t('su4_acc'), 'axes.' + a
-      + '.accel', { num: true }) + '</div>'
+    form += '<div class="su-g2">' + this.field(t(rot ? 'su4_vmax_deg'
+      : 'su4_vmax'), P + '.max_rate', { num: true }) + this.field(t(rot
+      ? 'su4_acc_deg' : 'su4_acc'), P + '.accel', { num: true }) + '</div>'
       + '<p class="muted">' + t('su4_rate') + ': <b class="mono">' + rate
       + ' /s</b></p>';
-    form += this.portOptions('', t('su4_port'), 0);
-    if (ax.motors === 2) {
-      form += this.portOptions('', t('su4_port2'), 1);
-      form += this.chips(t('su4_sq'), 'axes.' + a + '.squaring.enabled', [
+    if (aux) {
+      form += this.field(t(rot ? 'su4_backlash_deg' : 'su4_backlash'), P
+        + '.backlash', { num: true });
+      if (!rot) {
+        form += '<div class="su-g2">' + this.field(t('su4w_min'), P
+          + '.travel_min', { num: true }) + this.field(t('su4w_max'), P
+          + '.travel_max', { num: true }) + '</div>';
+      }
+      form += this.chips(t('su4_home'), P + '.home', [
+        ['none', t('su4_home_none')], ['min', t('su8_min')],
+        ['max', t('su8_max')]]);
+      if (ax.home !== 'none') form += this.msg('ok', t('su4_home_es'));
+    }
+    form += this.portOptions(a, t('su4_port'), 0);
+    if (ax.motors === 2 && !aux) {
+      form += this.portOptions(a, t('su4_port2'), 1);
+      form += this.chips(t('su4_sq'), P + '.squaring.enabled', [
         [true, t('su_yes')], [false, t('su_no')]]);
       if (ax.squaring.enabled) {
-        form += this.field(t('su4_sqmax'), 'axes.' + a + '.squaring.max_diff',
+        form += this.field(t('su4_sqmax'), P + '.squaring.max_diff',
           { num: true });
       }
     }
     for (const c of W.portConflicts(s)) {
-      if (c.owners.some((o) => o[0] === a.toUpperCase())) {
+      if (c.owners.some((o) => o.startsWith(label))) {
         form += this.msg('err', sub(t('v_conflict'), c));
       }
     }
-    return { form, art: this.art(boardSvg(b, hi, true), t('su4_diag')) };
+    return { form, art: this.art(boardSvg(b, hi, true, this.roleLabels(
+      W.slotRoles(s))), t('su4_diag')) };
   }
 
   step5() { return this.axisForm('x'); }
   step6() { return this.axisForm('y'); }
   step7() { return this.axisForm('z'); }
 
+  // The rotary axis A and the auxiliary axes: they exist when an output of
+  // the board is given such a role (step 3). The same form for each.
   step8() {
     const s = this.s;
-    let form = '<h2>' + t('su7_h') + '</h2><p>' + t('su7_q') + '</p>'
-      + '<div class="su-cards3">' + [['yes', t('su_yes'), t('su7_same')],
-        ['no', t('su_no'), ''], ['skip', t('su_skip'), t('su7_later')]]
-        .map(([v, n, h]) => '<button class="su-card' + (s.extra_axes === v
-          ? ' sel' : '') + '" data-set="extra_axes" data-val="' + v
-          + '"><b>' + n + '</b><small class="muted">' + h
-          + '</small></button>').join('') + '</div>';
-    if (s.extra_axes === 'yes') {
-      s.axes.a.enabled = true;
-      s.axes.a.drive = 'rotary';
-      form += '<h3>A (' + t('su7_unit') + ')</h3>'
-        + this.field(t('su7_gear'), 'axes.a.rotary.gear', { num: true })
-        + this.field(t('su7_dia'), 'axes.a.rotary.workpiece_dia',
-          { num: true });
-      const f = this.axisForm('a');
-      return { art: f.art, form: form + f.form.replace(/^<h2>.*?<\/h2>/, '') };
+    const b = this.cat.boards[s.board];
+    const keys = W.driveAxes(s).filter((x) => x === 'a' || /^u_/.test(x));
+    if (!keys.length) {
+      return { art: this.art(this.ctx.plasmaSvg(), ''),
+        form: '<h2>' + t('su7_h') + '</h2><p>' + t('su8x_none') + '</p>'
+          + '<button data-act="goto" data-arg="3">' + t('su8x_goto') + '</button>' };
     }
-    return { art: this.art(this.ctx.plasmaSvg(), ''), form };
+    if (!keys.includes(s.axis8)) s.axis8 = keys[0];
+    const a = s.axis8;
+    let form = '<div class="su-f"><div class="su-chips" role="group" '
+      + 'aria-label="' + this.esc(t('su7_h')) + '">' + keys.map((x) =>
+        '<button class="su-chip' + (x === a ? ' sel' : '') + '" data-set='
+        + '"axis8" data-val="' + this.esc(x) + '">' + this.esc(W.axisLabel(
+          s, x)) + '</button>').join('') + '</div></div>';
+    const f = this.axisForm(a);
+    if (a === 'a') {
+      form += this.field(t('su7_dia'), 'axes.a.rotary.workpiece_dia',
+        { num: true });
+    }
+    form += f.form;
+    form += this.msg('warn', t('su8x_manual'));
+    return { art: f.art, form };
   }
 
   step9() {
     const s = this.s;
-    s.es_axis = s.es_axis && W.activeAxes(s).includes(s.es_axis)
-      ? s.es_axis : 'x';
+    // axes with end switches: X Y Z and those auxiliary axes that home
+    const homing = W.driveAxes(s).filter((x) => x !== 'a'
+      && (!/^u_/.test(x) || s.axes[x].home !== 'none'));
+    s.es_axis = s.es_axis && homing.includes(s.es_axis) ? s.es_axis : 'x';
     const a = s.es_axis;
     const ax = s.axes[a];
     const es = ax.es;
@@ -863,9 +1026,10 @@ export class SetupWizard {
         ? ' selected' : '') + '>' + n + '</option>').join('')
       + '</select></div>';
     let form = '<h2>' + t('su8_h') + '</h2><div class="su-f"><div '
-      + 'class="su-chips">' + W.activeAxes(s).map((x) => '<button '
+      + 'class="su-chips">' + homing.map((x) => '<button '
       + 'class="su-chip' + (x === a ? ' sel' : '') + '" data-set="es_axis" '
-      + 'data-val="' + x + '">' + x.toUpperCase() + '</button>').join('')
+      + 'data-val="' + x + '">' + this.esc(W.axisLabel(s, x)) + '</button>')
+      .join('')
       + '</div></div>'
       + '<div class="su-g2">' + this.select(t('su8_type'), 'axes.' + a
         + '.es.kind', [['mech', t('su8_mech')], ['npn', t('su8_npn')],
@@ -890,7 +1054,8 @@ export class SetupWizard {
       form += this.msg('warn', t('su8_volt'));
     }
     for (const p of W.validate(s, this.cat)) {
-      if (p.step === W.STEP.limits && p.args && p.args.axis === a) {
+      if (p.step === W.STEP.limits && p.args && p.args.axis
+          === W.axisLabel(s, a)) {
         form += this.msg(p.level === 'err' ? 'err' : 'warn',
           sub(t(p.key), p.args));
       }
@@ -944,26 +1109,35 @@ export class SetupWizard {
     const g = this.generated();
     const probs = W.validate(s, this.cat);
     const errs = probs.filter((p) => p.level === 'err');
+    const roles = W.slotRoles(s);
     const rows = [
       [t('su2_h'), t('mt_' + s.machine), 2],
       [t('su3_h'), b ? b.name : '–', 3],
+      [t('su3r_h'), Object.keys(roles).length ? Object.entries(roles).map(
+        ([slot, r]) => slot + ' ' + this.roleName(r, slot, true)).join(' · ')
+        : '–', 3],
       [t('su4w_h'), ['x', 'y', 'z'].map((a) => a.toUpperCase() + ' '
         + fmt(s.axes[a].travel_min) + '…' + fmt(s.axes[a].travel_max))
-        .join(', '), W.STEP.workspace]].concat(W.activeAxes(s).map((a) => {
+        .join(', '), W.STEP.workspace]].concat(W.driveAxes(s).map((a) => {
       const ax = s.axes[a];
-      return [a.toUpperCase(), ax.driver + ' · ' + fmt(W.axisSteps(ax).value)
-        + ' st/mm · ' + fmt(ax.travel_max - ax.travel_min) + ' mm',
-      { x: 5, y: 6, z: 7, a: 8 }[a]];
-    })).concat([[t('su8_h'), W.activeAxes(s).map((a) => a.toUpperCase() + ' '
-      + s.axes[a].es.kind + '/' + s.axes[a].es.contact).join(', '),
-    W.STEP.limits],
+      const rot = W.isRotary(ax);
+      return [W.axisLabel(s, a), ax.driver + ' · ' + fmt(W.axisSteps(ax)
+        .value) + (rot ? ' st/°' : ' st/mm') + (rot ? '' : ' · ' + fmt(
+        ax.travel_max - ax.travel_min) + ' mm'),
+      { x: 5, y: 6, z: 7 }[a] || 8, a];
+    })).concat([[t('su8_h'), W.driveAxes(s).filter((a) => a !== 'a'
+      && (!/^u_/.test(a) || s.axes[a].home !== 'none')).map((a) => W
+      .axisLabel(s, a) + ' ' + s.axes[a].es.kind + '/' + s.axes[a].es.contact)
+      .join(', ') || '–', W.STEP.limits],
     [t('su9_h'), [s.plasma.torch || s.plasma.torch_pin || '–',
       s.plasma.arc_ok || s.plasma.arc_ok_pin || '–'].join(' · '),
       W.STEP.periph]]);
     let form = '<h2>' + t('su10_h') + '</h2><div class="su-sum">'
-      + rows.map(([a, v, st]) => '<div class="su-sumc"><span><small class='
+      + rows.map(([a, v, st, ax]) => '<div class="su-sumc"><span><small class='
         + '"muted">' + this.esc(a) + '</small><b>' + this.esc(v) + '</b>'
-        + '</span><button data-act="goto" data-arg="' + st + '">'
+        + '</span><button data-act="goto" data-arg="' + st + '"'
+        + (ax ? ' data-ax="' + this.esc(ax) + '"' : '') + ' aria-label="'
+        + this.esc(t('su_edit') + ': ' + a) + '">'
         + t('su_edit') + '</button></div>').join('') + '</div>';
     if (errs.length) {
       form += '<h3>' + t('su10_probs') + '</h3><div class="su-probs">'
@@ -975,13 +1149,27 @@ export class SetupWizard {
           + '</div>').join('') + '</div>';
     }
     for (const p of probs.filter((x) => x.level === 'warn')) {
-      form += this.msg('warn', sub(t(p.key), p.args));
+      form += this.msg('warn', sub(t(p.key), p.args))
+        + (p.key === 'v_ws_default' ? '<button data-act="goto" data-arg="'
+          + p.step + '">' + t('su_edit') + ': ' + t('su4w_h') + '</button>'
+          : '');
     }
-    form += '<div class="row su-save"><button data-act="copy">'
-      + t('su10_copy') + '</button>'
-      + '<button class="grow su-go2" data-act="save-cfg"' + (errs.length
-        || this.busy === 'save' ? ' disabled' : '') + '>'
-      + t('su10_save') + '</button></div>';
+    const sim = this.ctx.isSim && this.ctx.isSim();
+    if (sim) {
+      // the machine here is a simulation: the config of a real board must
+      // not replace it
+      form += this.msg('warn', t('su10_sim'))
+        + '<div class="row su-save"><button data-act="copy">'
+        + t('su10_copy') + '</button><button class="grow su-go2" '
+        + 'data-act="use-sim"' + (errs.length || this.busy === 'save'
+          ? ' disabled' : '') + '>' + t('su10_use_sim') + '</button></div>';
+    } else {
+      form += '<div class="row su-save"><button data-act="copy">'
+        + t('su10_copy') + '</button>'
+        + '<button class="grow su-go2" data-act="save-cfg"' + (errs.length
+          || this.busy === 'save' ? ' disabled' : '') + '>'
+        + t('su10_save') + '</button></div>';
+    }
     if (this.saved) {
       form += this.msg('ok', t('su10_save_ok') + ' ' + (this.saved.backup
         || '–')) + (this.saved.restarted ? this.msg('ok', t('su10_restarted'))

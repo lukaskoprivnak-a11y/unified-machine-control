@@ -61,7 +61,7 @@ jobs:
     - name: Studio in a browser (keypad on every screen size, fake API)
       run: |
         npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright-core@1.56.1
-        PLAYWRIGHT_DIR="$RUNNER_TEMP/pw" node --test test/studio/browser/keypad_test.mjs test/studio/browser/step_import_test.mjs test/studio/browser/profile_mode_test.mjs test/studio/browser/cut_plan_test.mjs test/studio/browser/offer_profile_test.mjs test/studio/browser/profile_layout_test.mjs test/studio/browser/profile_run_test.mjs test/studio/browser/profile_cards_test.mjs 2>&1
+        PLAYWRIGHT_DIR="$RUNNER_TEMP/pw" node --test test/studio/browser/keypad_test.mjs test/studio/browser/step_import_test.mjs test/studio/browser/profile_mode_test.mjs test/studio/browser/cut_plan_test.mjs test/studio/browser/offer_profile_test.mjs test/studio/browser/profile_layout_test.mjs test/studio/browser/profile_run_test.mjs test/studio/browser/profile_cards_test.mjs test/studio/browser/setup_wizard_test.mjs 2>&1
 
     - name: Upload micro-controller data dictionaries
       uses: actions/upload-artifact@v4
