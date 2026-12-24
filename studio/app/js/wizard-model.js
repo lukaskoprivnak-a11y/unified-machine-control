@@ -178,6 +178,15 @@ export function extraAxes(s) {
 
 export function isRotary(ax) { return ax.drive === 'rotary'; }
 
+// Direction of the second (parallel) motor of an axis: its own choice when
+// set, else the same as the main motor
+export function dirInvert(ax, k) {
+  if (k === 1 && ax.invert2 !== undefined && ax.invert2 !== null) {
+    return !!ax.invert2;
+  }
+  return !!ax.invert;
+}
+
 // The name the user sees
 export function axisLabel(s, a) {
   if (/^u_/.test(a)) return (s.axes[a].name || '').trim() || a.slice(2);
@@ -287,6 +296,114 @@ export function setRole(s, slot, role) {
   }
   const ax = s.axes[base];
   if (second) { ax.ports[1] = slot; ax.motors = 2; } else ax.ports[0] = slot;
+}
+
+// ---- the list of axes (v0.7.4): add, move to another output, remove ----
+// Order of the list: the main axes first, the parallel motor right after
+// its axis, then A, A2 and the auxiliary axes in the order of the outputs.
+const LIST_ORDER = ['x', 'x2', 'y', 'y2', 'z', 'z2', 'a', 'a2'];
+
+// -> [{role, slot, label, kind, axis, parent}]; kind: main | parallel |
+// rotary | aux; axis = key in s.axes; parent = the role it follows (x2 -> x)
+export function axisEntries(s) {
+  const roles = slotRoles(s);
+  const out = [];
+  for (const r of LIST_ORDER) {
+    const slot = Object.keys(roles).find((k) => roles[k] === r);
+    if (!slot) continue;
+    const base = r[0];
+    out.push({ role: r, slot, axis: base,
+      label: r === 'a' ? 'A' : r.toUpperCase(),
+      kind: r.length === 2 ? 'parallel' : (base === 'a' ? 'rotary' : 'main'),
+      parent: r.length === 2 ? base : '' });
+  }
+  for (const k of auxKeys(s)) {
+    const slot = k.slice(2);
+    out.push({ role: isRotary(s.axes[k]) ? 'rot' : 'lin', slot, axis: k,
+      label: axisLabel(s, k), kind: 'aux', parent: '' });
+  }
+  return out;
+}
+
+// Outputs of the board that have a job / that are free
+export function usedOutputs(s, b) {
+  const roles = slotRoles(s);
+  return ((b && b.slots) || []).filter((sl) => roles[sl.id]).length;
+}
+
+export function freeOutputs(s, b) {
+  const roles = slotRoles(s);
+  return ((b && b.slots) || []).filter((sl) => !roles[sl.id])
+    .map((sl) => sl.id);
+}
+
+// Roles that can be added now -> [{role, why}] (why = '' when possible;
+// else a key of the reason: held | needs)
+export function addableRoles(s) {
+  const roles = slotRoles(s);
+  const has = (r) => Object.values(roles).includes(r);
+  const out = [];
+  for (const r of LIST_ORDER.concat(['lin', 'rot'])) {
+    let why = '';
+    if (r !== 'lin' && r !== 'rot' && has(r)) why = 'held';
+    else if (r.length === 2 && !has(r[0])) why = 'needs';
+    out.push({ role: r, why });
+  }
+  return out;
+}
+
+// Add an axis: role on an output (the first free one when `slot` is
+// empty), the name for an auxiliary axis. -> '' or a key of the problem
+export function addAxis(s, b, role, slot, name) {
+  const free = freeOutputs(s, b);
+  const sl = slot || free[0];
+  if (!sl) return 'full';
+  if (!free.includes(sl)) return 'taken';
+  const r = addableRoles(s).find((x) => x.role === role);
+  if (!r) return 'role';
+  if (r.why) return r.why;
+  setRole(s, sl, role);
+  if (role === 'lin' || role === 'rot') {
+    s.axes['u_' + sl].name = String(name || '').trim();
+  }
+  return '';
+}
+
+// Move the motor of an entry to another free output
+export function moveAxis(s, b, slot, to) {
+  if (!freeOutputs(s, b).includes(to)) return 'taken';
+  const roles = slotRoles(s);
+  const r = roles[slot];
+  if (!r) return 'role';
+  if (r === 'lin' || r === 'rot') {
+    const ax = s.axes['u_' + slot];
+    delete s.axes['u_' + slot];
+    ax.ports[0] = to;
+    s.axes['u_' + to] = ax;
+    return '';
+  }
+  const ax = s.axes[r[0]];
+  const k = r.length === 2 ? 1 : 0;
+  ax.ports[k] = to;
+  return '';
+}
+
+// Remove an axis. The main axes X Y Z stay (a machine needs them): only
+// their parallel motors can go. Removing A takes A2 with it.
+export function removeAxis(s, slot) {
+  const roles = slotRoles(s);
+  const r = roles[slot];
+  if (!r) return 'role';
+  if (r === 'x' || r === 'y' || r === 'z') return 'main';
+  if (r === 'a') {
+    s.axes.a.ports = [null, null];
+    s.axes.a.motors = 1;
+    s.axes.a.enabled = false;
+    s.extra_axes = auxKeys(s).length ? 'yes' : 'no';
+    return '';
+  }
+  setRole(s, slot, '');
+  return '';
 }
 
 function rawPin(p) {
@@ -533,7 +650,7 @@ export function toPrinterCfg(s, cat, opts) {
         + (slot ? ' on ' + slot.id : ' (TODO port)'));
       L.push('[' + name + ']');
       L.push('step_pin: ' + (slot ? slot.step : 'TODO'));
-      L.push('dir_pin: ' + (ax.invert ? '!' : '')
+      L.push('dir_pin: ' + (dirInvert(ax, k) ? '!' : '')
         + (slot ? slot.dir.replace(/^!/, '') : 'TODO'));
       L.push('enable_pin: ' + (slot ? slot.enable : '!TODO'));
       L.push('microsteps: ' + ax.microstep,
@@ -615,7 +732,7 @@ export function toPrinterCfg(s, cat, opts) {
         + (slot2 ? ' on ' + slot2.id : ' (TODO port)'),
       '[manual_stepper ' + nm + '2]',
       'step_pin: ' + (slot2 ? slot2.step : 'TODO'),
-      'dir_pin: ' + (ax.invert ? '!' : '')
+      'dir_pin: ' + (dirInvert(ax, 1) ? '!' : '')
         + (slot2 ? slot2.dir.replace(/^!/, '') : 'TODO'),
       'enable_pin: ' + (slot2 ? slot2.enable : '!TODO'),
       'microsteps: ' + ax.microstep,
@@ -720,7 +837,8 @@ export function simAxesBlock(s) {
       // A2 on virtual pins after those of all the axes
       L.push('[manual_stepper ' + nm + '2]',
         'step_pin: gpiochip1/gpio' + (3 * n),
-        'dir_pin: ' + (ax.invert ? '!' : '') + 'gpiochip1/gpio' + (3 * n + 1),
+        'dir_pin: ' + (dirInvert(ax, 1) ? '!' : '') + 'gpiochip1/gpio'
+          + (3 * n + 1),
         'enable_pin: !gpiochip1/gpio' + (3 * n + 2),
         'microsteps: ' + ax.microstep,
         'rotation_distance: ' + f(rotationDistance(ax)),

@@ -330,3 +330,68 @@ assert.ok(!/by-id/.test(patched));
   assert.ok(!W.patchSimConfig(out, r).includes(W.SIM_BEGIN));
 }
 console.log('wizard model (v0.3.0): ok');
+
+// ---- the list of axes (v0.7.4): add, move, remove, 8 of 8 outputs ----
+{
+  const b = cat.boards.manta_m8p_v2;
+  const r = W.newState();
+  r.board = 'manta_m8p_v2';
+  assert.equal(W.usedOutputs(r, b), 0);
+  assert.deepEqual(W.freeOutputs(r, b).length, 8);
+  // X Y Z are put on outputs by "add" as well (they hold no output yet)
+  assert.equal(W.addAxis(r, b, 'x', '', ''), '');
+  assert.equal(W.addAxis(r, b, 'x', '', ''), 'held');
+  assert.equal(W.addAxis(r, b, 'y2', '', ''), 'needs');
+  assert.equal(W.addAxis(r, b, 'y', '', ''), '');
+  assert.equal(W.addAxis(r, b, 'z', '', ''), '');
+  assert.equal(W.addAxis(r, b, 'a2', '', ''), 'needs');
+  assert.equal(W.addAxis(r, b, 'a', '', ''), '');
+  assert.equal(W.addAxis(r, b, 'a2', '', ''), '');
+  assert.equal(W.addAxis(r, b, 'lin', '', 'Posuv tyče'), '');
+  assert.equal(W.addAxis(r, b, 'rot', '', 'Otočný stôl'), '');
+  assert.equal(W.addAxis(r, b, 'lin', '', 'Tretia'), '');
+  assert.equal(W.addAxis(r, b, 'lin', '', 'Štvrtá'), 'full');
+  assert.equal(W.usedOutputs(r, b), 8);
+  assert.deepEqual(W.axisEntries(r).map((e) => e.role + ':' + e.slot),
+    ['x:M1', 'y:M2', 'z:M3', 'a:M4', 'a2:M5', 'lin:M6', 'rot:M7', 'lin:M8']);
+  assert.equal(W.portConflicts(r).length, 0);
+  // eight motors: X X2 Y Y2 Z Z2 A A2
+  const q = W.newState();
+  q.board = 'manta_m8p_v2';
+  for (const role of ['x', 'x2', 'y', 'y2', 'z', 'z2', 'a', 'a2']) {
+    assert.equal(W.addAxis(q, b, role, '', ''), '', role);
+  }
+  assert.equal(W.usedOutputs(q, b), 8);
+  assert.deepEqual(W.axisEntries(q).map((e) => e.label),
+    ['X', 'X2', 'Y', 'Y2', 'Z', 'Z2', 'A', 'A2']);
+  assert.equal(W.axisEntries(q)[1].kind, 'parallel');
+  // move to another output: only a free one
+  assert.equal(W.moveAxis(r, b, 'M6', 'M1'), 'taken');
+  r.axes.u_M6.microstep = 32;
+  assert.equal(W.removeAxis(r, 'M7'), '');
+  assert.equal(W.moveAxis(r, b, 'M6', 'M7'), '');
+  assert.equal(r.axes.u_M7.microstep, 32);
+  assert.equal(r.axes.u_M6, undefined);
+  assert.equal(W.slotRoles(r).M7, 'lin');
+  assert.equal(W.slotRoles(r).M6, undefined);
+  W.moveAxis(r, b, 'M5', 'M6');          // A2 to M6
+  assert.equal(r.axes.a.ports[1], 'M6');
+  // the main axes stay, A takes A2 with it
+  assert.equal(W.removeAxis(r, 'M1'), 'main');
+  assert.equal(W.removeAxis(r, 'M4'), '');
+  assert.ok(!Object.values(W.slotRoles(r)).includes('a2'));
+  assert.ok(!Object.values(W.slotRoles(r)).includes('a'));
+  assert.equal(W.portConflicts(r).length, 0);
+  // the direction of a parallel motor is its own, else that of the axis
+  q.axes.x.invert = true;
+  assert.equal(W.dirInvert(q.axes.x, 1), true);
+  q.axes.x.invert2 = false;
+  assert.equal(W.dirInvert(q.axes.x, 0), true);
+  assert.equal(W.dirInvert(q.axes.x, 1), false);
+  const text = W.toPrinterCfg(q, cat, { date: 'x' });
+  const x0 = text.split('[stepper_x]')[1].split('\n[')[0];
+  const x1 = text.split('[stepper_x1]')[1].split('\n[')[0];
+  assert.match(x0, /dir_pin: !/);
+  assert.doesNotMatch(x1, /dir_pin: !/);
+}
+console.log('wizard model (v0.7.4 axis list): ok');
