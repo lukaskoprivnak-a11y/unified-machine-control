@@ -94,12 +94,19 @@ for (const s of SCREENS) {
     assert.match(txt, /500 \/ 460/);
     assert.equal(await u.page.inputValue('[data-k="step:profile.od"]'), '40');
     assert.equal(await u.page.inputValue('[data-k="step:profile.wall"]'), '2');
+    // the material is required: nothing is saved without it
+    assert.equal(await u.page.isDisabled('[data-cam=step-ok]'), true);
+    assert.equal(await u.page.isDisabled('[data-cam=step-ok-go]'), true);
+    await u.page.selectOption('[data-k="step:material"]', 'S235');
+    await u.page.waitForFunction(() => !document.querySelector(
+      '[data-cam=step-ok]').disabled);
     await u.page.locator('[data-cam=step-ok]').tap();
     await u.page.waitForSelector('[data-cam=step-rm]');
     await said(u, '#view-prepare', /Ø40×2, 500 \/ 460/);
     const saved = await u.page.evaluate(() => window.fake.db.step_profiles);
     assert.equal(saved.list.length, 1);
     assert.equal(saved.list[0].type, 'profile');
+    assert.equal(saved.list[0].material, 'S235');
     assert.equal(saved.list[0].reserved.rotary_axis, null);
     assert.equal(saved.list[0].profile.holes[0].d, 12);
     assert.deepEqual(u.errors, []);

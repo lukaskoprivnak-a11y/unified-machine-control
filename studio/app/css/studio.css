@@ -1232,10 +1232,6 @@ a.btn.b-accent { color: var(--accent-soft-text); }
   margin-bottom: var(--gap-s); }
 .mode-bar .seg button { min-height: 44px; min-width: 96px; }
 .mode-run { margin-bottom: var(--gap-s); }
-.profile-run { display: none; overflow: auto; flex: 1 1 auto; min-height: 0;
-  overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-.run.profile-mode .profile-run:not([hidden]) { display: block; }
-.run.profile-mode #preview { display: none; }
 .prof-block { margin-bottom: var(--gap-s); }
 .prof-top { display: grid; gap: var(--gap);
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
@@ -1440,57 +1436,54 @@ a.btn.b-accent { color: var(--accent-soft-text); }
   .run .col-right .extra-axes { margin-top: 5px; padding-top: 5px; }
 }
 
-/* Operation: the 3D picture takes the height that is left, the controls
- * (play, speed, time) stay in view and the stages / set-up scroll below */
-@media (min-width: 900px) and (orientation: landscape) {
-  .run.profile-mode .profile-run:not([hidden]) { display: flex;
-    flex-direction: column; overflow-x: hidden; overflow-y: auto; }
-  #profile-run .sim { flex: 1 0 auto; min-height: 0; display: flex;
-    flex-direction: column; }
-  #profile-run .sim > * { flex: none; }
-  #profile-run .sim-cv { flex: 1 1 0; height: 0; min-height: 150px; }
-  #profile-run .sim-more { flex: 0 1 auto; min-height: 0;
-    overflow: auto; }
-  #profile-run .sim-bar { gap: 4px; margin-top: 6px; flex-wrap: nowrap; }
-  #profile-run .sim-bar button { height: 36px; min-height: 36px;
-    min-width: 0; padding: 0 6px; font-size: 12px; white-space: nowrap; }
-  #profile-run .sim-speed button { padding: 0 4px; }
-  #profile-run .sim-speed { margin-left: auto; }
-  #profile-run .sim-banner { padding: 4px 8px; margin: 0 0 6px;
-    font-size: 13px; }
-  #profile-run .sim-sl { margin: 4px 0 0; gap: 0; }
-  #profile-run .sim-sl input[type=range] { min-height: 28px; }
-  #profile-run .sim-more > label.cam-f:first-child { display: flex;
-    flex-direction: row; align-items: center; gap: 8px; margin: 2px 0; }
-  #profile-run .sim-more > label.cam-f:first-child > span { flex: none; }
-  .run.profile-mode #profile-run > .panel-title { display: none; }
-  #profile-run .sim-more select { height: 36px; min-height: 36px; flex: 1; }
-  #profile-run .prof-more summary { min-height: 34px; }
+/* Operation in Profile mode: only the live 3D view in the place of the
+ * sheet preview, the narrow line of the state and the four big buttons */
+.plive-cv, .plive-tools { display: none; }
+.run.profile-mode #pv-canvas, .run.profile-mode .preview-top,
+.run.profile-mode .ring, .run.profile-mode .preview-bottom,
+.run.profile-mode .pv-zoom { display: none; }
+.run.profile-mode .plive-cv { display: block; position: absolute; inset: 0;
+  width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.run.profile-mode .plive-tools { display: flex; position: absolute;
+  bottom: 10px; right: 12px; gap: 8px; z-index: 2; }
+.plive-tools button { min-height: 44px; padding: 0 14px; }
+.profile-run { position: relative; z-index: 6; flex: none; }
+.run.profile-mode .cycle { grid-template-columns: repeat(4, 1fr); }
+.run.profile-mode .cycle button { font-size: 16px; gap: 6px; padding: 0 4px; }
+.run.profile-mode .cycle button svg { width: 18px; height: 18px; flex: none; }
+@media (max-width: 1250px) {
+  .run.profile-mode .cycle button { font-size: 14px; }
+  .run.profile-mode .cycle button svg { display: none; }
+  .plive-tools button { padding: 0 10px; font-size: 14px; }
 }
-@media (max-width: 899px), (orientation: portrait) {
-  #profile-run .sim-cv { height: 45vh; min-height: 240px; }
-}
-
-/* burning a profile: checks, stages, touch */
-.burn { margin: 6px 0; padding: 6px 10px; border: 1px solid var(--line, #3a3f4b); border-radius: 10px; }
-.burn p { margin: 2px 0; }
-.burn-top { font-size: 13px; }
-.burn-stage { font-weight: 600; }
-.burn-checks-box summary { cursor: pointer; min-height: 28px; display: flex; align-items: center; font-size: 13px; }
-.burn-checks { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 3px; font-size: 13px; }
+.pstrip { position: relative; display: flex; align-items: center; gap: 8px;
+  min-height: 52px; padding: 4px 8px; border: 1px solid var(--line);
+  border-radius: var(--radius); background: var(--panel); }
+.pstrip-main { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap;
+  align-items: center; gap: 2px 14px; text-align: left; padding: 4px 6px;
+  background: transparent; border: 0; color: inherit; font-size: 14px;
+  min-height: 44px; }
+.pstrip-main > span { white-space: nowrap; }
+.ps-name { font-weight: 700; }
+.ps-stage, .ps-cut, .ps-time { font-variant-numeric: tabular-nums; }
+.ps-msg { white-space: normal !important; }
+.ps-msg.bad { color: var(--warn, #e0a030); }
+.ps-msg.ok { color: var(--ok, #3fb950); }
+.ps-bar { flex: 1 1 120px; min-width: 80px; height: 8px; border-radius: 4px;
+  background: var(--line); }
+.ps-bar i { display: block; height: 8px; border-radius: 4px;
+  background: var(--accent); }
+.ps-go { flex: none; min-height: 44px; padding: 0 16px; font-weight: 600; }
+.pstrip-list { position: absolute; left: 0; right: 0; bottom: 100%;
+  margin: 0 0 6px; padding: 10px 14px; list-style: none; display: grid;
+  gap: 6px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel); box-shadow: 0 8px 24px #0008; z-index: 5;
+  font-size: 14px; }
 .burn-checks li { display: flex; align-items: center; gap: 6px; }
 .burn-checks li.ok { color: var(--ok, #3fb950); }
 .burn-checks li.bad { color: var(--warn, #e0a030); }
-.burn-push { font-size: 1.1em; margin: 4px 0; }
-.burn .seg { margin-top: 4px; align-items: center; gap: 8px; flex-wrap: wrap; }
-.burn .seg button { height: 36px; min-height: 36px; }
-.burn-live { margin: 4px 0 0; opacity: .8; font-size: 12px; }
-.burn-top { display: flex; gap: 8px; align-items: baseline; white-space: nowrap; overflow: hidden; }
-.burn-banner { overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
-@media (min-width: 900px) and (orientation: landscape) {
-  .burn .seg button { white-space: nowrap; padding: 0 10px; font-size: 13px; }
-  .burn .seg .muted { font-size: 12px; flex: 1 1 100%; }
-  .burn-live { margin: 2px 0 0; font-size: 11px; white-space: nowrap;
-    overflow: hidden; text-overflow: ellipsis; }
-}
+.burn-push { font-size: 1.05em; }
+@media (max-width: 899px), (orientation: portrait) {
+  .run.profile-mode .plive-cv { min-height: 300px; }
+  .run.profile-mode .cycle { grid-template-columns: repeat(2, 1fr); }
 }

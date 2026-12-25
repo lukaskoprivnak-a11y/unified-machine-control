@@ -143,7 +143,10 @@ export function buildBarPrograms(bar, recs, opts) {
   const kind = rec.kind;
   const p = rec.profile;
   const row = rowFor((opts && opts.rows) || [], rec.material, p.wall);
-  if (!row) problems.push({ key: 'no_torch_row' });
+  if (!row) {
+    problems.push({ key: 'no_torch_row', args: { name: rec.name || '',
+      material: rec.material || '–', wall: p.wall } });
+  }
   const feed = (row && Number(row.feed)) || o.feed;
   const kerf = (row && Number(row.kerf)) || 0;
   const height = (row && Number(row.height)) || o.standoff;
@@ -157,6 +160,10 @@ export function buildBarPrograms(bar, recs, opts) {
     const X = (b) => machineX(b, stage.s0, o, table, opts && opts.freeX);
     for (const ci of stage.cuts) {
       const c = bar.cuts[ci];
+      // every operation of this cut of the plan knows it (the display of
+      // the running cut)
+      const mark = ops.length;
+      const tag = () => ops.slice(mark).forEach((op) => { op.ci = ci; });
       const r = byId.get(c.part) || rec;
       const pr = r.profile;
       const sq = c.kind !== 'slant';
@@ -198,10 +205,12 @@ export function buildBarPrograms(bar, recs, opts) {
         cuts.forEach((k, i) => ops.push({ op: 'cut', feed, lift: k.lift,
           label: c.label + ' ' + (i + 1), samples: k.samples }));
         if (c.label) ops.push({ op: 'piece', name: r.name || c.label });
+        tag();
         continue;
       }
       ops.push({ op: 'cut', feed, label: c.label || 'start', samples });
       if (c.label) ops.push({ op: 'piece', name: r.name || c.label });
+      tag();
     }
     // continue from the start of an interrupted operation
     const skip = Math.max(0, (opts && opts.resumeOp) || 0);

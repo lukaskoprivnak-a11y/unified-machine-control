@@ -188,6 +188,7 @@ export class StepImport {
 
   async confirm(goOn) {
     const rec = this.rec;
+    if (rec.type === 'profile' && !rec.material) return;
     if (!rec) return;
     rec.qty = Math.max(1, Math.floor(+rec.qty) || 1);
     const p = this.prep;
@@ -236,6 +237,7 @@ export class StepImport {
 
   async saveEdit(goOn) {
     const rec = this.rec;
+    if (rec.type === 'profile' && !rec.material) return;
     rec.qty = Math.max(1, Math.floor(+rec.qty) || 1);
     const list = this.list().map((r) => (r.id === this.editId ? rec : r));
     if (!await this.saveList(list)) return;
@@ -267,7 +269,8 @@ export class StepImport {
     const last = ks.pop();
     let o = this.rec;
     for (const k of ks) o = o[k];
-    if (last === 'name') o[last] = String(value).replace(/[^\w.-]/g, '_')
+    if (last === 'material') o[last] = String(value).trim().slice(0, 30);
+    else if (last === 'name') o[last] = String(value).replace(/[^\w.-]/g, '_')
       .slice(0, 60) || 'step';
     else if (last === 'qty') o[last] = Math.max(1, Math.floor(+value) || 1);
     else o[last] = value === '' ? null : Math.max(0, +value);
@@ -362,7 +365,8 @@ export class StepImport {
       s += '<div class="cam-step-pic">' + this.picture() + '</div>';
     }
     s += '<div class="cam-grid">'
-      + this.nameField() + this.field(t('step_f_qty'), 'qty', r.qty);
+      + this.nameField() + this.field(t('step_f_qty'), 'qty', r.qty)
+      + (r.type === 'profile' ? this.materialField() : '');
     if (r.type === 'sheet') {
       const sh = r.sheet;
       s += this.field(t('step_f_thick'), 'sheet.thickness', sh.thickness,
@@ -425,8 +429,12 @@ export class StepImport {
 
   actions(r) {
     const e = this.prep.ctx.esc;
+    // a profile cannot be saved without a material (nothing is filled in
+    // silently: the part is burned with the row of its material)
+    const need = r.type === 'profile' && !r.material;
     const btn = (a, key, cls) => '<button class="' + cls + '" data-cam="'
-      + a + '">' + e(t(key)) + '</button> ';
+      + a + '"' + (need && /^step-(ok|save)/.test(a) ? ' disabled' : '')
+      + '>' + e(t(key)) + '</button> ';
     if (this.phase === 'edit') {
       return btn('step-save', 'prof_save', 'b-accent')
         + btn('step-save-go', 'prof_continue', 'b-green')
@@ -444,6 +452,31 @@ export class StepImport {
   modeBar() {
     const c = this.prep.ctx;
     return modeBarHtml(c.workMode, c.esc, c.jobRunning());
+  }
+
+  // the materials of the torch table (the part is burned with the row of
+  // its material and wall); a material that is not in the table is kept
+  materialNames() {
+    const names = [];
+    for (const r of this.prep.profile.torchRows()) {
+      if (r.material && !names.includes(r.material)) names.push(r.material);
+    }
+    const cur = this.rec && this.rec.material;
+    if (cur && !names.includes(cur)) names.push(cur);
+    return names;
+  }
+
+  materialField() {
+    const e = this.prep.ctx.esc;
+    const cur = this.rec.material || '';
+    return '<label class="cam-f' + (cur ? '' : ' unc') + '"><span>'
+      + e(t('step_f_material')) + '</span><select data-k="step:material" '
+      + 'required aria-required="true"><option value="">'
+      + e(t('step_material_pick')) + '</option>' + this.materialNames()
+        .map((m) => '<option' + (m === cur ? ' selected' : '') + '>' + e(m)
+          + '</option>').join('') + '</select>'
+      + (cur ? '' : '<small class="cam-err" role="alert">'
+        + e(t('step_material_need')) + '</small>') + '</label>';
   }
 
   nameField() {

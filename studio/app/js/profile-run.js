@@ -173,6 +173,14 @@ export class ProfileRun {
       } };
   }
 
+  // the scene with other values of the set-up (the live view of Operation:
+  // the geometry the core keeps)
+  sceneWith(pi, ex, patch) {
+    const keep = this.setup;
+    this.setup = Object.assign({}, keep, patch || {});
+    try { return this.scene(pi, ex); } finally { this.setup = keep; }
+  }
+
   scene(pi, ex) {
     const o = setupOf(Object.assign({}, this.setup));
     const tb = this.table();
@@ -201,11 +209,11 @@ export class ProfileRun {
     const wx0 = mp.xf0;
     const wx1 = mp.xf0 + mp.dir * o.window;
     items.push({ line: [[wx0, mp.y0 - 160, 4], [wx1, mp.y0 - 160, 4]],
-      stroke: '#ffd23f', w: 3 });
+      stroke: '#ffd23f', w: 3, lbl: true });
     items.push({ line: [[wx0, mp.y0 - 175, 4], [wx0, mp.y0 - 145, 4]],
-      stroke: '#ffd23f', w: 3 });
+      stroke: '#ffd23f', w: 3, lbl: true });
     items.push({ line: [[wx1, mp.y0 - 175, 4], [wx1, mp.y0 - 145, 4]],
-      stroke: '#ffd23f', w: 3 });
+      stroke: '#ffd23f', w: 3, lbl: true });
     items.push({ text: f('sim_window', { w: dec(o.window, 0) }),
       at: [(wx0 + wx1) / 2, mp.y0 - 160, 4], size: 12, color: '#ffd23f',
       dy: -12 });
@@ -256,7 +264,7 @@ export class ProfileRun {
         // beam of the gantry stay a gap away from the parts of the chuck
         const lim = o.xmax;
         items.push({ line: [[lim, 0, 3], [lim, TY, 3]], stroke: '#e74c3c',
-          w: 2, dash: [6, 4] });
+          w: 2, dash: [6, 4], lbl: true });
         items.push({ text: f('sim_reach', { x: dec(lim, 0) }),
           at: [lim, TY + 5, 3], size: 11, color: '#e74c3c', dy: -4 });
       }

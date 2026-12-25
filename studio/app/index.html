@@ -124,6 +124,15 @@ This file may be distributed under the terms of the GNU GPLv3 license.
         </span>
       </div>
       <canvas id="pv-canvas"></canvas>
+      <canvas id="plive-cv" class="plive-cv" role="img"
+              data-i18n-aria="plive_aria"></canvas>
+      <div class="plive-tools" id="plive-tools">
+        <button id="plive-all" class="b-accent" data-i18n="plive_all"></button>
+        <button id="plive-follow" class="b-dim"
+                data-i18n="plive_follow"></button>
+        <button id="plive-labels" class="b-dim"
+                data-i18n="plive_labels"></button>
+      </div>
       <div class="pv-zoom">
         <button id="pv-zin" class="b-dim" data-i18n-aria="zoom_in">+</button>
         <button id="pv-zout" class="b-dim" data-i18n-aria="zoom_out">−</button>
@@ -151,8 +160,13 @@ This file may be distributed under the terms of the GNU GPLv3 license.
         </div>
       </div>
     </div>
-    <div id="profile-run" class="panel profile-run" hidden></div>
+    <div id="profile-run" class="profile-run" hidden></div>
     <div class="cycle">
+      <button id="btn-dry" class="b-dim" hidden>
+        <svg viewBox="0 0 22 22" aria-hidden="true"><path
+          d="M5 3l14 8-14 8z" fill="none" stroke="currentColor"
+          stroke-width="2"/></svg>
+        <span data-i18n="burn_dry"></span></button>
       <button id="btn-start" class="b-green">
         <svg viewBox="0 0 22 22" aria-hidden="true"><path
           d="M5 3l14 8-14 8z" fill="currentColor"/></svg>

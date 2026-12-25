@@ -97,6 +97,11 @@ export const STEP = {
   step_kind_tube: ['Rúra', 'Round tube'],
   step_kind_rect: ['Jokel', 'Rectangular tube'],
   step_f_name: ['Názov dielu', 'Part name'],
+  step_f_material: ['Materiál (povinný)', 'Material (required)'],
+  step_material_pick: ['– vyber materiál –', '– choose a material –'],
+  step_material_need: ['Vyber materiál: bez neho sa diel nedá uložiť ani '
+    + 'páliť.', 'Choose a material: without it the part cannot be saved or '
+    + 'burned.'],
   step_f_qty: ['Počet kusov', 'Quantity'],
   step_f_thick: ['Hrúbka (mm)', 'Thickness (mm)'],
   step_f_od: ['Vonkajší priemer (mm)', 'Outer diameter (mm)'],

@@ -55,23 +55,23 @@ async function open(size, view, settings, axes, rec) {
   await tab('prepare');
   await page.locator('#cam-body [data-mode=profile]').tap();
   await page.waitForSelector('#cam-body .mode-bar [data-mode=profile].sel');
-  await tab('run');
-  await page.waitForSelector('#view-run.profile-mode');
-  await page.waitForSelector('#profile-run canvas.sim-cv');
+  // the playback of the simulation is in Prepare (Export), not in Operation
+  await page.locator('#cam-body [data-cam=sub][data-sub=export]').tap();
+  await page.waitForSelector('#cam-body canvas.sim-cv');
   return { page, tab, errors, close: () => ctx.close() };
 }
 
 const painted = (page, cam) => page.evaluate((c) => {
-  const cv = document.querySelector('#profile-run canvas[data-cam=' + c
+  const cv = document.querySelector('#cam-body canvas[data-cam=' + c
     + ']');
   const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
   let n = 0;
   for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
   return n;
 }, cam);
-const txt = (page) => page.textContent('#profile-run');
+const txt = (page) => page.textContent('#cam-body');
 
-test('operation: the table and the bar in 3D, SIMULATION marked, START blocked',
+test('export: the table and the bar in 3D, SIMULATION marked, START blocked',
   async () => {
     const u = await open();
     const { page } = u;
@@ -79,56 +79,56 @@ test('operation: the table and the bar in 3D, SIMULATION marked, START blocked',
     assert.match(await txt(page), /Do stroja sa nič nepošle/);
     assert.ok(await painted(page, 'over') > 2000);
     // one picture; the button switches whole bar <-> torch
-    assert.equal(await page.locator('#profile-run canvas.sim-cv').count(), 1);
-    await page.locator('#profile-run [data-cam=sim-switch]').tap();
-    await page.waitForSelector('#profile-run canvas[data-cam=torch]');
-    assert.equal(await page.locator('#profile-run canvas.sim-cv').count(), 1);
+    assert.equal(await page.locator('#cam-body canvas.sim-cv').count(), 1);
+    await page.locator('#cam-body [data-cam=sim-switch]').tap();
+    await page.waitForSelector('#cam-body canvas[data-cam=torch]');
+    assert.equal(await page.locator('#cam-body canvas.sim-cv').count(), 1);
     assert.ok(await painted(page, 'torch') > 2000);
-    await page.locator('#profile-run [data-cam=sim-switch]').tap();
-    await page.waitForSelector('#profile-run canvas[data-cam=over]');
+    await page.locator('#cam-body [data-cam=sim-switch]').tap();
+    await page.waitForSelector('#cam-body canvas[data-cam=over]');
     // the table size comes from the configuration, nothing is hard-coded
     assert.match(await txt(page), /Rozmery stola z konfigurácie stroja: 3\D?000 × 1\D?500 mm/);
     // 12 pieces on a 6 m bar with a 2500 mm window: three stages
     assert.match(await txt(page), /Etapy: 3/);
-    assert.equal(await page.locator('#profile-run .sim-stages tbody tr')
+    assert.equal(await page.locator('#cam-body .sim-stages tbody tr')
       .count(), 3);
     assert.equal(await page.isDisabled('#btn-start'), true);
     assert.deepEqual(u.errors, []);
     await u.close();
   });
 
-test('operation: play, pause, speed, time slider, jump to a cut; nothing is '
+test('export: play, pause, speed, time slider, jump to a cut; nothing is '
   + 'sent to the machine', async () => {
   const u = await open();
   const { page } = u;
   const before = await page.evaluate(() => window.fake.calls.length);
-  await page.locator('#profile-run [data-cam=sim-speed][data-v="100"]').tap();
-  await page.locator('#profile-run [data-cam=sim-play]').tap();
+  await page.locator('#cam-body [data-cam=sim-speed][data-v="100"]').tap();
+  await page.locator('#cam-body [data-cam=sim-play]').tap();
   await page.waitForFunction(() => /^0[1-9]:|^[1-9]\d:/.test(
-    document.querySelector('#profile-run .sim-time').textContent)
-    || /^00:0[3-9]/.test(document.querySelector('#profile-run .sim-time')
+    document.querySelector('#cam-body .sim-time').textContent)
+    || /^00:0[3-9]/.test(document.querySelector('#cam-body .sim-time')
       .textContent));
-  await page.locator('#profile-run [data-cam=sim-play]').tap();
-  const t1 = await page.textContent('#profile-run .sim-time');
+  await page.locator('#cam-body [data-cam=sim-play]').tap();
+  const t1 = await page.textContent('#cam-body .sim-time');
   await settle(page);
-  assert.equal(await page.textContent('#profile-run .sim-time'), t1,
+  assert.equal(await page.textContent('#cam-body .sim-time'), t1,
     'paused');
   // the slider
   await page.evaluate(() => {
-    const s = document.querySelector('#profile-run input.sim-slider');
+    const s = document.querySelector('#cam-body input.sim-slider');
     s.value = String(Math.round(s.max * 0.5));
     s.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  assert.match(await page.textContent('#profile-run .sim-now'),
+  assert.match(await page.textContent('#cam-body .sim-now'),
     /Etapa \d\/3/);
   // jump to a cut
-  await page.selectOption('#profile-run [data-k="sim:cut"]', '5');
-  assert.match(await page.textContent('#profile-run .sim-now'), /rez 5 /);
-  await page.selectOption('#profile-run [data-k="sim:cut"]', '12');
-  assert.match(await page.textContent('#profile-run .sim-now'),
+  await page.selectOption('#cam-body [data-k="sim:cut"]', '5');
+  assert.match(await page.textContent('#cam-body .sim-now'), /rez 5 /);
+  await page.selectOption('#cam-body [data-k="sim:cut"]', '12');
+  assert.match(await page.textContent('#cam-body .sim-now'),
     /Etapa 3\/3 · rez 12 /);
-  await page.locator('#profile-run [data-cam=sim-switch]').tap();
-  await page.waitForSelector('#profile-run canvas[data-cam=torch]');
+  await page.locator('#cam-body [data-cam=sim-switch]').tap();
+  await page.waitForSelector('#cam-body canvas[data-cam=torch]');
   assert.ok(await painted(page, 'torch') > 2000);
   // no command left the page: only reads
   const calls = await page.evaluate((n) => window.fake.calls.slice(n)
@@ -139,40 +139,42 @@ test('operation: play, pause, speed, time slider, jump to a cut; nothing is '
   await u.close();
 });
 
-test('operation: the set-up changes the stages and warns about the table',
+test('export: the set-up changes the stages and warns about the table',
   async () => {
     const u = await open();
     const { page } = u;
-    await page.fill('#profile-run [data-k="sim:s:window"]', '3000');
-    await page.locator('#profile-run [data-k="sim:s:window"]')
+    await page.fill('#cam-body [data-k="sim:s:window"]', '3000');
+    await page.locator('#cam-body [data-k="sim:s:window"]')
       .dispatchEvent('change');
     await page.waitForFunction(() => /Etapy: 2/.test(
-      document.querySelector('#profile-run').textContent));
-    await page.fill('#profile-run [data-k="sim:s:axisH"]', '15');
-    await page.locator('#profile-run [data-k="sim:s:axisH"]')
+      document.querySelector('#cam-body').textContent));
+    await page.fill('#cam-body [data-k="sim:s:axisH"]', '15');
+    await page.locator('#cam-body [data-k="sim:s:axisH"]')
       .dispatchEvent('change');
     await page.waitForFunction(() => /dotkne stola/.test(
-      document.querySelector('#profile-run').textContent));
-    await page.fill('#profile-run [data-k="sim:s:window"]', '300');
-    await page.locator('#profile-run [data-k="sim:s:window"]')
+      document.querySelector('#cam-body').textContent));
+    await page.fill('#cam-body [data-k="sim:s:window"]', '300');
+    await page.locator('#cam-body [data-k="sim:s:window"]')
       .dispatchEvent('change');
     await page.waitForFunction(() => /okno pálenia má iba 300 mm/.test(
-      document.querySelector('#profile-run').textContent));
+      document.querySelector('#cam-body').textContent));
     // the side the bar sticks out
-    await page.selectOption('#profile-run [data-k="sim:s:side"]', 'left');
+    await page.selectOption('#cam-body [data-k="sim:s:side"]', 'left');
     assert.ok(await painted(page, 'over') > 2000);
     assert.deepEqual(u.errors, []);
     await u.close();
   });
 
-test('operation: E-STOP, START, PAUSE and STOP are whole and not covered',
+test('operation: E-STOP, the four big buttons are whole and not covered',
   async () => {
     for (const size of [{ width: 1180, height: 820 },
       { width: 820, height: 1180 }, { width: 1280, height: 1024 }]) {
       const u = await open(size);
       const { page } = u;
-      for (const sel of ['#btn-estop', '#btn-start', '#btn-pause',
-        '#btn-stop']) {
+      await u.tab('run');
+      await page.waitForSelector('#view-run.profile-mode #plive-cv');
+      for (const sel of ['#btn-estop', '#btn-dry', '#btn-start',
+        '#btn-pause', '#btn-stop']) {
         const ok = await page.evaluate((s) => {
           const el = document.querySelector(s);
           if (!el) return 'missing';
@@ -192,18 +194,18 @@ test('operation: E-STOP, START, PAUSE and STOP are whole and not covered',
     }
   });
 
-test('operation: the simple 2D view on a weak device', async () => {
+test('export: the simple 2D view on a weak device', async () => {
   const u = await open(undefined, 'off');
   assert.ok(await painted(u.page, 'over') > 1000);
   assert.deepEqual(u.errors, []);
   await u.close();
 });
 
-test('operation: a frame is drawn fast enough (3D)', async () => {
+test('export: a frame is drawn fast enough (3D)', async () => {
   const u = await open();
   const ms = await u.page.evaluate(() => new Promise((res) => {
-    const cv = document.querySelector('#profile-run canvas[data-cam=over]');
-    const s = document.querySelector('#profile-run input.sim-slider');
+    const cv = document.querySelector('#cam-body canvas[data-cam=over]');
+    const s = document.querySelector('#cam-body input.sim-slider');
     const t0 = performance.now();
     let n = 0;
     const step = () => {
@@ -219,42 +221,64 @@ test('operation: a frame is drawn fast enough (3D)', async () => {
   await u.close();
 });
 
-for (const size of [{ width: 820, height: 1180 }, { width: 1180, height: 820 },
+for (const size of [{ width: 1180, height: 820 },
   { width: 1280, height: 1024 }]) {
-  test('operation: one notice, one picture, the stage text in view ('
-    + size.width + '×' + size.height + ')', async () => {
+  test('operation: only the live 3D view, one narrow line and four big '
+    + 'buttons, no scrolling (' + size.width + '×' + size.height + ')',
+  async () => {
     const u = await open(size);
     const { page } = u;
-    // one short notice (SIMULATION + START blocked), no second yellow box
-    assert.equal(await page.locator('#profile-run .sim-banner').count(), 1);
-    assert.equal(await page.locator('#profile-run .pv-msg.prof-block')
-      .count(), 0);
-    assert.match(await page.textContent('#profile-run .sim-banner'),
-      /SIMULÁCIA.*Najprv nastav otočnú os/);
-    await page.locator('#profile-run canvas.sim-cv').scrollIntoViewIfNeeded();
-    // the picture, the stage text and the buttons are on one screen
-    const r = await page.evaluate(() => {
-      const box = (sel) => {
-        const b = document.querySelector(sel).getBoundingClientRect();
-        return { top: b.top, bottom: b.bottom, left: b.left, right: b.right };
-      };
-      return { cv: box('#profile-run canvas.sim-cv'),
-        now: box('#profile-run .sim-now'),
-        sw: box('#profile-run [data-cam=sim-switch]'),
-        h: window.innerHeight, w: window.innerWidth };
+    await u.tab('run');
+    await page.waitForSelector('#view-run.profile-mode #plive-cv');
+    await page.waitForSelector('#profile-run .pstrip');
+    // the simulation player, the tables and the set-up are not here
+    for (const sel of ['#profile-run .sim-cv', '#profile-run .sim-bar',
+      '#profile-run .sim-stages', '#profile-run [data-k^="sim:"]',
+      '#profile-run .prof-more', '#profile-run [data-burn-act=start]',
+      '#pv-canvas']) {
+      assert.equal(await page.locator(sel).isVisible(), false, sel);
+    }
+    // the two buttons in the corner of the picture (+ the labels switch)
+    assert.equal(await page.locator('#plive-all').isVisible(), true);
+    assert.equal(await page.locator('#plive-follow').isVisible(), true);
+    assert.equal(await page.getAttribute('#plive-all', 'aria-pressed'),
+      'true');
+    await page.locator('#plive-follow').tap();
+    assert.equal(await page.getAttribute('#plive-follow', 'aria-pressed'),
+      'true');
+    // the whole page fits
+    const fit = await page.evaluate(() => {
+      const r = document.getElementById('view-run');
+      const v = document.getElementById('views');
+      const cv = document.getElementById('plive-cv').getBoundingClientRect();
+      const pv = document.getElementById('pv-canvas').getBoundingClientRect();
+      const line = document.querySelector('#profile-run .pstrip')
+        .getBoundingClientRect();
+      return { run: r.scrollHeight - r.clientHeight,
+        views: v.scrollHeight - v.clientHeight, cvH: cv.height,
+        cvW: cv.width, lineH: line.height, lineBottom: line.bottom,
+        h: innerHeight, pvW: pv.width };
     });
-    assert.ok(r.now.top >= 0 && r.now.bottom <= r.h, 'stage text in view');
-    assert.ok(r.cv.top >= 0 && r.cv.bottom <= r.h, 'picture in view');
-    assert.ok(r.cv.right <= r.w + 1 && r.cv.left >= -1, 'not too wide');
-    assert.ok(r.cv.bottom - r.cv.top >= 150,
-      'big enough');
-    assert.ok(r.sw.bottom <= r.h + 60, 'switch near');
+    assert.ok(fit.run <= 1 && fit.views <= 1, JSON.stringify(fit));
+    assert.ok(fit.cvH >= 300 && fit.cvW >= 400, 'the picture is big: '
+      + JSON.stringify(fit));
+    assert.ok(fit.lineH <= 100, 'the line is narrow: ' + fit.lineH);
+    // before the start: the first condition and the button that solves it
+    assert.match(await page.textContent('#profile-run .pstrip'),
+      /Najprv nastav otočnú os/);
+    // the conditions open by a tap on the line
+    await page.locator('#profile-run [data-burn-act=checks]').tap();
+    await page.waitForSelector('#profile-run .pstrip-list li');
+    assert.ok(await page.locator('#profile-run .pstrip-list li').count()
+      >= 3);
+    await page.locator('#profile-run [data-burn-act=checks]').tap();
+    assert.equal(await page.locator('#profile-run .pstrip-list').count(), 0);
     assert.deepEqual(u.errors, []);
     await u.close();
   });
 }
 
-test('operation: the machine dimensions come from the core and stay '
+test('export: the machine dimensions come from the core and stay '
   + 'adjustable', async () => {
   const u = await open(null, 'on', { stepper_x: { position_min: -42,
     position_max: 2542 }, stepper_y: { position_min: -10,
@@ -263,19 +287,19 @@ test('operation: the machine dimensions come from the core and stay '
   const { page } = u;
   // the work area 2500 x 1250 (not the travel), Z travel 294
   await page.waitForFunction(() => /2\D?500 × 1\D?250 mm/.test(
-    document.querySelector('#profile-run').textContent));
+    document.querySelector('#cam-body').textContent));
   assert.match(await txt(page), /zdvih osi Z 294/);
-  const val = (k) => page.inputValue('#profile-run [data-k="sim:s:' + k
+  const val = (k) => page.inputValue('#cam-body [data-k="sim:s:' + k
     + '"]');
   assert.equal(await val('axisH'), '130');
   assert.equal(await val('y'), '625');
   // the window ends where the torch reaches (X 2500 by the heights)
   assert.equal(await val('window'), '2400');
   // a value the user changes stays, the others keep following the machine
-  await page.fill('#profile-run [data-k="sim:s:axisH"]', '140');
-  await page.locator('#profile-run [data-k="sim:s:axisH"]').blur();
+  await page.fill('#cam-body [data-k="sim:s:axisH"]', '140');
+  await page.locator('#cam-body [data-k="sim:s:axisH"]').blur();
   await page.waitForFunction(() => document.querySelector(
-    '#profile-run [data-k="sim:s:axisH"]').value === '140');
+    '#cam-body [data-k="sim:s:axisH"]').value === '140');
   assert.equal(await val('y'), '625');
   assert.ok(await painted(page, 'over') > 2000);
   assert.deepEqual(u.errors, []);
@@ -289,57 +313,57 @@ const JOKER = { v: 1, type: 'profile', kind: 'rect', qty: 4, material: 'S235',
     holes: [], w: 100, h: 100, wall: 4, rOuter: 0, sideAzimuth: 0,
     uncertain: [] }, reserved: {} };
 
-test('operation: a joker goes slowly round the corners, "by the walls" '
+test('export: a joker goes slowly round the corners, "by the walls" '
   + 'does not', async () => {
   const u = await open(null, 'on', null, 'machine', JOKER);
   const { page } = u;
   // the default is "by the walls": no warning, the corners are not slowed
-  assert.equal(await page.inputValue('#profile-run [data-k="sim:s:'
+  assert.equal(await page.inputValue('#cam-body [data-k="sim:s:'
     + 'jokerMode"]'), 'walls');
   assert.doesNotMatch(await txt(page), /skutočná rýchlosť po povrchu na/);
-  await page.selectOption('#profile-run [data-k="sim:s:jokerMode"]',
+  await page.selectOption('#cam-body [data-k="sim:s:jokerMode"]',
     'smooth');
   await page.waitForFunction(() => /skutočná rýchlosť po povrchu na \d+ %/
-    .test(document.querySelector('#profile-run').textContent));
+    .test(document.querySelector('#cam-body').textContent));
   const txt0 = await txt(page);
   assert.match(txt0, /obmedzuje os Z/);
-  await page.selectOption('#profile-run [data-k="sim:s:jokerMode"]',
+  await page.selectOption('#cam-body [data-k="sim:s:jokerMode"]',
     'walls');
   await page.waitForFunction(() => !/skutočná rýchlosť po povrchu na/.test(
-    document.querySelector('#profile-run').textContent));
+    document.querySelector('#cam-body').textContent));
   // the limits are adjustable: a faster Z screw lifts the speed
-  await page.selectOption('#profile-run [data-k="sim:s:jokerMode"]',
+  await page.selectOption('#cam-body [data-k="sim:s:jokerMode"]',
     'smooth');
-  await page.locator('#profile-run .sim-limits summary').click();
-  await page.fill('#profile-run [data-k="sim:s:zRpm"]', '3000');
-  await page.locator('#profile-run [data-k="sim:s:zRpm"]').blur();
+  await page.locator('#cam-body .sim-limits summary').click();
+  await page.fill('#cam-body [data-k="sim:s:zRpm"]', '3000');
+  await page.locator('#cam-body [data-k="sim:s:zRpm"]').blur();
   const pct0 = Number(/povrchu na (\d+) %/.exec(txt0)[1]);
   await page.waitForFunction((p0) => {
     const m = /povrchu na (\d+) %/.exec(document.querySelector(
-      '#profile-run').textContent);
+      '#cam-body').textContent);
     return m && Number(m[1]) > p0;
   }, pct0);
   assert.deepEqual(u.errors, []);
   await u.close();
 });
 
-test('operation: a support in the way of a cut is reported; the pause '
+test('export: a support in the way of a cut is reported; the pause '
   + 'before separating is a choice', async () => {
   const u = await open();
   const { page } = u;
-  await page.fill('#profile-run [data-k="sim:s:supports"]', '610:60');
-  await page.locator('#profile-run [data-k="sim:s:supports"]').blur();
+  await page.fill('#cam-body [data-k="sim:s:supports"]', '610:60');
+  await page.locator('#cam-body [data-k="sim:s:supports"]').blur();
   await page.waitForFunction(() => /prechádza podperou \(X 610\)/.test(
-    document.querySelector('#profile-run').textContent));
-  await page.fill('#profile-run [data-k="sim:s:supports"]', '1:10');
-  await page.locator('#profile-run [data-k="sim:s:supports"]').blur();
+    document.querySelector('#cam-body').textContent));
+  await page.fill('#cam-body [data-k="sim:s:supports"]', '1:10');
+  await page.locator('#cam-body [data-k="sim:s:supports"]').blur();
   await page.waitForFunction(() => !/prechádza podperou/.test(
-    document.querySelector('#profile-run').textContent));
-  const t0 = await page.textContent('#profile-run .sim-time');
-  await page.selectOption('#profile-run [data-k="sim:s:hold"]', '1');
+    document.querySelector('#cam-body').textContent));
+  const t0 = await page.textContent('#cam-body .sim-time');
+  await page.selectOption('#cam-body [data-k="sim:s:hold"]', '1');
   await page.waitForFunction((a) => document.querySelector(
-    '#profile-run .sim-time').textContent !== a, t0);
-  assert.equal(await page.inputValue('#profile-run [data-k="sim:s:hold"]'),
+    '#cam-body .sim-time').textContent !== a, t0);
+  assert.equal(await page.inputValue('#cam-body [data-k="sim:s:hold"]'),
     '1');
   assert.match(await txt(page), /THC je pri profiloch vypnuté/);
   assert.deepEqual(u.errors, []);

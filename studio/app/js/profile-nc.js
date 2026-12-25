@@ -341,6 +341,7 @@ export function toProgram(ops, o) {
     const s = op.samples;
     // up above the highest point of the turn (computed from the profile)
     const up = f3(s[0].z + zAxis + (op.lift || o.lift || 0) + o.height);
+    if (op.ci !== undefined) out.push('; plan: ' + op.ci);
     out.push('; cut: ' + (op.label || ''));
     if (!dry) out.push('M5');
     out.push('CNC_PATH Z=' + up + ' F=' + f3(rapid));

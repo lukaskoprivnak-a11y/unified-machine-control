@@ -11,7 +11,10 @@
 // never a real board):
 //   ~/projekty/.work7/fp-stack.sh fresh      (API :7231, Studio :8231)
 //   PLAYWRIGHT_DIR=... CHROME_PATH=... node test/live/profile_fullpath.mjs
-// SCENARIO=tube|joker|estop runs only one part.
+// SCENARIO=tube|joker|estop|step runs only one part. "step" starts from an
+// empty list of parts: it imports a STEP file in Prepare, chooses the
+// material, looks at the layout, zeroes A, measures the height, makes the dry
+// run and START of all stages (no record prepared by hand).
 //
 // Copyright (C) 2026  Lukáš Koprivňák
 //
@@ -133,12 +136,13 @@ const JOKER = { v: 1, type: 'profile', kind: 'rect', qty: 3,
   rInner: 4, sideAzimuth: 0, uncertain: [] }, reserved: {} };
 
 async function prepareMachine() {
-  let st = await status(['webhooks']);
-  if (st.webhooks.state !== 'ready') {
-    await fetch(API + '/printer/firmware_restart', { method: 'POST' });
-    await until('core ready', async () => (await status(['webhooks']))
-      .webhooks.state === 'ready', 90000);
-  }
+  // every scenario starts from a fresh core (no virtual bar, no geometry
+  // of the scenario before)
+  await fetch(API + '/printer/firmware_restart', { method: 'POST' });
+  await until('core ready', async () => {
+    try { return (await status(['webhooks'])).webhooks.state === 'ready'; }
+    catch (e) { return false; }      // the core is restarting
+  }, 90000);
   await gcode('CNC_AXIS_PATH AXIS=a ON=0').catch(() => {});
   await gcode('SIM_PROFILE OFF=1').catch(() => {});
   await gcode('G28');
@@ -146,12 +150,12 @@ async function prepareMachine() {
 }
 
 async function openStudio(browser, rec, setup) {
-  await put('step_profiles', { v: 1, list: [rec] });
+  await put('step_profiles', { v: 1, list: rec ? [rec] : [] });
+  await put('profile_active', { v: 1, id: rec ? rec.id : '' });
   await put('machine_type', 'plasma');
   await put('setup_done_v2', true);
   await put('prof_run', { v: 1, setup: Object.assign({}, setup) });
-  const ctx = await browser.newContext({ viewport: { width: 1280,
-    height: 1024 }, hasTouch: true });
+  const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, hasTouch: true });
   await ctx.addInitScript((v) => localStorage.setItem('unimo_prof_run', v),
     JSON.stringify(setup));
   const page = await ctx.newPage();
@@ -166,15 +170,47 @@ async function openStudio(browser, rec, setup) {
   await page.locator('#cam-body [data-mode=profile]').click();
   await page.waitForSelector('#cam-body .mode-bar [data-mode=profile].sel');
   await page.locator('#tabs [data-tab=run]').click();
-  await page.waitForSelector('#profile-run [data-burn]', { timeout: 30000 });
+  await page.waitForSelector(rec ? '#profile-run [data-burn]'
+    : '#profile-run .pstrip', { timeout: 30000 });
   return { page, errors, close: () => ctx.close() };
 }
 
+// a picture of the screen (SHOTS=dir) and the proof that it fits without
+// scrolling the page
+const SHOTS = process.env.SHOTS || '';
+async function shot(page, name) {
+  const fit = await page.evaluate(() => {
+    const v = document.getElementById('views');
+    return { views: v.scrollHeight - v.clientHeight,
+      doc: document.documentElement.scrollHeight - window.innerHeight,
+      run: document.getElementById('view-run').scrollHeight
+        - document.getElementById('view-run').clientHeight };
+  });
+  assert.ok(fit.views <= 1 && fit.doc <= 1 && fit.run <= 1,
+    'the screen scrolls at ' + name + ': ' + JSON.stringify(fit));
+  if (SHOTS) {
+    await page.screenshot({ path: SHOTS + '/' + (process.env.VIEW
+      || '1280x1024') + '-' + name + '.png' });
+  }
+}
+const [VW, VH] = (process.env.VIEW || '1280x1024').split('x').map(Number);
+// the orange body of the torch is somewhere in the picture
+const torchVisible = (page) => page.evaluate(() => {
+  const cv = document.getElementById('plive-cv');
+  const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i] > 235 && d[i + 1] > 135 && d[i + 1] < 175 && d[i + 2] < 60
+      && d[i + 3] > 200) return true;
+  }
+  return false;
+});
 const panel = (page) => page.textContent('#profile-run [data-burn]');
+// the two big buttons of Operation, the others are in the narrow line
+const BIG = { dry: '#btn-dry', start: '#btn-start' };
 async function click(page, act) {
-  await page.waitForSelector('[data-burn-act=' + act + ']:not([disabled])',
-    { timeout: 30000 });
-  await page.locator('[data-burn-act=' + act + ']').click();
+  const sel = BIG[act] || '[data-burn-act=' + act + ']';
+  await page.waitForSelector(sel + ':not([disabled])', { timeout: 30000 });
+  await page.locator(sel).click();
 }
 const waitText = (page, re, ms) => page.waitForFunction((s) => new RegExp(s)
   .test(document.querySelector('#profile-run [data-burn]').textContent),
@@ -188,9 +224,9 @@ async function measure(page, w) {
   await click(page, 'measure');
   await until('height touched', async () => (await status(['cnc_axis a']))[
     'cnc_axis a'].height_touched === true, 120000);
-  await waitText(page, /Výška tyče zmeraná dotykom/);
+  await waitText(page, /Pripravené|Ready/);
   await until('no bad check', async () => await page.locator(
-    '.burn-checks li.bad').count() === 0, 30000);
+    '.ps-msg.bad').count() === 0, 30000);
   const ax = (await status(['cnc_axis a']))['cnc_axis a'];
   assert.ok(ax.geometry.axis_height > 0);
   w.log.push('measured: axis_height ' + ax.geometry.axis_height + ' y '
@@ -204,7 +240,7 @@ async function begin(page, act) {
   const ask = await page.waitForSelector('.hist-ask [data-a=skip]',
     { timeout: 15000 }).catch(() => null);
   if (ask) await ask.click();
-  await waitText(page, /Beží etapa/);
+  await waitText(page, /Rez \d+\/\d+/);
 }
 
 async function runStage(page, act, o) {
@@ -212,16 +248,17 @@ async function runStage(page, act, o) {
   if (o && o.during) await o.during();
   await until('stage ends', async () => ['complete', 'error',
     'cancelled', 'standby'].includes(await printState()), 240000);
-  await until('panel follows', async () => !/Beží etapa/.test(await panel(
+  await until('panel follows', async () => !/Rez \d+\/\d+/.test(await panel(
     page)), 30000);
 }
 
-async function nextStage(page) {
+async function nextStage(page, to) {
   await page.waitForSelector('.burn-push', { timeout: 60000 }).catch(
     async (e) => {
       console.log('PANEL: ' + (await panel(page)).replace(/\s+/g, ' '));
       throw e;
     });
+  await shot(page, 'between-stages');
   await click(page, 'pushed');
   await click(page, 'touch');
   await until('touched', async () => {
@@ -237,7 +274,7 @@ async function nextStage(page) {
       throw e;
     });
   await click(page, 'accept');
-  await waitText(page, /ŠTART etapy 2|Etapa 2 z 2/).catch(async (e) => {
+  await waitText(page, to || /Etapa 2\/2/).catch(async (e) => {
     console.log('PANEL2: ' + (await panel(page)).replace(/\s+/g, ' '));
     throw e;
   });
@@ -270,9 +307,12 @@ async function scenarioBar(browser, rec, label) {
   const { page } = u;
   try {
     // 0. the checks list what is missing; nothing starts before
+    // before the start: the first condition that is not met and its button
     await waitText(page, /Výška tyče zmeraná dotykom/);
-    assert.equal(await page.isDisabled('[data-burn-act=dry]'), true);
-    assert.equal(await page.isDisabled('[data-burn-act=start]'), true);
+    await page.waitForSelector('[data-burn-act=measure]');
+    assert.equal(await page.isDisabled('#btn-dry'), true);
+    assert.equal(await page.isDisabled('#btn-start'), true);
+    await shot(page, 'before-start');
     await measure(page, w);
     // 1. dry run of both stages (the torch never lit)
     await runStage(page, 'dry');
@@ -289,7 +329,7 @@ async function scenarioBar(browser, rec, label) {
     // geometry stays, the height touched stays
     const w2 = new Watch(rec);
     w2.log = [];
-    await waitText(page, /ŠTART etapy 1/).catch(async (e) => {
+    await waitText(page, /Etapa 1\/2/).catch(async (e) => {
       console.log('PANEL3: ' + (await panel(page)).replace(/\s+/g, ' '));
       throw e;
     });
@@ -297,6 +337,10 @@ async function scenarioBar(browser, rec, label) {
     await begin(page, 'start');
     await until('the torch is lit', async () => (await status([
       'cnc_tool torch']))['cnc_tool torch'].output === 1, 60000);
+    assert.equal(await page.getAttribute('#plive-follow', 'aria-pressed'),
+      'true', 'the follow of the torch is on while the program runs');
+    await until('the torch is in the picture', () => torchVisible(page), 15000);
+    await shot(page, 'burning');
     await page.locator('#btn-pause').click();
     await until('held', async () => (await status(['cnc_tool torch']))[
       'cnc_tool torch'].output === 0, 30000);
@@ -384,12 +428,89 @@ async function scenarioEstop(browser) {
   }
 }
 
+// ---- from the STEP file to the last cut, nothing prepared by hand ---------
+async function scenarioStep(browser) {
+  console.log('== STEP import to the end');
+  // a fresh core: the axis A is not zeroed, the height is not known
+  await fetch(API + '/printer/firmware_restart', { method: 'POST' });
+  await until('core ready', async () => {
+    try { return (await status(['webhooks'])).webhooks.state === 'ready'; }
+    catch (e) { return false; }
+  }, 90000);
+  await gcode('SIM_PROFILE OFF=1').catch(() => {});
+  await gcode('G28');
+  const u = await openStudio(browser, null, { window: 1100 });
+  const { page } = u;
+  const w = { log: [] };
+  let watch = null;
+  try {
+    // the import: the file, the material (required), the quantity
+    await page.locator('#tabs [data-tab=prepare]').click();
+    await page.locator('#cam-body [data-sub=import]').click();
+    await page.setInputFiles('#step-file', new URL('../studio/step/03-rura.step',
+      import.meta.url).pathname, { timeout: 120000 });
+    await page.waitForSelector('[data-cam=step-ok]', { timeout: 120000 });
+    assert.equal(await page.isDisabled('[data-cam=step-ok]'), true,
+      'the part is not saved without a material');
+    await page.fill('[data-k="step:qty"]', '3');
+    await page.locator('[data-k="step:qty"]').dispatchEvent('change');
+    await page.selectOption('[data-k="step:material"]', 'S235');
+    await page.waitForFunction(() => !document.querySelector(
+      '[data-cam=step-ok]').disabled);
+    await page.locator('[data-cam=step-ok]').click();
+    await page.waitForSelector('[data-cam=step-rm]');
+    const list = await (await fetch(API + '/server/database/item?namespace='
+      + 'unimo_studio&key=step_profiles')).json();
+    const rec = list.result.value.list[0];
+    assert.equal(rec.material, 'S235');
+    watch = new Watch(rec);
+    // the layout of the cuts on the bar
+    await page.locator('#cam-body [data-sub=nest]').click();
+    await page.waitForSelector('#cam-body .plan-cuts', { timeout: 30000 });
+    // Operation: the conditions one by one, each solved by its button
+    await page.locator('#tabs [data-tab=run]').click();
+    await page.waitForSelector('#profile-run [data-burn]');
+    await waitText(page, /Nula osi A|Zmeraj|Domov/);
+    if (/Nula osi A/.test(await panel(page))) await click(page, 'zeroa');
+    await until('A zeroed', async () => (await status(['cnc_axis a']))[
+      'cnc_axis a'].zeroed === true, 30000);
+    await waitText(page, /Výška tyče zmeraná dotykom/);
+    await measure(page, w);
+    const stages = Number((/Etapa 1\/(\d+)/.exec(await panel(page)) || [])[1]);
+    assert.ok(stages >= 1, 'the number of stages is shown');
+    // the dry run of all stages, then START of all stages
+    for (let i = 1; i <= stages; i++) {
+      await runStage(page, 'dry');
+      if (i < stages) await nextStage(page, new RegExp('Etapa ' + (i + 1)
+        + '/' + stages));
+    }
+    await waitText(page, /Hotovo/);
+    assert.equal(watch.lit, 0, 'the dry run must not light the torch');
+    await page.reload();
+    await page.waitForSelector('#profile-run [data-burn]', { timeout: 30000 });
+    await waitText(page, new RegExp('Etapa 1/' + stages));
+    for (let i = 1; i <= stages; i++) {
+      await runStage(page, 'start');
+      if (i < stages) await nextStage(page, new RegExp('Etapa ' + (i + 1)
+        + '/' + stages));
+    }
+    await waitText(page, /Hotovo/);
+    await checkOver(watch, 'step import', {});
+    console.log('  ok STEP import: %d stages, dry run and burning', stages);
+  } finally {
+    if (watch && watch.on) await watch.stop();
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  }
+}
+
 const br = await chromium.launch({ executablePath: process.env.CHROME_PATH,
   args: ['--no-sandbox'] });
 try {
   if (!ONLY || ONLY === 'tube') await scenarioBar(br, TUBE, 'tube');
   if (!ONLY || ONLY === 'joker') await scenarioBar(br, JOKER, 'joker');
   if (!ONLY || ONLY === 'estop') await scenarioEstop(br);
+  if (!ONLY || ONLY === 'step') await scenarioStep(br);
   console.log('profile_fullpath OK');
 } finally {
   await br.close();

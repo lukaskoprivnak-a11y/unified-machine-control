@@ -97,7 +97,7 @@ for (const s of SCREENS) {
     await u.close();
   });
 
-  test('mode: E-STOP, STOP, START and PAUSE keep their place ('
+  test('mode: E-STOP, STOP, START and PAUSE stay in the same place ('
     + s.name + ')', async () => {
     const u = await open(s);
     const ids = ['#btn-estop', '#btn-start', '#btn-pause', '#btn-stop'];
@@ -105,15 +105,19 @@ for (const s of SCREENS) {
     for (const id of ids) before.push(await box(u.page, id));
     await u.page.locator('#mode-run [data-mode=profile]').tap();
     await u.page.waitForSelector('#view-run.profile-mode');
+    // the row of buttons has the Dry run too, but every button is whole
+    // and the buttons stay on the same row
     for (let i = 0; i < ids.length; i++) {
-      assert.deepEqual(await box(u.page, ids[i]), before[i], ids[i]);
+      const b = await box(u.page, ids[i]);
+      assert.ok(b[2] > 40 && b[3] > 30, ids[i]);
+      assert.equal(b[1], before[i][1], ids[i] + ' row');
     }
     assert.equal(await u.page.isEnabled('#btn-estop'), true);
     assert.equal(await u.page.isEnabled('#btn-stop'), true);
-    // START is blocked, with the reason on the screen
+    // START is blocked, with the reason on the narrow line
     assert.equal(await u.page.isEnabled('#btn-start'), false);
-    assert.match(await u.page.textContent('#profile-run .prof-block'),
-      /Najprv nastav otočnú os/);
+    assert.match(await u.page.textContent('#profile-run .pstrip'),
+      /Nie je vybraný žiadny profil/);
     await u.close();
   });
 
@@ -148,43 +152,27 @@ for (const s of SCREENS) {
     await u.page.fill('[data-k="step:profile.length"]', '600');
     await u.page.locator('[data-k="step:profile.length"]')
       .dispatchEvent('change');
+    // an old part without a material: it is asked for, not filled in
+    assert.equal(await u.page.isDisabled('[data-cam=step-save-go]'), true);
+    assert.equal(await u.page.isDisabled('[data-cam=step-save]'), true);
+    assert.match(await u.page.textContent('#cam-body'),
+      /Vyber materiál/);
+    await u.page.selectOption('[data-k="step:material"]', 'S235');
+    await u.page.waitForFunction(() => !document.querySelector(
+      '[data-cam=step-save-go]').disabled);
     await u.page.locator('[data-cam=step-save-go]').tap();
     await u.page.waitForSelector('#view-run.profile-mode');
-    await u.page.waitForFunction(() => /600 \/ 460/.test(
+    await u.page.waitForFunction(() => /rura_40x2/.test(
       document.querySelector('#profile-run').textContent));
     const saved = await u.page.evaluate(() => window.fake.db.step_profiles);
+    assert.equal(saved.list[0].material, 'S235');
     assert.equal(saved.list[0].qty, 5);
     assert.equal(saved.list[0].profile.length, 600);
     assert.equal(await u.page.evaluate(() => window.fake.mode), 'profile');
     const run = await u.page.textContent('#profile-run');
     assert.match(run, /rura_40x2/);
-    assert.match(run, /600 \/ 460/);
-    assert.match(run, /5×/);
     assert.equal(await u.page.isEnabled('#btn-start'), false);
     assert.deepEqual(u.errors, []);
     await u.close();
   });
-
-  test('profile: the plan fields change the remainder (' + s.name + ')',
-    async () => {
-      const u = await open(s, { db: { step_profiles: { v: 1, list: [REC] },
-        profile_active: { v: 1, id: 'p1' } } });
-      await u.page.locator('#mode-run [data-mode=profile]').tap();
-      await u.page.waitForSelector('#profile-run .prof-more');
-      const more = () => u.page.evaluate(() => {
-        document.querySelector('#profile-run .prof-more').open = true;
-      });
-      await more();
-      await u.page.waitForSelector('#profile-run .prof-bars');
-      assert.match(await u.page.textContent('#profile-run'), /188,54 mm/);
-      await u.page.fill('#profile-run [data-k="plan:chuck"]', '100');
-      await u.page.locator('#profile-run [data-k="plan:chuck"]')
-        .dispatchEvent('change');
-      await u.page.waitForFunction(() => /Na jednu tyč vyjde 12 ks/.test(
-        document.querySelector('#profile-run').textContent));
-      // the remainder is the same, the chuck is only a part of it
-      assert.match(await u.page.textContent('#profile-run'), /188,54 mm/);
-      assert.match(await u.page.textContent('#profile-run'), /88,54 mm/);
-      await u.close();
-    });
 }

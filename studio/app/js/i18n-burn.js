@@ -61,8 +61,10 @@ export const BURN = {
   burn_err: ['Chyba: {err}', 'Error: {err}'],
   burn_live: ['Horák X {x} Y {y} Z {z} · tyč A {a}°', 'Torch X {x} Y {y} '
     + 'Z {z} · bar A {a}°'],
-  no_torch_row: ['V tabuľke horáka chýba riadok pre tento materiál a hrúbku.',
-    'The torch table has no row for this material and wall.'],
+  no_torch_row: ['V tabuľke horáka chýba riadok: diel {name}, materiál '
+    + '{material}, stena {wall} mm.', 'The torch table has no row for part '
+    + '{name}, material {material}, wall {wall} mm.'],
+  ps_torch: ['Otvoriť tabuľku horáka', 'Open the torch table'],
   rect_hole_az: ['Rez {label}: otvor v jokli leží mimo rovnej steny '
     + '(azimut nie je kolmý na stenu). Taký otvor sa nepáli.',
   'Cut {label}: a hole of the joker is not in a flat wall (the azimuth is '
@@ -71,6 +73,21 @@ export const BURN = {
     + 'steny (zaoblenie rohov). Taký otvor sa nepáli.',
   'Cut {label}: a hole of the joker is larger than the flat part of the '
     + 'wall (rounded corners). Such a hole is not burned.'],
+  ps_ready: ['Pripravené', 'Ready'],
+  ps_stage: ['Etapa {n}/{m}', 'Stage {n}/{m}'],
+  ps_cut: ['Rez {c}/{m}', 'Cut {c}/{m}'],
+  ps_wall: ['stena {w} mm', 'wall {w} mm'],
+  ps_measure: ['Zmeraj výšku tyče', 'Measure the bar height'],
+  ps_home: ['Domov', 'Home'],
+  ps_zero_a: ['Nastav nulu A', 'Set zero of A'],
+  ps_material: ['Zvoľ materiál', 'Choose the material'],
+  ps_conditions: ['Podmienky pred štartom', 'Conditions before start'],
+  ps_push_to: ['Posuň tyč dovnútra o {d} mm', 'Push the bar in by {d} mm'],
+  ps_pause: ['Pozastavené', 'Paused'],
+  plive_all: ['Celý stôl', 'Whole table'],
+  plive_follow: ['Sledovať horák', 'Follow the torch'],
+  plive_aria: ['Živý 3D pohľad na stôl, tyč a horák', 'Live 3D view of the table, the bar and the torch'],
+  plive_labels: ['Popisy', 'Labels'],
   burn_none: ['Najprv priprav plán tyče (Príprava).', 'Prepare the bar plan '
     + 'first (Prepare).'],
 };

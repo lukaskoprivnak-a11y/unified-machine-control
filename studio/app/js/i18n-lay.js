@@ -136,9 +136,11 @@ export const LAY = {
   pp_t_h: ['Parametre horáka podľa materiálu a steny',
     'Torch parameters by material and wall'],
   pp_t_intro: ['Ukážkové hodnoty sú vymyslené: uprav ich podľa svojho '
-    + 'zdroja a spotrebných dielov. V 0.7.1 sa nikam do stroja neposielajú.',
+    + 'zdroja a spotrebných dielov. Od 0.8 sa použijú v programe pálenia '
+    + 'profilu (prúd, posuv, prierazenie, výška, šírka rezu).',
   'The sample values are made up: change them to your source and '
-    + 'consumables. Nothing is sent to the machine in 0.7.1.'],
+    + 'consumables. Since 0.8 they are used in the burning program of a '
+    + 'profile (current, feed, pierce, height, kerf).'],
   pp_t_from: ['Stena od (mm)', 'Wall from (mm)'],
   pp_t_to: ['Stena do (mm)', 'Wall to (mm)'],
   pp_t_amps: ['Prúd (A)', 'Current (A)'],

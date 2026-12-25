@@ -38,6 +38,7 @@ export class BurnPanel {
     this.key = '';
     this.problems = [];
     this.ranges = null;
+    this.open = false;        // the list of the conditions is open
     this.texts = {};          // the program text of every stage that was sent
   }
 
@@ -88,8 +89,12 @@ export class BurnPanel {
     const su = Object.assign({}, inf.sim.setup);
     delete su.axisH;
     delete su.y;
+    // the torch table, the material and the data of the parts are in the
+    // key: a changed current, feed or row builds the checks and the
+    // program again, and an old dry run is not valid any more
     const key = JSON.stringify([inf.pi.bar.tokens, inf.pi.bar.cuts.map(
-      (c) => c.to), su]);
+      (c) => c.to), su, this.options().rows, inf.pi.recs.map((r) => [r.id,
+        r.material, r.qty, r.profile])]);
     // the height measured between two stages changes the geometry: the
     // bar goes on with its next stage (the programs are built on demand)
     const geo = JSON.stringify(this.geoKey());
@@ -272,69 +277,98 @@ export class BurnPanel {
       left: total * (1 - frac), T: t0 + total * frac };
   }
 
+  // all the conditions before START are met (the program is known)
+  ready() {
+    return !!this.info() && checksOk(preChecks(this.checkState()));
+  }
+
+  // the first condition that is not met (the text), '' when all are met
+  why() {
+    if (!this.info()) return t('burn_none');
+    const bad = preChecks(this.checkState()).filter((c) => !c.ok)[0];
+    return bad ? f(bad.key, bad.args) : '';
+  }
+
+  // the one narrow line of Operation: the part, the stage, the cut, the
+  // time; before the start only the first condition that is not met and
+  // the button that solves it (or "Ready"); between the stages the push
+  // of the bar. Tapping the line opens all the conditions.
   html() {
     const e = this.ctx.esc;
     const inf = this.info();
-    if (!inf) return '<div class="burn"><p class="muted">'
-      + e(t('burn_none')) + '</p></div>';
+    if (!inf) return '<div class="pstrip" data-burn><span class="muted">'
+      + e(t('burn_none')) + '</span></div>';
     const chk = preChecks(this.checkState());
     const bad = chk.filter((c) => !c.ok);
     const b = this.ensure();
-    let h = '<div class="burn" data-burn><p class="burn-top"><b>'
-      + e(t('burn_h')) + '</b> <b class="burn-stage" role="status">'
-      + e(f('burn_stage', { n: b.stage, m: b.n })) + '</b> <span '
-      + 'class="muted burn-banner">' + e(t(this.banner())) + '</span></p>';
-    h += '<details class="burn-checks-box"'
-      + '><summary>' + e(t('burn_checks')) + ': ' + (bad.length
-        ? e(f(bad[0].key, bad[0].args)) + (bad.length > 1 ? ' (+'
-          + (bad.length - 1) + ')' : '') : e(t('burn_checks_ok')))
-      + '</summary><ul class="burn-checks">' + chk.map((c) => '<li class="'
-        + (c.ok ? 'ok' : 'bad') + '">' + icon(c.ok ? 'check' : 'warn')
-        + ' ' + e(f(c.key, c.args)) + '</li>').join('')
-      + '</ul></details>';
-    const go = (a, label, cls, dis) => '<button class="' + (cls || 'b-accent')
-      + '" data-burn-act="' + a + '"' + (dis ? ' disabled' : '') + '>'
-      + e(label) + '</button>';
-    const ok = checksOk(chk);
-    if ((b.phase === 'idle' || b.phase === 'ready')
-        && chk.some((c) => (c.key === 'chk_height' || c.key === 'chk_leveled')
-          && !c.ok)) {
-      h += '<div class="seg">' + go('measure', t('burn_measure'),
-        'b-accent') + '<span class="muted">' + e(t('burn_measure_h'))
-        + '</span></div>';
-    }
+    const rec = inf.pi.recs[0];
+    const prof = rec.profile || {};
+    const go = (a, label, cls) => '<button class="' + (cls || 'b-accent')
+      + ' ps-go" data-burn-act="' + a + '">' + e(label) + '</button>';
+    const info = '<span class="ps-name">' + e(rec.name || '') + '</span>'
+      + '<span class="ps-mat muted">' + e((rec.material || '') + (prof.wall
+        ? ' · ' + f('ps_wall', { w: fix(prof.wall, 1) }) : '')) + '</span>'
+      + '<span class="ps-stage">' + e(f('ps_stage', { n: b.stage, m: b.n }))
+      + '</span>';
+    let mid = '';
+    let act = '';
+    const why = this.ctx.workMode.startProblem();
     if (b.phase === 'idle' || b.phase === 'ready') {
-      h += '<div class="seg">' + go('dry', t('burn_dry'), b.offerDry()
-        ? 'b-accent' : 'b-dim', !ok) + go('start', f('burn_start',
-        { n: b.stage }), b.offerDry() ? 'b-dim' : 'b-accent', !ok)
-        + (b.offerDry() ? '<span class="muted">' + e(t('burn_dry_first'))
-          + '</span>' : '') + '</div>';
+      const first = bad[0];
+      if (why) {
+        mid = '<span class="ps-msg bad">' + e(why) + '</span>';
+        act = this.ctx.workMode.setupButton(e);
+      } else if (first) {
+        mid = '<span class="ps-msg bad">' + icon('warn') + ' '
+          + e(f(first.key, first.args)) + '</span>';
+        const btn = { chk_height: 'measure', chk_leveled: 'measure',
+          chk_homed: 'home', chk_a_zero: 'zeroa', chk_material: 'material',
+          no_torch_row: 'torch' }[first.key];
+        const label = { measure: 'ps_measure', home: 'ps_home',
+          zeroa: 'ps_zero_a', material: 'ps_material', torch: 'ps_torch' }
+          [btn];
+        if (btn) act = go(btn, t(label));
+      } else {
+        mid = '<span class="ps-msg ok">' + icon('check') + ' '
+          + e(t('ps_ready')) + (b.offerDry() ? ' · ' + e(t('burn_dry_first'))
+          : '') + '</span>';
+      }
     } else if (b.phase === 'burning') {
       const p = this.progress();
-      h += '<p class="burn-run" role="status">' + e(f('burn_running', {
-        n: b.stage, c: p ? p.cut : 1, m: p ? p.cuts : 1,
-        r: clock(p ? p.left : 0) })) + '</p>';
+      mid = '<span class="ps-cut">' + e(f('ps_cut', { c: p ? p.cut : 1,
+        m: p ? p.cuts : 1 })) + '</span><span class="ps-time">'
+        + e(clock(p ? p.left : 0)) + '</span><span class="ps-bar" '
+        + 'role="progressbar"><i style="width:' + Math.round((p ? p.frac : 0)
+          * 100) + '%"></i></span>';
     } else if (b.phase === 'push') {
-      h += '<p class="burn-push" role="alert"><b>' + e(f('burn_push', {
-        d: fix(b.pushText(), 1) })) + '</b></p>' + go('pushed',
-        t('burn_pushed'));
+      mid = '<span class="ps-msg burn-push" role="alert"><b>' + e(f(
+        'burn_push', { d: fix(b.pushText(), 1) })) + '</b></span>';
+      act = go('pushed', t('burn_pushed'));
     } else if (b.phase === 'touch') {
-      h += '<p>' + e(t('burn_touch_h')) + '</p>' + go('touch',
-        t('burn_touch'));
+      mid = '<span class="ps-msg">' + e(t('burn_touch_h')) + '</span>';
+      act = go('touch', t('burn_touch'));
     } else if (b.phase === 'level') {
-      h += '<p>' + e(t('burn_level_h')) + '</p>' + go('accept',
-        t('burn_accept'));
+      mid = '<span class="ps-msg">' + e(t('burn_level_h')) + '</span>';
+      act = go('accept', t('burn_accept'));
     } else if (b.phase === 'interrupted') {
-      h += '<p class="cam-err" role="alert">' + e(t('burn_interrupted'))
-        + '</p>' + go('resume', t('burn_resume'));
+      mid = '<span class="ps-msg bad" role="alert">' + e(t(
+        'burn_interrupted')) + '</span>';
+      act = go('resume', t('burn_resume'));
     } else if (b.phase === 'done') {
-      h += '<p class="ok" role="status">' + e(t('burn_done')) + '</p>';
+      mid = '<span class="ps-msg ok" role="status">' + icon('check') + ' '
+        + e(t('burn_done')) + '</span>';
     }
-    if (b.err) h += '<p class="cam-err" role="alert">' + e(f('burn_err',
-      { err: b.err })) + '</p>';
-    h += '<p class="mono burn-live" aria-live="off">' + e(this.live())
-      + '</p></div>';
-    return h;
+    if (b.err) mid += '<span class="ps-msg bad" role="alert">' + e(f(
+      'burn_err', { err: b.err })) + '</span>';
+    const list = this.open ? '<ul class="pstrip-list burn-checks">'
+      + chk.map((c) => '<li class="' + (c.ok ? 'ok' : 'bad') + '">'
+        + icon(c.ok ? 'check' : 'warn') + ' ' + e(f(c.key, c.args))
+        + '</li>').join('') + '</ul>' : '';
+    return '<div class="pstrip" data-burn>' + list
+      + '<button class="pstrip-main" data-burn-act="checks" '
+      + 'aria-expanded="' + (this.open ? 'true' : 'false')
+      + '" aria-label="' + e(t('ps_conditions')) + '">' + info + mid
+      + '</button>' + act + '</div>';
   }
 
   live() {
@@ -362,7 +396,15 @@ export class BurnPanel {
     const b = this.burn;
     if (!b) return false;
     const c = this.ctx;
-    if (a === 'dry' || a === 'start') await b.startStage(a === 'dry');
+    if (a === 'checks') { this.open = !this.open; c.host(); return true; }
+    if (a === 'home') { c.home(); return true; }
+    if (a === 'zeroa') {
+      try { await c.api.gcode('CNC_AXIS_ZERO AXIS=a'); } catch (e) {
+        b.err = e.message || String(e);
+      }
+    } else if (a === 'material') { await c.chooseMaterial(); }
+    else if (a === 'torch') { c.openTorch(); }
+    else if (a === 'dry' || a === 'start') await b.startStage(a === 'dry');
     else if (a === 'measure') {
       await this.measure(this.info().pi.recs[0].kind === 'rect');
     }

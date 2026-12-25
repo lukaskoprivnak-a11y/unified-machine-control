@@ -262,7 +262,7 @@ for (const size of SIZES) {
       db: { step_profiles: { v: 1, list: [REC] } } });
     const { page } = u;
     await profileMode(u);
-    await page.waitForSelector('#profile-run canvas.sim-cv');
+    await page.waitForSelector('#plive-cv');
     const r = await page.evaluate(() => {
       const box = (s) => {
         const e = document.querySelector(s);
@@ -270,29 +270,23 @@ for (const size of SIZES) {
         const b = e.getBoundingClientRect();
         return { l: b.left, t: b.top, r: b.right, b: b.bottom };
       };
-      const txt = document.querySelector('#profile-run').innerText;
       return { vw: innerWidth, vh: innerHeight,
         sw: document.documentElement.scrollWidth,
         right: box('.col-right'), feed: box('#feed-val'),
-        tiles: box('#tool-tiles'), slider: box('#profile-run .sim-slider'),
-        cycle: box('.cycle'), cv: box('#profile-run canvas.sim-cv'),
-        estop: box('#btn-estop'), xa: box('#extra-axes'),
-        clocks: (txt.match(/\d\d:\d\d \/ \d\d:\d\d/g) || []).length,
-        stages: (txt.match(/Etapa 1\/3 · rez 0/g) || []).length };
+        tiles: box('#tool-tiles'), strip: box('#profile-run .pstrip'),
+        cycle: box('.cycle'), cv: box('#plive-cv'),
+        estop: box('#btn-estop'), xa: box('#extra-axes') };
     });
     assert.ok(r.sw <= r.vw, 'no sideways overflow ' + r.sw + ' ' + r.vw);
-    assert.equal(r.clocks, 1, 'the time is shown once');
-    assert.equal(r.stages, 1, 'the stage is shown once');
     assert.ok(r.xa.r <= r.vw && r.xa.l >= 0, 'axes controls inside');
     assert.ok(r.estop.t >= 0 && r.estop.b < 100, 'E-STOP at the top');
     if (size.width > size.height) {
       // landscape: the right column holds everything without scrolling
       assert.ok(r.feed.b <= r.right.b, 'feed override in view');
       assert.ok(r.tiles.b <= r.right.b + 1, 'torch panel in view');
-      // the slider is above START / PAUSE / STOP and the picture is big
-      assert.ok(r.slider.b <= r.cycle.t, 'slider in view');
-      // (the panel of burning takes its rows: 150 is the least of the CSS)
-      assert.ok(r.cv.b - r.cv.t >= 150,
+      // the narrow line is above the four buttons and the picture is big
+      assert.ok(r.strip.b <= r.cycle.t, 'the line is in view');
+      assert.ok(r.cv.b - r.cv.t >= 250,
         'picture ' + (r.cv.b - r.cv.t));
     } else {
       assert.ok(r.cv.b - r.cv.t >= 240, 'picture');
@@ -308,8 +302,8 @@ test('START notice: axis A set (burning blocked on a real machine until the '
   const a = await open(IPAD, { axes: 'machine', settings: CFG,
     db: { step_profiles: { v: 1, list: [REC] } } });
   await profileMode(a);
-  await a.page.waitForSelector('#profile-run .sim-banner');
-  const txt = await a.page.textContent('#profile-run .sim-banner');
+  await a.page.waitForSelector('#profile-run .pstrip .ps-msg');
+  const txt = await a.page.textContent('#profile-run .pstrip');
   assert.match(txt, /Na skutočnom stroji je pálenie profilov zablokované, kým ho Správca nepovolí/);
   assert.equal(await a.page.locator('#profile-run [data-cam=goto-axes]')
     .count(), 0);
@@ -320,8 +314,8 @@ test('START notice: axis A set (burning blocked on a real machine until the '
   await b.page.locator('#cam-body [data-mode=profile]').tap();
   await b.page.waitForSelector('#cam-body .mode-bar [data-mode=profile].sel');
   await b.tab('run');
-  await b.page.waitForSelector('#profile-run .sim-banner');
-  const txt2 = await b.page.textContent('#profile-run .sim-banner');
+  await b.page.waitForSelector('#profile-run .pstrip .ps-msg');
+  const txt2 = await b.page.textContent('#profile-run .pstrip');
   assert.match(txt2, /Najprv nastav otočnú os/);
   assert.doesNotMatch(txt2, /Os A je nastavená/);
   await b.page.locator('#profile-run [data-cam=goto-axes]').tap();

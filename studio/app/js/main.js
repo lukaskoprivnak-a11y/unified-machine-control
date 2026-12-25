@@ -41,6 +41,7 @@ import { WorkMode, modeBarHtml } from './work-mode.js';
 import { ProfileView } from './profile-view.js';
 import { BurnPanel } from './profile-burn-ui.js';
 import { ProfileRun } from './profile-run.js';
+import { ProfileLive } from './profile-live.js';
 import { AxesUi } from './axes-ui.js';
 
 const AXES = ['X', 'Y', 'Z'];
@@ -416,6 +417,13 @@ function render() {
   $('dro-wcs').textContent = cc.active || 'G54';
   const toolSt = api.toolName() ? (st[api.toolName()] || {}) : {};
   $('hdr-material').textContent = toolSt.material || t('material_none');
+  // Profile mode: the material and the wall of the profile, not the sheet
+  if (workMode.isProfile()) {
+    const pr = prepare.step.active();
+    $('hdr-material').textContent = pr ? (pr.material || t('material_none'))
+      + (pr.profile && pr.profile.wall ? ' ' + pr.profile.wall + ' mm' : '')
+      : t('material_none');
+  }
   // Sheet map compensation is on: visible in the header, click = off
   $('hdr-map').hidden = !(st.cnc_sheet_map || {}).active;
   const fn = (st.machine || {}).fluidnc;
@@ -430,7 +438,7 @@ function render() {
   renderExtraAxes();
   for (const id of ['btn-home', 'btn-zero-all', 'btn-goto-zero',
                     'btn-touch', 'btn-start', 'btn-pause', 'btn-stop',
-                    'feed-down', 'feed-up']) {
+                    'btn-dry', 'feed-down', 'feed-up']) {
     $(id).disabled = !ok;
   }
   document.querySelectorAll('[data-jog], [data-rapid]').forEach((b) => {
@@ -576,7 +584,7 @@ async function needLogin(anchor) {
 // tap that asked for it is over after the PIN: nothing starts by itself,
 // the user taps again. (The server refuses it as well; E-STOP, STOP and
 // Pause are not here and work always.)
-const GUARDED = '#btn-start, #btn-home, #btn-alarm-home, #btn-alarm-setpos,'
+const GUARDED = '#btn-start, #btn-dry, #btn-home, #btn-alarm-home, #btn-alarm-setpos,'
   + ' #btn-zero-all, #btn-goto-zero, #btn-touch, #feed-down, #feed-up,'
   + ' #resume-open, #hdr-map, [data-jog], [data-zero], [data-axis],'
   + ' [data-xa]:not([data-xa=sel]):not([data-xa=step]),'
@@ -1087,13 +1095,6 @@ function renderWorkMode(ok) {
     && !document.querySelector('#tabs [data-tab=prepare]').hidden;
   bar.hidden = !show;
   if (show) setHtml(bar, modeBarHtml(workMode, esc, jobRunning()));
-  const hs = machineState();
-  if (prof && hs !== 'held' && hs !== 'hold') {
-    // START stays visible but blocked, with the reason on the panel; the
-    // RESUME of a held program (POZASTAVIŤ) is always possible
-    $('btn-start').disabled = true;
-    $('btn-start').title = workMode.startProblem();
-  }
   renderProfileRun();
 }
 
@@ -1102,32 +1103,41 @@ function renderProfileRun() {
   const prof = workMode.isProfile();
   box.hidden = !prof;
   if (!prof) return;
-  const list = prepare.step.list();
   const rec = prepare.step.active();
-  let h = '<div class="panel-title">' + esc(t('prof_h')) + '</div>';
+  let h = '';
   const why = workMode.startProblem();
-  if (why && !rec) {
-    h += '<div class="pv-msg warn prof-block" role="status"><b>'
-      + esc(t('prof_blocked_h')) + '</b> ' + esc(why)
-      + workMode.setupButton(esc) + '</div>';
-  }
   if (!rec) {
-    h += '<p class="muted">' + esc(t('prof_none_active')) + '</p>'
-      + '<button class="b-accent" data-cam="prof-prepare">'
-      + esc(t('prof_open_prepare')) + '</button>';
-  } else {
-    if (list.length > 1) {
-      h += '<label class="cam-f"><span>' + esc(t('prof_pick'))
-        + '</span><select data-k="prof-active">' + list.map((r) => '<option '
-        + 'value="' + esc(r.id) + '"' + (r.id === rec.id ? ' selected' : '')
-        + '>' + esc(r.name) + '</option>').join('') + '</select></label>';
-    }
-    h += prepare.profile.sim ? prepare.profile.sim.html(!!why) : '';
-    h += '<details class="prof-more"><summary>' + esc(t('prof_h') + ': '
-      + rec.name) + '</summary>' + profileView.html(rec) + '</details>';
+    // no profile chosen: one line with the way to Prepare
+    h = '<div class="pstrip"><span class="ps-msg">' + esc(t(
+      'prof_none_active')) + '</span><button class="b-accent ps-go" '
+      + 'data-cam="prof-prepare">' + esc(t('prof_open_prepare'))
+      + '</button>' + (why ? workMode.setupButton(esc) : '') + '</div>';
+  } else h = prepare.profile.sim.burn.html();
+  setHtml(box, h);
+  renderProfileCycle();
+  if (prepare.profile.live) prepare.profile.live.draw();
+}
+
+// The four big buttons of Profile mode: Dry run and START are enabled when
+// the machine is ready and all the conditions are met (nothing else is
+// changed: the server still decides what may start)
+function renderProfileCycle() {
+  const prof = workMode.isProfile();
+  const dry = $('btn-dry');
+  dry.hidden = !prof;
+  $('view-run').classList.toggle('profile-mode', prof);
+  if (!prof) return;
+  const hs = machineState();
+  const held = hs === 'held' || hs === 'hold';
+  const burn = prepare.profile.sim.burn;
+  const b = burn && burn.burn;
+  const canGo = !!b && ['idle', 'ready'].includes(b.phase) && !!burn.ready()
+    && !workMode.startProblem() && ok() && !jobRunning();
+  dry.disabled = !canGo;
+  if (!held) {
+    $('btn-start').disabled = !canGo;
+    $('btn-start').title = canGo ? '' : (burn && burn.why()) || '';
   }
-  const changed = setHtml(box, h);
-  if (rec && prepare.profile.sim && changed) prepare.profile.sim.after(box);
 }
 
 function renderOverrides() {
@@ -2112,10 +2122,16 @@ function bind() {
     render();
     if (ui.tab === 'prepare') prepare.render();
   });
+  $('btn-dry').onclick = () => prepare.profile.sim.burn.click('dry');
   $('btn-start').onclick = async () => {
     const s = machineState();
     if (s === 'held' || s === 'hold') {
       goOn();
+      return;
+    }
+    if (workMode.isProfile()) {
+      // Profile mode: the one START starts the next stage of the bar
+      prepare.profile.sim.burn.click('start');
       return;
     }
     const mp = workMode.startProblem();
@@ -2701,11 +2717,47 @@ prepare.profile.sim.host = () => {
 };
 prepare.profile.sim.burn = new BurnPanel({ esc, api, workMode,
   sim: prepare.profile.sim, needLogin: () => needLogin(),
-  material: () => (api.status[api.toolName()] || {}).material || 'S235',
+  // the material of the profile (chosen when it is imported), not of the
+  // sheet tool
+  material: () => (prepare.step.active() || {}).material || '',
   history: async () => {
     if (!await workLog.askStart()) throw new Error(t('cancel'));
   },
+  home: () => homeAll(),
+  // an old part without a material: Prepare asks for it (nothing is filled
+  // in silently)
+  chooseMaterial: async () => {
+    const rec = prepare.step.active();
+    if (rec) prepare.step.open(rec.id);
+    showTab('prepare');
+  },
+  // the row of the torch table that is missing: Prepare -> Torch / nozzle
+  openTorch: () => {
+    prepare.step.close();
+    showTab('prepare');
+    prepare.go('torch');
+  },
   host: () => { renderProfileRun(); } });
+// the live 3D view of Operation in Profile mode: the state of the machine
+prepare.profile.live = new ProfileLive({ api, sim: prepare.profile.sim,
+  burn: () => prepare.profile.sim.burn });
+prepare.profile.live.bind();
+let liveQueued = false;
+let liveLast = 0;
+// the live view is drawn at most about 8 times a second: on a small host
+// (the simulation on a VM) the drawing must not take the time of the core
+function liveDraw() {
+  if (liveQueued || !workMode.isProfile() || $('view-run').hidden) return;
+  liveQueued = true;
+  const wait = Math.max(0, 125 - (performance.now() - liveLast));
+  setTimeout(() => requestAnimationFrame(() => {
+    liveQueued = false;
+    liveLast = performance.now();
+    prepare.profile.live.draw();
+  }), wait);
+}
+api.addEventListener('status', liveDraw);
+window.addEventListener('resize', liveDraw);
 // the state of a burning bar: the screen follows it (not more than once a
 // second while it burns)
 let burnDrawn = 0;

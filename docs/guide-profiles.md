@@ -250,6 +250,42 @@ blocked until the administrator allows it explicitly (below).
   touch, the timing of holes in the simulation and the hole positions of a
   flipped piece are verified only on the machine.
 
+## 4f. Operation in Profile mode, simplified (from 0.8.2)
+Operation in Profile mode looks and works like Operation for a sheet.
+
+* **Centre: the 3D view only** (as big as for a sheet). It shows the table, the
+  bar, the chuck and a bright torch at the real position of the machine, live
+  during a jog, a dry run and burning; the bar turns with axis A. Finished cuts
+  are green, the current one orange, the remaining ones blue. Buttons in the
+  corner of the view: **Whole table**, **Follow torch** (switched on when a
+  program starts; the torch never leaves the frame or hides behind the bar) and
+  **Labels** (labels in the scene, off by default).
+* **Left:** axis position, Zero, Home. **Right:** jog, correction, plasma; Bar
+  feed and Table only if they are set up in the machine.
+* **Narrow line at the bottom:** part name, material and wall, stage 1/2, cut
+  2/5, time and progress. Before the start only the first condition that is not
+  met, with the button that solves it ("Measure the bar height", "Set zero of
+  A", "Open the torch table"...), or "Ready". Tap the line to open all the
+  conditions. Between the stages it gives the exact push of the bar and the
+  confirm button. An interrupted cut offers "Continue from the start of the
+  cut" by itself.
+* **Big buttons below:** Dry run, START, PAUSE, STOP (one START only). All the
+  safety checks stay. Everything fits without scrolling at 1280x1024 and on an
+  iPad in landscape.
+* **Simulation playback** (slider, speeds), the table of stages, the choice of
+  a cut and the scene settings are in **Prepare -> Export / Burn**.
+
+### Material is required (0.8.2)
+* A STEP import has a **required material** (chosen from the materials of the
+  Torch / nozzle table); the part is not saved without it. An old part without
+  a material is asked for it when opened; it is never filled in silently (the
+  "Choose material" button in the line opens it).
+* "The torch table has no row" names the part, the material and the wall and
+  has a button that opens the table. The values of the table (current, feed,
+  pierce, height, kerf) are used in the burning program; after a change the
+  check and the program are rebuilt at once and an old dry run is not valid.
+* The top bar in Profile mode shows the material and the wall of the profile.
+
 ## 4c. List of axes and the preset "My machine" (from 0.7.4)
 Add axes in the **list of axes** without going back to the Board step: in the
 wizard it is step 8 "Axes and motor outputs", and the same list opens from

@@ -234,6 +234,40 @@ kým ho Správca výslovne nepovolí (nižšie).
   koncový dotyk tyče, čas otvorov v simulácii a poloha otvorov otočeného kusa
   sa overia až na stroji.
 
+## 4f. Prevádzka v režime Profil – jednoduchá (od 0.8.2)
+Prevádzka v režime Profil vyzerá a ovláda sa ako Prevádzka pre plech.
+
+* **Stred: iba 3D pohľad** (rovnako veľký ako pri plechu). Vidno stôl, tyč,
+  skľučovadlo a výrazný horák v skutočnej polohe stroja, naživo pri ručnom
+  posune, suchom behu aj pálení; tyč sa otáča podľa osi A. Hotové rezy sú
+  zelené, aktuálny oranžový, zostávajúce modré. Tlačidlá v rohu pohľadu:
+  **Celý stôl**, **Sledovať horák** (pri spustení sa zapne sama; horák
+  nezmizne zo záberu ani za tyčou) a **Popisy** (popisy v scéne, predvolene
+  vypnuté).
+* **Vľavo** poloha osí, Nula, Domov. **Vpravo** ručný posun, korekcia, plazma;
+  Posuv tyče a Stôl len ak sú v stroji nastavené.
+* **Dole úzky riadok:** názov dielu, materiál a stena, etapa 1/2, rez 2/5, čas
+  a priebeh. Pred štartom len prvá nesplnená podmienka s tlačidlom, ktoré ju
+  vyrieši („Zmeraj výšku tyče“, „Nastav nulu A“, „Otvoriť tabuľku horáka“…),
+  alebo „Pripravené“. Ťuknutím na riadok sa otvoria všetky podmienky. Medzi
+  etapami riadok napíše presnú mieru posunu tyče a tlačidlo na potvrdenie.
+  Prerušený rez ponúkne „Pokračovať od začiatku rezu“ sám.
+* **Pod ním veľké tlačidlá:** Suchý beh, ŠTART, POZASTAVIŤ, STOP (jediný ŠTART).
+  Všetky bezpečnostné kontroly ostávajú. Všetko sa zmestí bez posúvania
+  stránky na 1280×1024 aj na iPade na šírku.
+* **Prehrávanie simulácie** (posuvník, rýchlosti), tabuľka etáp, výber rezu a
+  nastavenia scény sú v **Príprava → Export / Páliť**.
+
+### Materiál je povinný (0.8.2)
+* Pri importe STEP je **materiál povinný** výber (z materiálov tabuľky Horák /
+  tryska); bez neho sa diel neuloží. Pri otvorení starého dielu bez materiálu
+  ho Studio vypýta, nedopĺňa ho potichu (aj tlačidlo „Zvoľ materiál“ v riadku).
+* Hlásenie „V tabuľke horáka chýba riadok“ napíše diel, materiál a stenu a má
+  tlačidlo, ktoré otvorí tabuľku. Hodnoty tabuľky (prúd, posuv, prierazenie,
+  výška, šírka rezu) sa používajú v programe pálenia; po ich zmene sa kontrola
+  aj program prepočítajú hneď a starý Suchý beh prestane platiť.
+* Horná lišta v režime Profil ukazuje materiál a stenu profilu.
+
 ## 4c. Zoznam osí a predvoľba „Môj stroj“ (od 0.7.4)
 Osi pridávaš v **zozname osí** bez návratu do kroku Doska: v sprievodcovi je to
 krok 8 „Osi a výstupy motorov“, a rovnaký zoznam otvoríš aj v
