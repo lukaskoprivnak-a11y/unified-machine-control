@@ -9,6 +9,7 @@ import importlib.util
 import os
 import sys
 import tempfile
+import time
 import types
 import unittest
 
@@ -75,11 +76,14 @@ class Loop:
         return fn(*a)
 
 
-def make(root, mode='sheet', queue=()):
+def make(root, mode='sheet', queue=(), sim=False, dry=False, burn=False):
     s = A.StudioAccess.__new__(A.StudioAccess)
     s.server = FakeServer(root, queue)
     s.eventloop = Loop()
     s.work_mode = mode
+    s.allow_dry = dry
+    s.allow_burn = burn
+    s._sim_cache = (time.monotonic(), sim)
     return s
 
 
@@ -115,8 +119,7 @@ class ProgramType(unittest.TestCase):
         self.assertIsNone(A.mode_problem('sheet', 'sheet'))
         self.assertIn('režime Plech', A.mode_problem('sheet', 'profile'))
         self.assertIn('typu Plech', A.mode_problem('profile', 'sheet'))
-        # right type, but the rotary axis is not set up: still no START
-        self.assertIn('otočná os', A.mode_problem('profile', 'profile'))
+        self.assertIsNone(A.mode_problem('profile', 'profile'))
 
     def test_start_is_checked_by_the_server(self):
         self.write('sheet.gcode', 'G21\n')
@@ -129,29 +132,85 @@ class ProgramType(unittest.TestCase):
                                 {'filename': 'prof.gcode'}))
         self.assertEqual(e.exception.code, 409)
         # profile mode: a sheet program does not start, a profile program
-        # does not either (no rotary axis yet)
+        # without the header does not either
         p = make(self.root, 'profile')
         for n in ('sheet.gcode', 'prof.gcode'):
             with self.assertRaises(Err):
                 run(p.check_program('/printer/print/start', {'filename': n}))
 
-    def test_profile_start_is_blocked_on_the_server_in_the_simulation_release(
-            self):
-        # 0.7.1: the simulation in Studio sends nothing; whatever else tries
-        # to START a profile program (the API, the queue, the core's own
-        # command) is refused by the server until the rotary axis is ready
-        self.assertFalse(A.ROTARY_READY)
-        self.write('prof.gcode', '(unimo-type: profile)\nG21\n')
-        p = make(self.root, 'profile', queue=('prof.gcode',))
-        with self.assertRaises(Err) as e:
-            run(p.check_program('/printer/print/start',
-                                {'filename': 'prof.gcode'}))
-        self.assertEqual(e.exception.code, 409)
+    HEAD = '; UNIMO-PROFILE {"type": "profile", "kind": "tube"%s}\n'
+
+    def start(self, name, **kw):
+        p = make(self.root, 'profile', **kw)
+        return run(p.check_program('/printer/print/start',
+                                   {'filename': name}))
+
+    def test_profile_program_on_a_real_machine_needs_two_permissions(self):
+        # 0.8.0: a real machine: burning and a dry run are blocked on the
+        # server until the administrator allows each of them, separately
+        self.write('burn.gcode', self.HEAD % '' + 'CNC_PATH X=1 F=100\nM3\n')
+        self.write('dry.gcode', self.HEAD % ', "dry": true'
+                   + 'CNC_PATH X=1 F=100\n')
+        for name in ('burn.gcode', 'dry.gcode'):
+            with self.assertRaises(Err) as e:
+                self.start(name)
+            self.assertEqual(e.exception.code, 409)
+        self.start('dry.gcode', dry=True)
         with self.assertRaises(Err):
-            run(p.check_program('/server/job_queue/start', {}))
+            self.start('burn.gcode', dry=True)      # a dry run is not burning
+        self.start('burn.gcode', burn=True)
         with self.assertRaises(Err):
-            run(p.check_script_program(
-                {'script': 'SDCARD_PRINT_FILE FILENAME=prof.gcode'}))
+            self.start('dry.gcode', burn=True)      # separate permission
+
+    def test_profile_program_in_the_simulation_needs_none(self):
+        self.write('burn.gcode', self.HEAD % '' + 'M3\n')
+        self.write('dry.gcode', self.HEAD % ', "dry": true' + 'G1 X1\n')
+        self.start('burn.gcode', sim=True)
+        self.start('dry.gcode', sim=True)
+
+    def test_dry_run_with_a_torch_command_is_always_refused(self):
+        self.write('dry.gcode', self.HEAD % ', "dry": true' + 'M3\n')
+        for kw in ({'sim': True}, {'dry': True}, {'burn': True}):
+            with self.assertRaises(Err):
+                self.start('dry.gcode', **kw)
+        # commented torch words are no command
+        self.write('ok.gcode', self.HEAD % ', "dry": true'
+                   + '; M3 is not here\n(M5)\nG1 X1\n')
+        self.start('ok.gcode', dry=True)
+
+    def test_profile_program_in_sheet_mode_is_refused(self):
+        self.write('burn.gcode', self.HEAD % '' + 'M3\n')
+        s = make(self.root, 'sheet', sim=True)
+        with self.assertRaises(Err):
+            run(s.check_program('/printer/print/start',
+                                {'filename': 'burn.gcode'}))
+
+    def test_axis_test_only_turns_a(self):
+        ok = 'CNC_AXIS_TEST AXIS=a ANGLE=45'
+        self.assertIsNone(A.axis_test_problem(ok))
+        self.assertIsNone(A.axis_test_problem('cnc_axis_test axis=A angle=-90'))
+        for bad in ('CNC_AXIS_TEST AXIS=a ANGLE=400',
+                    'CNC_AXIS_TEST AXIS=a ANGLE=45 F=6000',
+                    'CNC_AXIS_TEST AXIS=a ANGLE=45 X=10',
+                    'CNC_AXIS_TEST AXIS=y ANGLE=45',
+                    'CNC_AXIS_TEST ANGLE=45'):
+            self.assertIsNotNone(A.axis_test_problem(bad), bad)
+        s = make(self.root, 'sheet', sim=True)
+        run(s.check_script_program({'script': ok}))
+        with self.assertRaises(Err):
+            run(s.check_script_program({'script': ok + ' X=1'}))
+
+    def test_simulation_is_told_by_the_configuration(self):
+        sim = {'mcu': {'serial': '/tmp/klipper_host_mcu'}}
+        self.assertTrue(A.is_simulated(sim))
+        self.assertFalse(A.is_simulated(
+            {'mcu': {'serial': '/dev/serial/by-id/usb-Klipper'}}))
+        # one real board among simulated ones is a real machine
+        self.assertFalse(A.is_simulated({
+            'mcu': {'serial': '/tmp/klipper_host_mcu'},
+            'mcu head': {'canbus_uuid': 'abc'}}))
+        self.assertFalse(A.is_simulated({}))
+        self.assertFalse(A.is_simulated(None))
 
     def test_other_ways_to_start(self):
         self.write('prof.gcode', '(unimo-type: profile)\nG21\n')
@@ -199,7 +258,7 @@ class ModeSwitch(unittest.TestCase):
         self.assertEqual(r['mode'], 'profile')
         self.assertEqual(s.db['work_mode'], 'profile')
         self.assertEqual(s.server.events[-1][1], {'mode': 'profile'})
-        self.assertFalse(r['rotary_ready'])
+        self.assertFalse(r['rotary_ready'])    # a real machine, no permission
 
     def test_not_while_running(self):
         s = self.make(active=True)

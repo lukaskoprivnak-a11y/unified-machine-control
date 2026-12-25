@@ -133,6 +133,10 @@ def ramp_step(v, dist, vmax, accel, dt):
     return v, min(dist, v * dt)
 
 
+TEST_MAX_ANGLE = 360.       # the bench test of A: largest turn at once
+TEST_SPEED = 10.            # and its speed (deg/s)
+
+
 class CncAxis:
     def __init__(self, config):
         self.printer = config.get_printer()
@@ -209,7 +213,7 @@ class CncAxis:
         self.plim = dict(self.plim_max)
         self.path_corner_v = config.getfloat('path_corner_v', 30., above=0.)
         for cmd in ('JOG', 'GOTO', 'ZERO', 'HOME', 'STOP', 'GEOMETRY',
-                    'PROFILE', 'TOUCH', 'ALIGN', 'PATH'):
+                    'PROFILE', 'TOUCH', 'ALIGN', 'PATH', 'TEST'):
             name = 'CNC_AXIS_' + cmd
             gcode.register_mux_command(
                 name, 'AXIS', self.name, getattr(self, 'cmd_' + name),
@@ -590,6 +594,29 @@ class CncAxis:
     def cmd_CNC_AXIS_GOTO(self, gcmd):
         pos = gcmd.get_float('POS')
         self.move_to(pos, self._speed(gcmd))
+        gcmd.respond_info("%s: %.3f %s" % (self.label, self.get_position(),
+                                           self.unit))
+
+    cmd_CNC_AXIS_TEST_help = ("Bench test of the rotary axis: turn only A "
+                              "(and A2) slowly by an angle: CNC_AXIS_TEST "
+                              "AXIS=a ANGLE=45")
+
+    def cmd_CNC_AXIS_TEST(self, gcmd):
+        # No X, Y, Z move, no homing of them: only the axis and its follower,
+        # slowly and by a limited angle. Everything else of a manual move
+        # applies (not in path mode, not while a program runs, soft limits,
+        # E-STOP and STOP stop it).
+        if self.role != 'rotary_a':
+            raise gcmd.error(bi("Skúška osi je len pre otočnú os A.",
+                                "The axis test is only for the rotary "
+                                "axis A."))
+        angle = gcmd.get_float('ANGLE')
+        if abs(angle) > TEST_MAX_ANGLE:
+            raise gcmd.error(bi(
+                "Skúška otáča najviac o %d° naraz." % (TEST_MAX_ANGLE,),
+                "The test turns by %d degrees at most." % (TEST_MAX_ANGLE,)))
+        speed = min(TEST_SPEED, self.max_speed)
+        self.move_to(self.get_position() + angle, speed)
         gcmd.respond_info("%s: %.3f %s" % (self.label, self.get_position(),
                                            self.unit))
 

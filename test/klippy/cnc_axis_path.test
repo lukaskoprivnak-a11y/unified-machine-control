@@ -26,3 +26,10 @@ CNC_PATH X=130.2 Y=310 Z=245 A=31 S=0.5 F=3000
 CNC_PATH A=91 S=40 F=2400
 CNC_PATH_LIMITS RESET=1
 CNC_AXIS_PATH AXIS=a ON=0
+# the bench test of A: only A (and B), slowly, no homing of X Y Z needed
+CNC_AXIS_TEST AXIS=a ANGLE=45
+CNC_AXIS_TEST AXIS=a ANGLE=-45
+# a path move without a surface length is an ordinary (rapid) move
+CNC_AXIS_PATH AXIS=a ON=1
+CNC_PATH Z=240 F=6000
+CNC_AXIS_PATH AXIS=a ON=0

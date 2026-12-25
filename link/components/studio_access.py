@@ -47,6 +47,7 @@
 from __future__ import annotations
 import hashlib
 import hmac
+import json
 import logging
 import math
 import os
@@ -155,8 +156,51 @@ FILENAME_RE = re.compile(r'\bFILENAME\s*=\s*("[^"]*"|\S+)', re.IGNORECASE)
 MODE_NOTIFY = 'studio_access:studio_mode_changed'
 
 
+# A profile program (Studio 0.8.0) starts with "; UNIMO-PROFILE {json}":
+# type, kind, dimensions, stage, "dry" (run without the torch)
+PROFILE_RE = re.compile(r'^\s*;\s*UNIMO-PROFILE\s+(\{.*\})\s*$',
+                        re.MULTILINE)
+TORCH_RE = re.compile(r'^\s*M0*[3-5]\b', re.IGNORECASE | re.MULTILINE)
+
+
+def profile_header(path: str) -> Optional[Dict[str, Any]]:
+    """The header of a profile program, or None."""
+    try:
+        with open(path, encoding='utf-8', errors='replace',
+                  newline='\n') as f:
+            head = f.read(TYPE_HEAD)
+    except OSError:
+        return None
+    m = PROFILE_RE.search(head)
+    if not m:
+        return None
+    try:
+        data = json.loads(m.group(1))
+    except ValueError:
+        return None
+    if isinstance(data, dict) and data.get('type') == 'profile':
+        return data
+    return None
+
+
+def program_torch(path: str) -> bool:
+    """True when the program has a torch command (M3, M4, M5)."""
+    try:
+        with open(path, encoding='utf-8', errors='replace',
+                  newline='\n') as f:
+            text = f.read()
+    except OSError:
+        return True
+    # (comments are not commands)
+    text = re.sub(r'\([^)]*\)', ' ', text)
+    text = re.sub(r';.*', '', text)
+    return bool(TORCH_RE.search(text))
+
+
 def program_type(path: str) -> str:
     """The type of a program: 'sheet' (also without a mark) or 'profile'."""
+    if profile_header(path) is not None:
+        return 'profile'
     try:
         with open(path, encoding='utf-8', errors='replace',
                   newline='\n') as f:
@@ -165,6 +209,73 @@ def program_type(path: str) -> str:
         return 'sheet'
     m = TYPE_RE.search(head)
     return m.group(1).lower() if m else 'sheet'
+
+
+def is_simulated(settings: Any) -> bool:
+    """True when every MCU of the configuration is a simulated one (the
+    Linux process of the core: its serial is a socket in /tmp). The flag
+    comes from the configuration the core runs with, not from a setting a
+    user can change. Anything unclear counts as a real machine."""
+    try:
+        mcus = [v for k, v in settings.items()
+                if k == 'mcu' or k.startswith('mcu ')]
+        if not mcus:
+            return False
+        for sec in mcus:
+            serial = str(sec.get('serial', ''))
+            if not (serial.startswith('/tmp/')
+                    and 'klipper_host_mcu' in serial):
+                return False
+        return True
+    except (AttributeError, TypeError):
+        return False
+
+
+AXIS_TEST_RE = re.compile(
+    r'^CNC_AXIS_TEST\s+AXIS=A\s+ANGLE=([-+]?\d+(?:\.\d+)?)\s*$')
+AXIS_TEST_MAX = 360.
+
+
+def axis_test_problem(line: str) -> Optional[str]:
+    """The bench test of axis A turns A (and A2) only: the line must have
+    exactly the axis A and an angle, nothing else (no X, Y, Z, F)."""
+    m = AXIS_TEST_RE.match(line.strip().upper())
+    if not m or abs(float(m.group(1))) > AXIS_TEST_MAX:
+        return ('Skúška osi A smie otáčať len A (a A2), najviac o %d°, bez '
+                'iných parametrov. || The axis A test turns only A (and '
+                'A2), by %d degrees at most, with no other parameters.'
+                % (AXIS_TEST_MAX, AXIS_TEST_MAX))
+    return None
+
+
+def profile_problem(header: Optional[Dict[str, Any]], torch: bool,
+                    simulated: bool, allow_dry: bool, allow_burn: bool
+                    ) -> Optional[str]:
+    """Why a profile program must not start. In the simulation everything
+    is allowed. On a real machine a dry run (no torch) needs the
+    permission "dry run of profiles", burning needs its own permission
+    "burning of profiles", both off by default (Administrator sets them)."""
+    if header is None:
+        return ('Program profilu nemá hlavičku UNIMO-PROFILE. || The '
+                'profile program has no UNIMO-PROFILE header.')
+    dry = bool(header.get('dry'))
+    if dry and torch:
+        return ('Suchý beh nesmie obsahovať príkazy horáka (M3, M4, M5). '
+                '|| A dry run must have no torch commands (M3, M4, M5).')
+    if simulated:
+        return None
+    if dry and not allow_dry:
+        return ('Suchý beh profilov na skutočnom stroji nie je povolený. '
+                'Správca ho povolí v Nastavenie. || A dry run of profiles '
+                'on a real machine is not allowed. The administrator '
+                'allows it in Settings.')
+    if not dry and not allow_burn:
+        return ('Pálenie profilov na skutočnom stroji je zablokované, kým '
+                'ho Správca výslovne nepovolí v Nastavenie ("Povoliť '
+                'pálenie profilov"). || Burning profiles on a real machine '
+                'is blocked until the administrator allows it in Settings '
+                '("Allow burning of profiles").')
+    return None
 
 
 def mode_problem(mode: str, ptype: str) -> Optional[str]:
@@ -176,18 +287,7 @@ def mode_problem(mode: str, ptype: str) -> Optional[str]:
                 'is in %s mode. Switch the mode and try again.'
                 % (names[ptype][0], names[mode][0], names[ptype][1],
                    names[mode][1]))
-    if mode == 'profile' and not ROTARY_READY:
-        return ('V režime Profil je ŠTART zablokovaný: automatické pálenie '
-                'profilov (otočná os) príde vo verzii 0.8.0, os A sa zatiaľ '
-                'otáča len ručne. || START is blocked in Profile mode: '
-                'automatic cutting of profiles (rotary axis) comes in '
-                'version 0.8.0, axis A turns by hand only for now.')
     return None
-
-
-# The rotary axis for profiles comes with 0.8.0; until it is set up in the
-# configuration START stays blocked in Profile mode
-ROTARY_READY = False
 
 
 def hash_pin(pin: str, salt: bytes) -> str:
@@ -246,6 +346,9 @@ class StudioAccess:
         self.failed: Dict[str, Dict[str, float]] = {}
         self.expire_timer = self.eventloop.register_timer(self._expire)
         self.work_mode = 'sheet'
+        self.allow_dry = False
+        self.allow_burn = False
+        self._sim_cache = None
         self.server.register_notification(MODE_NOTIFY)
         for ep, rtypes, cb in [
                 ('mode', RequestType.GET | RequestType.POST,
@@ -257,6 +360,8 @@ class StudioAccess:
                 ('touch', RequestType.POST, self._handle_touch),
                 ('settings', RequestType.GET | RequestType.POST,
                  self._handle_settings),
+                ('profile_settings', RequestType.GET | RequestType.POST,
+                 self._handle_profile_settings),
                 ('users', RequestType.GET | RequestType.POST
                  | RequestType.DELETE, self._handle_users),
                 ('audit', RequestType.GET, self._handle_audit)]:
@@ -271,6 +376,8 @@ class StudioAccess:
         self.remembered = await self.db.get('remembered', {})
         mode = await self.db.get('work_mode', 'sheet')
         self.work_mode = mode if mode in MODES else 'sheet'
+        self.allow_dry = bool(await self.db.get('profile_dry', False))
+        self.allow_burn = bool(await self.db.get('profile_burn', False))
         saved = await self.db.get('admin_timeout', None)
         if isinstance(saved, (int, float)) and saved >= 0:
             self.admin_timeout = float(saved)
@@ -491,8 +598,28 @@ class StudioAccess:
         if path is not None:
             ptype = await self.eventloop.run_in_thread(program_type, path)
         why = mode_problem(self.work_mode, ptype)
+        if not why and ptype == 'profile' and path is not None:
+            header = await self.eventloop.run_in_thread(profile_header, path)
+            torch = await self.eventloop.run_in_thread(program_torch, path)
+            why = profile_problem(header, torch, await self.simulated(),
+                                  self.allow_dry, self.allow_burn)
         if why:
             raise self.server.error(why, 409)
+
+    async def simulated(self) -> bool:
+        """The core runs on simulated MCUs only (not a real machine)."""
+        now = time.monotonic()
+        if self._sim_cache and now - self._sim_cache[0] < 30.:
+            return self._sim_cache[1]
+        res = False
+        try:
+            kapis = self.server.lookup_component('klippy_apis')
+            r = await kapis.query_objects({'configfile': ['settings']})
+            res = is_simulated((r.get('configfile') or {}).get('settings'))
+        except Exception:
+            logging.exception("studio_access: simulation check failed")
+        self._sim_cache = (now, res)
+        return res
 
     async def check_program(self, path: str, args: Dict[str, Any]) -> None:
         """A program of another type than the work mode does not start,
@@ -513,6 +640,17 @@ class StudioAccess:
         script = str((args or {}).get('script', ''))
         for line in script.split('\n'):
             words = line.strip().upper()
+            if words.startswith('CNC_AXIS_TEST'):
+                why = axis_test_problem(words)
+                if why:
+                    raise self.server.error(why, 409)
+            if words.startswith(('CNC_PATH ', 'CNC_PATH_LIMITS')) \
+                    and not await self.simulated() \
+                    and not (self.allow_dry or self.allow_burn):
+                raise self.server.error(
+                    "Dráha profilu na skutočnom stroji nie je povolená. "
+                    "|| A profile path is not allowed on a real machine.",
+                    409)
             if words.startswith('SDCARD_PRINT_FILE'):
                 m = FILENAME_RE.search(line)
                 name = m.group(1).strip('"') if m else ''
@@ -535,7 +673,10 @@ class StudioAccess:
                 self.log(self._req_caller(web_request), 'change',
                          'work mode ' + mode, self._ip(web_request))
                 self.server.send_event(MODE_NOTIFY, {'mode': mode})
-        return {'mode': self.work_mode, 'rotary_ready': ROTARY_READY}
+        sim = await self.simulated()
+        return {'mode': self.work_mode, 'simulated': sim,
+                'allow_dry': self.allow_dry, 'allow_burn': self.allow_burn,
+                'rotary_ready': sim or self.allow_dry or self.allow_burn}
 
     async def check_idle(self) -> None:
         power = self.server.lookup_component('studio_power', None)
@@ -778,6 +919,26 @@ class StudioAccess:
                      'admin_timeout %d s' % (value,),
                      self._ip(web_request))
         return {'admin_timeout': self.admin_timeout}
+
+    async def _handle_profile_settings(self, web_request: WebRequest
+                                       ) -> Dict[str, Any]:
+        # "Povoliť suchý beh profilov" and "Povoliť pálenie profilov": two
+        # separate permissions of the administrator, both off by default
+        if web_request.get_request_type() == RequestType.POST:
+            caller = self._require_admin(web_request)
+            for key, attr in (('allow_dry', 'profile_dry'),
+                              ('allow_burn', 'profile_burn')):
+                val = web_request.get(key, None)
+                if val is None:
+                    continue
+                val = bool(val) and str(val).lower() not in ('0', 'false')
+                setattr(self, 'allow_dry' if key == 'allow_dry'
+                        else 'allow_burn', val)
+                self.db[attr] = val
+                self.log(caller, 'change', '%s %s' % (attr, val),
+                         self._ip(web_request))
+        return {'allow_dry': self.allow_dry, 'allow_burn': self.allow_burn,
+                'simulated': await self.simulated()}
 
     def _require_admin(self, web_request: WebRequest) -> Dict[str, Any]:
         caller = self._req_caller(web_request)
