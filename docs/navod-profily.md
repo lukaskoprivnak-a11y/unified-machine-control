@@ -1,9 +1,10 @@
-# Unimo Studio – profily (rúry a joklové): návod pre operátora (verzia 0.7.4)
+# Unimo Studio – profily (rúry a joklové): návod pre operátora (verzia 0.8.0)
 
-Tento návod popisuje režim **Profil** v Príprave a Prevádzke. Rezanie profilov
-na stroji (NC kód, otočná os) príde až vo verzii **0.8.0**; teraz si profily
-pripravíš, rozložíš na tyče, spočítaš cenu a pozrieš si **simuláciu**. Do stroja
-sa pritom **nič nepošle**.
+Tento návod popisuje režim **Profil** v Príprave a Prevádzke. Od
+**0.8.0** sa profily pália v simulácii (kap. 4e); na skutočnom stroji je
+pálenie zablokované, kým ho Správca nepovolí. Profily pripravíš, rozložíš na
+tyče, spočítaš cenu a pozrieš si **simuláciu** (kreslenie do stroja nič
+neposiela).
 
 ## 1. Prepnutie režimu
 Hore v Príprave aj v Prevádzke je prepínač **Plech | Profil**. Režim je jeden
@@ -159,10 +160,48 @@ motora úlohu. Počet výstupov je z vybranej dosky (M8P: M1 až M8).
   V režime Plech sú ďalšie osi zložené pod „Ďalšie osi“.
 * **Názvy s diakritikou** („Posuv tyče“, „Stôl“) sú povolené; v config
   súbore má sekcia ASCII názov a zobrazený názov je v riadku `label`.
-* **ŠTART v režime Profil** ostáva zablokovaný: „Os A je nastavená, zatiaľ sa
-  otáča len ručne. Automatické pálenie profilov príde vo verzii 0.8.0.“ Ak os A
-  nie je nastavená, napíše „Najprv nastav otočnú os“ s tlačidlom do
-  Nastavenie → Osi.
+* **ŠTART v režime Profil** na skutočnom stroji ostáva zablokovaný do povolenia
+  Správcom (od 0.8.0, kap. 4e). Ak os A nie je nastavená, napíše „Najprv nastav
+  otočnú os“ s tlačidlom do Nastavenie → Osi.
+
+## 4e. Pálenie profilov (od 0.8.0)
+Pálenie profilov beží **v simulácii na VM**; na skutočnom stroji je zablokované,
+kým ho Správca výslovne nepovolí (nižšie).
+
+* **Panel „Pálenie profilu“** je v Prevádzke v režime Profil. Hore: kde sa
+  stroj nachádza (simulácia / skutočný stroj a čo je povolené), **kontroly
+  pred ŠTARTOM** (materiál, X Y Z zreferované, Nula osi A, výška tyče dotykom,
+  pri jokli vyrovnanie dotykom na dvoch miestach, kolízie a rozsahy). Čo chýba,
+  vypíše; kým niečo chýba, tlačidlá sú zamknuté.
+* **Suchý beh** (horák vypnutý) je pri novom programe ponúknutý ako prvý.
+  Server mu zablokuje výstup horáka (program nesmie mať M3/M4/M5).
+* **ŠTART etapy N** nahrá na stroj program etapy a spustí ho. Pálenie používa
+  cyklus prepálenia a Arc OK rovnako ako plech. Medzi rezmi sa tyč otáča len so
+  zdvihnutým horákom. **POZASTAVIŤ, STOP, E-STOP** a strata oblúka zastavia aj
+  os A (A2) a vypnú horák.
+* **Etapy:** okno pálenia je predvolene najviac 2 500 mm od voľného konca.
+  Po vypálení okna horák zhasne a zdvihne sa. Studio napíše, **o koľko mm
+  posunúť tyč ručne**, a čaká na „Posunuté, pokračovať“. Potom **Dotyk**:
+  nájde nový koniec tyče a výšku, pri jokli tyč vyrovná dotykom na dvoch
+  miestach; po kontrole („Skontrolované, pokračovať“) ide ďalšia etapa.
+* **Prerušené?** „Pokračovať od začiatku rezu“ vypáli prerušený rez znovu od
+  jeho začiatku.
+* **Poradie a tvar rezov:** najprv otvory kusa, potom oddelenie kusa. Rúra:
+  rovný rez (os A sa otočí raz dokola + presah 3 mm), šikmý rez, otvory v hornej
+  stene. Jokel: predvolene **Po stenách** (stena sa vypáli aj s rohmi, horák
+  zhasne, zdvihne sa, tyč sa otočí o 90°), voliteľne **Plynulo** (v rohu sa
+  tyč otáča a horák ide po oblúku). X, Y, Z a A idú súčasne, rýchlosť je po
+  povrchu; každá os má vlastné limity (Nastavenie osí).
+* **Živé zobrazenie:** poloha horáka, os A, etapa a zostávajúci čas; História a
+  cena zapíšu skutočne vypálené kusy.
+* **Skutočný stroj – dve samostatné povolenia Správcu** (Nastavenie → Prístup,
+  predvolene vypnuté): **Povoliť suchý beh profilov** a **Povoliť pálenie
+  profilov**. Bez nich server program profilu nespustí. Rozlíšenie „simulácia“
+  podľa konfigurácie jadra: pozri `docs/design/palenie-profilov.md`.
+* **Skúška osi A na stole** (Nastavenie → Osi, os A): otočí len A (a A2),
+  pomaly, o zvolený uhol (±10 / ±45 / ±90°), bez pohybu X, Y, Z a bez ich
+  referovania. Ak Z nie je zreferované, výška horáka sa nekontroluje: skúšaj bez
+  tyče alebo s odobratým horákom.
 
 ## 4c. Zoznam osí a predvoľba „Môj stroj“ (od 0.7.4)
 Osi pridávaš v **zozname osí** bez návratu do kroku Doska: v sprievodcovi je to

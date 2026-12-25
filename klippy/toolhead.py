@@ -6,6 +6,7 @@
 # This file may be distributed under the terms of the GNU GPLv3 license.
 # Modified 2026 by Lukáš Koprivňák
 # - buffer/lookahead times as instance attributes
+# - path moves along the surface (path_d) for extra axes in the queue
 #   (defaults unchanged) so CNC mode can use a short commit horizon
 import math, logging, importlib
 import mcu, chelper, kinematics.extruder

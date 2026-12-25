@@ -1,9 +1,10 @@
-# Unimo Studio – profiles (tubes and rectangular tubes): operator guide (version 0.7.4)
+# Unimo Studio – profiles (tubes and rectangular tubes): operator guide (version 0.8.0)
 
-This guide describes the **Profile** mode of Prepare and Operation. Cutting
-profiles on the machine (NC code, rotary axis) comes in version **0.8.0**; for
-now you can prepare profiles, lay them out on bars, price them and watch a
-**simulation**. **Nothing is sent to the machine.**
+This guide describes the **Profile** mode of Prepare and Operation. From
+**0.8.0** profiles are burned in the simulation (chapter 4e); on a real machine
+it stays blocked until the administrator allows it. You prepare profiles, lay
+them out on bars, price them and watch the **simulation** (the drawing sends
+nothing to the machine).
 
 ## 1. Switching the mode
 The switch **Sheet | Profile** is at the top of Prepare and Operation. The mode
@@ -173,6 +174,47 @@ M8).
   hand for now. Automatic burning of profiles comes in version 0.8.0." When
   axis A is not set up the message is "Set up the rotary axis first" with a
   button to Settings → Axes.
+
+## 4e. Burning profiles (from 0.8.0)
+Burning profiles runs **in the simulation on the VM**; on a real machine it is
+blocked until the administrator allows it explicitly (below).
+
+* **The panel "Burning the profile"** is in Operation, Profile mode. At the
+  top: where the machine is (simulation / real machine and what is allowed),
+  **checks before START** (material, X Y Z homed, zero of axis A, bar height by
+  touch, for a joker the levelling by touch at two places, collisions and
+  ranges). What is missing is listed; the buttons stay locked meanwhile.
+* **Dry run** (torch off) is offered first for a new program. The server
+  blocks the torch output for it (no M3/M4/M5 allowed in the program).
+* **START stage N** sends the program of the stage to the machine and starts it.
+  The pierce cycle and Arc OK work as for a sheet. The bar turns between cuts
+  only with the torch up. **PAUSE, STOP, E-STOP** and a lost arc stop axis A
+  (A2) too and switch the torch off.
+* **Stages:** the burning window is at most 2,500 mm from the free end by
+  default. After the window is burned the torch goes off and up. Studio says
+  **how many mm to push the bar by hand** and waits for "Pushed, continue".
+  Then **Touch** finds the new end of the bar and the height; for a joker it
+  also levels the bar by touching at two places; after the check ("Checked,
+  continue") the next stage starts.
+* **Interrupted?** "Continue from the start of the cut" burns the interrupted
+  cut again from its beginning.
+* **Order and shape of the cuts:** first the holes of a piece, then the
+  separation. Tube: square cut (axis A turns once round + 3 mm overlap),
+  slanted cut, holes in the top wall. Joker: **By the walls** by default (the
+  wall is burned including the corners, the torch goes off and up, the bar
+  turns by 90 deg), optionally **Smooth** (the bar turns in the corner while
+  the torch follows the arc). X, Y, Z and A move at once at the speed on the
+  surface; every axis has its own limits (axes settings).
+* **Live display:** torch position, axis A, stage and time left; the work log
+  and the price record the pieces really burned.
+* **Real machine – two separate permissions of the administrator** (Settings →
+  Access, off by default): **Allow dry run of profiles** and **Allow burning of
+  profiles**. Without them the server does not start a profile program. How the
+  simulation is told from a real machine: see `docs/design/palenie-profilov.md`.
+* **Axis A test on the table** (Settings → Axes, axis A): turns only A (and
+  A2), slowly, by the chosen angle (±10 / ±45 / ±90 deg), without moving X, Y,
+  Z and without homing them. If Z is not homed the torch height is not
+  checked: test without a bar or with the torch taken off.
 
 ## 4c. List of axes and the preset "My machine" (from 0.7.4)
 Add axes in the **list of axes** without going back to the Board step: in the

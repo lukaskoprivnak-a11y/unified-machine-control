@@ -292,8 +292,9 @@ export class ProfilePrep {
       + e(t('cam_download')) + '</button><button class="b-dim" '
       + 'data-cam="pp-nc2" disabled>' + e(t('cam_save')) + '</button>'
       + '<button class="b-dim" data-cam="pp-nc3" disabled>'
-      + e(t('cam_save_open')) + '</button></div>';
-    h += this.sim ? this.sim.html(true) : '<p class="muted">'
+      + e(t('cam_save_open')) + '</button></div><p class="muted">'
+      + e(t('pp_ex_info')) + '</p>';
+    h += this.sim ? this.sim.html(true, false) : '<p class="muted">'
       + e(this.prep.ctx.workMode.blockedText()) + this.prep.ctx.workMode
         .setupButton(e) + '</p>';
     return h;

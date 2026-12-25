@@ -157,12 +157,12 @@ export const LAY = {
   pp_t_nosave: ['Parametre sa nepodarilo uložiť: {err}',
     'The parameters could not be saved: {err}'],
   pp_ex_h: ['Export / Páliť – profily', 'Export / Cut – profiles'],
-  pp_ex_blocked: ['Automatické pálenie profilov (NC kód, otočná os) príde vo '
-    + 'verzii 0.8.0. Teraz si môžeš pozrieť iba simuláciu: do stroja sa nič '
-    + 'nepošle.',
-  'Automatic cutting of profiles (NC code, rotary axis) comes in version '
-    + '0.8.0. For now you can only watch the simulation: nothing is sent to '
-    + 'the machine.'],
+  pp_ex_info: ['Pálenie profilu sa spúšťa v Prevádzke (panel Pálenie '
+    + 'profilu): program sa robí po etapách a nahrá na stroj pri štarte '
+    + 'etapy. Tu je len simulácia.',
+  'Burning a profile is started in Operation (panel Burning the profile): '
+    + 'the program is made by stages and sent to the machine when a stage '
+    + 'starts. Here is the simulation only.'],
   pp_cost_h: ['Cena profilov', 'Price of profiles'],
   pp_cost_intro: ['Cena za meter alebo kilogram, rezy (rovné a šikmé) a '
     + 'manipulácia. Jedna ponuka môže mať plechy aj profily.',

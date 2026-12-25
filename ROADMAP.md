@@ -163,12 +163,24 @@ Z testu 0.7.3-rc (funguje) a LuKových požiadaviek. Na VM až keď je všetko h
 - [ ] Stabilná verzia až na „schvaľujem“ (0.7.3 sa nevydáva samostatne).
 
 ## Ďalšie verzie
-- **0.8.0** – plne pripravené rezanie profilov (otočná os, NC kód, okno pálenia na stroji, nový koniec dotykom).
+- **0.8.0** – plne pripravené rezanie profilov (otočná os, NC kód, okno pálenia na stroji, nový koniec dotykom); v 0.8.0-rc v simulácii, na skutočnom stroji po povolení Správcom.
 - **0.9.0** – ovládanie posuvného stola.
 - **1.0.0** – finálna verzia.
 
 ## Nápady na neskôr (nie v 0.7.0)
 - Voľba CNC / píla v reznom pláne: pri píle neplatí 150 mm pri skľučovadle a otvory sú samostatná operácia, PDF pre pílu. LuKo 2026-12-23: teraz sa rieši len plazma.
 
-## Verzia 0.8.0 – rezanie profilov (zatiaľ iba dátový model)
+## Verzia 0.8.0 – pálenie profilov v simulácii (rozpracovaná, 2026-12-25)
+Preskočené 0.7.6 a 0.7.7. Návrh: `docs/design/palenie-profilov.md`. Na VM ako `v0.8.0-rc` (pre-release); stabilná až po „schvaľujem“.
+- [x] Jadro: režim dráhy osi A (`CNC_AXIS_PATH`), pohyby po povrchu (`CNC_PATH`, `CNC_PATH_LIMITS`), A a A2 v jednej fronte s X, Y, Z, vlastné limity každej osi, feed hold bez rozjazdu osí.
+- [x] Rúra: rovný a šikmý rez, otvory (vrchná stena), nábeh na odpade, presah 3 mm, šírka rezu; testy proti výpočtu (poloha bodov, rýchlosť po povrchu, dĺžky, otvory).
+- [x] Jokel: „Po stenách“ (predvolené) a „Plynulo“, rohy, zdvih pri otáčaní z profilu; testy.
+- [x] Etapy: okno ≤ 2 500 mm, posun tyče, nový koniec a výška dotykom, vyrovnanie jokla na dvoch miestach, pokračovanie od začiatku prerušeného rezu.
+- [x] Prevádzka: panel „Pálenie profilu“ (kontroly pred ŠTARTOM, Suchý beh ponúknutý ako prvý, etapy, živá poloha horáka a osi A, zostávajúci čas); História a cena zapíšu skutočne vypálené kusy.
+- [x] Bezpečnosť: na skutočnom stroji sú suchý beh a pálenie zablokované na serveri; dve samostatné povolenia Správcu (predvolene vypnuté); simulácia sa rozpozná podľa konfigurácie jadra; program profilu nejde v režime Plech.
+- [x] Skúška osi A na stole (len A a A2, pomaly, bez referovania X, Y, Z).
+- [x] Návod SK/EN (kap. 4e), test plán podľa dosiek.
+- [ ] Test LuKa na VM (simulácia); stabilná 0.8.0 až po „schvaľujem“.
+
+## Verzia 0.8.0 – pôvodný plán
 - Otočná os, pálenie v okne najviac 2 500 mm od voľného konca, posun tyče o vypálenú dĺžku, nájdenie nového konca dotykom, kusy dlhšie ako 2 500 mm na etapy s prekrytím. Platí len pre profily.
