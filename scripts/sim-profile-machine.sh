@@ -42,7 +42,7 @@ full_steps_per_rotation: 200
 [cnc_axis posuv_tyce]
 kind: linear
 role: aux
-label: Posuv tyce
+label: Posuv tyče
 position_min: 0
 position_max: 1000
 max_speed: 20
@@ -54,15 +54,17 @@ step_pin: gpiochip1/gpio9
 dir_pin: gpiochip1/gpio10
 enable_pin: !gpiochip1/gpio11
 microsteps: 8
-rotation_distance: 360
+rotation_distance: 5
 full_steps_per_rotation: 200
 
 [cnc_axis stol]
-kind: rotary
+kind: linear
 role: aux
-label: Stol
-max_speed: 30
-accel: 360
+label: Stôl
+position_min: 0
+position_max: 500
+max_speed: 20
+accel: 200
 backlash: 0
 AUX
   fi

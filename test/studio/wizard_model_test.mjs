@@ -443,6 +443,10 @@ console.log('wizard model (v0.7.4 axis list): ok');
   assert.equal((sim.match(/^\[cnc_axis /gm) || []).length, 4);
   assert.equal((sim.match(/^\[manual_stepper /gm) || []).length, 5);
   assert.match(sim, /follower: a2/);
+  // names keep their accents; section names are ASCII
+  assert.match(sim, /label: Posuv tyče/);
+  assert.match(sim, /label: Stôl/);
+  assert.match(sim, /\[cnc_axis posuv_tyce\]/);
   const pins = [...sim.matchAll(/gpiochip1\/gpio(\d+)/g)].map((m) => +m[1]);
   assert.equal(new Set(pins).size, pins.length);      // every pin once
   assert.ok(Math.max(...pins) < 32);
