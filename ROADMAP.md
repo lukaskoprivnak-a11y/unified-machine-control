@@ -182,7 +182,7 @@ Preskočené 0.7.6 a 0.7.7. Návrh: `docs/design/palenie-profilov.md`. Na VM ako
 - [x] Návod SK/EN (kap. 4e), test plán podľa dosiek.
 - [ ] Test LuKa na VM (simulácia); stabilná 0.8.0 až po „schvaľujem“.
 
-## Verzia 0.8.2 – jednoduchá Prevádzka profilu, povinný materiál (rc na VM, 2026-12-25)
+## Verzia 0.8.2 – jednoduchá Prevádzka profilu, povinný materiál (stabilná, schválená 2026-12-25)
 Zahŕňa body 1–8 z testu v0.8.1-rc. Návrh: `docs/design/palenie-profilov.md`.
 - [x] Bod 8: Prevádzka v režime Profil ako pri plechu: len živý 3D pohľad (stôl, tyč, skľučovadlo, výrazný horák, otáčanie A, rezy farebne), tlačidlá Celý stôl / Sledovať horák / Popisy, úzky riadok dole (podmienka s tlačidlom, etapa, rez, čas), veľké tlačidlá Suchý beh / ŠTART / POZASTAVIŤ / STOP; prehrávanie a tabuľky preč do Príprava → Export.
 - [x] Bod 1: povinný materiál pri importe STEP a pri otvorení starého dielu (nedopĺňa sa potichu).
@@ -192,7 +192,7 @@ Zahŕňa body 1–8 z testu v0.8.1-rc. Návrh: `docs/design/palenie-profilov.md`
 - [x] Bod 6: zmena tabuľky horáka, materiálu alebo dielu prepočíta kontrolu aj program hneď; starý Suchý beh prestane platiť; testy.
 - [x] Bod 4: živý test celej cesty od importu STEP (materiál, rozloženie, Nula A, meranie výšky, suchý beh, ŠTART oboch etáp) bez ručne pripraveného záznamu.
 - [ ] Nehotové: ŠTART na skutočnom stroji ostáva zablokovaný; koncový dotyk tyče a poloha otvorov otočeného kusa čakajú na overenie na stroji.
-- [ ] Test LuKa na VM; stabilná 0.8.2 až po „schvaľujem“.
+- [x] Test LuKa na VM; stabilná 0.8.2 vydaná po „schvaľujem“ (rovnaký kód ako v0.8.2-rc).
 
 ## Verzia 0.8.1 – doplnenie a oprava pálenia profilov (rc na VM, 2026-12-25)
 Zahŕňa nálezy LuKa z testu v0.8.0-rc. Návrh: `docs/design/palenie-profilov.md`.
