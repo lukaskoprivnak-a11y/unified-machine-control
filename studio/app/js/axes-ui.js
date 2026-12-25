@@ -16,8 +16,8 @@
 // core; this module only shows what the core says and why it refused.
 import { t, loc } from './i18n.js';
 
-const STEPS_ROT = [-90, -10, -1, -0.1, 0.1, 1, 10, 90];
-const STEPS_LIN = [-10, -1, -0.1, 0.1, 1, 10];
+const STEPS_ROT_UP = [0.1, 1, 10, 90];
+const STEPS_LIN_UP = [0.1, 1, 10];
 const TURNS = [0, 90, 180, 270];
 const GEO_FIELDS = [['Y', 'axis_y', 'xa_g_y'], ['HEIGHT', 'axis_height',
   'xa_g_h'], ['TABLE_Z', 'table_z', 'xa_g_tz'], ['CLEARANCE', 'clearance',
@@ -66,6 +66,8 @@ export class AxesUi {
     this.note = {};          // last answer or refusal of the core, per axis
     this.cal = { asked: 90, real: '' };
     this.busy = false;
+    this.sel = '';
+    this.step = 1;
   }
 
   axes() {
@@ -95,44 +97,68 @@ export class AxesUi {
   }
 
   // ---- Operation ---------------------------------------------------------
-  opHtml() {
+  // Rows of the position panel under X, Y, Z: name, value, Zero. The
+  // unknown position and the second motor of A are small marks.
+  droHtml() {
+    const e = this.ctx.esc;
+    const off = !this.ctx.ready();
+    return this.axes().map(({ name, st }) => {
+      const rot = st.kind === 'rotary';
+      const dis = off || st.moving ? ' disabled' : '';
+      const marks = (st.zeroed ? '' : '<small class="xa-mark warn" title="'
+        + e(t('xa_unzeroed')) + '">' + e(t('xa_unknown')) + '</small>')
+        + (st.follower ? '<small class="xa-mark">+ '
+          + e(st.follower.toUpperCase()) + '</small>' : '');
+      return '<div class="axis xa-row" data-xa-axis="' + e(name) + '">'
+        + '<span class="k xa-k">' + e(st.label || name) + marks + '</span>'
+        + '<span class="val xa-val"><b data-xa-pos="' + e(name) + '">'
+        + e(f3(st.position)) + '</b><span>' + (rot ? '°' : ' mm')
+        + '</span></span><button class="zero" data-xa="zero" data-xa-move'
+        + dis + '>' + e(t('zero')) + '</button></div>';
+    }).join('');
+  }
+
+  // Manual move of the chosen axis: the axis, the step, one row − / +. For A
+  // also turning to 0 / 90 / 180 / 270 and, in Profile mode only, levelling.
+  jogHtml(profile) {
     const e = this.ctx.esc;
     const list = this.axes();
     if (!list.length) return '';
-    const off = !this.ctx.ready();
-    let h = '<div class="panel-title">' + e(t('xa_title')) + '</div>';
-    for (const { name, st } of list) {
-      const rot = st.kind === 'rotary';
-      const unit = rot ? '°' : ' mm';
-      const dis = off || st.moving ? ' disabled' : '';
-      h += '<div class="xa" data-xa-axis="' + e(name) + '"><div class="xa-top">'
-        + '<b class="xa-name">' + e(st.label || name) + '</b>'
-        + '<span class="xa-pos mono" data-xa-pos="' + e(name) + '">'
-        + e(f3(st.position)) + e(unit) + '</span>'
-        + '<span class="muted xa-state">' + e(this.stateText(st)) + '</span>'
-        + '<button data-xa="zero" data-xa-move' + dis + '>' + e(t('xa_zero')
-          + ' ' + (st.label || name)) + '</button>'
-        + (st.can_home ? '<button data-xa="home" data-xa-move' + dis + '>'
-          + e(t('xa_home')) + '</button>' : '') + '</div>'
-        + '<div class="seg xa-jog" role="group" aria-label="'
-        + e(t('xa_jog')) + '">' + (rot ? STEPS_ROT : STEPS_LIN).map((d) =>
-          '<button data-xa="jog" data-xa-move data-d="' + d + '"' + dis + '>'
-          + e((d > 0 ? '+' : '−') + String(Math.abs(d)).replace('.', ',')
-            + (rot ? '°' : '')) + '</button>').join('') + '</div>';
-      if (st.role === 'rotary_a') {
-        h += '<div class="seg xa-to" role="group" aria-label="'
-          + e(t('xa_to')) + '"><span class="muted">' + e(t('xa_to')) + '</span>'
-          + TURNS.map((p) => '<button data-xa="goto" data-xa-move data-p="'
-            + p + '"' + dis + '>' + p + '°</button>').join('') + '</div>'
-          + this.guardHtml(st) + this.alignHtml(name, st, dis);
-      }
-      if (this.note[name]) {
-        h += '<p class="xa-note cam-err" role="alert">'
-          + e(this.note[name]) + '</p>';
-      }
-      h += '</div>';
+    if (!list.some((x) => x.name === this.sel)) this.sel = list[0].name;
+    const cur = list.find((x) => x.name === this.sel);
+    const st = cur.st;
+    const rot = st.kind === 'rotary';
+    const steps = rot ? STEPS_ROT_UP : STEPS_LIN_UP;
+    if (!steps.includes(this.step)) this.step = 1;
+    const dis = !this.ctx.ready() || st.moving ? ' disabled' : '';
+    const num1 = (d) => String(d).replace('.', ',');
+    let h = '<div class="panel-title">' + e(t('xa_jog')) + '</div>'
+      + '<div class="seg xa-sel" role="group" aria-label="' + e(t('xa_axis'))
+      + '">' + list.map((x) => '<button data-xa="sel" data-name="'
+        + e(x.name) + '"' + (x.name === this.sel ? ' class="sel"' : '') + '>'
+        + e(x.st.label || x.name) + '</button>').join('') + '</div>'
+      + '<div class="xa" data-xa-axis="' + e(this.sel) + '">'
+      + '<div class="xa-pm"><button data-xa="jog" data-xa-move data-sign="-1"'
+      + dis + ' aria-label="' + e(t('xa_minus')) + '">−</button>'
+      + '<div class="steps xa-steps" role="group">' + steps.map((d) =>
+        '<button data-xa="step" data-d="' + d + '"'
+        + (d === this.step ? ' class="sel"' : '') + '>' + num1(d)
+        + (rot ? '°' : '') + '</button>').join('') + '</div>'
+      + '<button data-xa="jog" data-xa-move data-sign="1"' + dis
+      + ' aria-label="' + e(t('xa_plus')) + '">+</button></div>';
+    if (st.role === 'rotary_a') {
+      h += '<div class="seg xa-to" role="group" aria-label="' + e(t('xa_to'))
+        + '"><span class="muted">' + e(t('xa_to')) + '</span>'
+        + TURNS.map((p) => '<button data-xa="goto" data-xa-move data-p="'
+          + p + '"' + dis + '>' + p + '°</button>').join('') + '</div>'
+        + this.guardHtml(st)
+        + (profile ? this.alignHtml(cur.name, st, dis) : '');
     }
-    return h;
+    if (this.note[cur.name]) {
+      h += '<p class="xa-note cam-err" role="alert">'
+        + e(this.note[cur.name]) + '</p>';
+    }
+    return h + '</div>';
   }
 
   stateText(st) {
@@ -148,8 +174,9 @@ export class AxesUi {
     const e = this.ctx.esc;
     const ok = st.torch_z !== null && st.torch_z !== undefined
       && st.torch_z + 1e-6 >= st.clear_z;
+    if (ok) return '';
     return '<p class="xa-guard ' + (ok ? 'ok' : 'warn') + '" role="status">'
-      + e(t(ok ? 'xa_guard_ok' : 'xa_guard_low').replace('%z%', f1(st.torch_z))
+      + e(t(ok ? 'xa_guard_ok' : 'xa_guard_low_s').replace('%z%', f1(st.torch_z))
         .replace('%need%', f1(st.clear_z)).replace('%r%', f1(st.radius)))
       + '</p>';
   }
@@ -179,11 +206,18 @@ export class AxesUi {
 
   // The click on a button of the panel (Operation)
   async opClick(btn) {
-    const name = btn.closest('[data-xa-axis]').dataset.xaAxis;
     const act = btn.dataset.xa;
+    if (act === 'sel' || act === 'step') {
+      if (act === 'sel') this.sel = btn.dataset.name;
+      else this.step = Number(btn.dataset.d);
+      if (this.after) this.after();
+      return;
+    }
+    const name = btn.closest('[data-xa-axis]').dataset.xaAxis;
     const A = ' AXIS=' + name;
     if (act === 'jog') {
-      await this.run(name, 'CNC_AXIS_JOG' + A + ' DELTA=' + btn.dataset.d);
+      await this.run(name, 'CNC_AXIS_JOG' + A + ' DELTA='
+        + Number(btn.dataset.sign) * this.step);
     } else if (act === 'goto') {
       await this.run(name, 'CNC_AXIS_GOTO' + A + ' POS=' + btn.dataset.p);
     } else if (act === 'zero') {

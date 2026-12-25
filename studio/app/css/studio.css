@@ -1339,24 +1339,135 @@ a.btn.b-accent { color: var(--accent-soft-text); }
 .sim-sl input[type=range] { width: 100%; min-height: 44px; margin: 0;
   box-sizing: border-box; }
 .sim-time { font-variant-numeric: tabular-nums; font-weight: 700; }
-.sim-now { margin: 2px 0 8px; }
+.sim-now { font-weight: 400; }
 .prof-more summary { min-height: 44px; display: flex; align-items: center;
   cursor: pointer; }
 
 
 /* ---- extra axes (rotary A, auxiliary): Operation panel and Settings ---- */
-.extra-axes .xa { padding: 8px 0; border-top: 1px solid var(--line); }
-.extra-axes .xa:first-of-type { border-top: 0; }
-.xa-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.xa-name { font-size: 20px; min-width: 24px; }
-.xa-pos { font-size: 22px; font-weight: 700; flex: 1 1 auto; }
-.xa-top button { min-height: 44px; }
-.xa-jog, .xa-to { flex-wrap: wrap; margin-top: 6px; align-items: center; }
-.xa-jog button, .xa-to button, .xa-align button { min-height: 44px;
-  min-width: 52px; }
-.xa-guard { margin: 6px 0 0; font-size: 13px; }
+.dro .axis.xa-row { height: 56px; margin-top: 6px; }
+.dro .axis .xa-k { width: 84px; font-size: 16px; line-height: 1.1;
+  display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.dro .axis .xa-val { height: 40px; flex-direction: row; align-items: baseline;
+  justify-content: flex-end; gap: 4px; }
+.dro .axis .xa-val b { font-size: 22px; }
+.dro .axis.xa-row .zero { height: 40px; }
+.xa-mark { font-size: 11px; font-weight: 500; color: var(--muted); }
+.xa-mark.warn { color: var(--orange); }
+.extra-axes { margin-top: 8px; border-top: 1px solid var(--line);
+  padding-top: 6px; }
+.extra-axes .panel-title { display: none; }
+.xa-sel { flex-wrap: wrap; margin-bottom: 6px; }
+.xa-sel { gap: 4px; flex-wrap: wrap; }
+.xa-sel button { flex: 1 1 auto; }
+.xa-sel button { min-height: 36px; font-size: 14px; padding: 0 8px; }
+.xa-sel button.sel, .xa-steps button.sel { background: var(--accent);
+  color: var(--on-accent, #fff); }
+.xa-pm { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px;
+  gap: 6px; margin-top: 6px; align-items: stretch; }
+.xa-pm > button { min-height: 44px; font-size: 24px; padding: 0; }
+.xa-steps { gap: 4px; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+.xa-steps button { font-size: 12px; padding: 0 2px; min-height: 44px; }
+.xa-fold summary { min-height: 40px; display: flex; align-items: center;
+  cursor: pointer; }
+.xa-to { flex-wrap: nowrap; margin-top: 6px; align-items: center; gap: 4px; }
+.xa-to .muted { font-size: 12px; margin-right: 2px; }
+.xa-to button, .xa-align button { min-height: 44px; min-width: 0;
+  flex: 1 1 0; padding: 0 4px; }
+.xa-guard { margin: 4px 0 0; font-size: 12px; line-height: 1.25; }
 .xa-guard.warn { color: var(--orange); }
 .xa-guard.ok { color: var(--muted); }
-.xa-align summary { min-height: 44px; display: flex; align-items: center;
+.xa-align summary { min-height: 36px; display: flex; align-items: center;
   cursor: pointer; }
 .xa-set { margin: 10px 0; }
+
+/* ---- Operation on a landscape tablet / 1280 x 1024: the right column (manual
+ * move with the extra axes, feed override, torch) fits without scrolling */
+@media (min-width: 900px) and (max-height: 860px) and (orientation: landscape) {
+  :root, [data-size="touch"] {
+    --gap: 10px; --gap-s: 8px; --radius: 12px; --radius-s: 8px;
+    --cycle-h: 56px; --axis-h: 60px; --bar-h: 64px; --tab-h: 44px;
+  }
+}
+@media (min-width: 900px) and (orientation: landscape) {
+  .run .col-right { gap: 8px; }
+  .run .col-right .xa-sel button { flex: 1 1 auto; padding: 0 6px; }
+  .run .col-right .panel { padding: 10px 12px; }
+  .run .col-right .panel-title { margin-bottom: 6px; }
+  .run .col-right .jog { gap: 8px; }
+  .run .col-right .jog-xy { gap: 6px; }
+  .run .col-right .jog button { height: 46px; font-size: 14px; }
+  .run .col-right .jog-z { gap: 6px; }
+  .run .col-right .jog-z button { height: 46px; }
+  .run .col-right .steps { margin-top: 8px; }
+  .run .col-right .steps button { min-height: 38px; height: 38px; }
+  .run .col-right .xa-steps button { height: 44px; }
+  .run .col-right .ovr > button { height: 44px; }
+  .run .col-right .ovr.small { margin-top: 6px; }
+  .run .col-right .tiles { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .run .col-right .tile { padding: 4px 8px; }
+  .run .col-right .tiles > button { min-height: 40px; }
+}
+.extra-axes .seg button { height: auto; min-width: 0; }
+.extra-axes .xa-sel button { height: 36px; }
+.extra-axes .xa-to button { height: 44px; }
+.extra-axes .xa-pm > button, .extra-axes .xa-steps button { height: 44px; }
+@media (min-width: 900px) and (orientation: landscape) {
+  .run .col-right .xa-pm > button, .run .col-right .xa-steps button,
+  .run .col-right .xa-to button { height: 40px; min-height: 40px; }
+  .run .col-right .xa-sel button { height: 34px; min-height: 34px; }
+  .run .col-right .xa-align summary { min-height: 32px; }
+  .run .col-right .jog button, .run .col-right .jog-z button { height: 40px; }
+  .run .col-right .steps button { height: 34px; min-height: 34px; }
+  .run .col-right .ovr > button { height: 40px; }
+  .run .col-right .ovr { gap: 6px; }
+  .run .col-right .ovr.small { margin-top: 4px; }
+  .run .col-right .ovr-val b { font-size: 22px; }
+}
+@media (min-width: 900px) and (max-height: 860px) and (orientation: landscape) {
+  .run .col-right { gap: 6px; }
+  .run .col-right .panel { padding: 8px 10px; }
+  .run .col-right .panel-title { margin-bottom: 3px; font-size: 12px; }
+  .run .col-right .steps { margin-top: 5px; }
+  .run .col-right .steps-inline button, .run .col-right .ovr.small button {
+    height: 30px; min-height: 30px; }
+  .run .col-right .ovr.small { margin-top: 2px; }
+  .run .col-right .tiles > .tile { padding: 2px 8px; }
+  .run .col-right .tile .k { font-size: 11px; }
+  .run .col-right .tile .v { font-size: 14px; }
+  .run .col-right .xa-guard { font-size: 11px; margin: 2px 0 0; }
+  .run .col-right .xa-pm, .run .col-right .xa-to { margin-top: 4px; }
+  .run .col-right .extra-axes { margin-top: 5px; padding-top: 5px; }
+}
+
+/* Operation: the 3D picture takes the height that is left, the controls
+ * (play, speed, time) stay in view and the stages / set-up scroll below */
+@media (min-width: 900px) and (orientation: landscape) {
+  .run.profile-mode .profile-run:not([hidden]) { display: flex;
+    flex-direction: column; overflow: hidden; }
+  #profile-run .sim { flex: 1 1 auto; min-height: 0; display: flex;
+    flex-direction: column; }
+  #profile-run .sim > * { flex: none; }
+  #profile-run .sim-cv { flex: 1 1 0; height: 0; min-height: 150px; }
+  #profile-run .sim-more { flex: 0 1 auto; min-height: 0;
+    overflow: auto; }
+  #profile-run .sim-bar { gap: 4px; margin-top: 6px; flex-wrap: nowrap; }
+  #profile-run .sim-bar button { height: 36px; min-height: 36px;
+    min-width: 0; padding: 0 6px; font-size: 12px; white-space: nowrap; }
+  #profile-run .sim-speed button { padding: 0 4px; }
+  #profile-run .sim-speed { margin-left: auto; }
+  #profile-run .sim-banner { padding: 4px 8px; margin: 0 0 6px;
+    font-size: 13px; }
+  #profile-run .sim-sl { margin: 4px 0 0; gap: 0; }
+  #profile-run .sim-sl input[type=range] { min-height: 28px; }
+  #profile-run .sim-more { max-height: 40px; }
+  #profile-run .sim-more > label.cam-f:first-child { display: flex;
+    flex-direction: row; align-items: center; gap: 8px; margin: 2px 0; }
+  #profile-run .sim-more > label.cam-f:first-child > span { flex: none; }
+  .run.profile-mode #profile-run > .panel-title { display: none; }
+  #profile-run .sim-more select { height: 36px; min-height: 36px; flex: 1; }
+  #profile-run .prof-more summary { min-height: 34px; }
+}
+@media (max-width: 899px), (orientation: portrait) {
+  #profile-run .sim-cv { height: 45vh; min-height: 240px; }
+}

@@ -467,7 +467,17 @@ function renderExtraAxes() {
   const box = $('extra-axes');
   const has = !!axesUi && axesUi.has();
   box.hidden = !has;
-  if (has) setHtml(box, axesUi.opHtml());
+  if (!has) { setHtml($('dro-xa'), ''); return; }
+  // Profile mode: the controls of the axes are in the Manual move panel;
+  // sheets: the same, folded away (the sheets do not use the extra axes)
+  const prof = workMode.isProfile();
+  const open = box.querySelector('details') ? box.querySelector('details').open
+    : false;
+  setHtml(box, (prof ? '' : '<details class="xa-fold"' + (open ? ' open' : '')
+    + '><summary>' + esc(t('xa_more')) + '</summary>') + axesUi.jogHtml(prof)
+    + (prof ? '' : '</details>'));
+  const dro = $('dro-xa');
+  setHtml(dro, axesUi.droHtml());
 }
 
 function renderLock(ok) {
@@ -568,7 +578,7 @@ async function needLogin(anchor) {
 const GUARDED = '#btn-start, #btn-home, #btn-alarm-home, #btn-alarm-setpos,'
   + ' #btn-zero-all, #btn-goto-zero, #btn-touch, #feed-down, #feed-up,'
   + ' #resume-open, #hdr-map, [data-jog], [data-zero], [data-axis],'
-  + ' [data-xa],'
+  + ' [data-xa]:not([data-xa=sel]):not([data-xa=step]),'
   + ' [data-rapid], [data-heat], [data-heat-off], [data-extrude],'
   + ' #probe-cycles [data-cycle]:not([data-cycle=map]),'
   + ' #sm-actions button, #file-check-btn, #console-form button';
@@ -2698,6 +2708,10 @@ axesUi.after = () => {
   renderExtraAxes();
   if (ui.tab === 'settings' && ui.setSection === 'axes') renderSettings();
 };
+$('dro-xa').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-xa]');
+  if (b && !b.disabled) axesUi.opClick(b);
+});
 $('extra-axes').addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-xa]');
   if (b && !b.disabled) axesUi.opClick(b);

@@ -159,6 +159,21 @@ M8).
   inserts a pause with the torch off. THC is off for profiles. Details and the
   table: `docs/design/vedenie-horaka-rychlosti.md`.
 
+## 4d. Axes in Operation (from 0.7.5)
+* **Position:** under X, Y, Z all the extra axes (A, auxiliary) are shown the
+  same way: name, value in mm or °, **Zero**. "position unknown" after start
+  and "+ A2" (the second motor of axis A) are only small marks by the name.
+* **Manual move:** choose the axis and the step (0.1 / 1 / 10, plus 90° for a
+  rotary axis) and press **−** or **+**. For axis A one row holds **Turn to
+  0 / 90 / 180 / 270°**. **Levelling the chuck jaw by touch** is only in
+  Profile mode. In Sheet mode the extra axes are folded under "Extra axes".
+* **Names with accents** ("Posuv tyče", "Stôl") are allowed; in the config
+  file the section has an ASCII name and the displayed name is the `label` line.
+* **START in Profile mode** stays blocked: "Axis A is set up, it only turns by
+  hand for now. Automatic burning of profiles comes in version 0.8.0." When
+  axis A is not set up the message is "Set up the rotary axis first" with a
+  button to Settings → Axes.
+
 ## 4c. List of axes and the preset "My machine" (from 0.7.4)
 Add axes in the **list of axes** without going back to the Board step: in the
 wizard it is step 8 "Axes and motor outputs", and the same list opens from

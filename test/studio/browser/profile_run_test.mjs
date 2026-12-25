@@ -246,7 +246,7 @@ for (const size of [{ width: 820, height: 1180 }, { width: 1180, height: 820 },
     assert.ok(r.now.top >= 0 && r.now.bottom <= r.h, 'stage text in view');
     assert.ok(r.cv.top >= 0 && r.cv.bottom <= r.h, 'picture in view');
     assert.ok(r.cv.right <= r.w + 1 && r.cv.left >= -1, 'not too wide');
-    assert.ok(r.cv.bottom - r.cv.top >= 240, 'big enough');
+    assert.ok(r.cv.bottom - r.cv.top >= 220, 'big enough');
     assert.ok(r.sw.bottom <= r.h + 60, 'switch near');
     assert.deepEqual(u.errors, []);
     await u.close();

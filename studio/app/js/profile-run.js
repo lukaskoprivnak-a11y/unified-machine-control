@@ -47,7 +47,7 @@ export class ProfileRun {
     this.playing = false;
     this.speed = 5;
     this.view = 'over'; // the one picture: 'over' = whole bar, 'torch'
-    this.cams = { over: new Camera({ yaw: -10, pitch: 34 }),
+    this.cams = { over: new Camera({ yaw: -24, pitch: 38 }),
       torch: new Camera({ yaw: -32, pitch: 24 }) };
     this.pans = { over: { x: 0, y: 0 }, torch: { x: 0, y: 0 } };
     this.caches = {};
@@ -320,9 +320,12 @@ export class ProfileRun {
     const cam = this.cams[kind];
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     // as tall as the screen allows (the controls stay in view as well)
-    const h = Math.max(240, Math.min(520, Math.round(
-      (window.innerHeight || 700) * 0.45)));
-    cv.style.height = h + 'px';
+    // (in Operation the picture takes what the flex layout leaves)
+    const flexed = !!cv.closest('#profile-run');
+    const h = flexed ? Math.max(120, cv.clientHeight)
+      : Math.max(240, Math.min(520, Math.round(
+        (window.innerHeight || 700) * 0.45)));
+    if (!flexed) cv.style.height = h + 'px';
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
       cv.width = Math.round(w * dpr);
       cv.height = Math.round(h * dpr);
@@ -460,8 +463,7 @@ export class ProfileRun {
     ctx.fillStyle = '#e6eaf0';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
-    ctx.fillText(this.nowText(st) + ' · ' + clock(st.time) + ' / '
-      + clock(this.tl.total), 10, h - 8);
+    ctx.fillText(this.nowText(st), 10, h - 8);
     ctx.textBaseline = 'top';
     if (kind === 'torch') {
       ctx.font = '11px system-ui, sans-serif';
@@ -566,7 +568,7 @@ export class ProfileRun {
     const tb = this.table();
     const plan = pi.plan;
     const tv = this.view === 'torch';
-    s += '<p class="sim-now muted" aria-live="off"></p><canvas class="sim-cv" '
+    s += '<canvas class="sim-cv" '
       + 'data-cam="' + this.view + '" role="img" aria-label="'
       + e(t(tv ? 'sim_aria2' : 'sim_aria')) + '"></canvas>';
     s += '<div class="seg sim-bar"><button class="b-accent" '
@@ -580,14 +582,16 @@ export class ProfileRun {
       + e(t('sim_speed')) + '">' + SPEEDS.map((v) => '<button class="'
         + (v === this.speed ? 'b-accent' : 'b-dim') + '" data-cam="sim-speed" '
         + 'data-v="' + v + '">' + v + '×</button>').join('') + '</span></div>'
-      + '<label class="cam-f sim-sl"><span class="sim-time"></span>'
+      + '<label class="cam-f sim-sl"><span class="sim-line"><span '
+      + 'class="sim-time"></span> · <span class="sim-now" '
+      + 'aria-live="off"></span></span>'
       + '<input class="sim-slider" type="range" min="0" max="'
       + Math.round(this.tl.total * 10) + '" step="1" value="0" '
       + 'data-k="sim:t" aria-label="'
       + e(t('sim_time')) + '"></label>';
     // jump to a cut
     const cuts = pi.bar.cuts;
-    s += '<label class="cam-f"><span>' + e(t('sim_jump')) + '</span>'
+    s += '<div class="sim-more"><label class="cam-f"><span>' + e(t('sim_jump')) + '</span>'
       + '<select data-k="sim:cut"><option value="">–</option>'
       + cuts.map((c, i) => '<option value="' + i + '">' + e(f('sim_cut', {
         n: i, l: c.label || t('plan_w_square'), at: fix(c.from, 1) }))
@@ -660,7 +664,7 @@ export class ProfileRun {
       + '</option><option value="1"' + (this.setup.hold ? ' selected' : '')
       + '>' + e(t('sim_hold_on')) + '</option></select></label></div>'
       + '<p class="muted">' + e(t('sim_help')) + ' ' + e(t('sim_thc'))
-      + '</p></div>';
+      + '</p></div></div>';
     return s;
   }
 
@@ -747,8 +751,8 @@ export class ProfileRun {
       this.caches = {};
     }
     else if (a === 'sim-view') {
-      this.cams.over.yaw = -10;
-      this.cams.over.pitch = 34;
+      this.cams.over.yaw = -24;
+      this.cams.over.pitch = 38;
       this.cams.torch.yaw = -32;
       this.cams.torch.pitch = 24;
       for (const c of Object.values(this.cams)) c.zoom = 1;

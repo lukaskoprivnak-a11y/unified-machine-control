@@ -142,6 +142,16 @@ Do VM sa nasadí až po LuKovom potvrdení, že 0.7.2-rc je otestovaná; jeho n�
 - [x] Tabuľka rýchlostí pre jokel 40×40×3, 100×100×4, 120×120: `docs/design/vedenie-horaka-rychlosti.md` (návrh vedenia horáka nebol na cnc dostupný, doplniť porovnanie s kap. 6).
 - [ ] Rozmery sa nepoužívajú na skutočnom stroji, kým sa nezmerajú. START a NC kód profilov zostávajú zablokované do 0.8.0.
 
+## Verzia 0.7.5 – osi v Prevádzke, opravy (rozpracovaná, 2026-12-25)
+Z testu 0.7.4-rc a LuKových požiadaviek. Na VM až keď je všetko hotové a CI zelená na `main` aj `feature/cnc-mode`.
+- [x] Panel Poloha: všetky osi pod Z rovnakým štýlom (názov, hodnota v mm alebo °, Nula); „poloha neznáma“ a „+ A2“ len ako malá značka; pravý panel „Ďalšie osi“ zrušený.
+- [x] Ručný posun: výber osi a jeden riadok − / + s krokmi 0,1 / 1 / 10 (a 90 pri otočnej osi); „Otočiť na 0 / 90 / 180 / 270°“ v jednom riadku; „Zarovnanie jokla dotykom“ len v režime Profil pri osi A. V režime Plech sú ďalšie osi zložené.
+- [x] Korekcia posuvu a Plazma bez posúvania na iPade na šírku (1180 × 820) aj na 1280 × 1024.
+- [x] Názvy s diakritikou („Posuv tyče“, „Stôl“) v sprievodcovi, Nastavenie → Osi aj simulácii (interný názov sekcie je ASCII); Stôl je lineárna os v mm.
+- [x] Simulácia pálenia: čas a etapa len raz, posuvník vždy vo výhľade, 3D náhľad využíva voľnú výšku.
+- [x] Hláška: „Os A je nastavená, zatiaľ sa otáča len ručne. Automatické pálenie profilov príde vo verzii 0.8.0.“; bez osi A „Najprv nastav otočnú os“ s tlačidlom do Nastavenie → Osi (Prevádzka, Export, odmietnutie servera).
+- [x] Prehliadačové testy na iPade na šírku/na výšku a 1280 × 1024.
+
 ## Verzia 0.7.4 – zoznam osí v sprievodcovi (rozpracovaná, 2026-12-24)
 Z testu 0.7.3-rc (funguje) a LuKových požiadaviek. Na VM až keď je všetko hotové a CI zelená.
 - [x] Zvislá vôľa `keepout_zgap` (predvolene 5 mm) oddelená od vôle v X; limit X 2500 ostáva, kým sa nezmeria skutočná vôľa suportu nad valčekmi (testy podľa výšky: suport/valčeky, suport/vyššie časti, nosník/345).

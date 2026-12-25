@@ -99,7 +99,7 @@ motora úlohu. Počet výstupov je z vybranej dosky (M8P: M1 až M8).
   vyrovnanie portálu.
 * **Prevádzka:** zobrazia sa len nastavené osi: poloha, **Nula** a ručný posun.
   Os A: otáčanie o 0,1° / 1° / 10° / 90°, **Otočiť na** 0 / 90 / 180 / 270° a
-  **Zarovnanie jokera dotykom** (Dotyk 1, Dotyk 2, Vypočítať sklon, Zarovnať:
+  **Zarovnanie jokla dotykom** (Dotyk 1, Dotyk 2, Vypočítať sklon, Zarovnať:
   z dvoch dotykov hornej steny sa vypočíta sklon a os A sa o neho opraví).
   Pomocné osi sa v tejto verzii hýbu **len ručne**, program ich neriadi.
 * **Ochrana horáka:** os A sa otočí len vtedy, keď je horák nad najvyšším
@@ -148,6 +148,21 @@ motora úlohu. Počet výstupov je z vybranej dosky (M8P: M1 až M8).
   nereže; „Pozastaviť pred oddelením kusa“ vloží pauzu s vypnutým horákom.
   THC je pri profiloch vypnuté. Podrobnosti a tabuľka:
   `docs/design/vedenie-horaka-rychlosti.md`.
+
+## 4d. Osi v Prevádzke (od 0.7.5)
+* **Poloha:** pod X, Y, Z sú všetky ďalšie osi (A, pomocné osi) rovnakým
+  štýlom: názov, hodnota v mm alebo °, **Nula**. „poloha neznáma“ po štarte a
+  „+ A2“ (druhý motor osi A) sú len malé značky pri názve.
+* **Ručný posun:** vyber os, krok (0,1 / 1 / 10, pri otočnej osi aj 90°) a
+  stlač **−** alebo **+**. Pri osi A sú v jednom riadku tlačidlá **Otočiť na
+  0 / 90 / 180 / 270°**. **Zarovnanie jokla dotykom** je len v režime Profil.
+  V režime Plech sú ďalšie osi zložené pod „Ďalšie osi“.
+* **Názvy s diakritikou** („Posuv tyče“, „Stôl“) sú povolené; v config
+  súbore má sekcia ASCII názov a zobrazený názov je v riadku `label`.
+* **ŠTART v režime Profil** ostáva zablokovaný: „Os A je nastavená, zatiaľ sa
+  otáča len ručne. Automatické pálenie profilov príde vo verzii 0.8.0.“ Ak os A
+  nie je nastavená, napíše „Najprv nastav otočnú os“ s tlačidlom do
+  Nastavenie → Osi.
 
 ## 4c. Zoznam osí a predvoľba „Môj stroj“ (od 0.7.4)
 Osi pridávaš v **zozname osí** bez návratu do kroku Doska: v sprievodcovi je to

@@ -106,6 +106,20 @@ export function fakeApi(opt) {
       role: 'aux', unit: 'mm', position: 0, moving: false, homed: false,
       zeroed: false, can_home: false, min: 0, max: 500, max_speed: 100,
       accel: 500, backlash: 0, last_stop: '' };
+    if (opt.axes === 'machine') {
+      status['cnc_axis a'].follower = 'a2';
+      delete status['cnc_axis feed'];
+      status['cnc_axis posuv_tyce'] = { name: 'posuv_tyce',
+        label: 'Posuv tyče', kind: 'linear', role: 'aux', unit: 'mm',
+        position: 0, moving: false, homed: false, zeroed: false,
+        can_home: false, min: 0, max: 1000, max_speed: 20, accel: 200,
+        backlash: 0, last_stop: '', follower: '' };
+      status['cnc_axis stol'] = { name: 'stol', label: 'Stôl',
+        kind: 'linear', role: 'aux', unit: 'mm', position: 0,
+        moving: false, homed: false, zeroed: true, can_home: false,
+        min: 0, max: 500, max_speed: 20, accel: 200, backlash: 0,
+        last_stop: '', follower: '' };
+    }
     // what the core does with a command of an extra axis (the rules of
     // cnc_axis.py: limits of a linear axis, the torch above the bar)
     window.fakeAxis = (script) => {

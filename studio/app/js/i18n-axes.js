@@ -7,6 +7,10 @@
 export const AXES = {
   set_axes: ['Osi', 'Axes'],
   xa_title: ['Ďalšie osi', 'Extra axes'],
+  xa_axis: ['Os', 'Axis'],
+  xa_unknown: ['poloha neznáma', 'position unknown'],
+  xa_minus: ['Mínus', 'Minus'], xa_plus: ['Plus', 'Plus'],
+  xa_more: ['Ďalšie osi', 'Extra axes'],
   xa_zero: ['Nula', 'Zero'],
   xa_home: ['Domov', 'Home'],
   xa_jog: ['Ručný posun', 'Manual move'],
@@ -19,11 +23,13 @@ export const AXES = {
     + 'polomer %r% mm): otáčanie je povolené.',
   'The torch is above the bar (Z %z%, at least %need% mm needed for the '
     + 'radius %r% mm): turning is allowed.'],
+  xa_guard_low_s: ['Zdvihni horák (Z %z% z %need% mm): otáčanie sa odmietne.',
+    'Raise the torch (Z %z% of %need% mm): turning is refused.'],
   xa_guard_low: ['Horák je nízko (Z %z%, treba aspoň %need% mm pre polomer '
     + '%r% mm): otáčanie sa odmietne. Zdvihni horák.',
   'The torch is low (Z %z%, at least %need% mm needed for the radius %r% '
     + 'mm): turning will be refused. Raise the torch.'],
-  xa_align: ['Zarovnanie jokera dotykom', 'Levelling the joker by touch'],
+  xa_align: ['Zarovnanie jokla dotykom', 'Levelling the chuck jaw by touch'],
   xa_align_h: ['Postav horák nad vrchnú stenu na prvom mieste a stlač '
     + 'Dotyk 1, potom ho presuň v Y aspoň o 5 mm a stlač Dotyk 2. Z dvoch '
     + 'bodov sa vypočíta sklon a os A sa o neho opraví.',

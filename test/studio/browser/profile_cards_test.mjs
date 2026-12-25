@@ -151,7 +151,7 @@ test('cards: Export is blocked with the reason, the simulation is there, '
   const u = await open();
   const { page } = u;
   await u.go('export');
-  assert.match(await text(page), /0\.8\.0/);
+  assert.match(await text(page), /Najprv nastav otočnú os/);
   for (const a of ['pp-nc', 'pp-nc2', 'pp-nc3']) {
     assert.equal(await page.isDisabled('[data-cam=' + a + ']'), true);
   }
