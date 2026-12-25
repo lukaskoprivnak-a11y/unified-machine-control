@@ -33,8 +33,12 @@ const f3 = (v) => (Math.round(v * 1000) / 1000).toFixed(3)
 
 // ---- tube: a square cut, a slanted cut, a hole ---------------------------
 // All cuts are lists of samples. x0: the cut plane at the tip of the
-// longest side, waste: +1 / -1 = on which side along X the waste lies,
-// kerf: the width of the cut (the torch goes kerf/2 to the waste side).
+// longest side of the piece (the point of the plane that is nearest to the
+// waste; the plane recedes from it by up to D tan towards the piece),
+// waste: +1 / -1 = on which side along X the waste lies, kerf: the width
+// of the cut (the torch goes kerf/2 to the waste side). The cut starts at
+// the SHORT side of the piece (theta = 0, azimuth a0) and reaches the
+// longest tip at theta = 180 deg.
 
 // a cut round a tube: the angle theta (deg, 0 .. 360 + overlap) goes with
 // the surface length R dtheta sqrt(1 + (dx/(R dtheta))^2). tan = 0: square.
@@ -50,7 +54,8 @@ export function tubeCut(o) {
   const dir = o.dir === -1 ? -1 : 1;           // the sense of the turn of A
   const step = o.step || STEP;
   const a0 = o.a0 || 0;
-  const xAt = (th) => o.x0 + half + waste * R * tan * (1 - Math.cos(th * RAD));
+  const xAt = (th) => o.x0 + half
+    - waste * R * tan * (1 + Math.cos(th * RAD));
   const pt = (th, x) => ({ x: x === undefined ? xAt(th) : x, y: 0, z: R,
     a: a0 - dir * th, ds: 0 });
   const out = [];
@@ -166,7 +171,7 @@ function cornerSamples(cu, cv, re, th0, th1, step) {
 // how far the torch must go up when the bar turns by 90 degrees at the
 // angle a (all the points of the section are checked): -> mm above the
 // height of the wall that was burned
-export function turnRise(w, h, ro, a0, margin) {
+export function turnRise(w, h, ro, a0, margin, span) {
   const W = w / 2;
   const H = h / 2;
   const r = Math.min(ro || 0, W, H);
@@ -180,9 +185,39 @@ export function turnRise(w, h, ro, a0, margin) {
   });
   const top = (a) => Math.max(...all.map(([u, v]) => surf(u, v, a).z));
   let best = 0;
-  for (let t = 0; t <= 90; t++) best = Math.max(best, top(a0 - t));
+  for (let t = 0; t <= (span || 90); t++) {
+    best = Math.max(best, top(a0 - t));
+  }
   return Math.max(0, best - top(a0))
     + (margin === undefined ? 5 : margin);
+}
+
+// a hole in a flat wall (rectangular tube): the wall faces up (A = o.a),
+// the torch goes round a circle of the radius r - kerf/2 in X and Y, Z is
+// the distance of the wall from the axis. The pierce is inside the hole.
+export function rectHole(o) {
+  const r = o.d / 2 - (o.kerf || 0) / 2;
+  const lead = Math.min(o.leadIn === undefined ? LEAD_IN : o.leadIn,
+    0.4 * r);
+  const step = o.step || STEP;
+  const over = Math.min(OVERLAP / r, 0.5);
+  const total = 2 * Math.PI + over;
+  const n = Math.max(8, Math.ceil(total * r / step));
+  const pt = (phi) => ({ x: o.xc + r * Math.cos(phi), y: r * Math.sin(phi),
+    z: o.dist, a: o.a, ds: 0 });
+  const out = [];
+  const p0 = pt(-Math.PI / 2);
+  const pierce = Object.assign({}, p0, { y: p0.y + lead, pierce: true });
+  out.push(pierce);
+  out.push(Object.assign({}, p0, { ds: lead }));
+  let prev = p0;
+  for (let i = 1; i <= n; i++) {
+    const p = pt(-Math.PI / 2 + total * i / n);
+    p.ds = Math.hypot(p.x - prev.x, p.y - prev.y);
+    out.push(p);
+    prev = p;
+  }
+  return out;
 }
 
 // the cuts round a joker. mode 'walls': four cuts (the bar stands, the
@@ -200,10 +235,12 @@ export function rectCuts(o) {
   const cosT = 1 / Math.sqrt(1 + tan * tan);
   const half = waste * (o.kerf || 0) / cosT / 2;
   const lead = o.leadIn === undefined ? LEAD_IN : o.leadIn;
-  const xOf = (u, v) => o.x0 + half + waste * tan * ((o.shiftAt
+  // the plane recedes from the tip of the longest side towards the piece
+  const xOf = (u, v) => o.x0 + half - waste * tan * ((o.shiftAt
     ? o.shiftAt(u, v) : 0));
+  const aOff = o.aOff || 0;           // the section frame -> the axis A
   const fin = (sm) => sm.map((p) => ({ x: xOf(p.u, p.v), y: p.y, z: p.z,
-    a: p.a, ds: p.ds, u: p.u, v: p.v }));
+    a: p.a + aOff, ds: p.ds, u: p.u, v: p.v }));
   const mode = o.mode === 'smooth' ? 'smooth' : 'walls';
   const wallDs = (sm, f) => {
     // the slanted cut is longer on the surface: ds from the real motion
@@ -232,7 +269,7 @@ export function rectCuts(o) {
       const sm = wallSamples(u0, v0, u1, v1, a, step);
       const cut = runIn(mk(sm));
       return { samples: cut, label: 'wall ' + (i + 1),
-        lift: turnRise(o.w, o.h, ro, a) };
+        lift: turnRise(o.w, o.h, ro, a, undefined, 180) };
     });
   }
   // smooth: top (second half last) ... one closed cut
@@ -249,7 +286,8 @@ export function rectCuts(o) {
     cornerSamples(a, b, ro, 360, 450, step),
     wallSamples(a, H, 0, H, -360, step)];
   return [{ samples: runIn(mk([].concat(...parts.map((p, i) => {
-    return i ? p.slice(1) : p; })))), label: 'smooth', lift: 0 }];
+    return i ? p.slice(1) : p; })))), label: 'smooth',
+    lift: turnRise(o.w, o.h, ro, 0, undefined, 180) }];
 }
 
 // ---- text of the program -----------------------------------------------------

@@ -182,5 +182,13 @@ Preskočené 0.7.6 a 0.7.7. Návrh: `docs/design/palenie-profilov.md`. Na VM ako
 - [x] Návod SK/EN (kap. 4e), test plán podľa dosiek.
 - [ ] Test LuKa na VM (simulácia); stabilná 0.8.0 až po „schvaľujem“.
 
+## Verzia 0.8.1 – doplnenie pálenia profilov (rozpracovaná, 2026-12-25)
+Len na vetve, na VM sa nasadí až po výsledku testu v0.8.0-rc. Návrh: `docs/design/palenie-profilov.md`.
+- [x] Otvory v rovných stenách jokla (kruh v X a Y, Z = vzdialenosť steny); otvor mimo rovnej steny alebo väčší ako rovná časť steny sa nahlási a ŠTART je zablokovaný.
+- [x] Šikmý rez jokla a rúry v ľubovoľnej orientácii (azimut sklonu, otočený prierez); oprava posunu roviny rezu o D·tan α (najdlhší hrot kusa ostáva v pláne).
+- [x] Otvory „cez obe steny“ (rúra aj jokel): poradie, zdvih pri otočení z celej periódy profilu.
+- [x] Testy proti výpočtu (otvory, 18 orientácií šikmého rezu, poradie, zdvih) + živý test jokla v simulácii jadra.
+- [ ] Nasadenie na VM a tag až po výsledku testu LuKa v0.8.0-rc; potom doplniť jeho nálezy do tej istej verzie.
+
 ## Verzia 0.8.0 – pôvodný plán
 - Otočná os, pálenie v okne najviac 2 500 mm od voľného konca, posun tyče o vypálenú dĺžku, nájdenie nového konca dotykom, kusy dlhšie ako 2 500 mm na etapy s prekrytím. Platí len pre profily.

@@ -14,10 +14,103 @@
 import { section, endShift } from './cam-bar.js';
 import { rowFor } from './profile-torch.js';
 import { setupOf, stagesOf } from './profile-sim.js';
-import { tubeCut, tubeHole, rectCuts, toProgram, PROGRAM_TYPE }
-  from './profile-nc.js';
+import { tubeCut, tubeHole, rectHole, rectCuts, turnRise, toProgram,
+  PROGRAM_TYPE } from './profile-nc.js';
 
 const RAD = Math.PI / 180;
+
+
+// the end of a piece that has the slanted cut (1 = the far end)
+function slantEnd(pr) {
+  const e = pr.ends || [];
+  return (e[0] && e[0].angle > ((e[1] && e[1].angle) || 0)) ? 0 : 1;
+}
+
+const norm360 = (a) => ((a % 360) + 360) % 360;
+
+// The holes of one piece as operations: first the walls that face the
+// torch at the start, then the walls on the other side (holes "through
+// both walls"), the bar turns between the groups only, every group in the
+// order of the position (back and forth). The frame of the piece is turned
+// to the frame of the bar: a piece that lies reversed (the pair B of a
+// slanted cut, or a piece with the slanted end at its start) is measured
+// from the other end and its azimuths are mirrored.
+// -> { ops, problems }
+function holeOps(r, pr, c, start, X, kerf, feed) {
+  const holes = pr.holes || [];
+  const out = { ops: [], problems: [] };
+  if (!holes.length) return out;
+  const slanted = (pr.ends || []).some((e) => (e.angle || 0) > 0);
+  const se = slantEnd(pr);
+  const turned = c.turn === 180;
+  const reversed = turned !== (slanted && se === 0);
+  const azp = slanted ? (((pr.ends || [])[se] || {}).azimuth || 0) : 0;
+  const jobs = [];
+  for (const h of holes) {
+    const pos = reversed ? c.from - h.pos : start + h.pos;
+    const base = reversed
+      ? 2 * azp + (turned ? 180 : 0) - (h.azimuth || 0)
+      : (h.azimuth || 0) + (turned ? 180 : 0);
+    const walls = h.through ? [norm360(base), norm360(base + 180)]
+      : [norm360(base)];
+    walls.forEach((az, k) => jobs.push({ h, pos, az, second: k === 1 }));
+  }
+  if (r.kind === 'rect') {
+    const side = pr.sideAzimuth || 0;
+    const W = pr.w / 2;
+    const H = pr.h / 2;
+    const ro = Math.min(pr.rOuter || 0, W, H);
+    for (const j of jobs) {
+      // the hole axis is the normal of a flat wall: the azimuth in the
+      // frame of the bar, the profile is turned by sideAzimuth
+      const rel = j.az;
+      const along = norm360(rel - side) % 180;      // 0: wall of w
+      const near = (v) => Math.min(v, 180 - v) < 0.5;
+      if (!near(along) && Math.abs(along - 90) > 0.5) {
+        out.problems.push({ key: 'rect_hole_az', args: { label: c.label } });
+        return { ops: [], problems: out.problems };
+      }
+      j.dist = near(along) ? W : H;
+      j.flat = (near(along) ? pr.h : pr.w) - 2 * ro;
+      if (j.h.d > j.flat + 1e-6) {
+        out.problems.push({ key: 'rect_hole_corner',
+          args: { label: c.label } });
+        return { ops: [], problems: out.problems };
+      }
+    }
+  }
+  // the groups by azimuth, the turn in the sense of A (azimuth grows)
+  const azs = Array.from(new Set(jobs.map((j) => j.az))).sort((a, b) => a - b);
+  const kids = azs.map((a) => jobs.filter((j) => j.az === a));
+  // through holes: the first walls come first (in all groups), then the
+  // other walls; a group that holds both kinds is split
+  const order = [];
+  for (const second of [false, true]) {
+    kids.forEach((g) => {
+      const part = g.filter((j) => j.second === second);
+      if (part.length) order.push(part);
+    });
+  }
+  order.forEach((g, gi) => {
+    g.sort((a, b) => (gi % 2 ? b.pos - a.pos : a.pos - b.pos));
+    for (const j of g) {
+      const label = 'hole ' + c.label + (j.second ? ' (2)' : '');
+      const aMach = 90 - j.az;
+      if (r.kind === 'tube') {
+        out.ops.push({ op: 'cut', feed, label, samples: tubeHole({
+          od: pr.od, d: j.h.d, xc: X(j.pos), a0: aMach, kerf }) });
+      } else {
+        const side = pr.sideAzimuth || 0;
+        const ro = Math.min(pr.rOuter || 0, pr.w / 2, pr.h / 2);
+        out.ops.push({ op: 'cut', feed, label,
+          lift: turnRise(pr.w, pr.h, ro, aMach + side, undefined, 180),
+          samples: rectHole({ d: j.h.d, xc: X(j.pos), dist: j.dist,
+            a: aMach, kerf }) });
+      }
+    }
+  });
+  return out;
+}
 
 // the machine X of the bar position b (mm from the free end) in a stage
 // that started at s0: the free end of the bar is over the table at xf0
@@ -48,7 +141,6 @@ export function buildBarPrograms(bar, recs, opts) {
   const dir = o.side === 'left' ? -1 : 1;
   const st = stagesOf(bar, o.window);
   problems.push(...st.errors);
-  const pts = section(p, kind, 360);
   const stages = [];
   for (const stage of st.stages) {
     if (opts && opts.only && opts.only !== stage.no) continue;
@@ -60,26 +152,20 @@ export function buildBarPrograms(bar, recs, opts) {
       const pr = r.profile;
       const sq = c.kind !== 'slant';
       const start = ci > 0 ? bar.cuts[ci - 1].to : 0;
-      // the holes of the piece first (tube: in the wall facing the torch)
-      if (r.kind === 'tube' && c.part) {
-        const flipped = c.turn === 180;
-        for (const h of pr.holes || []) {
-          const pos = flipped ? c.from - h.pos : start + h.pos;
-          ops.push({ op: 'cut', feed, label: 'hole ' + c.label,
-            samples: tubeHole({ od: pr.od, d: h.d, xc: X(pos),
-              a0: 90 - (h.azimuth || 0), kerf }) });
-        }
-      } else if (c.part && (pr.holes || []).length) {
-        problems.push({ key: 'rect_holes', args: { label: c.label } });
+      // the holes of the piece first
+      if (c.part) {
+        const hr = holeOps(r, pr, c, start, X, kerf, feed);
+        problems.push(...hr.problems);
+        ops.push(...hr.ops);
       }
       // the separating cut
       const lead = !c.part;                  // squaring the start: waste low
       const waste = lead ? -dir : dir;
       const x0 = X(lead ? c.to : c.from);
       const turn = c.turn || 0;
-      const end = (pr.ends || [])[0] || {};
+      const se = slantEnd(pr);
+      const end = (pr.ends || [])[se] || {};
       let samples;
-      let lift = 0;
       if (r.kind === 'tube') {
         const tan = sq ? 0 : Math.tan((c.angle || 0) * RAD);
         const az = (end.azimuth || 0);
@@ -87,16 +173,23 @@ export function buildBarPrograms(bar, recs, opts) {
           a0: 90 - az + turn });
       } else {
         const tan = sq ? 0 : Math.tan((c.angle || 0) * RAD);
+        const pts = section(pr, r.kind, 360);
+        const side = pr.sideAzimuth || 0;
+        // the point of the section (frame of the bar: w along u) in the
+        // frame of the profile (turned by sideAzimuth), where the angle
+        // of the end and the holes are measured
+        const sc = Math.cos(side * RAD);
+        const sn = Math.sin(side * RAD);
         const shiftAt = tan ? (u, v) => endShift(
-          { angle: c.angle, azimuth: end.azimuth }, pts, [u, v]) / tan : null;
+          { angle: c.angle, azimuth: end.azimuth }, pts,
+          [u * sc - v * sn, u * sn + v * sc]) / tan : null;
         const cuts = rectCuts({ w: pr.w, h: pr.h, ro: pr.rOuter || 0, x0,
-          waste, kerf, tan, mode: o.jokerMode, shiftAt });
+          waste, kerf, tan, mode: o.jokerMode, shiftAt, aOff: -side });
         cuts.forEach((k, i) => ops.push({ op: 'cut', feed, lift: k.lift,
           label: c.label + ' ' + (i + 1), samples: k.samples }));
         if (c.label) ops.push({ op: 'piece', name: r.name || c.label });
         continue;
       }
-      void lift;
       ops.push({ op: 'cut', feed, label: c.label || 'start', samples });
       if (c.label) ops.push({ op: 'piece', name: r.name || c.label });
     }

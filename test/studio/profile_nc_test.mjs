@@ -27,14 +27,15 @@ const sum = (s) => s.reduce((t, p) => t + p.ds, 0);
   body.slice(1).forEach((p) => assert.ok(p.ds <= NC.STEP * 1.5 + 1e-9));
   near(body[0].ds, Math.PI * 100, 1e-6, 'one move of the whole circle');
 }
-// slanted cut 30 deg: X(A) = X0 + R tan (1 - cos A), speed on the surface
+// slanted cut 30 deg: X0 is the tip of the longest side, the plane recedes
+// from it: X(th) = X0 - R tan (1 + cos th), speed on the surface
 {
   const tan = Math.tan(30 * RAD);
   const s = NC.tubeCut({ od: 100, x0: 500, waste: 1, kerf: 0, tan,
     leadIn: 0, overlap: 0 });
   for (const p of s.slice(2)) {
     const th = -p.a;
-    near(p.x, 500 + 50 * tan * (1 - Math.cos(th * RAD)), 1e-6, 'x(A)');
+    near(p.x, 500 - 50 * tan * (1 + Math.cos(th * RAD)), 1e-6, 'x(A)');
   }
   // the length of the ellipse-like curve: numerical integral
   let L = 0;
@@ -153,3 +154,32 @@ const sum = (s) => s.reduce((t, p) => t + p.ds, 0);
   assert.ok(NC.turnRise(120, 120, 10, 0, 0) < NC.turnRise(120, 120, 0, 0, 0));
 }
 console.log('profile_nc_test OK');
+// hole in a flat wall (joker): a circle of r - kerf/2 in X and Y, Z = dist
+{
+  const s = NC.rectHole({ d: 20, xc: 300, dist: 30, a: 90, kerf: 2 });
+  const r = 9;
+  for (const p of s.slice(1)) {
+    near(Math.hypot(p.x - 300, p.y), r, 1e-9, 'rect hole radius');
+    assert.equal(p.z, 30);
+    assert.equal(p.a, 90);
+  }
+  // the pierce is inside the hole
+  assert.ok(Math.hypot(s[0].x - 300, s[0].y) < r);
+  assert.ok(s[0].pierce);
+  // length on the surface = circle + overlap (3 mm), the lead-in first
+  near(sum(s) - NC.LEAD_IN, 2 * Math.PI * r + 3, 0.7, 'rect hole length');
+}
+// a slanted tube: X0 is the longest tip (theta = 180), the short side at 0
+{
+  const tan = Math.tan(30 * RAD);
+  const s = NC.tubeCut({ od: 100, x0: 500, waste: 1, kerf: 0, tan,
+    leadIn: 0, overlap: 0 });
+  const xs = s.map((p) => p.x);
+  near(Math.max(...xs), 500, 1e-3, 'longest tip is at x0');
+  near(Math.min(...xs), 500 - 100 * tan, 1e-9, 'short side');
+  // the waste on the other side: the plane recedes the other way
+  const m = NC.tubeCut({ od: 100, x0: 500, waste: -1, kerf: 0, tan,
+    leadIn: 0, overlap: 0 });
+  near(Math.min(...m.map((p) => p.x)), 500, 1e-3, 'mirrored tip');
+  near(Math.max(...m.map((p) => p.x)), 500 + 100 * tan, 1e-9, 'mirrored');
+}

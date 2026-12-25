@@ -187,8 +187,10 @@ kým ho Správca výslovne nepovolí (nižšie).
 * **Prerušené?** „Pokračovať od začiatku rezu“ vypáli prerušený rez znovu od
   jeho začiatku.
 * **Poradie a tvar rezov:** najprv otvory kusa, potom oddelenie kusa. Rúra:
-  rovný rez (os A sa otočí raz dokola + presah 3 mm), šikmý rez, otvory v hornej
-  stene. Jokel: predvolene **Po stenách** (stena sa vypáli aj s rohmi, horák
+  rovný rez (os A sa otočí raz dokola + presah 3 mm), šikmý rez (ľubovoľný
+  smer sklonu), otvory (aj „cez obe steny“: najprv steny privrátené k horáku,
+  potom sa tyč otočí o 180° a vypália sa druhé steny). Jokel (aj s otvormi
+  v rovných stenách a so šikmým rezom ľubovoľného smeru): predvolene **Po stenách** (stena sa vypáli aj s rohmi, horák
   zhasne, zdvihne sa, tyč sa otočí o 90°), voliteľne **Plynulo** (v rohu sa
   tyč otáča a horák ide po oblúku). X, Y, Z a A idú súčasne, rýchlosť je po
   povrchu; každá os má vlastné limity (Nastavenie osí).

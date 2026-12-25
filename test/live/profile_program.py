@@ -14,27 +14,43 @@ sys.path.insert(0, HERE)
 import profile_path as P
 
 ROOT = P.ROOT
+# UNIMO_LIVE_CASE=tube (default) | joker (a through hole, a slanted end at
+# the azimuth 45, rounded corners, "Plynulo" is not used: walls)
+REC = {'tube': """{ v: 1, type: 'profile', kind: 'tube', qty: 1,
+  material: 'S235', id: 'p1', name: 'rura', profile: { length: 100,
+  lengthShort: null, ends: [{ angle: 0, azimuth: 0 },
+  { angle: 0, azimuth: 0 }], holes: [{ d: 10, pos: 50, azimuth: 0,
+  through: false }], od: 40, wall: 2 } }""",
+       'joker': """{ v: 1, type: 'profile', kind: 'rect', qty: 1,
+  material: 'S235', id: 'p1', name: 'jokel', profile: { length: 100,
+  lengthShort: 100 - 60 * Math.tan(Math.PI / 6),
+  ends: [{ angle: 0, azimuth: 0 }, { angle: 30, azimuth: 45 }],
+  holes: [{ d: 10, pos: 50, azimuth: 90, through: true }], w: 60, h: 40,
+  wall: 2, rOuter: 6, rInner: 4, sideAzimuth: 0 } }"""}[
+    os.environ.get('UNIMO_LIVE_CASE', 'tube')]
 GEN = r"""
 import { buildPlan } from '%s/studio/app/js/cam-plan.js';
 import { buildBarPrograms } from '%s/studio/app/js/profile-program.js';
 import { defaultRows } from '%s/studio/app/js/profile-torch.js';
-const REC = { v: 1, type: 'profile', kind: 'tube', qty: 1, material: 'S235',
-  id: 'p1', name: 'rura', profile: { length: 100, lengthShort: null,
-  ends: [{ angle: 0, azimuth: 0 }, { angle: 0, azimuth: 0 }],
-  holes: [{ d: 10, pos: 50, azimuth: 0, through: false }], od: 40,
-  wall: 2 } };
+const REC = %s;
 const bar = buildPlan([REC], [], {}).bars[0];
 const rows = defaultRows().map((r) => Object.assign({}, r, { feed: 1200 }));
 const r = buildBarPrograms(bar, [REC], { rows, table: 3000, dry: true,
   setup: { axisH: 100, lift: 25, margin: 100 } });
 process.stdout.write(r.stages[0].text);
-""" % (ROOT, ROOT, ROOT)
+""" % (ROOT, ROOT, ROOT, REC)
 
 
 def program():
     out = subprocess.run(['node', '--input-type=module', '-e', GEN],
                          check=True, capture_output=True, text=True)
-    return out.stdout
+    text = out.stdout
+    if os.environ.get('UNIMO_LIVE_CASE') == 'joker':
+        # the axis of the bar is Y = 0 in the program; the test machine has
+        # its Y range from 0: move the axis of the bar to Y = 150
+        text = re.sub(r'\bY=(-?[\d.]+)',
+                      lambda m: 'Y=%.5f' % (float(m.group(1)) + 150), text)
+    return text
 
 
 def predicted(text):
@@ -71,7 +87,11 @@ def run():
     # the surface speed is kept: not faster than predicted (the limits only
     # slow it down), and not much slower
     assert took > pred * 0.95, (took, pred)
-    assert took < pred * 1.6 + 25, (took, pred)
+    # every cut also has its own lift, travel and turn of A (not in pred)
+    ops = text.count('; cut:')
+    print('%d cuts, %.1f s of travel and turns per cut'
+          % (ops, (took - pred) / max(1, ops)))
+    assert took < pred * 1.6 + 25 + 6 * ops, (took, pred, ops)
     st = P.status('cnc_axis a')
     assert st['path'] is False, st
     print('OK')

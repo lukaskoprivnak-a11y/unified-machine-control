@@ -43,7 +43,8 @@ async function open(size, opt) {
     'unimo-studio-settings', JSON.stringify({ view3d: v })), 'on');
   await page.addInitScript(fakeApi, Object.assign({ admin: true,
     axes: 'machine', sim: true, settings: CFG,
-    db: { step_profiles: { v: 1, list: [REC] } } }, opt));
+    db: { step_profiles: { v: 1, list: [(opt && opt.rec) || REC] } } },
+    opt));
   await page.goto('http://127.0.0.1:' + srv.address().port + '/studio/');
   await page.waitForFunction(() => {
     const b = document.querySelector('#tabs [data-tab=prepare]');
@@ -94,6 +95,29 @@ test('burn: checks list what is missing; the height by touch lets START go',
     // a new program: the dry run is offered first
     assert.match(await burnTxt(page), /najprv Suchý beh/);
     assert.deepEqual(u.errors, []);
+    await u.close();
+  });
+
+test('burn: a joker hole that cannot be burned blocks START and says why',
+  async () => {
+    const rect = { v: 1, type: 'profile', kind: 'rect', qty: 2,
+      material: 'S235', id: 'p2', name: 'jokel', saved: '2026-12-25',
+      profile: { length: 500, lengthShort: null,
+        ends: [{ angle: 0, azimuth: 0 }, { angle: 0, azimuth: 0 }],
+        holes: [{ d: 10, pos: 250, azimuth: 45, through: false }], w: 60,
+        h: 40, wall: 2, rOuter: 0, rInner: 0, sideAzimuth: 0,
+        uncertain: [] }, reserved: {} };
+    const u = await open(SIZES[0], { rec: rect });
+    const { page } = u;
+    await page.evaluate(() => {
+      window.fakeStatus['cnc_axis a'].profile_radius = 20;
+      window.fake.notify('notify_status_update', [{ 'cnc_axis a':
+        window.fakeStatus['cnc_axis a'] }, 1]);
+    });
+    await page.waitForFunction(() => /azimut nie je kolmý/.test(
+      document.querySelector('[data-burn]').textContent));
+    assert.equal(await page.isDisabled('[data-burn-act=start]'), true);
+    assert.equal(await page.isDisabled('[data-burn-act=dry]'), true);
     await u.close();
   });
 

@@ -200,7 +200,10 @@ blocked until the administrator allows it explicitly (below).
   cut again from its beginning.
 * **Order and shape of the cuts:** first the holes of a piece, then the
   separation. Tube: square cut (axis A turns once round + 3 mm overlap),
-  slanted cut, holes in the top wall. Joker: **By the walls** by default (the
+  slanted cut (any direction of the lean), holes (also "through both walls":
+  first the walls that face the torch, then the bar turns by 180 deg and the
+  other walls are burned). Joker (also with holes in the flat walls and a
+  slanted cut in any direction): **By the walls** by default (the
   wall is burned including the corners, the torch goes off and up, the bar
   turns by 90 deg), optionally **Smooth** (the bar turns in the corner while
   the torch follows the arc). X, Y, Z and A move at once at the speed on the

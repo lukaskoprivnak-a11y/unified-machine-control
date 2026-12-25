@@ -15,7 +15,7 @@ Nadväzuje na `vedenie-horaka-rychlosti.md` (schválené vedenie horáka).
 | Pozastaviť | V režime dráhy feed hold nič nepreplánuje (A by sa rozišla s XYZ): dobehne len už odovzdaný úsek (≤ 0,3 s) a nič nové sa nepodáva. STOP = hold + zahodenie. E-STOP zastaví všetko. | Replán len XYZ trapq by pokazil synchronizáciu A. |
 | Etapy | Program je **po etapách** (jeden súbor na etapu, hlavička `; UNIMO-PROFILE {…}`). Medzi etapami: horák zhasnutý a hore, Studio napíše posun tyče, čaká na potvrdenie, dotykom nájde nový koniec a výšku, jokel vyrovná dotykom na dvoch miestach, potom ďalšia etapa. | Okno pálenia je ≤ 2 500 mm od voľného konca (limit portálu nad valčekmi). |
 | Pokračovanie | Prerušený rez sa páli znovu **od jeho začiatku** (`resumeOp`): Studio poskladá program etapy od prerušeného rezu. | Rez sa nedá bezpečne obnoviť uprostred oblúka. |
-| Poradie | V etape: otvory kusa, potom oddelenie kusa, v poradí z Rozloženia. | Kus drží na tyči, kým sa nevypália otvory. |
+| Poradie | V etape: otvory kusa, potom oddelenie kusa, v poradí z Rozloženia. Otvory: najprv steny privrátené k horáku, potom druhé steny otvorov „cez obe steny“. | Kus drží na tyči, kým sa nevypália otvory. |
 
 ## 2. Geometria
 
@@ -23,7 +23,12 @@ Horák je zvislý a páli na vrchu tyče. Os A natáča tyč tak, aby bol bod re
 
 * **Rúra Ø D, rovný rez:** X konštantné, A 0 → 360° + presah 3 mm; ω = v/R.
 * **Rúra, šikmý rez (uhol α):** X(A) = X₀ + R·tanα·(1 − cos A); ω(A) = v/(R·√(1+tan²α·sin²A)).
-* **Otvor v hornej stene:** stred otočený hore, X = Xc + r·cosφ, A = A₀ + r·sinφ/R, Y = 0, Z = R.
+* **Otvor v hornej stene rúry:** stred otočený hore, X = Xc + r·cosφ, A = A₀ + r·sinφ/R, Y = 0, Z = R.
+* **Otvor v rovnej stene jokla (0.8.1):** stena s otvorom sa otočí nahor (A = 90° − azimut steny), horák ide po kružnici v X a Y (X = Xc + r·cosφ, Y = r·sinφ), Z = vzdialenosť steny od osi (w/2 alebo h/2), A stojí. Otvor musí ležať v rovnej časti steny (šírka steny − 2·ro ≥ priemer) a azimut musí byť kolmý na stenu (inak ho Studio nahlási a ŠTART je zablokovaný).
+* **Otvor cez obe steny (0.8.1):** po prvej stene sa vypália všetky otvory v stenách privrátených k horáku (zoskupené podľa azimutu, v rámci skupiny v poradí polohy tam a späť), horák sa zdvihne a tyč sa otočí o 180°; druhá stena má rovnaké X a rovnakú vzdialenosť od osi. Zdvih pri otočení jokla sa počíta z celej periódy profilu (`turnRise` s rozpätím 180°): nad najvyšší bod prierezu + rezerva, takže horák nezavadí o roh. Pri rúre je zdvih bežný (prierez je kruh).
+* **Šikmý rez, orientácia (0.8.1):** rovina rezu leží v X = X(from) − tan α · (priemet bodu prierezu na smer sklonu − minimum). `from` je poloha **najdlhšieho hrotu kusa A** podľa rezného plánu; rovina od neho ustupuje smerom ku kusu. Smer sklonu je azimut konca (ľubovoľný). Prierez jokla otočený o `sideAzimuth` sa prepočíta do rámca profilu a A sa posunie o −`sideAzimuth`.
+* **Oprava 0.8.1:** v 0.8.0-rc bol šikmý rez posunutý o D·tan α smerom k odpadu (rovina začínala v `from` a rástla, takže kus A bol dlhší o D·tan α). Teraz najdlhší hrot leží presne v `from`; test porovnáva s plánom (`profile_program_test.mjs`).
+* **Otočený kus páru (B) a kus s dlhým koncom na začiatku:** poloha otvorov sa meria od druhého konca a azimuty sa zrkadlia (α' = 2·az + (180°) − α); odvodenie je v komentári `holeOps` v `profile-program.js`.
 * **Jokel (w × h, roh ro), „Po stenách“ (predvolené):** tyč stojí, stena sa vypáli od okraja po okraj aj s rohmi, horák zhasne a zdvihne sa, A sa otočí o 90°, horák sa spustí. Zdvih sa počíta z profilu (`turnRise`; pre jokel 120 mm ≈ 0,207·w = 24,9 mm + rezerva), nie pevných 25 mm.
 * **Jokel „Plynulo“ (voliteľné):** rovné steny s A stojacou, v rohu A sa otáča o 90° a Y, Z idú po kružnici okolo stredu rohu (rc = c·√2, c = w/2 − ro); povrch ro·ω.
 * **Šikmý rez jokla:** X(u, v) = X₀ + tanα · (posun roviny rezu v bode prierezu), z `endShift` zo `cam-bar.js`.

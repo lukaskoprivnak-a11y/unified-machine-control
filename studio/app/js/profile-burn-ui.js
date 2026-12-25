@@ -34,6 +34,7 @@ export class BurnPanel {
     this.ctx = ctx;
     this.burn = null;
     this.key = '';
+    this.problems = [];
     this.texts = {};          // the program text of every stage that was sent
   }
 
@@ -60,8 +61,12 @@ export class BurnPanel {
     if (this.burn && this.key !== key && ['idle', 'ready']
       .includes(this.burn.phase)) this.burn = null;
     if (!this.burn) {
-      const n = buildBarPrograms(inf.pi.bar, inf.pi.recs,
-        this.options()).stages.length;
+      const built = buildBarPrograms(inf.pi.bar, inf.pi.recs,
+        this.options());
+      const n = built.stages.length;
+      // problems of the program (a hole that cannot be burned ...) block
+      // the START like the other checks
+      this.problems = built.problems;
       const kind = inf.pi.recs[0].kind;
       const c = this.ctx;
       this.burn = new ProfileBurn({
@@ -108,7 +113,7 @@ export class BurnPanel {
         y: /y/.test(th.homed_axes || ''), z: /z/.test(th.homed_axes || '') },
       aZeroed: !!a.zeroed, heightTouched: (a.profile_radius || 0) > 0
         || !!a.height_touched, kind, leveled: !!a.align,
-      setupErrors: [], rangeErrors: [] };
+      setupErrors: this.problems || [], rangeErrors: [] };
   }
 
   banner() {

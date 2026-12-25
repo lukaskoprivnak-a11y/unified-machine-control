@@ -54,6 +54,16 @@ export const BURN = {
   burn_err: ['Chyba: {err}', 'Error: {err}'],
   burn_live: ['Horák X {x} Y {y} Z {z} · tyč A {a}°', 'Torch X {x} Y {y} '
     + 'Z {z} · bar A {a}°'],
+  no_torch_row: ['V tabuľke horáka chýba riadok pre tento materiál a hrúbku.',
+    'The torch table has no row for this material and wall.'],
+  rect_hole_az: ['Rez {label}: otvor v jokli leží mimo rovnej steny '
+    + '(azimut nie je kolmý na stenu). Taký otvor sa nepáli.',
+  'Cut {label}: a hole of the joker is not in a flat wall (the azimuth is '
+    + 'not normal to a wall). Such a hole is not burned.'],
+  rect_hole_corner: ['Rez {label}: otvor v jokli je väčší ako rovná časť '
+    + 'steny (zaoblenie rohov). Taký otvor sa nepáli.',
+  'Cut {label}: a hole of the joker is larger than the flat part of the '
+    + 'wall (rounded corners). Such a hole is not burned.'],
   burn_none: ['Najprv priprav plán tyče (Príprava).', 'Prepare the bar plan '
     + 'first (Prepare).'],
 };
