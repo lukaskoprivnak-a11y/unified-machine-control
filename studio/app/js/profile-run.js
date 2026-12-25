@@ -589,6 +589,7 @@ export class ProfileRun {
       + Math.round(this.tl.total * 10) + '" step="1" value="0" '
       + 'data-k="sim:t" aria-label="'
       + e(t('sim_time')) + '"></label>';
+    s += this.burn ? this.burn.html() : '';
     // jump to a cut
     const cuts = pi.bar.cuts;
     s += '<div class="sim-more"><label class="cam-f"><span>' + e(t('sim_jump')) + '</span>'

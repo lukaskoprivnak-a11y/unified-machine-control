@@ -1444,8 +1444,8 @@ a.btn.b-accent { color: var(--accent-soft-text); }
  * (play, speed, time) stay in view and the stages / set-up scroll below */
 @media (min-width: 900px) and (orientation: landscape) {
   .run.profile-mode .profile-run:not([hidden]) { display: flex;
-    flex-direction: column; overflow: hidden; }
-  #profile-run .sim { flex: 1 1 auto; min-height: 0; display: flex;
+    flex-direction: column; overflow-x: hidden; overflow-y: auto; }
+  #profile-run .sim { flex: 1 0 auto; min-height: 0; display: flex;
     flex-direction: column; }
   #profile-run .sim > * { flex: none; }
   #profile-run .sim-cv { flex: 1 1 0; height: 0; min-height: 150px; }
@@ -1460,7 +1460,6 @@ a.btn.b-accent { color: var(--accent-soft-text); }
     font-size: 13px; }
   #profile-run .sim-sl { margin: 4px 0 0; gap: 0; }
   #profile-run .sim-sl input[type=range] { min-height: 28px; }
-  #profile-run .sim-more { max-height: 40px; }
   #profile-run .sim-more > label.cam-f:first-child { display: flex;
     flex-direction: row; align-items: center; gap: 8px; margin: 2px 0; }
   #profile-run .sim-more > label.cam-f:first-child > span { flex: none; }
@@ -1470,4 +1469,28 @@ a.btn.b-accent { color: var(--accent-soft-text); }
 }
 @media (max-width: 899px), (orientation: portrait) {
   #profile-run .sim-cv { height: 45vh; min-height: 240px; }
+}
+
+/* burning a profile: checks, stages, touch */
+.burn { margin: 6px 0; padding: 6px 10px; border: 1px solid var(--line, #3a3f4b); border-radius: 10px; }
+.burn p { margin: 2px 0; }
+.burn-top { font-size: 13px; }
+.burn-stage { font-weight: 600; }
+.burn-checks-box summary { cursor: pointer; min-height: 28px; display: flex; align-items: center; font-size: 13px; }
+.burn-checks { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 3px; font-size: 13px; }
+.burn-checks li { display: flex; align-items: center; gap: 6px; }
+.burn-checks li.ok { color: var(--ok, #3fb950); }
+.burn-checks li.bad { color: var(--warn, #e0a030); }
+.burn-push { font-size: 1.1em; margin: 4px 0; }
+.burn .seg { margin-top: 4px; align-items: center; gap: 8px; flex-wrap: wrap; }
+.burn .seg button { height: 36px; min-height: 36px; }
+.burn-live { margin: 4px 0 0; opacity: .8; font-size: 12px; }
+.burn-top { display: flex; gap: 8px; align-items: baseline; white-space: nowrap; overflow: hidden; }
+.burn-banner { overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+@media (min-width: 900px) and (orientation: landscape) {
+  .burn .seg button { white-space: nowrap; padding: 0 10px; font-size: 13px; }
+  .burn .seg .muted { font-size: 12px; flex: 1 1 100%; }
+  .burn-live { margin: 2px 0 0; font-size: 11px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+}
 }

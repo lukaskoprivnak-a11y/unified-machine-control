@@ -1,0 +1,11 @@
+# Tests the bench test of axis A: only A (and B) turn, slowly, X Y Z are not
+# homed and not needed
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_axis.cfg
+
+CNC_AXIS_TEST AXIS=a ANGLE=30
+CNC_AXIS_TEST AXIS=a ANGLE=-30

@@ -146,6 +146,7 @@ export function fakeApi(opt) {
       if (cmd === 'JOG') move(ax.position + par('DELTA'));
       else if (cmd === 'GOTO') move(par('POS'));
       else if (cmd === 'ZERO') { ax.position = 0; ax.zeroed = true; }
+      else if (cmd === 'TEST') ax.position += par('ANGLE');   // no guard
       else if (cmd === 'TOUCH') {
         const mode = /MODE=(\w+)/.exec(m[3])[1];
         const k = mode === 'align1' ? '1' : '2';
@@ -195,6 +196,11 @@ export function fakeApi(opt) {
     machine_type: 'plasma', setup_done: true }, opt.db) };
   const hist = { settings: { ask_job: false, shift_hours: 8,
     limit_nozzle: 0, limit_electrode: 0 } };
+  // what the server says about the mode: a real machine needs a permission
+  const modeState = (mode) => ({ mode, simulated: !!opt.sim,
+    allow_dry: !!window.fake.allowDry, allow_burn: !!window.fake.allowBurn,
+    rotary_ready: !!(opt.sim || window.fake.allowDry
+      || window.fake.allowBurn) });
   const answer = (method, p) => {
     if (opt.answers && method in opt.answers) return opt.answers[method];
     switch (method) {
@@ -331,8 +337,17 @@ export function fakeApi(opt) {
       } else o.state = p.state;
       return { offer: o };
     }
+    case 'server.studio_access.get_profile_settings':
+      return { allow_dry: !!window.fake.allowDry,
+        allow_burn: !!window.fake.allowBurn, simulated: !!opt.sim };
+    case 'server.studio_access.post_profile_settings':
+      if (!window.fake.admin) throw new Error('Only an administrator');
+      if ('allow_dry' in p) window.fake.allowDry = !!p.allow_dry;
+      if ('allow_burn' in p) window.fake.allowBurn = !!p.allow_burn;
+      return { allow_dry: !!window.fake.allowDry,
+        allow_burn: !!window.fake.allowBurn, simulated: !!opt.sim };
     case 'server.studio_access.get_mode':
-      return { mode: window.fake.mode || 'sheet', rotary_ready: false };
+      return modeState(window.fake.mode || 'sheet');
     case 'server.studio_access.post_mode':
       // the rules of studio_access.py: not while a program runs
       if (opt.job) {
@@ -340,7 +355,7 @@ export function fakeApi(opt) {
           + 'cannot be switched while a program runs.');
       }
       window.fake.mode = p.mode;
-      return { mode: p.mode, rotary_ready: false };
+      return modeState(p.mode);
     case 'server.studio_access.get_users':
       return { users: [{ name: 'Test', role: 'admin' }] };
     case 'server.studio_access.status': return access();

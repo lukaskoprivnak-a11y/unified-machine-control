@@ -39,6 +39,7 @@ import { OfferEditor } from './offer-editor.js';
 import { CompanyForm } from './offer-company.js';
 import { WorkMode, modeBarHtml } from './work-mode.js';
 import { ProfileView } from './profile-view.js';
+import { BurnPanel } from './profile-burn-ui.js';
 import { ProfileRun } from './profile-run.js';
 import { AxesUi } from './axes-ui.js';
 
@@ -1863,6 +1864,16 @@ function renderAccess() {
       'lock_cutting', access.lockWhileCutting(), t('sa_lock'))
       : '<span class="set-val">' + esc(access.lockWhileCutting()
         ? t('yes') : t('no')) + '</span>', 'sa_');
+  // profiles: two permissions of the administrator for a real machine
+  const pf = access.profileFlags();
+  html += '<h3 class="acc-h">' + esc(t('sa_prof_h')) + '</h3>'
+    + '<p class="muted">' + esc(t(pf.simulated ? 'sa_prof_sim'
+      : 'sa_prof_real')) + '</p>'
+    + ['dry', 'burn'].map((k) => setRow('prof_' + k, admin
+      ? toggleBtn('data-act', 'acc-prof-' + k, pf['allow_' + k],
+        t('sa_prof_' + k))
+      : '<span class="set-val">' + esc(pf['allow_' + k] ? t('yes')
+        : t('no')) + '</span>', 'sa_')).join('');
   if (!inst || !admin) return html;
   const users = ui.accUsers || [];
   html += '<h3 class="acc-h">' + esc(t('acc_users')) + '</h3>'
@@ -1926,6 +1937,16 @@ function accessAction(act, el) {
   if (act === 'acc-role') {
     ui.accRole = el.dataset.role;
     renderSettings();
+  } else if (act === 'acc-prof-dry' || act === 'acc-prof-burn') {
+    const key = act === 'acc-prof-dry' ? 'allow_dry' : 'allow_burn';
+    const on = !access.profileFlags()[key];
+    const go = () => access.setProfileFlag(key, on).then(() => {
+      workMode.load();
+      renderSettings();
+    }).catch(fail);
+    if (on && key === 'allow_burn') {
+      confirmBox(t('sa_prof_burn_q')).then((ok) => { if (ok) go(); });
+    } else go();
   } else if (act === 'acc-add') {
     const name = ($('acc-name').value || '').trim();
     if (!name) { showToast(t('acc_name_need')); return; }
@@ -2061,6 +2082,10 @@ function bind() {
     else if (a === 'goto-axes') { ui.setSection = 'axes'; showTab('settings'); }
     else if (a.startsWith('sim-')) prepare.profile.sim.click(a, b.dataset);
     else profileView.click(a);
+  });
+  $('view-run').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-burn-act]');
+    if (b) prepare.profile.sim.burn.click(b.dataset.burnAct);
   });
   $('view-run').addEventListener('change', (ev) => {
     const el = ev.target;
@@ -2672,6 +2697,27 @@ prepare.profile.sim.host = () => {
   renderProfileRun();
   if (ui.tab === 'prepare') prepare.render();
 };
+prepare.profile.sim.burn = new BurnPanel({ esc, api, workMode,
+  sim: prepare.profile.sim, needLogin: () => needLogin(),
+  material: () => (api.status[api.toolName()] || {}).material || 'S235',
+  history: async () => {
+    if (!await workLog.askStart()) throw new Error(t('cancel'));
+  },
+  host: () => { renderProfileRun(); } });
+// the state of a burning bar: the screen follows it (not more than once a
+// second while it burns)
+let burnDrawn = 0;
+api.addEventListener('status', () => {
+  const bp = prepare.profile.sim.burn;
+  if (!bp || !workMode.isProfile() || !bp.burn) return;
+  const now = Date.now();
+  if (bp.onStatus() && (bp.burn.phase !== 'burning' || now - burnDrawn
+      > 1000)) {
+    burnDrawn = now;
+    renderProfileRun();
+    prepare.profile.sim.draw();
+  }
+});
 workLog = new History(Object.assign({}, ctx, { offers, editor: offerEditor,
   can: (a) => access.can(a), user: () => access.user(),
   material: () => ({ name: (api.status[api.toolName()] || {}).material

@@ -87,6 +87,7 @@ export class Access extends EventTarget {
     try {
       this.state = await this.api.call('server.studio_access.status');
       this.installed = true;
+      this.loadProfileFlags();
     } catch (e) {
       // Method not found: the server has no role protection
       this.installed = /not found|404|-32601/i.test(e.message)
@@ -155,6 +156,28 @@ export class Access extends EventTarget {
                                   { admin_timeout: sec });
     await this.refresh();
     return r;
+  }
+
+  // The two separate permissions for profiles on a real machine (the
+  // server keeps them, both off by default): a dry run and burning
+  profileFlags() {
+    return this.profile || { allow_dry: false, allow_burn: false,
+      simulated: false };
+  }
+
+  async loadProfileFlags() {
+    try {
+      this.profile = await this.api.call(
+        'server.studio_access.get_profile_settings');
+    } catch (e) { this.profile = null; }
+    this.changed();
+  }
+
+  async setProfileFlag(key, on) {
+    this.profile = await this.api.call(
+      'server.studio_access.post_profile_settings', { [key]: on });
+    this.changed();
+    return this.profile;
   }
 
   // Keeps an admin session alive while somebody uses this panel

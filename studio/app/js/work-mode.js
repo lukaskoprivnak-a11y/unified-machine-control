@@ -17,6 +17,9 @@ export class WorkMode extends EventTarget {
     this.api = api;
     this.mode = 'sheet';
     this.rotaryReady = false;
+    this.simulated = false;      // the core runs on a simulated MCU
+    this.allowDry = false;       // a real machine: the permissions
+    this.allowBurn = false;
     this.hasRotary = () => false;  // set by main: axis A is configured
     this.known = false;          // the server answered
     api.addEventListener('mode', (ev) => {
@@ -37,6 +40,9 @@ export class WorkMode extends EventTarget {
       const r = await this.api.call('server.studio_access.get_mode');
       this.mode = MODES.includes(r.mode) ? r.mode : 'sheet';
       this.rotaryReady = !!r.rotary_ready;
+      this.simulated = !!r.simulated;
+      this.allowDry = !!r.allow_dry;
+      this.allowBurn = !!r.allow_burn;
       this.known = true;
     } catch (e) {
       this.known = false;        // an old server: Sheet only
@@ -52,6 +58,9 @@ export class WorkMode extends EventTarget {
         { mode });
       this.mode = MODES.includes(r.mode) ? r.mode : this.mode;
       this.rotaryReady = !!r.rotary_ready;
+      this.simulated = !!r.simulated;
+      this.allowDry = !!r.allow_dry;
+      this.allowBurn = !!r.allow_burn;
       this.changed();
       return '';
     } catch (e) {

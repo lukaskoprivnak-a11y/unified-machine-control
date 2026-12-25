@@ -291,7 +291,9 @@ for (const size of SIZES) {
       assert.ok(r.tiles.b <= r.right.b + 1, 'torch panel in view');
       // the slider is above START / PAUSE / STOP and the picture is big
       assert.ok(r.slider.b <= r.cycle.t, 'slider in view');
-      assert.ok(r.cv.b - r.cv.t >= 220, 'picture ' + (r.cv.b - r.cv.t));
+      // (the panel of burning takes its rows: 150 is the least of the CSS)
+      assert.ok(r.cv.b - r.cv.t >= 150,
+        'picture ' + (r.cv.b - r.cv.t));
     } else {
       assert.ok(r.cv.b - r.cv.t >= 240, 'picture');
     }
@@ -300,14 +302,15 @@ for (const size of SIZES) {
   });
 }
 
-test('START notice: axis A set (only manual turning until 0.8.0) and not '
+test('START notice: axis A set (burning blocked on a real machine until the '
+  + 'administrator allows it) and not '
   + 'set (button to Settings → Axes)', async () => {
   const a = await open(IPAD, { axes: 'machine', settings: CFG,
     db: { step_profiles: { v: 1, list: [REC] } } });
   await profileMode(a);
   await a.page.waitForSelector('#profile-run .sim-banner');
   const txt = await a.page.textContent('#profile-run .sim-banner');
-  assert.match(txt, /Os A je nastavená, zatiaľ sa otáča len ručne\. Automatické pálenie profilov príde vo verzii 0\.8\.0\./);
+  assert.match(txt, /Na skutočnom stroji je pálenie profilov zablokované, kým ho Správca nepovolí/);
   assert.equal(await a.page.locator('#profile-run [data-cam=goto-axes]')
     .count(), 0);
   await a.close();
@@ -363,6 +366,28 @@ test('settings: the geometry of axis A is saved by the core and the gear '
   const copies = await page.evaluate(() => window.fake.calls.filter((c) =>
     c[0] === 'server.files.copy').length);
   assert.equal(copies, 1, 'a backup first');
+  assert.deepEqual(u.errors, []);
+  await u.close();
+});
+
+test('settings: the axis A test on the table turns only A, by the chosen '
+  + 'angle, without any other move', async () => {
+  const u = await open(IPAD, { axes: true, settings: CFG });
+  const { page } = u;
+  await u.tab('settings');
+  await page.locator('#settings-menu [data-sec=axes]').tap();
+  await page.waitForSelector('[data-xa=bench][data-angle="45"]');
+  assert.match(await page.textContent('.xa-bench'), /\+45°/);
+  await page.locator('[data-xa=bench][data-angle="-10"]').tap();
+  await page.waitForFunction(() => window.fake.calls.some((c) =>
+    c[0] === 'printer.gcode.script'
+    && c[1].script === 'CNC_AXIS_TEST AXIS=a ANGLE=-10'));
+  const sent = await page.evaluate(() => window.fake.calls.filter((c) =>
+    c[0] === 'printer.gcode.script').map((c) => c[1].script));
+  assert.ok(sent.every((s) => /^CNC_AXIS_TEST AXIS=a ANGLE=/.test(s)),
+    'nothing else was sent: ' + sent.join('|'));
+  assert.equal(await page.evaluate(() => window.fakeStatus['cnc_axis a']
+    .position), -10);
   assert.deepEqual(u.errors, []);
   await u.close();
 });

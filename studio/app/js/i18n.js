@@ -11,6 +11,7 @@ import { SETUP } from './i18n-setup.js';
 import { CUT } from './i18n-cut.js';
 import { CAM } from './i18n-cam.js';
 import { STEP } from './i18n-step.js';
+import { BURN } from './i18n-burn.js';
 import { PLAN } from './i18n-plan.js';
 import { LAY } from './i18n-lay.js';
 import { AXES } from './i18n-axes.js';
@@ -622,6 +623,24 @@ const T = {
     + 'stroja.', 'The network (Wi-Fi, static IP) is set in the operating '
     + 'system of the machine computer.'],
   sa_lock: ['Zámok počas pálenia', 'Lock while cutting'],
+  sa_prof_h: ['Profily na skutočnom stroji', 'Profiles on a real machine'],
+  sa_prof_sim: ['Toto je simulácia (simulovaná MCU): profily sa pália bez '
+    + 'povolenia.', 'This is a simulation (simulated MCU): profiles burn '
+    + 'without a permission.'],
+  sa_prof_real: ['Skutočný stroj: obe povolenia sú predvolene vypnuté a '
+    + 'server bez nich program profilu nespustí.', 'Real machine: both '
+    + 'permissions are off by default and the server does not start a '
+    + 'profile program without them.'],
+  sa_prof_dry: ['Povoliť suchý beh profilov', 'Allow dry run of profiles'],
+  sa_prof_dry_h: ['Program prejde dráhu, horák je vypnutý (server ho '
+    + 'zablokuje).', 'The program runs the path, the torch is off (the '
+    + 'server blocks it).'],
+  sa_prof_burn: ['Povoliť pálenie profilov', 'Allow burning of profiles'],
+  sa_prof_burn_h: ['Samostatné povolenie: až po oživení stroja.',
+    'A separate permission: only after the machine was commissioned.'],
+  sa_prof_burn_q: ['Povoliť skutočné pálenie profilov? Horák sa zapne a os '
+    + 'A sa bude otáčať pri pohybe X, Y, Z.', 'Allow real burning of '
+    + 'profiles? The torch will fire while A turns with X, Y, Z.'],
   sa_lock_h: ['Počas behu programu iba ŠTART/POZASTAVIŤ/STOP a korekcie',
               'While a job runs only START/PAUSE/STOP and overrides'],
   sa_current: ['Tento panel', 'This panel'],
@@ -1042,7 +1061,7 @@ const T = {
               'Select a program in the Files tab first.'],
 };
 
-Object.assign(T, CUT, SETUP, CAM, STEP, PLAN, LAY, AXES, HIST, RESUME, COST, START, OFFER);
+Object.assign(T, CUT, SETUP, CAM, STEP, BURN, PLAN, LAY, AXES, HIST, RESUME, COST, START, OFFER);
 
 export function t(key) {
   const v = T[key];

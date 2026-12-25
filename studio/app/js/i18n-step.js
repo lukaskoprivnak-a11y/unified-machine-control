@@ -161,10 +161,12 @@ export const STEP = {
   mode_profile: ['Profil', 'Profile'],
   mode_locked: ['Počas behu programu sa režim nedá prepnúť.',
     'The mode cannot be switched while a program runs.'],
-  mode_start_blocked: ['Os A je nastavená, zatiaľ sa otáča len ručne. '
-    + 'Automatické pálenie profilov príde vo verzii 0.8.0.',
-  'Axis A is set up, for now it turns by hand only. Automatic cutting of '
-    + 'profiles comes in version 0.8.0.'],
+  mode_start_blocked: ['Na skutočnom stroji je pálenie profilov zablokované, '
+    + 'kým ho Správca nepovolí v Nastavenie → Prístup. Dostupný je Suchý beh, '
+    + 'ak ho Správca povolí.',
+  'On a real machine burning of profiles is blocked until the '
+    + 'administrator allows it in Settings → Access. A dry run is available '
+    + 'if the administrator allows it.'],
   mode_start_noaxis: ['Najprv nastav otočnú os', 'Set up the rotary axis first'],
   mode_goto_axes: ['Nastavenie → Osi', 'Settings → Axes'],
   mode_switch_err: ['Režim sa nepodarilo prepnúť: {err}',

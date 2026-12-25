@@ -88,6 +88,17 @@ export const AXES = {
     + 'profile on the axis of rotation, enter the height of the profile '
     + 'and press: the torch touches the top wall, and the position of the '
     + 'axis in Y and its height above the table follow from it.'],
+  xa_bench: ['Skúška osi A na stole', 'Axis A test on the table'],
+  xa_bench_h: ['Otáča len os A (a A2), pomaly (najviac 10 °/s), o zvolený '
+    + 'uhol, najviac 360° naraz. Nehýbe X, Y, Z a nepotrebuje ich '
+    + 'referovať. Bez referovaného Z sa výška horáka nekontroluje: skúšaj bez '
+    + 'tyče alebo s odobratým horákom. E-STOP a STOP ju zastavia, treba '
+    + 'prihlásenie.',
+  'Turns only axis A (and A2), slowly (10 deg/s at most), by the chosen '
+    + 'angle, 360 degrees at most at once. It does not move X, Y, Z and '
+    + 'needs no homing of them. Without Z homed the torch height is not '
+    + 'checked: test without a bar or with the torch taken off. E-STOP and '
+    + 'STOP stop it, a login is needed.'],
   xa_cal: ['Kalibrácia prevodu', 'Calibrating the gearbox'],
   xa_cal_h: ['Otoč os o zadaný uhol, zmeraj, o koľko sa skutočne otočila '
     + 'a zadaj to: dostaneš opravený prevod.', 'Turn the axis by an angle, '

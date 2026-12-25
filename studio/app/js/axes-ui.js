@@ -260,6 +260,7 @@ export class AxesUi {
             + '…' + f1(st.max) + ' mm' : '')) + '</p>';
       if (st.guard) h += this.geoHtml(name, st, admin);
       if (rot) h += this.calHtml(name, st, admin);
+      if (st.role === 'rotary_a') h += this.benchHtml(name, st);
       if (this.note[name]) {
         h += '<p class="cam-err" role="alert">' + e(this.note[name]) + '</p>';
       }
@@ -307,6 +308,18 @@ export class AxesUi {
       + '>' + e(t('xa_cal_save')) + '</button>';
   }
 
+  // "Axis A test on the table": turns only A (and A2), slowly, by the chosen
+  // angle; no X, Y, Z move and no homing of them (the server checks it)
+  benchHtml(name, st) {
+    const e = this.ctx.esc;
+    const dis = !this.ctx.ready() || st.moving ? ' disabled' : '';
+    return '<h4>' + e(t('xa_bench')) + '</h4><p class="muted">'
+      + e(t('xa_bench_h')) + '</p><div class="seg xa-bench">'
+      + [-90, -45, -10, 10, 45, 90].map((a) => '<button data-xa="bench" '
+        + 'data-xa-move data-angle="' + a + '"' + dis + '>' + (a > 0 ? '+'
+          : '−') + Math.abs(a) + '°</button>').join('') + '</div>';
+  }
+
   async setClick(btn) {
     const host = btn.closest('[data-xa-axis]');
     const name = host.dataset.xaAxis;
@@ -327,6 +340,9 @@ export class AxesUi {
       this.readCal(host);
       await this.run(name, 'CNC_AXIS_JOG' + A + ' DELTA=' + num(
         this.cal.asked));
+    } else if (act === 'bench') {
+      await this.run(name, 'CNC_AXIS_TEST' + A + ' ANGLE='
+        + Number(btn.dataset.angle));
     } else if (act === 'cal-save') {
       this.readCal(host);
       await this.saveCal(name);

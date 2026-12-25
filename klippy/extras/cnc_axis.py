@@ -484,15 +484,18 @@ class CncAxis:
                 % (self.label, target, self.pos_min, self.pos_max)))
 
     # ---- motion ----------------------------------------------------
-    def move_to(self, target, speed=None):
+    def move_to(self, target, speed=None, guard=True):
         # target: logical position. Refuses in the core, whoever asks.
+        # guard=False only for the bench test while Z is not homed (the
+        # height of the torch is unknown, the turn is slow and short)
         self._check_ready()
         self.check_target(target)
         speed = min(speed or self.max_speed, self.max_speed)
         cur = self.get_position()
         if abs(target - cur) < 1e-9:
             return
-        self.check_guard()
+        if guard:
+            self.check_guard()
         direction = 1. if target > cur else -1.
         comp = 0. if direction > 0 else -self.backlash
         goal = target + comp
@@ -616,7 +619,12 @@ class CncAxis:
                 "Skúška otáča najviac o %d° naraz." % (TEST_MAX_ANGLE,),
                 "The test turns by %d degrees at most." % (TEST_MAX_ANGLE,)))
         speed = min(TEST_SPEED, self.max_speed)
-        self.move_to(self.get_position() + angle, speed)
+        # with Z homed the torch height is checked as for any turn; without
+        # it nothing is known about the torch: the test is slow and short,
+        # run it without a bar or with the torch taken off
+        kin = self.printer.lookup_object('toolhead').get_kinematics()
+        homed = 'z' in kin.get_status(None)['homed_axes']
+        self.move_to(self.get_position() + angle, speed, guard=homed)
         gcmd.respond_info("%s: %.3f %s" % (self.label, self.get_position(),
                                            self.unit))
 
