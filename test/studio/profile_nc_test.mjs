@@ -71,10 +71,17 @@ const sum = (s) => s.reduce((t, p) => t + p.ds, 0);
     head: { od: 100 } });
   const r = NC.parseProgram(txt);
   assert.equal(r.head.type, 'profile');
-  assert.equal(r.path.length, s.length - 1);
-  near(r.path[0].z, 150 + 50 + 1.5, 1e-9, 'z');
-  near(r.path[5].s, s[6].ds, 1e-3, 's');
-  assert.equal(r.path[0].f, 3000);
+  const cut = r.path.filter((m) => m.s !== undefined);
+  assert.equal(cut.length, s.length - 1);
+  near(cut[0].z, 150 + 50 + 1.5, 1e-9, 'z');
+  near(cut[5].s, s[6].ds, 1e-3, 's');
+  assert.equal(cut[0].f, 3000);
+  assert.ok(txt.includes('CNC_AXIS_PATH AXIS=a ON=1'));
+  assert.ok(txt.includes('M3\n'));
+  const dry = NC.toProgram([{ op: 'cut', samples: s, feed: 3000 }], {
+    axisH: 150, height: 1.5, dry: true, head: {} });
+  assert.ok(!/^M[35]$/m.test(dry), 'dry run: no torch');
+  assert.equal(NC.parseProgram(dry).head.dry, true);
 }
 // joker 120 x 80, corner radius 10
 {

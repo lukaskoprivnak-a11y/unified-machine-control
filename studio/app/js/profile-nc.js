@@ -250,26 +250,40 @@ export function rectCuts(o) {
 export function toProgram(ops, o) {
   const out = [];
   const head = Object.assign({ type: PROGRAM_TYPE }, o.head || {});
+  const dry = !!o.dry;
+  if (dry) head.dry = true;
+  const rapid = o.rapid || 12000;
+  const lim = o.limits || null;
   out.push('; UNIMO-PROFILE ' + JSON.stringify(head));
   out.push('G21 G90 G17 G94');
+  out.push('CNC_AXIS_PATH AXIS=a ON=1');
+  if (lim) {
+    out.push('CNC_PATH_LIMITS YV=' + f3(lim.yV) + ' YA=' + f3(lim.yA)
+      + ' ZV=' + f3(lim.zV) + ' ZA=' + f3(lim.zA) + ' AV=' + f3(lim.aV)
+      + ' AA=' + f3(lim.aA));
+  }
   const h = (s) => f3(s.z + o.axisH + o.height);
+  const move = (s, z, f, ds) => 'CNC_PATH X=' + f3(s.x) + ' Y=' + f3(s.y)
+    + ' Z=' + z + ' A=' + f3(s.a) + (ds ? ' S=' + f3(ds) : '')
+    + ' F=' + f3(f);
   for (const op of ops) {
     if (op.op !== 'cut') continue;
     const s = op.samples;
+    // up above the highest point of the turn (computed from the profile)
+    const up = f3(s[0].z + o.axisH + (op.lift || o.lift || 0) + o.height);
     out.push('; cut: ' + (op.label || ''));
-    out.push('M5');
-    out.push('G0 Z' + f3(o.safe));
-    out.push('G0 X' + f3(s[0].x) + ' Y' + f3(s[0].y) + ' A' + f3(s[0].a));
-    out.push('G0 Z' + h(s[0]));
-    out.push('M3');
+    if (!dry) out.push('M5');
+    out.push('CNC_PATH Z=' + up + ' F=' + f3(rapid));
+    out.push(move(s[0], up, rapid));
+    out.push('CNC_PATH Z=' + h(s[0]) + ' F=' + f3(rapid));
+    if (!dry) out.push('M3');
     for (let i = 1; i < s.length; i++) {
-      out.push('CNC_PATH X=' + f3(s[i].x) + ' Y=' + f3(s[i].y) + ' Z='
-        + h(s[i]) + ' A=' + f3(s[i].a) + ' S=' + f3(s[i].ds) + ' F='
-        + f3(op.feed));
+      out.push(move(s[i], h(s[i]), op.feed, s[i].ds));
     }
-    out.push('M5');
-    out.push('G0 Z' + f3(o.safe));
+    if (!dry) out.push('M5');
+    out.push('CNC_PATH Z=' + up + ' F=' + f3(rapid));
   }
+  out.push('CNC_AXIS_PATH AXIS=a ON=0');
   out.push('M30');
   return out.join('\n') + '\n';
 }

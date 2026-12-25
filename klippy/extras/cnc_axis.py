@@ -666,7 +666,7 @@ class CncAxis:
             raise gcmd.error(bi(
                 "Režim dráhy nie je zapnutý (CNC_AXIS_PATH).",
                 "The path mode is not on (CNC_AXIS_PATH)."))
-        ds = gcmd.get_float('S', above=0.)
+        ds = gcmd.get_float('S', 0., minval=0.)
         f = gcmd.get_float('F', above=0.)
         words = []
         for key in 'XYZ':
