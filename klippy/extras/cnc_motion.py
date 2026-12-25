@@ -53,6 +53,7 @@ class CncMotion:
         self.active_moves = 0
         self.fed = []
         self.refeed = []
+        self.path_ds = 0.      # length along the surface of the next move
         self.replan_count = 0
         self.last_replan = {}
         self.realtime_handlers = {}
@@ -173,8 +174,9 @@ class CncMotion:
         eventtime = self.reactor.monotonic()
         while self.jog_active and not self.printer.is_shutdown():
             eventtime = self.reactor.pause(eventtime + STATE_POLL_TIME)
+        ds, self.path_ds = self.path_ds, 0.
         self._execute(newpos, speed, self.rapid_pending,
-                      self.gcode_move.speed_factor)
+                      self.gcode_move.speed_factor, ds)
     def run_jog(self, newpos, speed):
         # Jog move (not scaled by overrides); returns once fully fed
         self.jog_active = True
@@ -227,7 +229,7 @@ class CncMotion:
         move = toolhead_mod.Move(self.toolhead, startpos, newpos, speed)
         if move.move_d and move.is_kinematic_move:
             self.toolhead.get_kinematics().check_move(move)
-    def _execute(self, newpos, speed, rapid, base_factor):
+    def _execute(self, newpos, speed, rapid, base_factor, ds=0.):
         self.active_moves += 1
         try:
             # Finish any path interrupted by a feed hold first
@@ -252,7 +254,7 @@ class CncMotion:
                     pos = [startpos[j] + (newpos[j] - startpos[j]) * r
                            for j in range(len(newpos))]
                 self._wait_and_refeed()
-                self._feed_one(pos, speed, rapid, base_factor)
+                self._feed_one(pos, speed, rapid, base_factor, ds / count)
         except CycleStop:
             pass
         finally:
@@ -273,8 +275,8 @@ class CncMotion:
                 continue
             if not self.refeed:
                 return
-            pos, speed, rapid, base_factor = self.refeed.pop(0)
-            self._feed_one(pos, speed, rapid, base_factor)
+            pos, speed, rapid, base_factor, ds = self.refeed.pop(0)
+            self._feed_one(pos, speed, rapid, base_factor, ds)
     def _effective_speed(self, speed, rapid, base_factor):
         if rapid:
             return self.toolhead.get_max_velocity()[0] * self.rapid_override
@@ -282,13 +284,18 @@ class CncMotion:
             # Jog: fixed speed, overrides do not apply
             return speed
         return speed * self.gcode_move.speed_factor / base_factor
-    def _feed_one(self, pos, speed, rapid=False, base_factor=None):
+    def _feed_one(self, pos, speed, rapid=False, base_factor=None, ds=0.):
         entry = {'end': list(pos), 'speed': speed, 'rapid': rapid,
-                 'base_factor': base_factor, 'end_time': None}
+                 'base_factor': base_factor, 'end_time': None, 'ds': ds}
         self.fed.append(entry)
         replans = self.replan_count
-        self.next_transform.move(
-            pos, self._effective_speed(speed, rapid, base_factor))
+        # a path move (profile cutting) carries its length along the surface
+        self.toolhead.path_d_next = ds or None
+        try:
+            self.next_transform.move(
+                pos, self._effective_speed(speed, rapid, base_factor))
+        finally:
+            self.toolhead.path_d_next = None
         if self.replan_count == replans:
             def note_end(print_time, entry=entry):
                 entry['end_time'] = print_time
@@ -319,6 +326,10 @@ class CncMotion:
     def _replan_hold(self, eventtime):
         th = self.toolhead
         mq = self.cnc_toolhead.motion_queuing
+        if self._path_mode():
+            # Axis A rides on the toolhead queue: the committed moves (one
+            # commit horizon) end normally, nothing new is fed
+            return False
         if self.probing is not None:
             # A probe move is not in the planned queue: end it right here
             self.probing.abort()
@@ -396,6 +407,11 @@ class CncMotion:
                             'stop_time': round(t - est, 3),
                             'stop_distance': round(travel, 3)}
         return True
+    def _path_mode(self):
+        for _, ax in self.printer.lookup_objects('cnc_axis'):
+            if getattr(ax, 'path', False):
+                return True
+        return False
     def _compute_refeed(self, cut_time, cut_pos, travel, stop_pos):
         # Find the fed segment where motion now stops; everything after it
         # must be fed again on resume.
@@ -414,8 +430,8 @@ class CncMotion:
             remaining -= seg
             p = end
             j += 1
-        refeed = [(list(e['end']), e['speed'], e['rapid'], e['base_factor'])
-                  for e in self.fed[j:]]
+        refeed = [(list(e['end']), e['speed'], e['rapid'], e['base_factor'],
+                   e.get('ds', 0.)) for e in self.fed[j:]]
         del self.fed[j:]
         self.refeed = refeed + self.refeed
     # Hold / resume

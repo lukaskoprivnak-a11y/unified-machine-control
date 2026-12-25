@@ -27,12 +27,18 @@ class Move:
         self.is_kinematic_move = True
         self.axes_d = axes_d = [ep - sp for sp, ep in zip(start_pos, end_pos)]
         self.move_d = move_d = math.sqrt(sum([d*d for d in axes_d[:3]]))
+        # Unimo: a path move (profile cutting) carries the length of its
+        # way along the surface; speed and accelerations are taken along
+        # it, so X Y Z and the rotary axes all keep to their limits
+        self.path_d = path_d = getattr(toolhead, 'path_d_next', None) or 0.
+        toolhead.path_d_next = None
         if move_d < .000000001:
             # Extrude only move
             self.end_pos = ((start_pos[0], start_pos[1], start_pos[2])
                             + self.end_pos[3:])
             axes_d[0] = axes_d[1] = axes_d[2] = 0.
-            self.move_d = move_d = max([abs(ad) for ad in axes_d[3:]])
+            self.move_d = move_d = path_d or max([abs(ad)
+                                                  for ad in axes_d[3:]])
             inv_move_d = 0.
             if move_d:
                 inv_move_d = 1. / move_d
@@ -40,6 +46,8 @@ class Move:
             velocity = speed
             self.is_kinematic_move = False
         else:
+            if path_d:
+                self.move_d = move_d = path_d
             inv_move_d = 1. / move_d
         self.axes_r = [d * inv_move_d for d in axes_d]
         self.min_move_t = move_d / velocity
@@ -73,6 +81,19 @@ class Move:
         # Allow extra axes to calculate maximum junction
         ea_v2 = [ea.calc_junction(prev_move, self, e_index+3)
                  for e_index, ea in enumerate(self.toolhead.extra_axes)]
+        if self.path_d and prev_move.path_d:
+            # Unimo: a smooth path made of short pieces; the corner is
+            # limited by the rotary axes (above) and the planner of the path
+            max_start_v2 = min([self.max_cruise_v2,
+                                prev_move.max_cruise_v2,
+                                prev_move.next_junction_v2,
+                                prev_move.max_start_v2 + prev_move.delta_v2]
+                               + ea_v2)
+            self.max_start_v2 = max_start_v2
+            self.max_mcr_start_v2 = min(
+                max_start_v2,
+                prev_move.max_mcr_start_v2 + prev_move.mcr_delta_v2)
+            return
         max_start_v2 = min([self.max_cruise_v2,
                             prev_move.max_cruise_v2, prev_move.next_junction_v2,
                             prev_move.max_start_v2 + prev_move.delta_v2]
@@ -244,6 +265,7 @@ class ToolHead:
         self.Coord = gcode.Coord
         extruder = kinematics.extruder.DummyExtruder(self.printer)
         self.extra_axes = [extruder]
+        self.path_d_next = None
         self.extra_axes_status = {}
         self._build_extra_axes_status()
         kin_name = config.get('kinematics')

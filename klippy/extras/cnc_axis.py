@@ -194,12 +194,32 @@ class CncAxis:
         self.last_error = ''
         self.stop_reason = ''
         gcode = self.printer.lookup_object('gcode')
+        self.path = False         # A (and its follower) ride on the toolhead
+        # speed and acceleration of the axes along a path (mm/s, mm/s2,
+        # deg/s, deg/s2): the hard limits of the machine; a program may
+        # only lower them (CNC_PATH_LIMITS)
+        self.plim_max = {}
+        for key, v, a in (('x', 150., 2000.), ('y', 200., 3000.),
+                          ('z', 50., 500.), ('a', None, None)):
+            if key == 'a':
+                v, a = self.max_speed, self.accel
+            self.plim_max[key] = (
+                config.getfloat('path_%s_velocity' % (key,), v, above=0.),
+                config.getfloat('path_%s_accel' % (key,), a, above=0.))
+        self.plim = dict(self.plim_max)
+        self.path_corner_v = config.getfloat('path_corner_v', 30., above=0.)
         for cmd in ('JOG', 'GOTO', 'ZERO', 'HOME', 'STOP', 'GEOMETRY',
-                    'PROFILE', 'TOUCH', 'ALIGN'):
+                    'PROFILE', 'TOUCH', 'ALIGN', 'PATH'):
             name = 'CNC_AXIS_' + cmd
             gcode.register_mux_command(
                 name, 'AXIS', self.name, getattr(self, 'cmd_' + name),
                 desc=getattr(self, 'cmd_%s_help' % (name,)))
+        if self.role == 'rotary_a':
+            gcode.register_command(
+                'CNC_PATH', self.cmd_CNC_PATH, desc=self.cmd_CNC_PATH_help)
+            gcode.register_command(
+                'CNC_PATH_LIMITS', self.cmd_CNC_PATH_LIMITS,
+                desc=self.cmd_CNC_PATH_LIMITS_help)
         self.printer.register_event_handler("klippy:connect",
                                             self._handle_connect)
         self.printer.register_event_handler("klippy:shutdown",
@@ -239,6 +259,7 @@ class CncAxis:
         self.stepper.pos_min = self.stepper.pos_max = None
         if self.role == 'rotary_a':
             self._install_keepout()
+            self._install_path_limits()
         try:
             motion = self.printer.lookup_object('cnc_motion', None)
             if motion is not None:
@@ -287,6 +308,48 @@ class CncAxis:
                     "same height)."
                     % (move.end_pos[0], lim, me.geo['keepout_gap'])))
         kin.check_move = check_move
+
+    # ---- limits of a path move ----------------------------------------
+    def _limit_path(self, move, ea_index):
+        # the speed along the surface is limited so that no axis goes
+        # faster (or accelerates harder) than its own limit
+        ds = getattr(move, 'path_d', 0.)
+        if not ds:
+            return
+        for i, key in enumerate('xyz'):
+            d = abs(move.axes_d[i])
+            if d > 1e-9:
+                v, a = self.plim[key]
+                move.limit_speed(v * ds / d, a * ds / d)
+        if ea_index is not None:
+            d = abs(move.axes_d[ea_index])
+            if d > 1e-9:
+                v, a = self.plim['a']
+                move.limit_speed(v * ds / d, a * ds / d)
+
+    def _install_path_limits(self):
+        toolhead = self.printer.lookup_object('toolhead')
+        kin = toolhead.get_kinematics()
+        orig = kin.check_move
+        me = self
+
+        def kin_check(move):
+            orig(move)
+            me._limit_path(move, me._a_index())
+        kin.check_move = kin_check
+        st = self.stepper
+        orig_ea = st.check_move
+
+        def ea_check(move, ea_index):
+            orig_ea(move, ea_index)
+            me._limit_path(move, ea_index)
+        st.check_move = ea_check
+
+    def _a_index(self):
+        toolhead = self.printer.lookup_object('toolhead')
+        if self.stepper in toolhead.extra_axes:
+            return toolhead.extra_axes.index(self.stepper) + 3
+        return None
 
     def _load_geometry(self):
         try:
@@ -347,6 +410,12 @@ class CncAxis:
         if self.moving:
             raise self._error(bi("Os %s sa už hýbe." % (self.label,),
                                  "Axis %s is already moving." % (self.label,)))
+        if self.path:
+            raise self._error(bi(
+                "Os %s je v režime dráhy (pálenie), ručne sa nehýbe."
+                % (self.label,),
+                "Axis %s is in path mode (profile cutting), it does not move "
+                "by hand." % (self.label,)))
         eventtime = self.reactor.monotonic()
         motion = self.printer.lookup_object('cnc_motion', None)
         if (motion is not None and motion.get_state(eventtime) == 'run'
@@ -527,10 +596,117 @@ class CncAxis:
     cmd_CNC_AXIS_ZERO_help = "Make the position of an extra axis zero"
 
     def cmd_CNC_AXIS_ZERO(self, gcmd):
-        if self.moving:
+        if self.moving or self.path:
             raise gcmd.error("Axis %s is moving" % (self.label,))
         self._zero()
         gcmd.respond_info("%s: zero" % (self.label,))
+
+    cmd_CNC_AXIS_PATH_help = ("Path mode of the rotary axis: A (and its "
+                              "follower as B) move together with X Y Z in "
+                              "G1 lines: CNC_AXIS_PATH AXIS=a ON=1|0")
+
+    def cmd_CNC_AXIS_PATH(self, gcmd):
+        if self.role != 'rotary_a':
+            raise gcmd.error(bi("Režim dráhy má len otočná os A.",
+                                "Only the rotary axis A has the path mode."))
+        if gcmd.get_int('ON', 1):
+            self._path_on(gcmd)
+        else:
+            self._path_off(gcmd)
+
+    def _path_axis(self, stepper, letter):
+        gcode = self.printer.lookup_object('gcode')
+        gcode.run_script_from_command(
+            "MANUAL_STEPPER STEPPER=%s GCODE_AXIS=%s LIMIT_VELOCITY=%.4f "
+            "LIMIT_ACCEL=%.4f INSTANTANEOUS_CORNER_VELOCITY=%.4f" % (
+                stepper.get_name().split()[1], letter, self.max_speed,
+                self.accel, self.path_corner_v))
+
+    def _path_on(self, gcmd):
+        if self.path:
+            return
+        self._check_ready()
+        if not self.zeroed:
+            raise gcmd.error(bi(
+                "Os %s najprv vynuluj (Nula A)." % (self.label,),
+                "Zero axis %s first." % (self.label,)))
+        toolhead = self.printer.lookup_object('toolhead')
+        toolhead.wait_moves()
+        self._path_axis(self.stepper, 'A')
+        if self.follower is not None:
+            self._path_axis(self.follower, 'B')
+        self.path = True
+        gcmd.respond_info("%s: path mode on" % (self.label,))
+
+    def _path_off(self, gcmd=None):
+        if not self.path:
+            return
+        toolhead = self.printer.lookup_object('toolhead')
+        if not self.printer.is_shutdown():
+            toolhead.wait_moves()
+        gcode = self.printer.lookup_object('gcode')
+        steppers = [self.stepper] + ([self.follower] if self.follower
+                                     else [])
+        for st in steppers:
+            if st.axis_gcode_id is not None:
+                gcode.run_script_from_command(
+                    "MANUAL_STEPPER STEPPER=%s GCODE_AXIS="
+                    % (st.get_name().split()[1],))
+        self.path = False
+        self.plim = dict(self.plim_max)
+        if gcmd is not None:
+            gcmd.respond_info("%s: path mode off" % (self.label,))
+
+    cmd_CNC_PATH_help = ("One piece of a path along the surface: CNC_PATH "
+                         "[X= Y= Z= A=] S=<length along the surface, mm> "
+                         "F=<mm/min along the surface>; B follows A")
+
+    def cmd_CNC_PATH(self, gcmd):
+        if not self.path:
+            raise gcmd.error(bi(
+                "Režim dráhy nie je zapnutý (CNC_AXIS_PATH).",
+                "The path mode is not on (CNC_AXIS_PATH)."))
+        ds = gcmd.get_float('S', above=0.)
+        f = gcmd.get_float('F', above=0.)
+        words = []
+        for key in 'XYZ':
+            v = gcmd.get_float(key, None)
+            if v is not None:
+                words.append('%s%.5f' % (key, v))
+        a = gcmd.get_float('A', None)
+        if a is not None:
+            words.append('A%.5f' % (a,))
+            if self.follower is not None:
+                words.append('B%.5f' % (a,))
+        toolhead = self.printer.lookup_object('toolhead')
+        motion = self.printer.lookup_object('cnc_motion', None)
+        if motion is not None:
+            motion.path_ds = ds       # cnc_motion feeds the segments
+        else:
+            toolhead.path_d_next = ds
+        try:
+            gcode = self.printer.lookup_object('gcode')
+            gcode.run_script_from_command(
+                'G1 %s F%.3f' % (' '.join(words), f))
+        finally:
+            toolhead.path_d_next = None
+            if motion is not None:
+                motion.path_ds = 0.
+
+    cmd_CNC_PATH_LIMITS_help = ("Lower the limits for a path: CNC_PATH_LIMITS"
+                                " [XV= XA= YV= YA= ZV= ZA= AV= AA=]; "
+                                "RESET=1 back to the machine limits")
+
+    def cmd_CNC_PATH_LIMITS(self, gcmd):
+        if gcmd.get_int('RESET', 0):
+            self.plim = dict(self.plim_max)
+        for key in 'xyza':
+            hv, ha = self.plim_max[key]
+            v = gcmd.get_float(key.upper() + 'V', None, above=0.)
+            a = gcmd.get_float(key.upper() + 'A', None, above=0.)
+            cv, ca = self.plim[key]
+            self.plim[key] = (min(hv, v) if v else cv,
+                              min(ha, a) if a else ca)
 
     cmd_CNC_AXIS_STOP_help = "Stop an extra axis at once"
 
@@ -722,7 +898,7 @@ class CncAxis:
             'min': self.pos_min, 'max': self.pos_max,
             'max_speed': self.max_speed, 'accel': self.accel,
             'backlash': self.backlash, 'last_stop': self.stop_reason,
-            'follower': self.follower_name or '',
+            'follower': self.follower_name or '', 'path': self.path,
         }
         if self.kind == 'rotary' and self.guard:
             toolhead = self.printer.lookup_object('toolhead', None)
