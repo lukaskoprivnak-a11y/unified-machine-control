@@ -294,7 +294,8 @@ export class ProfilePrep {
       + '<button class="b-dim" data-cam="pp-nc3" disabled>'
       + e(t('cam_save_open')) + '</button></div>';
     h += this.sim ? this.sim.html(true) : '<p class="muted">'
-      + e(t('sim_blocked')) + '</p>';
+      + e(this.prep.ctx.workMode.blockedText()) + this.prep.ctx.workMode
+        .setupButton(e) + '</p>';
     return h;
   }
 

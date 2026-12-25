@@ -177,9 +177,11 @@ def mode_problem(mode: str, ptype: str) -> Optional[str]:
                 % (names[ptype][0], names[mode][0], names[ptype][1],
                    names[mode][1]))
     if mode == 'profile' and not ROTARY_READY:
-        return ('V režime Profil sa nedá štartovať, kým nie je nastavená '
-                'otočná os. || START is blocked in Profile mode until the '
-                'rotary axis is set up.')
+        return ('V režime Profil je ŠTART zablokovaný: automatické pálenie '
+                'profilov (otočná os) príde vo verzii 0.8.0, os A sa zatiaľ '
+                'otáča len ručne. || START is blocked in Profile mode: '
+                'automatic cutting of profiles (rotary axis) comes in '
+                'version 0.8.0, axis A turns by hand only for now.')
     return None
 
 

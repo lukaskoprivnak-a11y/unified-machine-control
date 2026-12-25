@@ -161,12 +161,12 @@ export const STEP = {
   mode_profile: ['Profil', 'Profile'],
   mode_locked: ['Počas behu programu sa režim nedá prepnúť.',
     'The mode cannot be switched while a program runs.'],
-  mode_start_blocked: ['ŠTART je v režime Profil zablokovaný, kým nie je '
-    + 'nastavená otočná os. Rezanie profilov príde v ďalšej verzii; teraz '
-    + 'sa tu dá profil pripraviť a prezrieť. Plechy režeš v režime Plech.',
-  'START is blocked in Profile mode until the rotary axis is set up. '
-    + 'Cutting profiles comes in a later version; for now a profile can be '
-    + 'prepared and viewed here. Sheets are cut in Sheet mode.'],
+  mode_start_blocked: ['Os A je nastavená, zatiaľ sa otáča len ručne. '
+    + 'Automatické pálenie profilov príde vo verzii 0.8.0.',
+  'Axis A is set up, for now it turns by hand only. Automatic cutting of '
+    + 'profiles comes in version 0.8.0.'],
+  mode_start_noaxis: ['Najprv nastav otočnú os', 'Set up the rotary axis first'],
+  mode_goto_axes: ['Nastavenie → Osi', 'Settings → Axes'],
   mode_switch_err: ['Režim sa nepodarilo prepnúť: {err}',
     'The mode could not be switched: {err}'],
   // the Profile screen

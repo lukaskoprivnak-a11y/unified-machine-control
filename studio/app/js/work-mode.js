@@ -17,6 +17,7 @@ export class WorkMode extends EventTarget {
     this.api = api;
     this.mode = 'sheet';
     this.rotaryReady = false;
+    this.hasRotary = () => false;  // set by main: axis A is configured
     this.known = false;          // the server answered
     api.addEventListener('mode', (ev) => {
       const d = ev.detail || {};
@@ -62,10 +63,20 @@ export class WorkMode extends EventTarget {
 
   // why START is blocked in this mode ('' = not by the mode)
   startProblem() {
-    if (this.mode === 'profile' && !this.rotaryReady) {
-      return t('mode_start_blocked');
-    }
-    return '';
+    return this.mode === 'profile' ? this.blockedText() : '';
+  }
+
+  // why profiles cannot be cut automatically (whatever the mode)
+  blockedText() {
+    if (this.rotaryReady) return '';
+    return t(this.hasRotary() ? 'mode_start_blocked' : 'mode_start_noaxis');
+  }
+
+  // the button to the settings of the axes when axis A is not set up
+  setupButton(esc) {
+    return !this.rotaryReady && !this.hasRotary()
+      ? ' <button class="b-accent" data-cam="goto-axes">'
+        + esc(t('mode_goto_axes')) + '</button>' : '';
   }
 }
 

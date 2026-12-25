@@ -1095,7 +1095,8 @@ function renderProfileRun() {
   const why = workMode.startProblem();
   if (why && !rec) {
     h += '<div class="pv-msg warn prof-block" role="status"><b>'
-      + esc(t('prof_blocked_h')) + '</b> ' + esc(why) + '</div>';
+      + esc(t('prof_blocked_h')) + '</b> ' + esc(why)
+      + workMode.setupButton(esc) + '</div>';
   }
   if (!rec) {
     h += '<p class="muted">' + esc(t('prof_none_active')) + '</p>'
@@ -2047,6 +2048,7 @@ function bind() {
       const why = await workMode.set(b.dataset.mode);
       if (why) showToast(t('mode_switch_err').replace('{err}', why));
     } else if (a === 'prof-prepare') showTab('prepare');
+    else if (a === 'goto-axes') { ui.setSection = 'axes'; showTab('settings'); }
     else if (a.startsWith('sim-')) prepare.profile.sim.click(a, b.dataset);
     else profileView.click(a);
   });
@@ -2639,7 +2641,11 @@ function rotaryGeometry() {
   }
   return null;
 }
-prepare.profile.sim = new ProfileRun({ esc, store, table: () => {
+workMode.hasRotary = () => Object.keys(api.status).some((k) =>
+  /^cnc_axis /.test(k) && api.status[k].role === 'rotary_a');
+prepare.profile.sim = new ProfileRun({ esc, store,
+  blocked: () => workMode.blockedText(),
+  blockedBtn: () => workMode.setupButton(esc), table: () => {
   const cfg = api.settings || {};
   const ax = (k) => {
     const c = cfg[k] || {};

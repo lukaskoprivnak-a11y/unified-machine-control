@@ -113,7 +113,7 @@ for (const s of SCREENS) {
     // START is blocked, with the reason on the screen
     assert.equal(await u.page.isEnabled('#btn-start'), false);
     assert.match(await u.page.textContent('#profile-run .prof-block'),
-      /otočná os/);
+      /Najprv nastav otočnú os/);
     await u.close();
   });
 

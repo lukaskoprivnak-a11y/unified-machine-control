@@ -157,11 +157,12 @@ export const LAY = {
   pp_t_nosave: ['Parametre sa nepodarilo uložiť: {err}',
     'The parameters could not be saved: {err}'],
   pp_ex_h: ['Export / Páliť – profily', 'Export / Cut – profiles'],
-  pp_ex_blocked: ['Rezanie profilov (NC kód, otočná os) pripravuje verzia '
-    + '0.8.0. Teraz si môžeš pozrieť iba simuláciu: do stroja sa nič '
+  pp_ex_blocked: ['Automatické pálenie profilov (NC kód, otočná os) príde vo '
+    + 'verzii 0.8.0. Teraz si môžeš pozrieť iba simuláciu: do stroja sa nič '
     + 'nepošle.',
-  'Cutting profiles (NC code, rotary axis) comes in version 0.8.0. For now '
-    + 'you can only watch the simulation: nothing is sent to the machine.'],
+  'Automatic cutting of profiles (NC code, rotary axis) comes in version '
+    + '0.8.0. For now you can only watch the simulation: nothing is sent to '
+    + 'the machine.'],
   pp_cost_h: ['Cena profilov', 'Price of profiles'],
   pp_cost_intro: ['Cena za meter alebo kilogram, rezy (rovné a šikmé) a '
     + 'manipulácia. Jedna ponuka môže mať plechy aj profily.',
@@ -172,10 +173,6 @@ export const LAY = {
   // simulation / the table in Operation
   sim_banner: ['SIMULÁCIA', 'SIMULATION'],
   sim_banner2: ['Do stroja sa nič nepošle.', 'Nothing is sent to the machine.'],
-  sim_blocked: ['ŠTART a NC kód profilov sú zablokované, kým nie je hotová '
-    + 'otočná os (verzia 0.8.0).',
-  'START and NC code of profiles stay blocked until the rotary axis is '
-    + 'finished (version 0.8.0).'],
   sim_all: ['Celá tyč', 'Whole bar'],
   sim_torchv: ['Horák', 'Torch'],
   sim_switch: ['Prepnúť pohľad: celá tyč alebo horák',

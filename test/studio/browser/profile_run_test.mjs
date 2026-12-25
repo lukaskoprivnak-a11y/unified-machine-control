@@ -230,7 +230,7 @@ for (const size of [{ width: 820, height: 1180 }, { width: 1180, height: 820 },
     assert.equal(await page.locator('#profile-run .pv-msg.prof-block')
       .count(), 0);
     assert.match(await page.textContent('#profile-run .sim-banner'),
-      /SIMULÁCIA.*otočná os/);
+      /SIMULÁCIA.*Najprv nastav otočnú os/);
     await page.locator('#profile-run canvas.sim-cv').scrollIntoViewIfNeeded();
     // the picture, the stage text and the buttons are on one screen
     const r = await page.evaluate(() => {

@@ -558,7 +558,7 @@ export class ProfileRun {
     const pi = this.prepare();
     let s = '<div class="sim"><div class="sim-banner' + (blocked
       ? ' prof-block' : '') + '" role="status"><b>' + e(t('sim_banner'))
-      + '</b> ' + e(t('sim_banner2')) + (blocked ? ' ' + e(t('sim_blocked'))
+      + '</b> ' + e(t('sim_banner2')) + (blocked ? ' ' + e(this.ctx.blocked()) + this.ctx.blockedBtn()
         : '') + '</div>';
     if (!pi) {
       return s + '<p class="muted">' + e(t('sim_none')) + '</p></div>';
