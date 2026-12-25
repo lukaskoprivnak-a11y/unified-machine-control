@@ -182,13 +182,20 @@ Preskočené 0.7.6 a 0.7.7. Návrh: `docs/design/palenie-profilov.md`. Na VM ako
 - [x] Návod SK/EN (kap. 4e), test plán podľa dosiek.
 - [ ] Test LuKa na VM (simulácia); stabilná 0.8.0 až po „schvaľujem“.
 
-## Verzia 0.8.1 – doplnenie pálenia profilov (rozpracovaná, 2026-12-25)
-Len na vetve, na VM sa nasadí až po výsledku testu v0.8.0-rc. Návrh: `docs/design/palenie-profilov.md`.
+## Verzia 0.8.1 – doplnenie a oprava pálenia profilov (rc na VM, 2026-12-25)
+Zahŕňa nálezy LuKa z testu v0.8.0-rc. Návrh: `docs/design/palenie-profilov.md`.
 - [x] Otvory v rovných stenách jokla (kruh v X a Y, Z = vzdialenosť steny); otvor mimo rovnej steny alebo väčší ako rovná časť steny sa nahlási a ŠTART je zablokovaný.
 - [x] Šikmý rez jokla a rúry v ľubovoľnej orientácii (azimut sklonu, otočený prierez); oprava posunu roviny rezu o D·tan α (najdlhší hrot kusa ostáva v pláne).
 - [x] Otvory „cez obe steny“ (rúra aj jokel): poradie, zdvih pri otočení z celej periódy profilu.
 - [x] Testy proti výpočtu (otvory, 18 orientácií šikmého rezu, poradie, zdvih) + živý test jokla v simulácii jadra.
-- [ ] Nasadenie na VM a tag až po výsledku testu LuKa v0.8.0-rc; potom doplniť jeho nálezy do tej istej verzie.
+- [x] Nález 1: dráha A sa zapne len z bežiaceho programu (ručné otáčanie počas programu ostáva zakázané); po konci, chybe, STOP aj zrušení sa vypne a A sa dá otáčať rukou.
+- [x] Nález 2: bezpečné výšky od vrchu tyče (prepálenie bez dotykového cyklu plechu, zdvih po M5 nad tyč, `CNC_PATH` odmietne Z pod osou).
+- [x] Nález 3: program v súradniciach stroja (G54 sa ignoruje), výšky od osi A; rozsah sa overí pred ŠTARTOM.
+- [x] Nález 4: „Výška tyče zmeraná dotykom“ len po úspešnom `CNC_AXIS_TOUCH MODE=axis`; tlačidlo „Zmerať výšku dotykom“; polomer z tyče automaticky.
+- [x] Nález 5/6: dráha sa po STOP/chybe vždy vypne; `CANCEL_PRINT`, `PAUSE`, `RESUME` jadro vždy pozná; Pokračovať po POZASTAVIŤ v režime Profil.
+- [x] Test celej cesty v simulácii (Studio → súbor → tlačidlá, bez konzoly): rúra aj jokel, suchý beh, pálenie, 2 etapy, POZASTAVIŤ, STOP s pokračovaním, E-STOP; kontrola polohy horáka voči tyči počas celého behu.
+- [ ] Nehotové: ŠTART na skutočnom stroji ostáva zablokovaný; koncový dotyk tyče (`endProbe`), čas otvorov v simulácii a poloha otvorov otočeného kusa čakajú na overenie na stroji.
+- [ ] Test LuKa na VM; stabilná 0.8.1 až po „schvaľujem“.
 
 ## Verzia 0.8.0 – pôvodný plán
 - Otočná os, pálenie v okne najviac 2 500 mm od voľného konca, posun tyče o vypálenú dĺžku, nájdenie nového konca dotykom, kusy dlhšie ako 2 500 mm na etapy s prekrytím. Platí len pre profily.

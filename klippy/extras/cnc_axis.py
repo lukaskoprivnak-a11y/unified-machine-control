@@ -199,6 +199,14 @@ class CncAxis:
         self.stop_reason = ''
         gcode = self.printer.lookup_object('gcode')
         self.path = False         # A (and its follower) ride on the toolhead
+        # the path mode was started by a program (from the file): the core
+        # turns it off by itself when the program ends, is cancelled or
+        # fails, so that the axis can be turned by hand again
+        self.path_prog = False
+        self.path_timer = None
+        # the height of the bar was found by a touch (MODE=axis) and nothing
+        # that changes it has happened since
+        self.height_touched = False
         # speed and acceleration of the axes along a path (mm/s, mm/s2,
         # deg/s, deg/s2): the hard limits of the machine; a program may
         # only lower them (CNC_PATH_LIMITS)
@@ -231,7 +239,9 @@ class CncAxis:
         self.printer.register_event_handler("cnc:feed_hold",
                                             self._handle_stop_event)
         self.printer.register_event_handler("cnc:cycle_stop",
-                                            self._handle_stop_event)
+                                            self._handle_cycle_stop)
+        self.printer.register_event_handler("homing:home_rails_end",
+                                            self._handle_rehome)
         webhooks = self.printer.lookup_object('webhooks')
         try:
             webhooks.register_endpoint('cnc/axis_stop', self._handle_web_stop)
@@ -407,7 +417,10 @@ class CncAxis:
     def _error(self, msg):
         return self.printer.command_error(msg)
 
-    def _check_ready(self):
+    def _check_ready(self, prog=False):
+        # prog: a command of the running program itself (CNC_AXIS_PATH from
+        # the file): the program owns the machine, only a shutdown or a
+        # moving axis stops it
         if self.printer.is_shutdown():
             raise self._error(bi("Jadro je zastavené.",
                                  "The core is shut down."))
@@ -420,6 +433,12 @@ class CncAxis:
                 % (self.label,),
                 "Axis %s is in path mode (profile cutting), it does not move "
                 "by hand." % (self.label,)))
+        if prog:
+            if self.home != 'none' and not self.homed:
+                raise self._error(bi(
+                    "Os %s najprv referuj." % (self.label,),
+                    "Home axis %s first." % (self.label,)))
+            return
         eventtime = self.reactor.monotonic()
         motion = self.printer.lookup_object('cnc_motion', None)
         if (motion is not None and motion.get_state(eventtime) == 'run'
@@ -577,6 +596,43 @@ class CncAxis:
     def _handle_stop_event(self, *args):
         self.stop_axis('stop')
 
+    def _handle_cycle_stop(self, *args):
+        # a feed hold only stops the axis; a cycle stop ends the program
+        self.stop_axis('stop')
+        if self.path and self.path_prog:
+            self.reactor.register_callback(self._auto_path_off)
+
+    def _handle_rehome(self, *args):
+        # the reference of the machine is lost: the height must be found
+        # again
+        self.height_touched = False
+
+    def _auto_path_off(self, eventtime=None):
+        # A program that started the path mode is over (or was stopped or
+        # failed): back to the manual mode of the axis
+        if not (self.path and self.path_prog) or self.printer.is_shutdown():
+            return
+        try:
+            self._path_off(None, locked=True)
+        except Exception:
+            logging.exception("cnc_axis: path mode off failed")
+
+    def _path_watch(self, eventtime):
+        if not (self.path and self.path_prog):
+            self.path_timer = None
+            return self.reactor.NEVER
+        sd = self.printer.lookup_object('virtual_sdcard', None)
+        if sd is not None and sd.is_active():
+            return eventtime + 0.25
+        # a held program (feed hold, pause) goes on from where it stopped
+        ps = self.printer.lookup_object('print_stats', None)
+        if ps is not None and ps.get_status(eventtime).get(
+                'state') in ('printing', 'paused'):
+            return eventtime + 0.25
+        self.path_timer = None
+        self._auto_path_off()
+        return self.reactor.NEVER
+
     # ---- commands --------------------------------------------------
     def _speed(self, gcmd):
         f = gcmd.get_float('F', None, above=0.)
@@ -660,7 +716,11 @@ class CncAxis:
     def _path_on(self, gcmd):
         if self.path:
             return
-        self._check_ready()
+        sd = self.printer.lookup_object('virtual_sdcard', None)
+        # allowed from the running program only: by hand the axis stays
+        # forbidden while a program is loaded
+        prog = sd is not None and sd.is_cmd_from_sd()
+        self._check_ready(prog=prog)
         if not self.zeroed:
             raise gcmd.error(bi(
                 "Os %s najprv vynuluj (Nula A)." % (self.label,),
@@ -671,23 +731,30 @@ class CncAxis:
         if self.follower is not None:
             self._path_axis(self.follower, 'B')
         self.path = True
+        self.path_prog = prog
+        if prog and self.path_timer is None:
+            self.path_timer = self.reactor.register_timer(
+                self._path_watch, self.reactor.monotonic() + 0.5)
         gcmd.respond_info("%s: path mode on" % (self.label,))
 
-    def _path_off(self, gcmd=None):
+    def _path_off(self, gcmd=None, locked=False):
+        # locked: called outside a command (a timer, an event): the G-code
+        # mutex is taken for the scripts
         if not self.path:
             return
         toolhead = self.printer.lookup_object('toolhead')
         if not self.printer.is_shutdown():
             toolhead.wait_moves()
         gcode = self.printer.lookup_object('gcode')
+        run = gcode.run_script if locked else gcode.run_script_from_command
         steppers = [self.stepper] + ([self.follower] if self.follower
                                      else [])
         for st in steppers:
             if st.axis_gcode_id is not None:
-                gcode.run_script_from_command(
-                    "MANUAL_STEPPER STEPPER=%s GCODE_AXIS="
+                run("MANUAL_STEPPER STEPPER=%s GCODE_AXIS="
                     % (st.get_name().split()[1],))
         self.path = False
+        self.path_prog = False
         self.plim = dict(self.plim_max)
         if gcmd is not None:
             gcmd.respond_info("%s: path mode off" % (self.label,))
@@ -709,24 +776,70 @@ class CncAxis:
             if v is not None:
                 words.append('%s%.5f' % (key, v))
         a = gcmd.get_float('A', None)
+        toolhead = self.printer.lookup_object('toolhead')
+        cur = toolhead.get_position()
+        self._check_path_move(gcmd, cur, gcmd.get_float('X', None),
+                              gcmd.get_float('Y', None),
+                              gcmd.get_float('Z', None), a, ds)
         if a is not None:
             words.append('A%.5f' % (a,))
             if self.follower is not None:
                 words.append('B%.5f' % (a,))
-        toolhead = self.printer.lookup_object('toolhead')
         motion = self.printer.lookup_object('cnc_motion', None)
         if motion is not None:
             motion.path_ds = ds       # cnc_motion feeds the segments
         else:
             toolhead.path_d_next = ds
+        # MACHINE coordinates (like G53): the program of a profile is made
+        # for the geometry of the axis (table_z, axis_height, axis_y), a
+        # work offset (G54, G92, a tool length) must not move it
+        gm = self.printer.lookup_object('gcode_move')
+        saved_base = list(gm.base_position)
+        saved_abs = gm.absolute_coord
+        gm.base_position[:3] = [0., 0., 0.]
+        gm.absolute_coord = True
         try:
             gcode = self.printer.lookup_object('gcode')
             gcode.run_script_from_command(
                 'G1 %s F%.3f' % (' '.join(words), f))
         finally:
+            gm.base_position[:3] = saved_base[:3]
+            gm.absolute_coord = saved_abs
             toolhead.path_d_next = None
             if motion is not None:
                 motion.path_ds = 0.
+
+    def axis_z(self):
+        # the machine Z of the axis of the bar
+        return self.geo['table_z'] + self.geo['axis_height']
+
+    def _check_path_move(self, gcmd, cur, x, y, z, a, ds):
+        # Two things a path move must never do, whoever wrote the program:
+        # go into the axis of the bar, and turn the bar (a rapid move that
+        # changes A) while the torch is below the highest point the bar
+        # reaches while it turns
+        tz = cur[2] if z is None else z
+        if tz < self.axis_z() + 1.:
+            raise gcmd.error(bi(
+                "CNC_PATH: Z %.2f mm je pod osou tyče (Z %.2f mm). Program "
+                "má zlé súradnice, pohyb sa nevykoná."
+                % (tz, self.axis_z()),
+                "CNC_PATH: Z %.2f mm is below the axis of the bar (Z %.2f "
+                "mm). The program has wrong coordinates, the move is "
+                "refused." % (tz, self.axis_z())))
+        if a is None or ds > 0. or not self.guard:
+            return
+        if abs(a - self.get_position()) < 0.5:
+            return
+        need = self.clear_z()
+        if cur[2] + 1e-6 < need or tz + 1e-6 < need:
+            raise gcmd.error(bi(
+                "CNC_PATH: tyč sa smie otáčať len s horákom nad Z %.1f mm "
+                "(horák je na Z %.1f mm, cieľ Z %.1f mm)."
+                % (need, cur[2], tz),
+                "CNC_PATH: the bar may turn only with the torch above Z "
+                "%.1f mm (the torch is at Z %.1f mm, the target is Z %.1f "
+                "mm)." % (need, cur[2], tz)))
 
     cmd_CNC_PATH_LIMITS_help = ("Lower the limits for a path: CNC_PATH_LIMITS"
                                 " [XV= XA= YV= YA= ZV= ZA= AV= AA=]; "
@@ -792,6 +905,10 @@ class CncAxis:
         r = gcmd.get_float('RADIUS', 0., minval=0., maxval=500.)
         if self.moving:
             raise gcmd.error("Axis %s is moving" % (self.label,))
+        # a new radius, or CLEAR=1 (the bar was pushed or changed): the
+        # height found by a touch is no longer known
+        if abs(r - self.profile_radius) > 0.01 or gcmd.get_int('CLEAR', 0):
+            self.height_touched = False
         self.profile_radius = r
         gcmd.respond_info("%s: profile radius %.2f mm, torch above Z %.1f"
                           % (self.label, self.effective_radius(),
@@ -824,6 +941,9 @@ class CncAxis:
                                                       maxval=5000.)
             if v is not None:
                 new[key] = v
+        if any(abs(new[k] - self.geo[k]) > 1e-6 for k in
+               ('axis_y', 'axis_height', 'table_z')):
+            self.height_touched = False
         self.geo = new
         try:
             self._save_geometry()
@@ -872,6 +992,7 @@ class CncAxis:
             self.geo['axis_height'] = h
             self.geo['axis_y'] = y
             self._save_geometry()
+            self.height_touched = True
             gcmd.respond_info("%s axis: Y %.2f, height %.2f mm above the "
                               "table" % (self.label, y, h))
         else:
@@ -923,6 +1044,19 @@ class CncAxis:
             ax.stop_axis('stop')
         web_request.send({'stopped': True})
 
+    def _height_touched(self):
+        # known only while the machine keeps its reference (Z homed)
+        if not self.height_touched:
+            return False
+        toolhead = self.printer.lookup_object('toolhead', None)
+        if toolhead is None:
+            return False
+        try:
+            kin = toolhead.get_kinematics().get_status(None)
+        except Exception:
+            return False
+        return 'z' in kin['homed_axes']
+
     def get_status(self, eventtime=None):
         st = {
             'name': self.name, 'label': self.label, 'kind': self.kind,
@@ -948,6 +1082,7 @@ class CncAxis:
                 'geometry': dict(self.geo, chuck_x=self.chuck_x()),
                 'keepout_xmax': self.keepout_xmax(),
                 'profile_radius': self.profile_radius,
+                'height_touched': self._height_touched(),
                 'radius': self.effective_radius(),
                 'clear_z': round(self.clear_z(), 3), 'torch_z': torch_z,
                 'align': self.last_align,

@@ -113,6 +113,15 @@ class CncMotion:
         self.orig_M220 = gcode.register_command('M220', None)
         gcode.register_command('M220', self.cmd_M220)
         self._install_realtime_intercept()
+        # the names of the print mode (Studio, Moonraker) must never be
+        # "Unknown command" in the CNC mode: they do what the CNC_ ones do
+        # (a [pause_resume] section of the config keeps its own)
+        for name, func in (('PAUSE', self.cmd_CNC_HOLD),
+                           ('RESUME', self.cmd_CNC_RESUME),
+                           ('CANCEL_PRINT', self.cmd_CNC_STOP)):
+            if name not in gcode.ready_gcode_handlers:
+                gcode.register_command(name, func, desc="Same as "
+                                       + func.__name__[4:])
     def _handle_ready(self):
         self.state_timer = self.reactor.register_timer(self._update_state)
     def _handle_shutdown(self):

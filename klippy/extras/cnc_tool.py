@@ -411,9 +411,22 @@ class CncTool:
         toolhead = self.printer.lookup_object('toolhead')
         st = toolhead.get_kinematics().get_status(None)
         return st['axis_minimum'][2], st['axis_maximum'][2]
+    def _path_axis(self):
+        # The rotary axis in the path mode (profile cutting) or None. The
+        # heights of a profile are not those of a sheet: they come from the
+        # top of the bar, not from the work Z0 of the table
+        for _, ax in self.printer.lookup_objects('cnc_axis'):
+            if getattr(ax, 'path', False):
+                return ax
+        return None
     def _safe_z(self):
         gm = self.printer.lookup_object('gcode_move')
         zmin, zmax = self._z_limits()
+        ax = self._path_axis()
+        if ax is not None:
+            # above the highest point of the bar while it turns, never a
+            # work height of a sheet
+            return min(zmax, ax.clear_z())
         return min(zmax, gm.base_position[2] + self.safe_height)
     def _touch_enabled(self):
         return self.touch and self.printer.lookup_object('cnc_probe', None) \
@@ -517,6 +530,32 @@ class CncTool:
                self.surface_z + (self.cut_height if self.cut_height
                                  is not None else pierce),
                self.surface_z, ", touch skipped" if skip else "")))
+    def _path_pierce(self):
+        # Profile cutting: the program has put the torch at the cutting
+        # height over the surface of the bar (its Z is exact, it comes from
+        # the touched height of the axis). The pierce height is relative to
+        # it, never a work coordinate of a sheet, and the torch never goes
+        # down to a sheet height or to the safe height of a sheet.
+        toolhead = self.printer.lookup_object('toolhead')
+        self.motion.wait_moves()
+        z_cut = toolhead.get_position()[2]
+        rise = 0.
+        if self.pierce_height is not None and self.cut_height is not None:
+            rise = max(0., self.pierce_height - self.cut_height)
+        self.surface_z = None
+        if rise > 0.:
+            self.cycle = 'pierce_height'
+            self._machine_z(z_cut + rise)
+            self.motion.wait_moves()
+        self.cycle = 'ignite'
+        self._ignite()
+        if rise > 0.:
+            self.cycle = 'cut_height'
+            self._machine_z(z_cut, self.cut_height_feed)
+        if self.cut_feed:
+            gm = self.printer.lookup_object('gcode_move')
+            gm.speed = self.cut_feed / 60.
+        self.cycle = 'cutting'
     # Relight after a feed hold (runs before every segment)
     def _pre_move(self):
         # (again when a hold during the relight switched the torch off)
@@ -581,7 +620,9 @@ class CncTool:
         # cycle stop between two of its moves cancels the rest too
         self.motion.active_moves += 1
         try:
-            if self._touch_enabled():
+            if self._path_axis() is not None:
+                self._path_pierce()
+            elif self._touch_enabled():
                 # before anything moves
                 self.printer.lookup_object('cnc_probe').check_input()
                 self._pierce_cycle()
@@ -604,7 +645,8 @@ class CncTool:
             self.program_on = False
             moved, self.cycle = self.cycle, ''
             self.last_error = str(e)
-            if (moved and self._touch_enabled()
+            if (moved and (self._touch_enabled()
+                           or self._path_axis() is not None)
                     and not getattr(e, 'fault', False)):
                 self._lift_after_error()
             raise
@@ -630,7 +672,7 @@ class CncTool:
         self._set_output(0)
         self.phase = 'off'
         cycle, self.cycle = self.cycle, ''
-        if cycle and self._touch_enabled():
+        if cycle and self._touch_enabled() and self._path_axis() is None:
             try:
                 self._lift_to_safe()
             except CycleStop:

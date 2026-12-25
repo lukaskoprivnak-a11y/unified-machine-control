@@ -1,0 +1,26 @@
+# Tests the path mode of axis A used by a profile program: CNC_PATH moves
+# in machine coordinates (a work offset does not matter), the radius of the
+# bar from CNC_AXIS_PROFILE, CANCEL_PRINT / PAUSE / RESUME commands exist
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_axis.cfg
+
+G28
+G90
+CNC_AXIS_ZERO AXIS=a
+# a work offset that must not move the path
+G10 L2 P1 X20 Y-30 Z-10
+G54
+CNC_AXIS_PROFILE AXIS=a RADIUS=20
+G53 G0 Z250
+CNC_AXIS_PATH AXIS=a ON=1
+CNC_PATH X=100 Y=300 Z=245 A=0 S=0 F=3000
+CNC_PATH X=110 Y=300 Z=245 A=30 S=12.5 F=3000
+CNC_AXIS_PATH AXIS=a ON=0
+# the commands of a program that ends or is cancelled by the host
+PAUSE
+RESUME
+CANCEL_PRINT

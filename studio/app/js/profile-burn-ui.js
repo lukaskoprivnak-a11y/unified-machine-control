@@ -9,8 +9,10 @@
 import { t } from './i18n.js';
 import { icon } from './icons.js';
 import { fix } from './fmt.js';
-import { buildBarPrograms } from './profile-program.js';
-import { ProfileBurn, preChecks, checksOk, cutAt } from './profile-burn.js';
+import { buildBarPrograms, radiusOf, rangeOf } from './profile-program.js';
+import { ProfileBurn, preChecks, checksOk, cutAt, measureLines }
+  from './profile-burn.js';
+import { section } from './cam-bar.js';
 import { setupOf } from './profile-sim.js';
 
 function f(key, args) {
@@ -35,6 +37,7 @@ export class BurnPanel {
     this.burn = null;
     this.key = '';
     this.problems = [];
+    this.ranges = null;
     this.texts = {};          // the program text of every stage that was sent
   }
 
@@ -45,10 +48,35 @@ export class BurnPanel {
     return { pi, sim, setup: setupOf(sim.setup) };
   }
 
+  // the rotary axis of the core (its status) and its geometry
+  axis() {
+    const st = this.ctx.api.status || {};
+    const k = Object.keys(st).find((n) => /^cnc_axis /.test(n)
+      && st[n].role === 'rotary_a');
+    return k ? st[k] : null;
+  }
+
+  // The program is made in MACHINE coordinates for the geometry that the
+  // core keeps (found by the touch): the axis height, the Z of the table,
+  // the Y of the axis. A value of the set-up of the simulation does not
+  // change it.
   options(extra) {
     const { sim } = this.info();
-    return Object.assign({ setup: sim.setup,
+    const g = (this.axis() || {}).geometry;
+    const setup = Object.assign({}, sim.setup);
+    if (g && Number.isFinite(g.axis_height)) {
+      setup.axisH = g.axis_height;
+      setup.tableZ = g.table_z || 0;
+      setup.yAxis = g.axis_y || 0;
+    }
+    return Object.assign({ setup,
       rows: sim.prep.profile.torchRows(), table: sim.table().x }, extra);
+  }
+
+  // the key of what the programs depend on
+  geoKey() {
+    const g = (this.axis() || {}).geometry || {};
+    return [g.axis_height, g.table_z, g.axis_y];
   }
 
   // the controller of the plan on the screen; a new one when the bar or the
@@ -56,9 +84,17 @@ export class BurnPanel {
   ensure() {
     const inf = this.info();
     if (!inf) { this.burn = null; return null; }
+    // (the height of the axis follows the geometry: it is in geoKey)
+    const su = Object.assign({}, inf.sim.setup);
+    delete su.axisH;
+    delete su.y;
     const key = JSON.stringify([inf.pi.bar.tokens, inf.pi.bar.cuts.map(
-      (c) => c.to), inf.sim.setup]);
-    if (this.burn && this.key !== key && ['idle', 'ready']
+      (c) => c.to), su]);
+    // the height measured between two stages changes the geometry: the
+    // bar goes on with its next stage (the programs are built on demand)
+    const geo = JSON.stringify(this.geoKey());
+    const geoChanged = this.geo !== geo && this.burn && this.burn.stage <= 1;
+    if (this.burn && (this.key !== key || geoChanged) && ['idle', 'ready']
       .includes(this.burn.phase)) this.burn = null;
     if (!this.burn) {
       const built = buildBarPrograms(inf.pi.bar, inf.pi.recs,
@@ -67,6 +103,7 @@ export class BurnPanel {
       // problems of the program (a hole that cannot be burned ...) block
       // the START like the other checks
       this.problems = built.problems;
+      this.ranges = rangeOf(built.stages.map((x) => x.text));
       const kind = inf.pi.recs[0].kind;
       const c = this.ctx;
       this.burn = new ProfileBurn({
@@ -78,6 +115,7 @@ export class BurnPanel {
       n, (stage, o) => this.build(stage, o), { kind,
         base: 'profil_' + inf.pi.bar.no });
       this.key = key;
+      this.geo = geo;
     }
     return this.burn;
   }
@@ -111,9 +149,97 @@ export class BurnPanel {
     return { material: this.ctx.material(),
       homed: { x: /x/.test(th.homed_axes || ''),
         y: /y/.test(th.homed_axes || ''), z: /z/.test(th.homed_axes || '') },
-      aZeroed: !!a.zeroed, heightTouched: (a.profile_radius || 0) > 0
-        || !!a.height_touched, kind, leveled: !!a.align,
-      setupErrors: this.problems || [], rangeErrors: [] };
+      aZeroed: !!a.zeroed, heightTouched: !!a.height_touched, kind,
+      leveled: !!a.align,
+      setupErrors: this.problems || [], rangeErrors: this.rangeErrors() };
+  }
+
+  // the program against the travel of the machine (Z, Y, X)
+  rangeErrors() {
+    const th = (this.ctx.api.status || {}).toolhead || {};
+    const lo = th.axis_minimum;
+    const hi = th.axis_maximum;
+    if (!this.ranges || !Array.isArray(lo) || !Array.isArray(hi)) return [];
+    const out = [];
+    ['x', 'y', 'z'].forEach((k, i) => {
+      const r = this.ranges[k];
+      if (!r) return;
+      if (r[0] < lo[i] - 1e-6 || r[1] > hi[i] + 1e-6) {
+        out.push({ key: 'chk_range', args: { axis: k.toUpperCase(),
+          from: fix(r[0], 1), to: fix(r[1], 1), lo: fix(lo[i], 1),
+          hi: fix(hi[i], 1) } });
+      }
+    });
+    return out;
+  }
+
+  // the lines that find the height of the bar by a touch (and level a
+  // joker): over the bar, in machine coordinates
+  touchLines(level) {
+    const inf = this.info();
+    const rec = inf.pi.recs[0];
+    const ax = this.axis() || {};
+    const g = ax.geometry || {};
+    const setup = inf.setup;
+    const pts = section(rec.profile, rec.kind, 360);
+    const top = Math.max(...pts.map(([, z]) => z));
+    const tb = inf.sim.table();
+    const radius = radiusOf(rec);
+    const axisZ = (g.table_z || 0) + (g.axis_height || 0);
+    // the flat top wall at A = 0: the points of the section near the top
+    const topPts = pts.filter(([, z]) => z > top - 0.5);
+    const flat = Math.max(0, Math.max(...topPts.map(([y]) => y))
+      - Math.min(...topPts.map(([y]) => y)));
+    const dir = setup.side === 'left' ? -1 : 1;
+    const x = dir > 0 ? setup.margin + 50 : (tb.x || 0) - setup.margin - 50;
+    const y = g.axis_y > 0 ? g.axis_y : (tb.y || 1500) / 2;
+    const clear = axisZ + radius + (g.clearance || 15) + 5;
+    return measureLines({ kind: rec.kind, radius, ph: 2 * top, axisZ, x, y,
+      clear, flat, a: Number.isFinite(ax.position) ? ax.position : 0, sim: !!this.ctx.workMode.simulated, level });
+  }
+
+  // The probe input must be verified before the first probe move (Probing →
+  // Verify the input). On a simulated machine the panel does it by itself
+  // with the simulated input; a real machine says what to do (the core
+  // refuses the touch).
+  async simVerify() {
+    const c = this.ctx;
+    const st = c.api.status || {};
+    if (!c.workMode.simulated || !st.cnc_probe || !st.sim_io
+        || st.cnc_probe.input_verified) return;
+    const pin = (((c.api.settings || {}).cnc_probe || {}).pin || '')
+      .replace(/^[\^~!]+/, '');
+    if (!pin) return;
+    const step = async (restart) => (await c.api.call(
+      'printer.cnc.probe_check', { restart })).step;
+    // each move of the check waits for the state of the input, not time
+    const reach = async (want) => {
+      for (let i = 0; i < 100; i++) {
+        if (await step(0) >= want) return;
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+      throw new Error('probe input check');
+    };
+    await step(1);
+    await c.api.gcode('SIM_INPUT PIN=' + pin + ' VALUE=1', true);
+    await reach(2);
+    await c.api.gcode('SIM_INPUT PIN=' + pin + ' VALUE=0', true);
+    await reach(3);
+  }
+
+  async measure(level) {
+    const c = this.ctx;
+    const b = this.burn;
+    if (!await c.needLogin()) return false;
+    b.err = '';
+    try {
+      await this.simVerify();
+      for (const l of this.touchLines(level)) await c.api.gcode(l);
+    } catch (e) {
+      b.err = e.message || String(e);
+      return false;
+    }
+    return true;
   }
 
   banner() {
@@ -170,6 +296,13 @@ export class BurnPanel {
       + '" data-burn-act="' + a + '"' + (dis ? ' disabled' : '') + '>'
       + e(label) + '</button>';
     const ok = checksOk(chk);
+    if ((b.phase === 'idle' || b.phase === 'ready')
+        && chk.some((c) => (c.key === 'chk_height' || c.key === 'chk_leveled')
+          && !c.ok)) {
+      h += '<div class="seg">' + go('measure', t('burn_measure'),
+        'b-accent') + '<span class="muted">' + e(t('burn_measure_h'))
+        + '</span></div>';
+    }
     if (b.phase === 'idle' || b.phase === 'ready') {
       h += '<div class="seg">' + go('dry', t('burn_dry'), b.offerDry()
         ? 'b-accent' : 'b-dim', !ok) + go('start', f('burn_start',
@@ -230,12 +363,19 @@ export class BurnPanel {
     if (!b) return false;
     const c = this.ctx;
     if (a === 'dry' || a === 'start') await b.startStage(a === 'dry');
-    else if (a === 'pushed') b.confirmPush();
-    else if (a === 'touch') {
-      const inf = this.info();
-      const r = inf.pi.recs[0].profile;
-      const ph = r.od || Math.max(r.w || 0, r.h || 0) || 0;
-      await b.touch('', ph);
+    else if (a === 'measure') {
+      await this.measure(this.info().pi.recs[0].kind === 'rect');
+    }
+    else if (a === 'pushed') {
+      b.confirmPush();
+      // the bar was pushed: its height is not known any more
+      const rec = this.info().pi.recs[0];
+      try {
+        await c.api.gcode('CNC_AXIS_PROFILE AXIS=a RADIUS='
+          + Math.round(radiusOf(rec) * 1000) / 1000 + ' CLEAR=1');
+      } catch (e) { b.err = e.message || String(e); }
+    } else if (a === 'touch') {
+      await b.touch(this.touchLines(true));
     } else if (a === 'accept') b.accept();
     else if (a === 'resume') {
       const pos = (((c.api.status || {}).virtual_sdcard || {})

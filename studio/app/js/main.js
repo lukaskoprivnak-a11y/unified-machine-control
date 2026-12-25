@@ -1087,8 +1087,10 @@ function renderWorkMode(ok) {
     && !document.querySelector('#tabs [data-tab=prepare]').hidden;
   bar.hidden = !show;
   if (show) setHtml(bar, modeBarHtml(workMode, esc, jobRunning()));
-  if (prof) {
-    // START stays visible but blocked, with the reason on the panel
+  const hs = machineState();
+  if (prof && hs !== 'held' && hs !== 'hold') {
+    // START stays visible but blocked, with the reason on the panel; the
+    // RESUME of a held program (POZASTAVIŤ) is always possible
     $('btn-start').disabled = true;
     $('btn-start').title = workMode.startProblem();
   }

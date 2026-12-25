@@ -18,7 +18,7 @@ import { cutPlan, moveTime, axisLimits } from './profile-path.js';
 
 const RAD = Math.PI / 180;
 
-export const SIM_DEFAULTS = { axisH: 150, window: 2500, side: 'right',
+export const SIM_DEFAULTS = { axisH: 150, tableZ: 0, yAxis: 0, window: 2500, side: 'right',
   clearance: 5, margin: 100, standoff: 3, rapid: 12000, pushSpeed: 6000,
   feed: 2000, pierce: 0.5, zTravel: 0, chuckBore: 0, chuckX: 0, chuckR: 0,
   gap: 25, xmax: 0,

@@ -155,7 +155,12 @@ function wallSamples(u0, v0, u1, v1, a, step) {
 // A = 90 - theta, the torch stays above the point (Y, Z follow)
 function cornerSamples(cu, cv, re, th0, th1, step) {
   const len = re * Math.abs(th1 - th0) * RAD;
-  const n = Math.max(1, Math.ceil(len / step));
+  // a sharp corner (no radius): the bar turns while the torch stays over
+  // the corner, which goes round the axis on a circle - pieces of 2 deg,
+  // the speed is that of the torch over that circle
+  const sharp = re < 0.05;
+  const n = sharp ? Math.max(1, Math.ceil(Math.abs(th1 - th0) / 2))
+    : Math.max(1, Math.ceil(len / step));
   const out = [];
   for (let i = 0; i <= n; i++) {
     const th = th0 + (th1 - th0) * i / n;
@@ -163,7 +168,10 @@ function cornerSamples(cu, cv, re, th0, th1, step) {
     const u = cu + re * Math.cos(th * RAD);
     const v = cv + re * Math.sin(th * RAD);
     const q = surf(u, v, a);
-    out.push({ u, v, y: q.y, z: q.z, a, ds: i ? len / n : 0 });
+    const prev = out[i - 1];
+    const ds = !i ? 0 : sharp ? Math.hypot(q.y - prev.y, q.z - prev.z)
+      : len / n;
+    out.push({ u, v, y: q.y, z: q.z, a, ds });
   }
   return out;
 }
@@ -269,7 +277,7 @@ export function rectCuts(o) {
       const sm = wallSamples(u0, v0, u1, v1, a, step);
       const cut = runIn(mk(sm));
       return { samples: cut, label: 'wall ' + (i + 1),
-        lift: turnRise(o.w, o.h, ro, a, undefined, 180) };
+        lift: turnRise(o.w, o.h, ro, a, o.margin, 180) };
     });
   }
   // smooth: top (second half last) ... one closed cut
@@ -287,7 +295,7 @@ export function rectCuts(o) {
     wallSamples(a, H, 0, H, -360, step)];
   return [{ samples: runIn(mk([].concat(...parts.map((p, i) => {
     return i ? p.slice(1) : p; })))), label: 'smooth',
-    lift: turnRise(o.w, o.h, ro, 0, undefined, 180) }];
+    lift: turnRise(o.w, o.h, ro, 0, o.margin, 180) }];
 }
 
 // ---- text of the program -----------------------------------------------------
@@ -303,14 +311,23 @@ export function toProgram(ops, o) {
   const lim = o.limits || null;
   out.push('; UNIMO-PROFILE ' + JSON.stringify(head));
   out.push('G21 G90 G17 G94');
+  // the radius of the bar: the torch guard of the core uses it (turning
+  // only above the highest point of the bar); the same value as before
+  // keeps the height that was found by a touch
+  if (o.radius) out.push('CNC_AXIS_PROFILE AXIS=a RADIUS=' + f3(o.radius));
   out.push('CNC_AXIS_PATH AXIS=a ON=1');
   if (lim) {
     out.push('CNC_PATH_LIMITS YV=' + f3(lim.yV) + ' YA=' + f3(lim.yA)
       + ' ZV=' + f3(lim.zV) + ' ZA=' + f3(lim.zA) + ' AV=' + f3(lim.aV)
       + ' AA=' + f3(lim.aA));
   }
-  const h = (s) => f5(s.z + o.axisH + o.height);
-  const move = (s, z, f, ds) => 'CNC_PATH X=' + f5(s.x) + ' Y=' + f5(s.y)
+  // MACHINE coordinates: Z = table_z + the height of the axis + the surface
+  // + the cutting height, Y = the Y of the axis + the lateral position
+  const zAxis = o.axisH + (o.tableZ || 0);
+  const yAxis = o.yAxis || 0;
+  const h = (s) => f5(s.z + zAxis + o.height);
+  const move = (s, z, f, ds) => 'CNC_PATH X=' + f5(s.x) + ' Y=' + f5(s.y
+    + yAxis)
     + ' Z=' + z + ' A=' + f5(s.a) + (ds ? ' S=' + f5(ds) : '')
     + ' F=' + f3(f);
   for (const op of ops) {
@@ -323,7 +340,7 @@ export function toProgram(ops, o) {
     if (op.op !== 'cut') continue;
     const s = op.samples;
     // up above the highest point of the turn (computed from the profile)
-    const up = f3(s[0].z + o.axisH + (op.lift || o.lift || 0) + o.height);
+    const up = f3(s[0].z + zAxis + (op.lift || o.lift || 0) + o.height);
     out.push('; cut: ' + (op.label || ''));
     if (!dry) out.push('M5');
     out.push('CNC_PATH Z=' + up + ' F=' + f3(rapid));

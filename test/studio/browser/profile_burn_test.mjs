@@ -85,7 +85,7 @@ test('burn: checks list what is missing; the height by touch lets START go',
     assert.equal(await page.isDisabled('[data-burn-act=start]'), true);
     assert.equal(await page.isDisabled('[data-burn-act=dry]'), true);
     await page.evaluate(() => {
-      window.fakeStatus['cnc_axis a'].profile_radius = 20;
+      window.fakeStatus['cnc_axis a'].height_touched = true;
       window.fake.notify('notify_status_update', [{ 'cnc_axis a':
         window.fakeStatus['cnc_axis a'] }, 1]);
     });
@@ -110,7 +110,7 @@ test('burn: a joker hole that cannot be burned blocks START and says why',
     const u = await open(SIZES[0], { rec: rect });
     const { page } = u;
     await page.evaluate(() => {
-      window.fakeStatus['cnc_axis a'].profile_radius = 20;
+      window.fakeStatus['cnc_axis a'].height_touched = true;
       window.fake.notify('notify_status_update', [{ 'cnc_axis a':
         window.fakeStatus['cnc_axis a'] }, 1]);
     });
@@ -131,7 +131,7 @@ test('burn: stage by stage with the push, touch and the dry run', async () => {
   const u = await open();
   const { page } = u;
   await page.evaluate(() => {
-    window.fakeStatus['cnc_axis a'].profile_radius = 20;
+    window.fakeStatus['cnc_axis a'].height_touched = true;
     window.fake.notify('notify_status_update', [{ 'cnc_axis a':
       window.fakeStatus['cnc_axis a'] }, 1]);
   });
@@ -172,7 +172,7 @@ test('burn: interrupted stage continues from the start of the cut',
     const u = await open();
     const { page } = u;
     await page.evaluate(() => {
-      window.fakeStatus['cnc_axis a'].profile_radius = 20;
+      window.fakeStatus['cnc_axis a'].height_touched = true;
       window.fake.notify('notify_status_update', [{ 'cnc_axis a':
         window.fakeStatus['cnc_axis a'] }, 1]);
     });

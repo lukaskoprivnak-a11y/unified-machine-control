@@ -35,18 +35,41 @@ export function preChecks(s) {
 
 export const checksOk = (list) => list.every((c) => c.ok);
 
-// the touches after the bar was pushed: the new end of the bar (X), the
-// height of the top wall, the two touches and the levelling of a joker
-export function touchScript(kind, o) {
-  const A = ' AXIS=a';
-  const lines = [];
-  if (o.endProbe) lines.push(o.endProbe);
-  lines.push('CNC_AXIS_TOUCH' + A + ' MODE=axis'
-    + (o.profileH ? ' PROFILE_H=' + o.profileH : ''));
-  if (kind === 'rect') {
-    lines.push('CNC_AXIS_TOUCH' + A + ' MODE=align1');
-    lines.push('CNC_AXIS_TOUCH' + A + ' MODE=align2');
-    lines.push('CNC_AXIS_ALIGN' + A + ' APPLY=1');
+// The lines that find the height of the bar by a touch (and, for a joker,
+// level it from two touches). The torch goes to the clear height first
+// and moves over the bar in MACHINE coordinates (G53): a work offset must
+// not move it. o: { kind, radius, ph (the height of the top wall over the
+// whole axis = twice the distance of the wall from the axis), axisZ (the
+// machine Z of the axis), x, y (over the bar), clear (the lowest Z above
+// the bar), flat (the width of the flat top wall), sim (a virtual bar),
+// level }
+export function measureLines(o) {
+  const f = (v) => (Math.round(v * 1000) / 1000).toString();
+  const top = o.axisZ + o.ph / 2;
+  const dist = Math.min(400, Math.max(10, o.clear - top + 20));
+  const lines = ['CNC_AXIS_PROFILE AXIS=a RADIUS=' + f(o.radius)];
+  if (o.sim) {
+    lines.push('SIM_PROFILE AXIS=a Y=' + f(o.y) + ' Z=' + f(top)
+      + ' TILT=0 WIDTH=' + f(Math.max(10, o.flat || 40)));
+  }
+  lines.push('G53 G0 Z' + f(o.clear));
+  // the flat top wall of a joker is touched at A = 0 (the nearest turn:
+  // the bar is not unwound)
+  if (o.kind === 'rect') {
+    lines.push('CNC_AXIS_GOTO AXIS=a POS='
+      + f(Math.round((o.a || 0) / 360) * 360));
+  }
+  lines.push('G53 G0 X' + f(o.x) + ' Y' + f(o.y));
+  lines.push('CNC_AXIS_TOUCH AXIS=a MODE=axis PROFILE_H=' + f(o.ph)
+    + ' DIST=' + f(dist));
+  if (o.level && o.kind === 'rect') {
+    const dy = Math.max(3, 0.3 * (o.flat || 40));
+    lines.push('G53 G0 Y' + f(o.y - dy));
+    lines.push('CNC_AXIS_TOUCH AXIS=a MODE=align1 DIST=' + f(dist));
+    lines.push('G53 G0 Y' + f(o.y + dy));
+    lines.push('CNC_AXIS_TOUCH AXIS=a MODE=align2 DIST=' + f(dist));
+    lines.push('CNC_AXIS_ALIGN AXIS=a APPLY=1');
+    lines.push('G53 G0 Y' + f(o.y));
   }
   return lines;
 }
@@ -120,10 +143,9 @@ export class ProfileBurn {
   }
 
   // touches: the end of the bar, height; a joker: levelling; then ready
-  async touch(endProbe, profileH) {
+  async touch(lines) {
     if (this.phase !== 'touch') return false;
     this.err = '';
-    const lines = touchScript(this.o.kind, { endProbe, profileH });
     try {
       for (const l of lines) {
         await this.io.gcode(l);

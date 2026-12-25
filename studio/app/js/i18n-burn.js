@@ -26,6 +26,13 @@ export const BURN = {
     + 'measured by touch'],
   chk_leveled: ['Jokel je vyrovnaný (dotyk na dvoch miestach)', 'The joker '
     + 'is levelled (touch at two places)'],
+  burn_measure: ['Zmerať výšku dotykom', 'Measure the height by touch'],
+  burn_measure_h: ['Horák zíde na tyč a zmeria výšku osi (v simulácii sám '
+    + 'vytvorí virtuálnu tyč).', 'The torch touches the bar and measures '
+    + 'the height of the axis (in the simulation it makes a virtual bar).'],
+  chk_range: ['Program je mimo rozsahu stroja: {axis} {from}…{to} mm, stroj '
+    + 'má {lo}…{hi} mm.', 'The program is outside the travel of the '
+    + 'machine: {axis} {from}..{to} mm, the machine has {lo}..{hi} mm.'],
   burn_stage: ['Etapa {n} z {m}', 'Stage {n} of {m}'],
   burn_dry: ['Suchý beh', 'Dry run'],
   burn_dry_first: ['Nový program: najprv Suchý beh.', 'New program: dry run '

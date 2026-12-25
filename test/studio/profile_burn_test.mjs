@@ -5,7 +5,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ProfileBurn, preChecks, checksOk, touchScript, cutAt }
+import { ProfileBurn, preChecks, checksOk, measureLines, cutAt }
   from '../../studio/app/js/profile-burn.js';
 import { buildPlan } from '../../studio/app/js/cam-plan.js';
 import { buildBarPrograms } from '../../studio/app/js/profile-program.js';
@@ -68,7 +68,8 @@ test('stages: burn, push, confirm, touch, accept, next stage', async () => {
   assert.equal(b.confirmPush(), true);
   assert.equal(b.phase, 'touch');
   assert.equal(b.confirmPush(), false);
-  assert.ok(await b.touch('G38.2 X1 F300', 40));
+  assert.ok(await b.touch(['G38.2 X1 F300',
+    'CNC_AXIS_TOUCH AXIS=a MODE=axis PROFILE_H=40']));
   assert.deepEqual(m.scripts, ['G38.2 X1 F300',
     'CNC_AXIS_TOUCH AXIS=a MODE=axis PROFILE_H=40']);
   assert.equal(b.phase, 'level');
@@ -81,18 +82,38 @@ test('stages: burn, push, confirm, touch, accept, next stage', async () => {
   while (last.stage < nStages) {
     last.onState('complete');
     last.confirmPush();
-    await last.touch('', 40);
+    await last.touch(['CNC_AXIS_TOUCH AXIS=a MODE=axis PROFILE_H=40']);
     last.accept();
     await last.startStage(false);
   }
   assert.equal(b.onState('complete'), 'done');
 });
 
-test('a joker is levelled by two touches', () => {
-  const l = touchScript('rect', { profileH: 20 });
-  assert.deepEqual(l.map((x) => x.split(' ').slice(0, 3).join(' ')), [
+test('the touch goes over the bar in machine coordinates; a joker is '
+  + 'levelled by two touches', () => {
+  const o = { kind: 'rect', radius: 36, ph: 40, axisZ: 150, x: 150, y: 600,
+    clear: 210, flat: 60, level: true, sim: true };
+  const l = measureLines(o);
+  assert.equal(l[0], 'CNC_AXIS_PROFILE AXIS=a RADIUS=36');
+  assert.ok(l[1].startsWith('SIM_PROFILE AXIS=a Y=600 Z=170 TILT=0'));
+  // up first, then A to the flat top wall (the nearest turn), then over
+  assert.deepEqual(l.slice(2, 5), ['G53 G0 Z210', 'CNC_AXIS_GOTO AXIS=a '
+    + 'POS=0', 'G53 G0 X150 Y600']);
+  // a bar left at A = -270 turns the short way: to -360
+  assert.ok(measureLines(Object.assign({}, o, { a: -270 })).includes(
+    'CNC_AXIS_GOTO AXIS=a POS=-360'));
+  const words = l.map((x) => x.split(' ').slice(0, 3).join(' '));
+  assert.deepEqual(words.filter((x) => /TOUCH|ALIGN/.test(x)), [
     'CNC_AXIS_TOUCH AXIS=a MODE=axis', 'CNC_AXIS_TOUCH AXIS=a MODE=align1',
     'CNC_AXIS_TOUCH AXIS=a MODE=align2', 'CNC_AXIS_ALIGN AXIS=a APPLY=1']);
+  // the two touches are at least 5 mm apart in Y (the core needs it)
+  const ys = l.filter((x) => /^G53 G0 Y/.test(x)).map((x) => Number(
+    x.slice(8)));
+  assert.ok(Math.abs(ys[1] - ys[0]) >= 5);
+  // a tube: one touch, no virtual bar on a real machine
+  const t = measureLines(Object.assign({}, o, { kind: 'tube', sim: false,
+    level: true }));
+  assert.ok(!t.some((x) => /SIM_PROFILE|align/.test(x)));
 });
 
 test('a failed touch stays in the touch phase with the error', async () => {
@@ -100,7 +121,7 @@ test('a failed touch stays in the touch phase with the error', async () => {
   const b = new ProfileBurn(m.io, 3, build);
   b.phase = 'touch';
   m.fail = 'no contact';
-  assert.equal(await b.touch('', 40), false);
+  assert.equal(await b.touch(['X']), false);
   assert.equal(b.phase, 'touch');
   assert.equal(b.err, 'no contact');
 });

@@ -36,7 +36,7 @@ const norm360 = (a) => ((a % 360) + 360) % 360;
 // slanted cut, or a piece with the slanted end at its start) is measured
 // from the other end and its azimuths are mirrored.
 // -> { ops, problems }
-function holeOps(r, pr, c, start, X, kerf, feed) {
+function holeOps(r, pr, c, start, X, kerf, feed, margin) {
   const holes = pr.holes || [];
   const out = { ops: [], problems: [] };
   if (!holes.length) return out;
@@ -103,13 +103,22 @@ function holeOps(r, pr, c, start, X, kerf, feed) {
         const side = pr.sideAzimuth || 0;
         const ro = Math.min(pr.rOuter || 0, pr.w / 2, pr.h / 2);
         out.ops.push({ op: 'cut', feed, label,
-          lift: turnRise(pr.w, pr.h, ro, aMach + side, undefined, 180),
+          lift: turnRise(pr.w, pr.h, ro, aMach + side, margin, 180),
           samples: rectHole({ d: j.h.d, xc: X(j.pos), dist: j.dist,
             a: aMach, kerf }) });
       }
     }
   });
   return out;
+}
+
+// the largest distance of the surface of the profile from its axis (mm):
+// what the core needs for the guard of the torch
+export function radiusOf(rec) {
+  const p = rec.profile;
+  if (rec.kind === 'tube') return p.od / 2;
+  return Math.max(...section(p, rec.kind, 360).map(([y, z]) => Math.hypot(
+    y, z)));
 }
 
 // the machine X of the bar position b (mm from the free end) in a stage
@@ -154,7 +163,7 @@ export function buildBarPrograms(bar, recs, opts) {
       const start = ci > 0 ? bar.cuts[ci - 1].to : 0;
       // the holes of the piece first
       if (c.part) {
-        const hr = holeOps(r, pr, c, start, X, kerf, feed);
+        const hr = holeOps(r, pr, c, start, X, kerf, feed, o.lift);
         problems.push(...hr.problems);
         ops.push(...hr.ops);
       }
@@ -184,7 +193,8 @@ export function buildBarPrograms(bar, recs, opts) {
           { angle: c.angle, azimuth: end.azimuth }, pts,
           [u * sc - v * sn, u * sn + v * sc]) / tan : null;
         const cuts = rectCuts({ w: pr.w, h: pr.h, ro: pr.rOuter || 0, x0,
-          waste, kerf, tan, mode: o.jokerMode, shiftAt, aOff: -side });
+          waste, kerf, tan, mode: o.jokerMode, shiftAt, aOff: -side,
+          margin: o.lift });
         cuts.forEach((k, i) => ops.push({ op: 'cut', feed, lift: k.lift,
           label: c.label + ' ' + (i + 1), samples: k.samples }));
         if (c.label) ops.push({ op: 'piece', name: r.name || c.label });
@@ -202,17 +212,40 @@ export function buildBarPrograms(bar, recs, opts) {
     });
     ops.length = 0;
     ops.push(...kept);
-    const head = { type: PROGRAM_TYPE, kind, dims: kind === 'tube'
+    const head = { type: PROGRAM_TYPE, kind, radius: radiusOf(rec), dims: kind === 'tube'
       ? { od: p.od, wall: p.wall } : { w: p.w, h: p.h, wall: p.wall,
         ro: p.rOuter || 0 },
     material: rec.material || '', stage: stage.no, stages: st.stages.length,
     push: stage.push, window: o.window, dry, mode: o.jokerMode,
     resume: skip || undefined };
-    const text = toProgram(ops, { axisH: o.axisH, height, lift: o.lift,
+    const text = toProgram(ops, { axisH: o.axisH, tableZ: o.tableZ,
+      yAxis: o.yAxis, radius: radiusOf(rec), height, lift: o.lift,
       rapid: o.rapid, head, dry, limits: { yV: o.yV, yA: o.yA,
         zV: (o.zRpm / 60) * o.zPitch, zA: o.zA, aV: o.aV, aA: o.aA } });
     stages.push({ no: stage.no, push: stage.push, text,
       cuts: stage.cuts.map((i) => bar.cuts[i].label) });
   }
   return { stages, problems };
+}
+
+// the ranges of X, Y and Z of the programs (texts): { x: [min, max], ... }
+export function rangeOf(texts) {
+  const r = {};
+  for (const text of texts) {
+    for (const l of text.split('\n')) {
+      if (!l.startsWith('CNC_PATH ')) continue;
+      for (const kv of l.slice(9).split(' ')) {
+        const [k, v] = kv.split('=');
+        const key = k.toLowerCase();
+        if (key !== 'x' && key !== 'y' && key !== 'z') continue;
+        const n = Number(v);
+        if (!r[key]) r[key] = [n, n];
+        else {
+          r[key][0] = Math.min(r[key][0], n);
+          r[key][1] = Math.max(r[key][1], n);
+        }
+      }
+    }
+  }
+  return r;
 }

@@ -1,4 +1,4 @@
-# Unimo Studio – profiles (tubes and rectangular tubes): operator guide (version 0.8.0)
+# Unimo Studio – profiles (tubes and rectangular tubes): operator guide (version 0.8.1)
 
 This guide describes the **Profile** mode of Prepare and Operation. From
 **0.8.0** profiles are burned in the simulation (chapter 4e); on a real machine
@@ -218,6 +218,37 @@ blocked until the administrator allows it explicitly (below).
   A2), slowly, by the chosen angle (±10 / ±45 / ±90 deg), without moving X, Y,
   Z and without homing them. If Z is not homed the torch height is not
   checked: test without a bar or with the torch taken off.
+
+### Fixes and additions in 0.8.1
+* **Machine coordinates.** A profile program runs in machine coordinates
+  (independent of G54-G59); heights are computed from the axis of A (axis
+  height above the table + bar radius + cutting height). Before START Studio
+  checks the program against the axis ranges of the machine.
+* **Safe heights from the top of the bar.** The torch never descends fast
+  below the top of the bar plus a reserve; the pierce in path mode starts
+  above the bar (no plate touch cycle) and after M5 the torch lifts to a safe
+  height measured from the bar, not from the grate. Turning A by hand during a
+  program stays forbidden; only the running program turns the path mode on.
+* **The height of the bar is measured by a touch.** The check "Bar height
+  measured by touch" is met only after a successful touch (`CNC_AXIS_TOUCH
+  MODE=axis`); a new bar, a push of the bar, a re-home or a geometry change
+  clears it. The bar radius is set from the profile automatically. The
+  **Measure height by touch** button does the whole measurement (in the
+  simulation it creates a virtual bar and verifies the probe input itself).
+  A joker is turned to A = 0 (nearest full turn) first.
+* **After STOP, an error or a cancel** the path mode of A is always switched
+  off (also after a program error) and A can be turned by hand; HOLD keeps the
+  path mode and the program goes on from where it stopped. In the Profile mode
+  the Resume button works after HOLD.
+* **Cancel** no longer reports "Unknown command: CANCEL_PRINT" (PAUSE, RESUME
+  and CANCEL_PRINT are always known to the core).
+* **Stages:** after the measurement between two stages Studio goes on with the
+  next stage (it no longer returns to stage 1).
+* **New in 0.8.1:** holes in the flat walls of a joker, a slanted cut in every
+  orientation, holes through both walls (see chapter 4e above).
+* **Still unfinished:** START on a real machine stays blocked; the end-of-bar
+  touch, the timing of holes in the simulation and the hole positions of a
+  flipped piece are verified only on the machine.
 
 ## 4c. List of axes and the preset "My machine" (from 0.7.4)
 Add axes in the **list of axes** without going back to the Board step: in the

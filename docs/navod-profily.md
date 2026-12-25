@@ -1,4 +1,4 @@
-# Unimo Studio – profily (rúry a joklové): návod pre operátora (verzia 0.8.0)
+# Unimo Studio – profily (rúry a joklové): návod pre operátora (verzia 0.8.1)
 
 Tento návod popisuje režim **Profil** v Príprave a Prevádzke. Od
 **0.8.0** sa profily pália v simulácii (kap. 4e); na skutočnom stroji je
@@ -204,6 +204,35 @@ kým ho Správca výslovne nepovolí (nižšie).
   pomaly, o zvolený uhol (±10 / ±45 / ±90°), bez pohybu X, Y, Z a bez ich
   referovania. Ak Z nie je zreferované, výška horáka sa nekontroluje: skúšaj bez
   tyče alebo s odobratým horákom.
+
+### Opravy a doplnenia v 0.8.1
+* **Súradnice stroja.** Program profilu beží v súradniciach stroja (nezávisle od
+  G54–G59); výšky sa počítajú od osi A (výška osi nad stolom + polomer tyče +
+  výška rezu). Pred ŠTARTOM Studio overí, že program leží v rozsahu osí stroja.
+* **Bezpečné výšky od vrchu tyče.** Horák nikdy rýchlo nezíde pod vrch tyče
+  plus rezerva; prepálenie v dráhe A prebieha z výšky nad tyčou (bez
+  dotykového cyklu plechu) a po M5 sa zdvihne na bezpečnú výšku vzhľadom na
+  tyč, nie na rošt. Ručné otáčanie A počas programu ostáva zakázané; režim dráhy
+  zapne len program, ktorý beží.
+* **Výška tyče sa meria dotykom.** Kontrola „Výška tyče zmeraná dotykom“ sa
+  splní len po úspešnom dotyku (`CNC_AXIS_TOUCH MODE=axis`); zruší ju zmena
+  tyče, posun tyče, nové referovanie a zmena geometrie. Polomer tyče sa
+  nastaví automaticky z profilu. Tlačidlo **Zmerať výšku dotykom** vykoná celé
+  meranie (v simulácii si vytvorí virtuálnu tyč aj overenie vstupu sondy).
+  Jokel sa pred meraním otočí na A = 0 (najbližší celý obrat).
+* **Po STOP, chybe alebo zrušení** sa režim dráhy A vždy vypne (aj pri chybe
+  programu) a os A sa dá otáčať rukou; POZASTAVIŤ režim nevypne, program
+  pokračuje od miesta zastavenia. V režime Profil funguje po POZASTAVIŤ
+  tlačidlo Pokračovať.
+* **Zrušenie** už nehlási „Unknown command: CANCEL_PRINT“ (príkazy PAUSE,
+  RESUME, CANCEL_PRINT jadro vždy pozná).
+* **Etapy** po meraní medzi etapami pokračujú ďalšou etapou (Studio sa už
+  nevráti na etapu 1).
+* **Nové v 0.8.1:** otvory v rovných stenách jokla, šikmý rez v každej
+  orientácii, otvory cez obe steny (pozri kap. 4e vyššie).
+* **Čo ešte nie je hotové:** ŠTART na skutočnom stroji ostáva zablokovaný;
+  koncový dotyk tyče, čas otvorov v simulácii a poloha otvorov otočeného kusa
+  sa overia až na stroji.
 
 ## 4c. Zoznam osí a predvoľba „Môj stroj“ (od 0.7.4)
 Osi pridávaš v **zozname osí** bez návratu do kroku Doska: v sprievodcovi je to

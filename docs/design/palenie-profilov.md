@@ -86,3 +86,12 @@ motormi A/A2 ešte nebola oživená, čas a limity osí sú predpoklady.
 
 Nič. Firmvér ani konfig dosky sa v 0.8.0 nemení (`scripts/fw-changed.sh`
 hlási „nie“ pre MCU; zmeny sú v hostiteľovi: `klippy/`, `link/`, Studio).
+
+## Súradnice, bezpečné výšky a režim dráhy (0.8.1)
+* **Rozhodnutie:** program profilu beží v súradniciach stroja. `CNC_PATH` robí `G1` s vynulovaným posunom (G54–G59 sa ignoruje, po príkaze sa obnoví). Z = výška osi nad stolom + polomer tyče + výška rezu (+ vzdialenosť povrchu), Y = os A + bočná poloha. Dôvod: pri 0.8.0-rc program bežal v G54, ale výšky boli počítané od roštu. Alternatíva (G54 s nulou na rošte) odmietnutá: závisí od nastavenia operátora.
+* **Polomer tyče** idzie do hlavičky (`radius`) a program ho oznámi jadru (`CNC_AXIS_PROFILE AXIS=a RADIUS=r`) pred zapnutím dráhy. Jadro z neho počíta `clear_z` = stôl + os + polomer + odstup.
+* **Pohyby dráhy:** `CNC_PATH` odmietne Z pod osou A a rýchlu zmenu A (> 0,5°) pod `clear_z`. Prepálenie v režime dráhy (`cnc_tool._path_pierce`) ide z aktuálnej výšky rezu (`z_cut + max(0, pierce_height − cut_height)`), bez dotykového cyklu plechu; M5 v dráhe nezdvíha na rošt, bezpečná výška je `min(zmax, clear_z)`.
+* **Režim dráhy z programu:** `CNC_AXIS_PATH ON=1` smie zavolať len program z virtual_sdcard (`is_cmd_from_sd`); ručné otáčanie A počas načítaného programu ostáva zakázané. Po konci programu, chybe alebo `cnc:cycle_stop` sa dráha vypne sama (časovač `_path_watch`); feed hold ju nevypína.
+* **Výška dotykom** (`height_touched` v `cnc_axis`): nastaví ju len `CNC_AXIS_TOUCH MODE=axis`; maže ju zmena polomeru, `CLEAR=1`, zmena geometrie a nové referovanie. Studio ju číta zo stavu jadra; `profile_radius` ju nesplní.
+* **PAUSE / RESUME / CANCEL_PRINT** sa pri pripojení zaregistrujú na `CNC_HOLD`, `CNC_RESUME`, `CNC_STOP`, ak ich nikto iný nemá.
+* **Testy:** `test/studio/profile_path_safe_test.mjs` prejde programy statickým kráčaním (špička nikdy v tyči), `test/live/profile_fullpath.mjs` beží proti izolovanému simulovanému zásobníku (Studio → súbor → tlačidlá; rúra, jokel, suchý beh, pálenie, 2 etapy, POZASTAVIŤ, STOP s pokračovaním, E-STOP) a každých ~100 ms kontroluje polohu horáka voči tyči.
