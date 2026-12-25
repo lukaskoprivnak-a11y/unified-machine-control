@@ -92,7 +92,7 @@ test('burn: checks list what is missing; the height by touch lets START go',
       '.burn-checks li.bad'));
     assert.equal(await page.isDisabled('[data-burn-act=dry]'), false);
     // a new program: the dry run is offered first
-    assert.match(await burnTxt(page), /najprv urob Suchý beh/);
+    assert.match(await burnTxt(page), /najprv Suchý beh/);
     assert.deepEqual(u.errors, []);
     await u.close();
   });

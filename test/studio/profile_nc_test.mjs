@@ -21,7 +21,11 @@ const sum = (s) => s.reduce((t, p) => t + p.ds, 0);
   const circ = Math.PI * 100;
   const len = sum(s) - NC.LEAD_IN;
   near(len, circ + 3, 1.2, 'length incl. overlap');
-  s.slice(2).forEach((p) => assert.ok(p.ds <= NC.STEP * 1.5 + 1e-9));
+  // the turn of A alone is one move (it has no speed at its ends); the
+  // run-out of the overlap is in pieces
+  assert.equal(body.filter((p) => p.x === 501).length, 1);
+  body.slice(1).forEach((p) => assert.ok(p.ds <= NC.STEP * 1.5 + 1e-9));
+  near(body[0].ds, Math.PI * 100, 1e-6, 'one move of the whole circle');
 }
 // slanted cut 30 deg: X(A) = X0 + R tan (1 - cos A), speed on the surface
 {

@@ -23,6 +23,11 @@ export const STEP = 0.2;            // the longest piece of a path (mm)
 export const LEAD_IN = 4;           // run-in on the waste (3 - 5 mm)
 export const OVERLAP = 3;           // the overlap of the start (mm)
 
+// coordinates of a path line: 5 decimals, so that a tiny move of X is not
+// rounded away (a move of A alone is not kinematic: the speed falls to zero
+// at its ends, the path would stop at every piece)
+const f5 = (v) => (Math.round(v * 1e5) / 1e5).toFixed(5)
+  .replace(/\.?0+$/, '').replace(/^-0$/, '0') || '0';
 const f3 = (v) => (Math.round(v * 1000) / 1000).toFixed(3)
   .replace(/\.?0+$/, '').replace(/^-0$/, '0') || '0';
 
@@ -60,7 +65,11 @@ export function tubeCut(o) {
   let th = 0;
   let prev = start;
   while (th < total - 1e-9) {
-    const t1 = th + Math.min(step / R / RAD, total - th);
+    // a square cut moves A alone: one long move (a move of A alone has no
+    // speed at its ends, so it must not be cut into pieces); the run-out of
+    // the overlap moves X and is cut
+    let t1 = th + Math.min(step / R / RAD, total - th);
+    if (!tan && th < 360 - 1e-9) t1 = 360;
     const p = pt(t1);
     // the run-out of the overlap leaves the line on the waste side
     if (t1 > 360) {
@@ -262,9 +271,9 @@ export function toProgram(ops, o) {
       + ' ZV=' + f3(lim.zV) + ' ZA=' + f3(lim.zA) + ' AV=' + f3(lim.aV)
       + ' AA=' + f3(lim.aA));
   }
-  const h = (s) => f3(s.z + o.axisH + o.height);
-  const move = (s, z, f, ds) => 'CNC_PATH X=' + f3(s.x) + ' Y=' + f3(s.y)
-    + ' Z=' + z + ' A=' + f3(s.a) + (ds ? ' S=' + f3(ds) : '')
+  const h = (s) => f5(s.z + o.axisH + o.height);
+  const move = (s, z, f, ds) => 'CNC_PATH X=' + f5(s.x) + ' Y=' + f5(s.y)
+    + ' Z=' + z + ' A=' + f5(s.a) + (ds ? ' S=' + f5(ds) : '')
     + ' F=' + f3(f);
   for (const op of ops) {
     if (op.op === 'piece') {
