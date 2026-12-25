@@ -21,9 +21,10 @@ const RAD = Math.PI / 180;
 
 // the machine X of the bar position b (mm from the free end) in a stage
 // that started at s0: the free end of the bar is over the table at xf0
-export function machineX(b, s0, o, table) {
+export function machineX(b, s0, o, table, freeX) {
   const dir = o.side === 'left' ? -1 : 1;
-  const xf0 = dir > 0 ? o.margin : (table || 0) - o.margin;
+  const xf0 = freeX !== undefined && freeX !== null ? freeX
+    : (dir > 0 ? o.margin : (table || 0) - o.margin);
   return xf0 + dir * (b - s0);
 }
 
@@ -50,8 +51,9 @@ export function buildBarPrograms(bar, recs, opts) {
   const pts = section(p, kind, 360);
   const stages = [];
   for (const stage of st.stages) {
+    if (opts && opts.only && opts.only !== stage.no) continue;
     const ops = [];
-    const X = (b) => machineX(b, stage.s0, o, table);
+    const X = (b) => machineX(b, stage.s0, o, table, opts && opts.freeX);
     for (const ci of stage.cuts) {
       const c = bar.cuts[ci];
       const r = byId.get(c.part) || rec;
@@ -98,11 +100,21 @@ export function buildBarPrograms(bar, recs, opts) {
       ops.push({ op: 'cut', feed, label: c.label || 'start', samples });
       if (c.label) ops.push({ op: 'piece', name: r.name || c.label });
     }
+    // continue from the start of an interrupted operation
+    const skip = Math.max(0, (opts && opts.resumeOp) || 0);
+    let cutNo = 0;
+    const kept = ops.filter((op) => {
+      if (op.op === 'cut') { cutNo += 1; return cutNo > skip; }
+      return cutNo > skip;      // a piece of a cut that was burned
+    });
+    ops.length = 0;
+    ops.push(...kept);
     const head = { type: PROGRAM_TYPE, kind, dims: kind === 'tube'
       ? { od: p.od, wall: p.wall } : { w: p.w, h: p.h, wall: p.wall,
         ro: p.rOuter || 0 },
     material: rec.material || '', stage: stage.no, stages: st.stages.length,
-    push: stage.push, window: o.window, dry, mode: o.jokerMode };
+    push: stage.push, window: o.window, dry, mode: o.jokerMode,
+    resume: skip || undefined };
     const text = toProgram(ops, { axisH: o.axisH, height, lift: o.lift,
       rapid: o.rapid, head, dry, limits: { yV: o.yV, yA: o.yA,
         zV: (o.zRpm / 60) * o.zPitch, zA: o.zA, aV: o.aV, aA: o.aA } });
