@@ -91,3 +91,17 @@ test('joker: walls mode gives four cuts per separation; dry run', () => {
   assert.equal(smooth.stages[0].text.split('\n')
     .filter((l) => l.startsWith('; cut:')).length, bar.cuts.length);
 });
+
+test('the work log counts the separated pieces; a dry run none', () => {
+  const bar = buildPlan([TUBE], [], {}).bars[0];
+  const burn = buildBarPrograms(bar, [TUBE], opts).stages[0].text;
+  const pieces = burn.split('\n').filter((l) => l.startsWith('; piece:'));
+  assert.equal(pieces.length, 4);
+  // the marker follows the separating cut, after its torch is off
+  const lines = burn.split('\n');
+  const i = lines.indexOf(pieces[0]);
+  assert.ok(lines.slice(i - 3, i).some((l) => l === 'M5'));
+  const dry = buildBarPrograms(bar, [TUBE], Object.assign({ dry: true },
+    opts)).stages[0].text;
+  assert.ok(!dry.includes('; piece:'));
+});

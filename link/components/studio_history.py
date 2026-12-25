@@ -168,6 +168,7 @@ class ProgramInfo:
     and the torch-on cut length and number of pierces up to a byte
     position (the position the core reports while a job runs)."""
 
+    PIECE_RE = re.compile(r'^; piece: (.+)$')
     PART_RE = re.compile(r'\(\s*\d+:\s*(.+?)\s+(outline|hole\s+\d+)\s*\)',
                          re.I)
 
@@ -177,6 +178,8 @@ class ProgramInfo:
         self.cum_pierce: List[int] = []  # pierces before the line
         self.parts: Dict[str, int] = {}
         self.pieces = 0
+        self.cum_pieces: List[int] = []  # pieces separated before the line
+        self.profile = False             # a profile program (0.8.0)
         self._parse(text)
         self.total_lines = len(self.offsets)
 
@@ -193,7 +196,21 @@ class ProgramInfo:
             self.offsets.append(off)
             self.cum_len.append(length)
             self.cum_pierce.append(pierces)
+            self.cum_pieces.append(self.pieces if self.profile else 0)
             off += len(raw.encode('utf-8', 'replace'))
+            if raw.startswith('; UNIMO-PROFILE'):
+                self.profile = True
+            pm = self.PIECE_RE.match(raw)
+            if pm:
+                self.pieces += 1
+                self.parts[pm.group(1).strip()] = self.parts.get(
+                    pm.group(1).strip(), 0) + 1
+                continue
+            if self.profile and raw.startswith('CNC_PATH '):
+                sm = re.search(r'\bS=(-?\d+\.?\d*)', raw)
+                if sm and torch:
+                    length += float(sm.group(1))
+                continue
             m = self.PART_RE.search(raw)
             if m:
                 if m.group(2).lower() == 'outline':
@@ -278,6 +295,14 @@ class ProgramInfo:
         i = bisect.bisect_right(self.offsets, max(0, int(pos or 0))) - 1
         i = max(0, min(i, len(self.offsets) - 1))
         return self.cum_pierce[i], self.cum_len[i]
+
+    def pieces_at(self, pos: Optional[int], done: bool) -> int:
+        """Pieces separated up to the position (profile programs: the
+        pieces really burned, also in a stopped run)."""
+        if done or pos is None or not self.offsets:
+            return self.pieces
+        i = bisect.bisect_right(self.offsets, max(0, int(pos))) - 1
+        return self.cum_pieces[max(0, min(i, len(self.cum_pieces) - 1))]
 
     def parts_text(self) -> str:
         return ', '.join('%s x%d' % (k, v) if v > 1 else k
@@ -845,6 +870,8 @@ class RunTracker:
             p, ln = self.info.stats_at(pos, done)
             f['cut_len_mm'] = ln
             f['pierces'] = p
+            if self.info.profile:
+                f['pieces'] = self.info.pieces_at(pos, done)
             f['end_line'] = self.info.line_at(pos) if not done \
                 else self.info.total_lines
             f['total_lines'] = self.info.total_lines

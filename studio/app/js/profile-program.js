@@ -91,10 +91,12 @@ export function buildBarPrograms(bar, recs, opts) {
           waste, kerf, tan, mode: o.jokerMode, shiftAt });
         cuts.forEach((k, i) => ops.push({ op: 'cut', feed, lift: k.lift,
           label: c.label + ' ' + (i + 1), samples: k.samples }));
+        if (c.label) ops.push({ op: 'piece', name: r.name || c.label });
         continue;
       }
       void lift;
       ops.push({ op: 'cut', feed, label: c.label || 'start', samples });
+      if (c.label) ops.push({ op: 'piece', name: r.name || c.label });
     }
     const head = { type: PROGRAM_TYPE, kind, dims: kind === 'tube'
       ? { od: p.od, wall: p.wall } : { w: p.w, h: p.h, wall: p.wall,

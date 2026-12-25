@@ -18,6 +18,23 @@ spec = importlib.util.spec_from_file_location(
 H = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(H)
 
+PROFILE_PROGRAM = '''; UNIMO-PROFILE {"type": "profile", "kind": "tube"}
+G21 G90 G17 G94
+; cut: A1
+M3
+CNC_PATH X=1 Y=0 Z=5 A=1 S=10 F=3000
+CNC_PATH X=2 Y=0 Z=5 A=2 S=5 F=3000
+M5
+; piece: rura 1
+; cut: A2
+CNC_PATH X=9 Z=9 F=9000
+M3
+CNC_PATH X=3 Y=0 Z=5 A=3 S=20 F=3000
+M5
+; piece: rura 2
+M30
+'''
+
 PROGRAM = """(Unimo CAM 2026-12-21)
 G21 G90 G17 G40 G94
 (1: flange-160 outline)
@@ -39,6 +56,22 @@ M5
 G0 X0 Y0
 M30
 """
+
+
+class ProfileProgram(unittest.TestCase):
+    def test_profile_pieces_and_length_on_the_surface(self):
+        i = H.ProgramInfo(PROFILE_PROGRAM)
+        self.assertTrue(i.profile)
+        self.assertEqual(i.pieces, 2)
+        self.assertEqual(i.parts_text(), 'rura 1, rura 2')
+        self.assertEqual(i.cum_len[-1], 35.)      # the torch on only
+        self.assertEqual(i.cum_pierce[-1], 2)
+        # a stopped run: the pieces up to the position (the real ones)
+        pos = sum(len(x.encode()) + 1 for x in
+                  PROFILE_PROGRAM.split('\n')[:10])
+        self.assertEqual(i.pieces_at(pos, False), 1)
+        self.assertEqual(i.pieces_at(0, False), 0)
+        self.assertEqual(i.pieces_at(pos, True), 2)
 
 
 class Clock:

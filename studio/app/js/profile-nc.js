@@ -267,6 +267,12 @@ export function toProgram(ops, o) {
     + ' Z=' + z + ' A=' + f3(s.a) + (ds ? ' S=' + f3(ds) : '')
     + ' F=' + f3(f);
   for (const op of ops) {
+    if (op.op === 'piece') {
+      // a piece is separated: the work log counts it (not in a dry run)
+      if (!dry) out.push('; piece: ' + String(op.name).replace(/[\r\n]/g,
+        ' '));
+      continue;
+    }
     if (op.op !== 'cut') continue;
     const s = op.samples;
     // up above the highest point of the turn (computed from the profile)
