@@ -84,8 +84,14 @@ test('layout: the plate in the machine view is dragged, snaps, can be '
     const c = document.getElementById('pl-gl');
     return c && c.dataset.gl === 'model';
   });
-  await page.locator('#pl-cv').scrollIntoViewIfNeeded();
-  const box = await page.locator('#pl-cv').boundingBox();
+  // one step in the page: the layout may be drawn again when the model
+  // arrives, so the element is found, scrolled to and measured together
+  const box = await page.evaluate(() => {
+    const c = document.getElementById('pl-cv');
+    c.scrollIntoView({ block: 'center' });
+    const b = c.getBoundingClientRect();
+    return { x: b.left, y: b.top, width: b.width, height: b.height };
+  });
   // somewhere on the plate (the view is fitted to the machine and its
   // model): try a few places until the plate follows the mouse
   let moved = false;
