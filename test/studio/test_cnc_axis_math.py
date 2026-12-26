@@ -107,5 +107,22 @@ class RampTest(unittest.TestCase):
         self.assertAlmostEqual(pos, goal, places=6)
 
 
+class LegacyGeometryTest(unittest.TestCase):
+    OLD = {"axis_y": 625.0, "keepout": 1.0,
+           "gantry": "308:125, 370:230",
+           "chuck_parts": "308:2650, 345:2701"}
+
+    def test_old_file_with_chuck_at_x0_loses_chuck_data(self):
+        out = cnc_axis.drop_legacy_chuck(self.OLD, 1.0)
+        self.assertEqual(out, {"axis_y": 625.0})
+
+    def test_old_file_with_chuck_at_xmax_stays(self):
+        self.assertEqual(cnc_axis.drop_legacy_chuck(self.OLD, 0.0), self.OLD)
+
+    def test_new_file_stays(self):
+        new = dict(self.OLD, chuck_side=1.0)
+        self.assertEqual(cnc_axis.drop_legacy_chuck(new, 1.0), new)
+
+
 if __name__ == '__main__':
     unittest.main()

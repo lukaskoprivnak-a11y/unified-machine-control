@@ -182,6 +182,12 @@ Preskočené 0.7.6 a 0.7.7. Návrh: `docs/design/palenie-profilov.md`. Na VM ako
 - [x] Návod SK/EN (kap. 4e), test plán podľa dosiek.
 - [ ] Test LuKa na VM (simulácia); stabilná 0.8.0 až po „schvaľujem“.
 
+## Verzia 0.8.4 – oprava referovania so skľučovadlom pri X0 a rozloženia tlačidiel (rc na VM, 2026-12-26)
+Nález LuKa z testu v0.8.3-rc (dva snímky z iPadu).
+- [x] Referovanie (G28) zlyhalo s „Zrážka so skľučovadlom pri X0 … hranica 2851 mm“: uložený súbor geometrie osi A (`cnc_axis_a.json`) z predošlých verzií mal polohy častí skľučovadla pre stranu X+ a prebil konfig. Jadro takýto starý súbor (bez `chuck_side`) pri konfigu so skľučovadlom pri X0 nepoužije pre skľučovadlo, nosník ani `keepout`; test.
+- [x] „Použiť v jadre“ v Nastavenie → Stroj pri skľučovadle pri X0 vypne kontrolu jadra (`KEEPOUT=0`; okno pálenia stráži Studio z profilu stroja), aby ju neprebili staré hodnoty.
+- [x] Prevádzka (plech v pohľade stroja): tlačidlá pohľadu už neprekrývajú pruh priebehu a čas (1280×1024 aj iPad na šírku); test.
+
 ## Verzia 0.8.3 – profil stroja, spoločný 3D pohľad, import a Tvary, zostavy trysiek, poloha plechu (rc na VM, 2026-12-26)
 Zahŕňa zadanie LuKa z 2026-12-26 (A–H). Návrh: `docs/design/palenie-profilov.md` (kap. 0.8.3).
 - [x] A: Nastavenie → Stroj (osi, rozsahy, smer, domov, plocha stola, dorazy, skľučovadlo ľubovoľnou stranou, model GLB s priradením uzlov, export/import súboru); jadro dostalo `chuck_side` (skľučovadlo za X0).

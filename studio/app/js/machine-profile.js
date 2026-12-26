@@ -182,7 +182,12 @@ export function coreGeometry(p) {
   parts.push('TABLE_Z=' + grate);
   parts.push('TABLE_X=' + p.table.x);
   parts.push('TABLE_Y=' + p.table.y);
-  parts.push('CHUCK_SIDE=' + (p.chuck && p.chuck.side === 'x0' ? 1 : 0));
+  const x0 = !!(p.chuck && p.chuck.side === 'x0');
+  parts.push('CHUCK_SIDE=' + (x0 ? 1 : 0));
+  // a chuck beyond X0 has no heights in the profile: the core would use
+  // the parts of an older geometry, so its check is left to Studio (the
+  // window from chuckXLimit), as in the simulated machine
+  if (x0) parts.push('KEEPOUT=0');
   return ['CNC_AXIS_GEOMETRY AXIS=a ' + parts.join(' ')];
 }
 

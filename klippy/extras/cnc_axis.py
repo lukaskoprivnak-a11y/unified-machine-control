@@ -90,6 +90,16 @@ def parse_parts(text):
     return out
 
 
+def drop_legacy_chuck(data, config_side):
+    # A geometry file saved before the chuck side existed describes a chuck
+    # beyond X max. It must not override a config that puts the chuck
+    # beyond X0, so its chuck and gantry data are left out.
+    if 'chuck_side' in data or config_side <= 0.5:
+        return data
+    return dict((k, v) for k, v in data.items()
+                if k not in ('chuck_parts', 'gantry', 'keepout'))
+
+
 def keepout_limit(gantry, chuck, gap, zgap=None):
     # The furthest X of the torch before the gantry meets the front chuck.
     # gantry: [(z_from, reach)]: a part of the gantry (the carriage, the
@@ -418,6 +428,7 @@ class CncAxis:
         try:
             with open(self.geo_file, 'r') as f:
                 data = json.load(f)
+            data = drop_legacy_chuck(data, self.geo['chuck_side'])
             for key in GEO_KEYS:
                 if key in data:
                     self.geo[key] = float(data[key])

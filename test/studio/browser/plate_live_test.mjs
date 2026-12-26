@@ -130,6 +130,22 @@ test('operation: a sheet has the machine view like a profile', async () => {
   });
   assert.ok(r.w > 200 && r.h > 150);
   assert.ok(r.over <= 0);
+  // the buttons of the view must not cover the progress or the time
+  for (const vp of [{ width: 1280, height: 1024 },
+    { width: 1180, height: 820 }]) {
+    await page.setViewportSize(vp);
+    const hit = await page.evaluate(() => {
+      const tools = [...document.querySelectorAll('#view-run .plive-tools '
+        + 'button')].map((b) => b.getBoundingClientRect());
+      const box = [...document.querySelectorAll('#view-run .progress-box, '
+        + '#view-run .preview-bottom *')].map((e) => e.getBoundingClientRect())
+        .filter((b) => b.width > 0 && b.height > 0);
+      const cut = (a, b) => a.left < b.right && b.left < a.right
+        && a.top < b.bottom && b.top < a.bottom;
+      return tools.length > 0 && tools.some((a) => box.some((b) => cut(a, b)));
+    });
+    assert.equal(hit, false, 'view buttons overlap the progress ' + vp.width);
+  }
   // PAUSE and STOP are the same buttons as for a profile and work; E-STOP
   // is whole and not covered by the view
   await page.locator('#btn-pause').click();

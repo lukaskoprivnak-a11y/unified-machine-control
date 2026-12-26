@@ -100,7 +100,7 @@ test('core geometry: chuck side, table and the axis from the profile', () => {
   assert.match(cmd, /Y=400 /);
   assert.match(cmd, /HEIGHT=94 /);       // 90 above the grate at -4
   assert.match(cmd, /TABLE_Z=-4 /);
-  assert.match(cmd, /CHUCK_SIDE=1$/);
+  assert.match(cmd, /CHUCK_SIDE=1 KEEPOUT=0$/);
   const q = mp.defaultProfile();
   assert.match(mp.coreGeometry(q)[0], /CHUCK_SIDE=0$/);
 });

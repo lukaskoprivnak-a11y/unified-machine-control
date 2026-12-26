@@ -1451,6 +1451,8 @@ a.btn.b-accent { color: var(--accent-soft-text); }
 .run.profile-mode .plive-tools, .run.plate-live .plive-tools { display: flex; position: absolute;
   bottom: 10px; right: 12px; gap: 8px; z-index: 2; }
 .plive-tools button { min-height: 44px; padding: 0 14px; }
+.run.plate-live .plive-tools { bottom: auto; right: auto; top: 10px; left: 12px;
+  flex-wrap: wrap; max-width: 52%; }
 .profile-run { position: relative; z-index: 6; flex: none; }
 .run.profile-mode .cycle { grid-template-columns: repeat(4, 1fr); }
 .run.profile-mode .cycle button { font-size: 16px; gap: 6px; padding: 0 4px; }
