@@ -6,7 +6,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, fakeApi, calm } from './studio_page.mjs';
+import { serve, launch, fakeApi, calm, toProfile } from './studio_page.mjs';
 import { bigModelGlb } from '../glb_fixture.mjs';
 import { parseGlb, simplify, pack } from '../../../studio/app/js/glb.js';
 import { defaultProfile } from '../../../studio/app/js/machine-profile.js';
@@ -77,8 +77,7 @@ async function open(size, o) {
     await page.locator('#tabs [data-tab=' + name + ']').tap();
   };
   await tab('prepare');
-  await page.locator('#cam-body [data-mode=profile]').tap();
-  await page.waitForSelector('#cam-body .mode-bar [data-mode=profile].sel');
+  await toProfile(page);
   await tab('run');
   await page.waitForSelector('#view-run.profile-mode #plive-cv');
   return { page, errors, close: () => ctx.close() };
