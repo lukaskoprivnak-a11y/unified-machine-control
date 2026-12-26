@@ -96,7 +96,7 @@ test('sheet: a DXF goes to the layout, the plate, the summary, the '
   await page.locator('.imp-list select[data-k^="imp:mat:"]').first()
     .selectOption({ index: 1 });
   await page.locator('#cam-body [data-sub=nest]').tap();
-  await page.waitForSelector('#pl-svg');
+  await page.waitForSelector('#pl-cv');
   await page.locator('#cam-body [data-sub=export]').tap();
   await page.waitForSelector('.cam-sum');
   assert.match(await page.textContent('.cam-sum'), /Na zdroji nastav/);

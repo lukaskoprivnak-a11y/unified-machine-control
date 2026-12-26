@@ -70,6 +70,9 @@ async function open(kind, model) {
     await page.locator('[data-k="' + k + '"]').press('Tab');
   }
   await page.waitForSelector('#pl-cv');
+  // the new size of the plate is in the picture
+  await page.waitForFunction(() => !/presahuje stôl/.test(
+    document.querySelector('#cam-body').textContent));
   return { page, errors, close: () => ctx.close() };
 }
 
