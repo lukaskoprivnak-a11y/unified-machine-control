@@ -26,7 +26,7 @@ after(async () => {
   if (srv) srv.close();
 });
 
-async function open(size) {
+async function open(size, machine) {
   const ctx = await browser.newContext({ hasTouch: true,
     viewport: size || { width: 1180, height: 820 } });
   const page = calm(await ctx.newPage());
@@ -34,7 +34,7 @@ async function open(size) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('unimo-studio-settings', JSON.stringify({ view3d: 'on' })));
-  await page.addInitScript(fakeApi, { admin: true, settings: CFG,
+  await page.addInitScript(fakeApi, { admin: true, axes: 'machine', machine, settings: CFG,
     db: { step_profiles: { v: 1, list: [REC] } } });
   await page.goto('http://127.0.0.1:' + srv.address().port + '/studio/');
   await page.waitForFunction(() => {
@@ -162,15 +162,13 @@ test('cards: Torch - assembly mounted, what applies, values kept',
     await u.close();
   });
 
-test('cards: Export is blocked with the reason, the simulation is there, '
+test('cards: Export has no axis notice, the simulation is there, '
   + 'Price and Remnants are there', async () => {
   const u = await open();
   const { page } = u;
   await u.go('export');
-  assert.match(await text(page), /Najprv nastav otočnú os/);
-  for (const a of ['pp-nc', 'pp-nc2', 'pp-nc3']) {
-    assert.equal(await page.isDisabled('[data-cam=' + a + ']'), true);
-  }
+  // the axis comes from machine.cfg [chuck]: nothing to set first
+  assert.doesNotMatch(await text(page), /Najprv nastav otočnú os/);
   await page.waitForSelector('#cam-body canvas.sim-cv');
   const n = await page.evaluate(() => {
     const cv = document.querySelector('#cam-body canvas.sim-cv');
@@ -214,3 +212,18 @@ test('cards: fit iPad on the side and on the end and 1280x1024', async () => {
     await u.close();
   }
 });
+
+test('cards: a changed machine.cfg shows in Preparation (size, axis, side)',
+  async () => {
+    const u = await open(null, { table: { size_x: 3333, size_y: 1777 },
+      chuck: { side: 'left', axis_y: 777 } });
+    const { page } = u;
+    await u.go('export');
+    await page.waitForFunction(() => /3333 × 1777/.test(
+      document.querySelector('#cam-body').textContent));
+    const vals = await page.$$eval('#cam-body input', (i) =>
+      i.map((x) => x.value));
+    assert.ok(vals.includes('777'), vals.join(','));
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });

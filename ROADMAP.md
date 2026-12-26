@@ -1,6 +1,6 @@
 # ROADMAP – Unimo
 
-Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-24 (v0.7.2-rc na VM, stabilná je v0.6.0)
+Aktuálny plán prác. **Udržiava sa pri každom vydaní** (pozri CLAUDE.md). Posledná aktualizácia: 2026-12-26 (v0.8.5-rc)
 (posledná stabilná verzia je v0.6.0).
 
 **Pravidlo verzií (LuKo, 2026-12-22):** Vždy je len jedna rozpracovaná verzia. Na VM je vX.Y.Z-rc a po LuKovom „schvaľujem“ vyjde presne tá istá ako stabilná vX.Y.Z pre Raspberry, bez zmien v kóde.
@@ -181,6 +181,25 @@ Preskočené 0.7.6 a 0.7.7. Návrh: `docs/design/palenie-profilov.md`. Na VM ako
 - [x] Skúška osi A na stole (len A a A2, pomaly, bez referovania X, Y, Z).
 - [x] Návod SK/EN (kap. 4e), test plán podľa dosiek.
 - [ ] Test LuKa na VM (simulácia); stabilná 0.8.0 až po „schvaľujem“.
+
+## Verzia 0.8.5 – jeden machine.cfg (rc na VM, 2026-12-26)
+Unimo funguje ako Klipper: všetko o stroji je v `machine.cfg` a nikde inde. Zmeníš hodnotu, reštartuješ, platí všade. Žiadne nové funkcie, dizajn nezmenený. Návod: `docs/navod-machine-cfg.md`.
+- [x] Nové sekcie `[table]`, `[plate_stop N]`, `[chuck]` (jedno miesto pre každú hodnotu; `[cnc_axis a]` už rozmery nemá).
+- [x] Zanikol profil stroja v databáze, import/export JSON, „Použiť v jadre“ a `cnc_axis_a.json` ako zdroj; Nastavenie → Stroj len číta machine.cfg a ukazuje sekciu a kľúč.
+- [x] Zmeraná os tyče platí hneď, uloží ju tlačidlo / `CNC_AXIS_SAVE` do machine.cfg (nikdy počas úlohy).
+- [x] Domov = len `G28` podľa `[homing_override]`; kontrola kolízie so skľučovadlom predvolene vypnutá a homing neblokuje nikdy.
+- [x] Chyby configu: sekcia, kľúč, riadok, SK + EN, preklepy.
+- [x] Migrácia zo starších verzií (rozdiely, záloha, zápis, komentáre ostanú) v Nastavenie → Stroj.
+- [x] Bez `[chuck]` (napr. fréza) Studio o profiloch nič neukazuje.
+- [x] Test, ktorý zlyhá, ak sa rozmer stroja číta inde než z machine.cfg.
+
+### Plán po 0.8.5 (zatiaľ NErobiť)
+1. [x] Jeden machine.cfg (v0.8.5).
+2. [ ] Tlačidlá a kroky Prevádzky z configu + 3D pohľad po čiarach.
+3. [ ] Zlúčenie kariet + záznam, kto čo vypálil.
+4. [ ] Sprievodca (wizard) zapisuje do machine.cfg.
+5. [ ] Ukážkové configy a návod.
+6. [ ] Test na inom stroji (fréza).
 
 ## Verzia 0.8.4 – oprava referovania so skľučovadlom pri X0 a rozloženia tlačidiel (rc na VM, 2026-12-26)
 Nález LuKa z testu v0.8.3-rc (dva snímky z iPadu).

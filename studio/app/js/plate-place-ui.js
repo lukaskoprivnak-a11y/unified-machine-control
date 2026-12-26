@@ -55,7 +55,7 @@ export class PlatePlaceUI {
 
   table() {
     const m = this.profile();
-    return m ? { x: m.table.x, y: m.table.y } : { x: 2500, y: 1250 };
+    return { x: m.table.x, y: m.table.y };
   }
 
   stops() {

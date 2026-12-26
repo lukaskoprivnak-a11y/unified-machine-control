@@ -39,14 +39,14 @@
 # + radius + clearance). The radius is the largest distance of the profile
 # from its axis (a square tube: half the diagonal); until a profile is set
 # with CNC_AXIS_PROFILE the geometry's max_radius is used. The geometry is
-# kept in cnc_axis_<name>.json next to the config (set by an administrator
-# with CNC_AXIS_GEOMETRY). Rotating does not replace the E-stop, which is
-# hardware.
+# set in machine.cfg ([chuck], [table]; CNC_AXIS_GEOMETRY changes them only
+# until the restart, CNC_AXIS_SAVE writes them to the config). Rotating
+# does not replace the E-stop, which is hardware.
 import json
 import logging
 import math
-import os
 from .cnc_text import bi
+from . import machine_layout
 
 DT = 0.04              # one step of the motion (seconds)
 LOOK = 0.12            # how far ahead the steps are committed (seconds)
@@ -72,7 +72,40 @@ GEO_DEFAULT = {'axis_y': 0., 'axis_height': 150., 'table_z': 0.,
                # (as before), 1 = beyond X0 (the parts of the chuck then
                # are "height : X up to which they fill" and the gantry
                # reach counts towards -X)
-               'chuck_side': 0.}
+               'chuck_side': 0.,
+               # the work window of a bar in X (the whole travel when 0/0)
+               'work_min_x': 0., 'work_max_x': 0.}
+
+
+def geometry_from_layout(layout):
+    # the geometry of the axis A from [table] and [chuck] of machine.cfg
+    # (the defaults when there is no [chuck]: the axis only turns)
+    out = {}
+    if layout is None or layout.chuck is None:
+        return out
+    t, c = layout.table, layout.chuck
+    out['axis_y'] = c['axis_y']
+    out['axis_height'] = c['axis_z'] - t['grate_z']
+    out['table_z'] = t['grate_z']
+    out['clearance'] = c['clearance']
+    out['max_radius'] = c['max_radius']
+    out['chuck_length'] = c['length']
+    out['chuck_dia'] = c['diameter']
+    out['chuck_bore'] = c['bore']
+    out['chuck_radius'] = c['radius']
+    out['keepout_gap'] = c['keepout_gap']
+    out['keepout_zgap'] = c['keepout_zgap']
+    out['keepout'] = 1. if c['collision_check'] else 0.
+    out['table_x'] = t['size_x']
+    out['table_y'] = t['size_y']
+    out['chuck_side'] = 1. if c['side'] == 'left' else 0.
+    out['work_min_x'] = c['work_min_x']
+    out['work_max_x'] = c['work_max_x']
+    # without the heights of the parts the whole jaw end counts at every
+    # height and the gantry reaches nothing beyond the torch
+    out['gantry'] = c['gantry'] or '0:0'
+    out['chuck_parts'] = c['parts'] or '100000:%g' % (c['jaw_end'],)
+    return out
 
 
 def parse_parts(text):
@@ -88,16 +121,6 @@ def parse_parts(text):
         except ValueError:
             pass
     return out
-
-
-def drop_legacy_chuck(data, config_side):
-    # A geometry file saved before the chuck side existed describes a chuck
-    # beyond X max. It must not override a config that puts the chuck
-    # beyond X0, so its chuck and gantry data are left out.
-    if 'chuck_side' in data or config_side <= 0.5:
-        return data
-    return dict((k, v) for k, v in data.items()
-                if k not in ('chuck_parts', 'gantry', 'keepout'))
 
 
 def keepout_limit(gantry, chuck, gap, zgap=None):
@@ -201,23 +224,18 @@ class CncAxis:
         self.home_position = config.getfloat('home_position', 0.)
         self.guard = config.getboolean('torch_guard', self.role == 'rotary_a')
         self.geo = dict(GEO_DEFAULT)
-        for key in GEO_KEYS:
-            self.geo[key] = config.getfloat(key, self.geo[key])
-        for key in STR_KEYS:
-            self.geo[key] = config.get(key, '')
-        self.geo_file = None
+        self.layout = machine_layout.get_layout(config) \
+            if self.role == 'rotary_a' else None
+        machine_layout.reject_moved(config, self.layout)
+        self.geo.update(geometry_from_layout(self.layout))
+        self.geo_cfg = dict(self.geo)   # what machine.cfg says
         self.follower_name = config.get('follower', None)
         if self.follower_name and self.home != 'none':
             raise config.error("[cnc_axis %s]: a follower cannot be "
                                "combined with homing" % (self.name,))
         self.follower = None
-        sa = self.printer.get_start_args()
-        self.batch = bool(sa.get('debuginput'))
-        cfg_file = sa.get('config_file')
-        if cfg_file and not self.batch:
-            self.geo_file = os.path.join(
-                os.path.dirname(cfg_file), 'cnc_axis_%s.json' % (self.name,))
-            self._load_geometry()
+        self.batch = bool(self.printer.get_start_args().get('debuginput'))
+        self.homing = False       # inside G28: nothing blocks homing
         self.stepper = None
         self.comp = 0.            # backlash: 0 after +, -backlash after -
         self.phys_offset = 0.     # where the shaft really is = position + this
@@ -255,7 +273,7 @@ class CncAxis:
         self.plim = dict(self.plim_max)
         self.path_corner_v = config.getfloat('path_corner_v', 30., above=0.)
         for cmd in ('JOG', 'GOTO', 'ZERO', 'HOME', 'STOP', 'GEOMETRY',
-                    'PROFILE', 'TOUCH', 'ALIGN', 'PATH', 'TEST'):
+                    'SAVE', 'PROFILE', 'TOUCH', 'ALIGN', 'PATH', 'TEST'):
             name = 'CNC_AXIS_' + cmd
             gcode.register_mux_command(
                 name, 'AXIS', self.name, getattr(self, 'cmd_' + name),
@@ -354,6 +372,19 @@ class CncAxis:
 
         def check_move(move):
             orig(move)
+            if me.homing:
+                return       # homing is never blocked: the config rules
+            if me.path and me.geo['work_max_x'] > me.geo['work_min_x']:
+                x = move.end_pos[0]
+                if x < me.geo['work_min_x'] - 1e-9 \
+                        or x > me.geo['work_max_x'] + 1e-9:
+                    raise move.move_error(bi(
+                        "X %.1f mm je mimo pracovného priestoru profilu "
+                        "(work_min_x %.1f, work_max_x %.1f v [chuck])."
+                        % (x, me.geo['work_min_x'], me.geo['work_max_x']),
+                        "X %.1f mm is outside the work window of a bar "
+                        "(work_min_x %.1f, work_max_x %.1f in [chuck])."
+                        % (x, me.geo['work_min_x'], me.geo['work_max_x'])))
             lo = me.keepout_xmin()
             if lo is not None and move.end_pos[0] < lo - 1e-9:
                 raise move.move_error(bi(
@@ -381,6 +412,18 @@ class CncAxis:
                     "same height)."
                     % (move.end_pos[0], lim, me.geo['keepout_gap'])))
         kin.check_move = check_move
+        # G28 (also the macro of [homing_override]) sets the flag
+        gcode = self.printer.lookup_object('gcode')
+        g28 = gcode.register_command('G28', None)
+        if g28 is not None:
+            def home_all(gcmd):
+                me.homing = True
+                try:
+                    g28(gcmd)
+                finally:
+                    me.homing = False
+            gcode.register_command('G28', home_all,
+                                   desc=gcode.gcode_help.get('G28'))
 
     # ---- limits of a path move ----------------------------------------
     def _limit_path(self, move, ea_index):
@@ -423,28 +466,6 @@ class CncAxis:
         if self.stepper in toolhead.extra_axes:
             return toolhead.extra_axes.index(self.stepper) + 3
         return None
-
-    def _load_geometry(self):
-        try:
-            with open(self.geo_file, 'r') as f:
-                data = json.load(f)
-            data = drop_legacy_chuck(data, self.geo['chuck_side'])
-            for key in GEO_KEYS:
-                if key in data:
-                    self.geo[key] = float(data[key])
-            for key in STR_KEYS:
-                if key in data:
-                    self.geo[key] = str(data[key])
-        except (IOError, OSError, ValueError):
-            pass
-
-    def _save_geometry(self):
-        if self.geo_file is None:
-            return
-        tmp = self.geo_file + '.tmp'
-        with open(tmp, 'w') as f:
-            json.dump(self.geo, f)
-        os.rename(tmp, self.geo_file)
 
     # ---- position --------------------------------------------------
     def get_position(self):
@@ -1006,12 +1027,58 @@ class CncAxis:
                ('axis_y', 'axis_height', 'table_z')):
             self.height_touched = False
         self.geo = new
-        try:
-            self._save_geometry()
-        except (IOError, OSError) as e:
-            raise gcmd.error("geometry not saved: %s" % (e,))
-        gcmd.respond_info("%s geometry: %s" % (self.label, json.dumps(
-            self.geo, sort_keys=True)))
+        gcmd.respond_info(
+            "%s geometry (only until the restart; CNC_AXIS_SAVE writes it "
+            "to machine.cfg): %s" % (self.label, json.dumps(
+                self.geo, sort_keys=True)))
+
+    cmd_CNC_AXIS_SAVE_help = "Write the measured bar axis (Y, height) to " \
+        "[chuck] in machine.cfg like SAVE_CONFIG (restarts; refused in a job)"
+
+    def unsaved(self):
+        # the dimensions that differ from machine.cfg: {key: value}
+        return dict((k, self.geo[k]) for k in ('axis_y', 'axis_height')
+                    if abs(self.geo[k] - self.geo_cfg[k]) > 1e-6)
+
+    def cmd_CNC_AXIS_SAVE(self, gcmd):
+        if self.role != 'rotary_a' or self.layout is None \
+                or self.layout.chuck is None:
+            raise gcmd.error(bi("Bez sekcie [chuck] nie je čo ukladať.",
+                                "There is no [chuck] section to save to."))
+        if self._job_running():
+            raise gcmd.error(bi(
+                "Počas úlohy sa machine.cfg neukladá (uloženie reštartuje "
+                "jadro). Ulož po skončení úlohy.",
+                "machine.cfg is not saved during a job (saving restarts "
+                "the core). Save after the job."))
+        un = self.unsaved()
+        if not un:
+            gcmd.respond_info(bi("Nič na uloženie: machine.cfg už platí.",
+                                 "Nothing to save: machine.cfg is current."))
+            return
+        cfg = self.printer.lookup_object('configfile')
+        cfg.set('chuck', 'axis_y', '%.3f' % (self.geo['axis_y'],))
+        cfg.set('chuck', 'axis_z', '%.3f' % (
+            self.geo['axis_height'] + self.geo['table_z'],))
+        gcmd.respond_info(bi("Ukladám os tyče do machine.cfg a reštartujem.",
+                             "Saving the bar axis to machine.cfg and "
+                             "restarting."))
+        self.printer.lookup_object('gcode').run_script_from_command(
+            "SAVE_CONFIG")
+
+    def _job_running(self):
+        ps = self.printer.lookup_object('print_stats', None)
+        if ps is not None:
+            try:
+                if ps.get_status(self.reactor.monotonic()).get(
+                        'state') in ('printing', 'paused'):
+                    return True
+            except Exception:
+                pass
+        sd = self.printer.lookup_object('virtual_sdcard', None)
+        if sd is not None and sd.is_active():
+            return True
+        return self.path_prog or self.path
 
     cmd_CNC_AXIS_TOUCH_help = "Touch the bar with the torch from above: " \
         "MODE=align1|align2|axis [DIST=60] [F=300] [PROFILE_H=40]"
@@ -1052,7 +1119,6 @@ class CncAxis:
                                     "the profile height."))
             self.geo['axis_height'] = h
             self.geo['axis_y'] = y
-            self._save_geometry()
             self.height_touched = True
             gcmd.respond_info("%s axis: Y %.2f, height %.2f mm above the "
                               "table" % (self.label, y, h))
@@ -1141,6 +1207,7 @@ class CncAxis:
             st.update({
                 'guard': True,
                 'geometry': dict(self.geo, chuck_x=self.chuck_x()),
+                'unsaved': self.unsaved(),
                 'keepout_xmax': self.keepout_xmax(),
                 'keepout_xmin': self.keepout_xmin(),
                 'profile_radius': self.profile_radius,

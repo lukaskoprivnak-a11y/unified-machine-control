@@ -311,7 +311,7 @@ stabilná `X.Y.Z` až po schválení. 0.8.0 = plne pripravené rezanie profilov,
 0.9.0 = ovládanie posuvného stola, 1.0.0 = finálna verzia.
 
 ## 7. Verzia 0.8.3: stroj, import, Tvary, trysky, poloha plechu
-* **Nastavenie → Stroj:** názov, osi (posuvná / otáčavá, smer, rozsah, domov), plocha stola, rošt, dorazy, skľučovadlo (strana a koniec čeľustí), model GLB (nahrá sa a zjednoduší; uzly sa priradia osiam, známe názvy `os_X`, `os_Y`, `os_Z`, `os_A` samé), export a import súboru. Rozsahy a kontroly zrážok idú vždy odtiaľ.
+* **Nastavenie → Stroj** (od 0.8.5 len číta `machine.cfg`): každá hodnota stroja s názvom sekcie a kľúča, model GLB (nahrá sa a zjednoduší; uzly sa priradia osiam, známe názvy `os_X`, `os_Y`, `os_Z`, `os_A` samé). Rozmery stroja sú **len v `machine.cfg`** (sekcie `[table]`, `[plate_stop N]`, `[chuck]`), pozri `docs/navod-machine-cfg.md`. Export a import profilu a tlačidlo „Použiť v jadre“ zanikli.
 * **Typ úlohy** sa volí len v karte **Tvary** (Plech / Profil); program si ho pamätá. Karty Prípravy: Import, Tvary, Rozloženie, Horák / tryska, Export / Páliť, Cena, Zvyšky.
 * **Import:** naraz viac súborov DXF a STEP; pod tlačidlom zoznam s náhľadom, typom (plech / rúra / jokel), rozmerom, materiálom (povinný), počtom, „Zahrnúť“, „Otvoriť“, „Odstrániť“. Ohnutý plech sa odmietne s vysvetlením.
 * **Tvary profilu:** každý koniec zvlášť – rovný, šikmý (uhol + natočenie) alebo **sedlo na rúru** (priemer druhej rúry, uhol, 0° = T). Ukáže sa obrázok, hĺbka sedla a medzera pri stene. Otvory kruh / štvorec / obdĺžnik. Živý 3D náhľad s kótami. Nemožné tvary sa odmietnu s dôvodom.

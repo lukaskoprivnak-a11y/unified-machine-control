@@ -7,6 +7,56 @@ import sys, os, glob, re, time, logging, configparser, io
 
 error = configparser.Error
 
+######################################################################
+# Messages of a config error: section, key, line, Slovak and English
+######################################################################
+
+def find_config_line(printer, section, option=None):
+    # 1-based line of [section] (or of the option in it) in the main config
+    # file; None when it cannot be found (included files are not searched)
+    try:
+        filename = printer.get_start_args()['config_file']
+        with io.open(filename, 'r', encoding='utf-8',
+                     errors='replace') as f:
+            lines = f.read().splitlines()
+    except Exception:
+        return None
+    want = section.strip().lower()
+    cur = None
+    for i, line in enumerate(lines):
+        m = re.match(r'^\[\s*(.*?)\s*\]', line)
+        if m:
+            cur = ' '.join(m.group(1).lower().split())
+            if option is None and cur == ' '.join(want.split()):
+                return i + 1
+            continue
+        if option is not None and cur == ' '.join(want.split()):
+            m = re.match(r'^\s*([^\s:=#;][^:=]*?)\s*[:=]', line)
+            if m and m.group(1).strip().lower() == option.lower():
+                return i + 1
+    return None
+
+def config_error(printer, section, option, sk, en, hint=None):
+    # "sk (riadok N) || en (line N)"; the Studio shows the language of the
+    # user, the console the whole text
+    line = find_config_line(printer, section, option)
+    place_sk = "[%s]" % (section,) if option is None else (
+        "[%s] %s" % (section, option))
+    where_sk = ", riadok %d" % (line,) if line else ""
+    where_en = ", line %d" % (line,) if line else ""
+    sk = "%s (%s%s)" % (sk, place_sk, where_sk)
+    en = "%s (%s%s)" % (en, place_sk, where_en)
+    if hint:
+        sk += " Možno: %s?" % (hint,)
+        en += " Did you mean: %s?" % (hint,)
+    return error("%s || %s" % (sk, en))
+
+def close_name(name, known):
+    import difflib
+    m = difflib.get_close_matches(name, sorted(known), 1, 0.6)
+    return m[0] if m else None
+
+
 
 ######################################################################
 # Config section parsing helper
@@ -34,29 +84,41 @@ class ConfigWrapper:
                     acc_id = (self.section.lower(), option.lower())
                     self.access_tracking[acc_id] = default
                 return default
-            raise error("Option '%s' in section '%s' must be specified"
-                        % (option, self.section))
+            raise config_error(
+                self.printer, self.section, None,
+                "Chýba povinný kľúč '%s'" % (option,),
+                "Option '%s' must be specified" % (option,))
         try:
             v = parser(self.section, option)
         except self.error as e:
             raise
         except:
-            raise error("Unable to parse option '%s' in section '%s'"
-                        % (option, self.section))
+            raise config_error(
+                self.printer, self.section, option,
+                "Hodnotu kľúča '%s' sa nepodarilo prečítať" % (option,),
+                "Unable to parse option '%s'" % (option,))
         if note_valid:
             self.access_tracking[(self.section.lower(), option.lower())] = v
         if minval is not None and v < minval:
-            raise error("Option '%s' in section '%s' must have minimum of %s"
-                        % (option, self.section, minval))
+            raise config_error(
+                self.printer, self.section, option,
+                "Kľúč '%s' musí byť aspoň %s" % (option, minval),
+                "Option '%s' must have minimum of %s" % (option, minval))
         if maxval is not None and v > maxval:
-            raise error("Option '%s' in section '%s' must have maximum of %s"
-                        % (option, self.section, maxval))
+            raise config_error(
+                self.printer, self.section, option,
+                "Kľúč '%s' môže byť najviac %s" % (option, maxval),
+                "Option '%s' must have maximum of %s" % (option, maxval))
         if above is not None and v <= above:
-            raise error("Option '%s' in section '%s' must be above %s"
-                        % (option, self.section, above))
+            raise config_error(
+                self.printer, self.section, option,
+                "Kľúč '%s' musí byť nad %s" % (option, above),
+                "Option '%s' must be above %s" % (option, above))
         if below is not None and v >= below:
-            raise self.error("Option '%s' in section '%s' must be below %s"
-                             % (option, self.section, below))
+            raise config_error(
+                self.printer, self.section, option,
+                "Kľúč '%s' musí byť pod %s" % (option, below),
+                "Option '%s' must be below %s" % (option, below))
         return v
     def get(self, option, default=sentinel, note_valid=True):
         return self._get_wrapper(self.fileconfig.get, option, default,
@@ -81,8 +143,12 @@ class ConfigWrapper:
         else:
             c = self.get(option, default, note_valid=note_valid)
         if c not in choices:
-            raise error("Choice '%s' for option '%s' in section '%s'"
-                        " is not a valid choice" % (c, option, self.section))
+            raise config_error(
+                self.printer, self.section, option,
+                "Hodnota '%s' kľúča '%s' nie je povolená, platí: %s"
+                % (c, option, ', '.join(sorted(map(str, choices)))),
+                "Choice '%s' for option '%s' is not a valid choice, use: %s"
+                % (c, option, ', '.join(sorted(map(str, choices)))))
         return choices[c]
     def getlists(self, option, default=sentinel, seps=(',',), count=None,
                  parser=str, note_valid=True):
@@ -432,13 +498,21 @@ class ConfigValidate:
         for section_name in fileconfig.sections():
             section = section_name.lower()
             if section not in valid_sections:
-                raise error("Section '%s' is not a valid config section"
-                            % (section,))
+                raise config_error(
+                    self.printer, section_name, None,
+                    "Neznáma sekcia",
+                    "Section is not a valid config section",
+                    close_name(section, valid_sections))
             for option in fileconfig.options(section_name):
                 option = option.lower()
                 if (section, option) not in access_tracking:
-                    raise error("Option '%s' is not valid in section '%s'"
-                                % (option, section))
+                    known = [o for (s, o) in access_tracking
+                             if s == section]
+                    raise config_error(
+                        self.printer, section_name, option,
+                        "Neznámy kľúč '%s' (preklep?)" % (option,),
+                        "Option '%s' is not valid in this section"
+                        % (option,), close_name(option, known))
         # Setup get_status()
         self._build_status_settings()
         # Clear tracking state

@@ -479,6 +479,8 @@ export class StepImport {
 
   modeBar() {
     const c = this.prep.ctx;
+    // no [chuck] in machine.cfg: no bars, so no switch either
+    if (c.hasChuck && !c.hasChuck()) return '';
     return modeBarHtml(c.workMode, c.esc, c.jobRunning());
   }
 

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { serve, launch, fakeApi, calm } from './studio_page.mjs';
 import { bigModelGlb } from '../glb_fixture.mjs';
 import { parseGlb, simplify, pack } from '../../../studio/app/js/glb.js';
-import { defaultProfile } from '../../../studio/app/js/machine-profile.js';
+import { fixtureProfile, machineOpt } from '../machine_fixture.mjs';
 
 const DXF = '0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\n0\n90\n4\n70\n1\n'
   + '10\n0\n20\n0\n10\n200\n20\n0\n10\n200\n20\n100\n10\n0\n20\n100\n0\n'
@@ -29,7 +29,7 @@ after(async () => {
 });
 
 function profile(kind) {
-  const p = defaultProfile();
+  const p = fixtureProfile();
   p.name = 'Test';
   p.table = { x: 2500, y: 1250, top: 0, grate: -3 };
   if (kind === 'noA') { p.axes.a = null; p.chuck = null; }
@@ -48,9 +48,11 @@ async function open(kind, model) {
   page.setDefaultTimeout(30000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  const db = { machine_profile: profile(kind) };
+  const mo = machineOpt(profile(kind));
+  const db = { machine_model_nodes: mo.nodes };
   if (model) db.machine_model = packed;
-  await page.addInitScript(fakeApi, { admin: true, db });
+  await page.addInitScript(fakeApi, { admin: true, axes: 'machine', db,
+    machine: mo.machine });
   await page.goto('http://127.0.0.1:' + srv.address().port + '/studio/');
   await page.waitForFunction(() => {
     const b = document.querySelector('#tabs [data-tab=prepare]');

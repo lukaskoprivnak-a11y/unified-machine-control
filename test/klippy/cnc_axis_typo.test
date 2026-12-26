@@ -1,0 +1,10 @@
+# A typo in the key of [chuck] (axis_yy) stops the core with a message
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_axis_typo.cfg
+SHOULD_FAIL
+
+G28

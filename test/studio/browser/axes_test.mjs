@@ -308,18 +308,14 @@ test('START notice: axis A set (burning blocked on a real machine until the '
   assert.equal(await a.page.locator('#profile-run [data-cam=goto-axes]')
     .count(), 0);
   await a.close();
+  // without [chuck] in machine.cfg nothing about profiles is shown: no
+  // switch Sheet / Profile and no notice about the axis
   const b = await open(IPAD, { settings: CFG,
     db: { step_profiles: { v: 1, list: [REC] } } });
   await b.tab('prepare');
-  await toProfile(b.page);
-  await b.page.waitForSelector('#cam-body .mode-bar [data-mode=profile].sel');
-  await b.tab('run');
-  await b.page.waitForSelector('#profile-run .pstrip .ps-msg');
-  const txt2 = await b.page.textContent('#profile-run .pstrip');
-  assert.match(txt2, /Najprv nastav otočnú os/);
-  assert.doesNotMatch(txt2, /Os A je nastavená/);
-  await b.page.locator('#profile-run [data-cam=goto-axes]').tap();
-  await b.page.waitForSelector('#btn-axes-add');
+  await b.page.waitForSelector('#cam-body');
+  assert.equal(await b.page.locator('#cam-body .mode-bar').count(), 0);
+  assert.equal(await b.page.locator('[data-cam=goto-axes]').count(), 0);
   await b.close();
 });
 

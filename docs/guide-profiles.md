@@ -335,7 +335,7 @@ stable `X.Y.Z` only after approval. 0.8.0 = fully prepared profile cutting,
 0.9.0 = control of the sliding table, 1.0.0 = final.
 
 ## 7. Version 0.8.3: machine, import, shapes, nozzles, plate position
-* **Settings -> Machine:** name, axes (linear / rotary, direction, range, home), table, grate, stops, chuck (side and end of the jaws), GLB model (uploaded and simplified; nodes are assigned to the axes, known names `os_X`, `os_Y`, `os_Z`, `os_A` automatically), export and import of the file. Ranges and collision checks always come from here.
+* **Settings -> Machine** (since 0.8.5 it only reads `machine.cfg`): every value of the machine with its section and key, and the GLB model (uploaded and simplified; nodes are assigned to the axes, known names `os_X`, `os_Y`, `os_Z`, `os_A` automatically). The dimensions of the machine live **only in `machine.cfg`** (sections `[table]`, `[plate_stop N]`, `[chuck]`), see `docs/guide-machine-cfg.md`. Export / import of a profile and the button "Apply to the core" are gone.
 * **The type of the task** is chosen only in the **Shapes** card (Sheet / Profile); the program remembers it. Prepare cards: Import, Shapes, Layout, Torch / nozzle, Export / Burn, Price, Remnants.
 * **Import:** several DXF and STEP files at once; a list under the button with a preview, type (sheet / tube / joker), size, material (required), count, Include, Open, Remove. A bent sheet is refused with an explanation.
 * **Profile shapes:** each end separately: straight, slanted (angle + turn) or **saddle on a tube** (the other tube's diameter, angle, 0 deg = T). A picture, the depth of the saddle and the gap at the wall are shown. Holes: circle / square / rectangle. A live 3D preview with dimensions. Impossible shapes are refused with a reason.

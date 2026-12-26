@@ -134,6 +134,51 @@ export function fakeApi(opt) {
         min: 0, max: 500, max_speed: 20, accel: 200, backlash: 0,
         last_stop: '', follower: '' };
     }
+    // the travel of the axes follows the settings of the steppers
+    ['x', 'y', 'z'].forEach((a, i) => {
+      const c = (opt.settings || {})['stepper_' + a];
+      if (c && c.position_max !== undefined) {
+        status.toolhead.axis_maximum[i] = c.position_max;
+        status.toolhead.axis_minimum[i] = c.position_min || 0;
+      }
+    });
+    // machine.cfg as the core publishes it: [table], [chuck], [plate_stop N]
+    // (opt.machine = { table, chuck, stops, noChuck }; the defaults are a
+    // table with the chuck of the axis geometry, as for opt.axes)
+    {
+      const ax = status['cnc_axis a'];
+      const g = ax.geometry;
+      const m = opt.machine || {};
+      if (m.table !== null) {
+        status.table = Object.assign({ size_x: g.table_x || 2500,
+          size_y: g.table_y || 1250, grate_z: g.table_z || 0,
+          plate_thickness: 3, safe_z: 5, stop_height: 2, stop_margin: 20,
+          x_moves: 'torch', y_moves: 'torch' }, m.table || {});
+        (m.stops || []).forEach((st, i) => {
+          status['plate_stop ' + (i + 1)] = { name: String(i + 1),
+            edge: st.edge, position: st.position };
+        });
+        if (m.chuck !== null && !m.noChuck) {
+          status.chuck = Object.assign({ side: 'right', axis_y: g.axis_y,
+            axis_z: g.axis_height + (g.table_z || 0), jaw_end: g.chuck_x || 2650,
+            max_radius: g.max_radius, work_min_x: 0,
+            work_max_x: ax.keepout_xmax || status.table.size_x,
+            collision_check: true, keepout_gap: 25 }, m.chuck || {});
+          // the geometry the core keeps follows the config
+          g.axis_y = status.chuck.axis_y;
+          g.axis_height = status.chuck.axis_z - status.table.grate_z;
+          g.table_z = status.table.grate_z;
+          g.table_x = status.table.size_x;
+          g.table_y = status.table.size_y;
+          g.chuck_side = status.chuck.side === 'left' ? 1 : 0;
+          g.keepout_gap = status.chuck.keepout_gap;
+        }
+      }
+      if (m.axisA === false) {
+        delete status['cnc_axis a'];
+        delete status.chuck;
+      }
+    }
     // what the core does with a command of an extra axis (the rules of
     // cnc_axis.py: limits of a linear axis, the torch above the bar)
     window.fakeAxis = (script) => {
@@ -218,6 +263,11 @@ export function fakeApi(opt) {
   const answer = (method, p) => {
     if (opt.answers && method in opt.answers) return opt.answers[method];
     switch (method) {
+    case 'server.studio_machine.migration':
+      return opt.migration || { needed: false, migrated: true, rows: [] };
+    case 'server.studio_machine.migrate':
+      window.fake.migrated = p;
+      return { backup: '/cfg/machine.cfg.bak', sections: ['table'] };
     case 'server.websocket.id': return { websocket_id: 1 };
     case 'server.info': return { klippy_state: 'ready', components: [],
       warnings: [], failed_components: [] };

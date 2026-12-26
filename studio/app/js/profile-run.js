@@ -16,11 +16,14 @@ import { timeline, stateAt, checkSetup, setupOf, speedWarnings, supportHits,
   from './profile-sim.js';
 import { simpleView } from './view-mode.js';
 import { COLORS } from './layout-view.js';
-import { barSide, chuckXLimit } from './machine-profile.js';
+import { barSide } from './machine-profile.js';
 
 const KEY = 'prof_run';
 const LOCAL = 'unimo_prof_run';
 const SPEEDS = [1, 5, 20, 100];
+// the values that only machine.cfg may set
+const MACHINE_KEYS = ['axisH', 'y', 'window', 'side', 'chuckBore', 'chuckX',
+  'chuckR', 'gap', 'xmax', 'xmin'];
 const RAD = Math.PI / 180;
 const CV_H = 300;
 
@@ -78,50 +81,38 @@ export class ProfileRun {
     return Object.assign({}, SIM_DEFAULTS, this.ov);
   }
 
-  // The machine's own values (geometry of the rotary axis, kept by the
-  // core) are the defaults of the set-up; a value the user changed stays
+  // The machine's own values come from machine.cfg ([chuck], [table]) and
+  // nothing the user typed overrides them: the bar axis, the chuck and the
+  // work window in X
   applyGeo() {
+    for (const k of MACHINE_KEYS) delete this.ov[k];
     this.applyMachine();
     const g = this.ctx.geo ? this.ctx.geo() : null;
     if (!g) return;
-    const map = { axisH: g.axis_height, y: g.axis_y,
-      chuckBore: g.chuck_bore, chuckX: g.chuck_x, chuckR: g.chuck_radius,
-      gap: g.keepout_gap };
+    const map = { chuckBore: g.chuck_bore, chuckX: g.chuck_x,
+      chuckR: g.chuck_radius, gap: g.keepout_gap };
     for (const [k, v] of Object.entries(map)) {
-      if (this.ov[k] === undefined && Number.isFinite(v) && v > 0) {
-        this.setup[k] = v;
-      }
-    }
-    // the torch reaches X keepout_xmax: the burning window ends there
-    if (g.keepout_xmax > 0) this.setup.xmax = g.keepout_xmax;
-    if (this.ov.window === undefined && g.keepout_xmax > 0) {
-      this.setup.window = Math.max(0, g.keepout_xmax
-        - (this.ov.margin === undefined ? this.setup.margin
-          : this.ov.margin));
+      if (Number.isFinite(v) && v > 0) this.setup[k] = v;
     }
   }
 
-  // The profile of the machine (Settings -> Machine), when the user saved
-  // one: the side of the chuck, the pivot of the bar and the least X.
-  // A value the user changed stays.
+  // The layout from machine.cfg: the side of the chuck, the axis of the bar
+  // and the work window in X (work_min_x .. work_max_x of [chuck])
   applyMachine() {
     const m = this.ctx.machine ? this.ctx.machine() : null;
     if (!m || !m.saved) return;
     const p = m.profile;
     const a = p.axes.a;
-    if (!a) return;
-    if (this.ov.side === undefined) this.setup.side = barSide(p);
-    if (this.ov.axisH === undefined) this.setup.axisH = a.pivot.z;
-    if (this.ov.y === undefined) this.setup.y = a.pivot.y;
+    if (!a || !p.chuck) return;
+    this.setup.side = barSide(p);
+    this.setup.axisH = a.pivot.z;
+    this.setup.y = a.pivot.y;
     const left = this.setup.side === 'left';
-    this.setup.xmin = left ? chuckXLimit(p, this.setup.gap) || 0 : 0;
-    if (left) {
-      this.setup.xmax = 0;
-      if (this.ov.window === undefined) {
-        this.setup.window = Math.max(0, p.table.x - this.setup.margin
-          - this.setup.xmin);
-      }
-    }
+    const c = p.chuck;
+    this.setup.xmin = left ? c.workMin : 0;
+    this.setup.xmax = left ? 0 : c.workMax;
+    this.setup.window = Math.max(0, c.workMax - this.setup.margin
+      - (left ? c.workMin : 0));
   }
 
   async saveSetup() {
@@ -673,7 +664,9 @@ export class ProfileRun {
     const fld = (k, label, v, step) => '<label class="cam-f"><span>'
       + e(t(label)) + '</span><input type="number" inputmode="decimal" '
       + 'min="0" step="' + (step || 'any') + '" data-k="sim:s:' + k
-      + '" value="' + e(String(v)) + '"></label>';
+      + '" value="' + e(String(v)) + '"'
+      + (MACHINE_KEYS.includes(k) ? ' disabled title="machine.cfg"' : '')
+      + '></label>';
     s += '<h4>' + e(t('sim_setup_h')) + '</h4><p class="muted">'
       + e(tb.known ? f('sim_table_cfg', { x: dec(tb.x, 0), y: dec(tb.y, 0),
         z: dec(tb.z || 0, 0) })
@@ -682,7 +675,7 @@ export class ProfileRun {
       + fld('y', 'sim_y', this.setup.y || (tb.y ? tb.y / 2 : 0))
       + fld('window', 'sim_win', this.setup.window)
       + '<label class="cam-f"><span>' + e(t('sim_side')) + '</span><select '
-      + 'data-k="sim:s:side"><option value="right"' + (this.setup.side
+      + 'data-k="sim:s:side" disabled title="machine.cfg"><option value="right"' + (this.setup.side
         === 'left' ? '' : ' selected') + '>' + e(t('sim_side_r'))
       + '</option><option value="left"' + (this.setup.side === 'left'
         ? ' selected' : '') + '>' + e(t('sim_side_l')) + '</option>'
@@ -823,7 +816,7 @@ export class ProfileRun {
       this.pause();
     } else if (k.startsWith('sim:s:')) {
       const key = k.slice(6);
-      if (key === 'side') this.setup.side = v === 'left' ? 'left' : 'right';
+      if (MACHINE_KEYS.includes(key)) return true;   // machine.cfg only
       else if (key === 'supports') this.setup.supports = String(v);
       else if (key === 'hold') this.setup.hold = String(v) === '1' ? 1 : 0;
       else if (key === 'jokerMode') {

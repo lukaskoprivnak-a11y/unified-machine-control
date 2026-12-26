@@ -38,7 +38,7 @@ async function open(screen) {
   page.setDefaultTimeout(15000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(fakeApi, { admin: true,
+  await page.addInitScript(fakeApi, { admin: true, axes: 'machine',
     db: { step_profiles: { v: 1, list: [REC] } } });
   await page.addInitScript((r) => {
     const iv = setInterval(() => {

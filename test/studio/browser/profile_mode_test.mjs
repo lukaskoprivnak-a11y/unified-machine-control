@@ -36,7 +36,7 @@ async function open(screen, opt) {
   page.setDefaultTimeout(15000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(fakeApi, Object.assign({ admin: true }, opt));
+  await page.addInitScript(fakeApi, Object.assign({ admin: true, axes: 'machine' }, opt));
   // the server answers the mode switch late on purpose: a test that does not
   // wait for the real state change fails here every time, not only on a slow
   // CI machine

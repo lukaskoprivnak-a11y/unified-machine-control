@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { serve, launch, fakeApi, calm, toProfile } from './studio_page.mjs';
 import { bigModelGlb } from '../glb_fixture.mjs';
 import { parseGlb, simplify, pack } from '../../../studio/app/js/glb.js';
-import { defaultProfile } from '../../../studio/app/js/machine-profile.js';
+import { fixtureProfile, machineOpt } from '../machine_fixture.mjs';
 
 const REC = { v: 1, type: 'profile', kind: 'tube', qty: 12,
   material: 'S235', id: 'p1', name: 'rura_40x2', saved: '2026-12-24',
@@ -34,7 +34,7 @@ after(async () => {
 });
 
 function profile() {
-  const p = defaultProfile();
+  const p = fixtureProfile();
   p.name = 'Test';
   p.axes.a.pivot = { y: 650, z: 127 };
   p.table = { x: 2500, y: 1250, top: 0, grate: -3 };
@@ -60,11 +60,12 @@ async function open(size, o) {
   }
   await page.addInitScript(() => localStorage.setItem(
     'unimo-studio-settings', JSON.stringify({ view3d: 'on' })));
+  const mo = machineOpt(profile());
   const db = { step_profiles: { v: 1, list: [REC] },
-    machine_profile: profile() };
+    machine_model_nodes: mo.nodes };
   if (o.model) db.machine_model = packed;
   await page.addInitScript(fakeApi, { admin: true, axes: 'machine', sim: true,
-    settings: CFG, db });
+    settings: CFG, db, machine: mo.machine });
   await page.goto('http://127.0.0.1:' + srv.address().port + '/studio/');
   await page.waitForFunction(() => {
     const b = document.querySelector('#tabs [data-tab=prepare]');

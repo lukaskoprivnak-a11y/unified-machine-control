@@ -8,13 +8,21 @@
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #
-# usage: scripts/sim-profile-machine.sh [machine.cfg] [--no-aux]
+# usage: scripts/sim-profile-machine.sh [machine.cfg] [--no-aux] [--force]
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 cfg="${1:-$HOME/unimo-vm-data/config/machine.cfg}"
 aux=1; [ "${2:-}" = "--no-aux" ] && aux=0
 B='# --- unimo profile machine (simulation) begin ---'
 E='# --- unimo profile machine (simulation) end ---'
+# From v0.8.5 machine.cfg is ONE file that the user edits (the dimensions are
+# its [table], [plate_stop N] and [chuck] sections): nothing is generated
+# into it any more. Use --force only for a fresh simulated machine.cfg.
+if grep -q '^\[chuck\]' "$cfg" && [ "${3:-}" != "--force" ] \
+   && [ "${2:-}" != "--force" ]; then
+    echo "$cfg has its own [chuck] section: left as it is (one machine.cfg)"
+    exit 0
+fi
 cp -a "$cfg" "$cfg.bak-$(date +%Y%m%d-%H%M%S)"
 tmp="$(mktemp)"
 # the earlier block of this script and the one of the wizard go away

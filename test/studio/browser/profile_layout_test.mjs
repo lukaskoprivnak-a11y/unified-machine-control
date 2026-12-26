@@ -39,7 +39,7 @@ async function open(view, list, size) {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript((v) => localStorage.setItem('unimo-studio-settings', JSON.stringify({ view3d: v })),
     view || 'on');
-  await page.addInitScript(fakeApi, { admin: true,
+  await page.addInitScript(fakeApi, { admin: true, axes: 'machine',
     db: { step_profiles: { v: 1, list: list || [REC, REC2] } } });
   await page.goto('http://127.0.0.1:' + srv.address().port + '/studio/');
   await page.waitForFunction(() => {

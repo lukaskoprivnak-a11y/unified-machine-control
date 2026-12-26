@@ -1,0 +1,10 @@
+# Homing passes (G28 is never blocked by the chuck check): home_left
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_axis_home_left.cfg
+
+# (a move from X0 would be refused: the carriage stands in the zone)
+G28

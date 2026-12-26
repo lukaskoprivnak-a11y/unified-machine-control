@@ -39,6 +39,7 @@ import { OfferEditor } from './offer-editor.js';
 import { CompanyForm } from './offer-company.js';
 import { MachineAssets } from './machine-view.js';
 import { MachineForm } from './machine-ui.js';
+import { DEFAULT_VIEW } from './machine-profile.js';
 import { WorkMode } from './work-mode.js';
 import { ProfileView } from './profile-view.js';
 import { BurnPanel } from './profile-burn-ui.js';
@@ -79,7 +80,7 @@ let offerEditor = null;
 let companyForm = null;
 let machineForm = null;
 const store = new Store(api);
-const machineAssets = new MachineAssets(store);
+const machineAssets = new MachineAssets(store, api);
 // the turn of the machine view that the user saved (or the default of the
 // machine profile)
 const savedMachineView = () => {
@@ -87,8 +88,7 @@ const savedMachineView = () => {
   if (v.length === 2 && v.every(Number.isFinite)) {
     return { yaw: v[0], pitch: v[1] };
   }
-  const p = machineAssets.profile().view;
-  return machineAssets.saved() ? p : null;
+  return machineAssets.saved() ? DEFAULT_VIEW : null;
 };
 initKiosk();       // kiosk: no pointer until a real mouse moves
 const access = new Access(store, api);
@@ -2626,15 +2626,11 @@ const ctx = { api, esc, setHtml, fmtTime, toUnits, fmtLen, positions, ready,
   toast: (m) => showToast(m), unitName: () => settings.get('units') };
 machineForm = new MachineForm({ can: (a) => access.can(a),
   gcode: (g) => api.gcode(g, true), toast: ctx.toast,
-  download: (name, text) => {
-    const u = URL.createObjectURL(new Blob([text],
-      { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = u;
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(u), 1000);
-  } }, machineAssets, store);
+  call: (m, p) => api.call(m, p),
+  // the new machine.cfg is read at the start of the core (the caller has
+  // checked that no job runs: the server refuses to write during a job)
+  restart: () => api.call('printer.firmware_restart') }, machineAssets,
+store);
 power = new PowerMenu(ctx);
 api.addEventListener('power', (ev) => power.going(ev.detail));
 resume = new ResumePanel(Object.assign({}, ctx, {
@@ -2716,15 +2712,22 @@ workMode = new WorkMode(api);
 workMode.onSet = (m) => { store.set('task_type', m).catch(() => {}); };
 let taskRestored = false;
 function restoreTask() {
-  if (taskRestored || !workMode.known || !store.loaded) return;
+  if (taskRestored || !workMode.known || !store.loaded || !api.objects
+      || !api.status || !api.status.toolhead) {
+    return;
+  }
   taskRestored = true;
-  const m = store.get('task_type', '');
+  // without [chuck] in machine.cfg nothing about profiles is shown: the
+  // task is a sheet
+  const m = machineAssets.hasChuck() ? store.get('task_type', '') : 'sheet';
   if (m && m !== workMode.mode && !jobRunning()) {
     workMode.set(m).then(() => {});
   }
 }
 workMode.addEventListener('change', restoreTask);
 store.addEventListener('change', restoreTask);
+api.addEventListener('ready', restoreTask);
+api.addEventListener('status', restoreTask);
 profileView = new ProfileView(Object.assign({}, ctx, { store }), () => {
   renderProfileRun();
   if (ui.tab === 'prepare') prepare.render();
@@ -2733,6 +2736,7 @@ prepare = new Prepare(Object.assign({}, ctx, { store, offers, workMode,
   profileView, machineProfile: () => machineAssets.profile(),
   assets: machineAssets, savedView: savedMachineView,
   machineSaved: () => machineAssets.saved(),
+  hasChuck: () => machineAssets.hasChuck(),
   editor: offerEditor, openCompany: () => offerEditor.openCompany(),
   goRun: () => showTab('run'), can: (a) => access.can(a),
   user: () => access.user() }));
@@ -2755,17 +2759,16 @@ const machineInfo = () => ({ profile: machineAssets.profile(),
 prepare.profile.sim = new ProfileRun({ esc, store, machine: machineInfo,
   blocked: () => workMode.blockedText(),
   blockedBtn: () => workMode.setupButton(esc), table: () => {
+  // the work area of machine.cfg ([table]), else the travel of the axes
   const cfg = api.settings || {};
   const ax = (k) => {
     const c = cfg[k] || {};
     return c.position_max === undefined ? 0
       : c.position_max - (c.position_min || 0);
   };
-  // the work area the user set (the rotary axis geometry), else the travel
-  const g = rotaryGeometry();
-  return { x: (g && g.table_x > 0) ? g.table_x : ax('stepper_x'),
-    y: (g && g.table_y > 0) ? g.table_y : ax('stepper_y'),
-    z: ax('stepper_z') };
+  const lay = machineAssets.layout();
+  return { x: lay ? lay.table.x : ax('stepper_x'),
+    y: lay ? lay.table.y : ax('stepper_y'), z: ax('stepper_z') };
 }, geo: () => rotaryGeometry() }, prepare);
 prepare.profile.sim.host = () => {
   renderProfileRun();

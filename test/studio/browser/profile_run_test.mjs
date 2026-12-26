@@ -24,7 +24,7 @@ after(async () => {
   if (srv) srv.close();
 });
 
-async function open(size, view, settings, axes, rec) {
+async function open(size, view, settings, axes, rec, machine) {
   const ctx = await browser.newContext({ hasTouch: true,
     viewport: size || { width: 1180, height: 820 } });
   const page = calm(await ctx.newPage());
@@ -38,7 +38,9 @@ async function open(size, view, settings, axes, rec) {
   });
   await page.addInitScript((v) => localStorage.setItem('unimo-studio-settings', JSON.stringify({ view3d: v })),
     view || 'on');
-  await page.addInitScript(fakeApi, { admin: true, axes,
+  await page.addInitScript(fakeApi, { admin: true, axes: axes || 'machine',
+    machine: machine || { table: { size_x: 3000, size_y: 1500 },
+      chuck: { work_max_x: 2500 } },
     settings: settings || CFG,
     db: { step_profiles: { v: 1, list: [rec || REC] } } });
   await page.goto('http://127.0.0.1:' + srv.address().port + '/studio/');
@@ -139,28 +141,32 @@ test('export: play, pause, speed, time slider, jump to a cut; nothing is '
   await u.close();
 });
 
-test('export: the set-up changes the stages and warns about the table',
+test('export: the stages and the warnings follow machine.cfg, not the set-up',
   async () => {
-    const u = await open();
-    const { page } = u;
-    await page.fill('#cam-body [data-k="sim:s:window"]', '3000');
-    await page.locator('#cam-body [data-k="sim:s:window"]')
-      .dispatchEvent('change');
-    await page.waitForFunction(() => /Etapy: 2/.test(
+    const mc = (c) => ({ table: { size_x: 3000, size_y: 1500 }, chuck: c });
+    let u = await open(null, 'on', null, 'machine', null,
+      mc({ work_max_x: 3100 }));
+    await u.page.waitForFunction(() => /Etapy: 2/.test(
       document.querySelector('#cam-body').textContent));
-    await page.fill('#cam-body [data-k="sim:s:axisH"]', '15');
-    await page.locator('#cam-body [data-k="sim:s:axisH"]')
-      .dispatchEvent('change');
-    await page.waitForFunction(() => /dotkne stola/.test(
+    // the values of the machine cannot be typed into the set-up
+    assert.equal(await u.page.isDisabled('#cam-body [data-k="sim:s:window"]'),
+      true);
+    assert.equal(await u.page.inputValue('#cam-body [data-k="sim:s:window"]'),
+      '3000');
+    await u.close();
+    u = await open(null, 'on', null, 'machine', null, mc({ axis_z: 15 }));
+    await u.page.waitForFunction(() => /dotkne stola/.test(
       document.querySelector('#cam-body').textContent));
-    await page.fill('#cam-body [data-k="sim:s:window"]', '300');
-    await page.locator('#cam-body [data-k="sim:s:window"]')
-      .dispatchEvent('change');
-    await page.waitForFunction(() => /okno pálenia má iba 300 mm/.test(
+    await u.close();
+    u = await open(null, 'on', null, 'machine', null,
+      mc({ work_max_x: 400 }));
+    await u.page.waitForFunction(() => /okno pálenia má iba 300 mm/.test(
       document.querySelector('#cam-body').textContent));
-    // the side the bar sticks out
-    await page.selectOption('#cam-body [data-k="sim:s:side"]', 'left');
-    assert.ok(await painted(page, 'over') > 2000);
+    await u.close();
+    u = await open(null, 'on', null, 'machine', null, mc({ side: 'left' }));
+    assert.equal(await u.page.inputValue('#cam-body [data-k="sim:s:side"]'),
+      'left');
+    assert.ok(await painted(u.page, 'over') > 2000);
     assert.deepEqual(u.errors, []);
     await u.close();
   });
@@ -263,9 +269,9 @@ for (const size of [{ width: 1180, height: 820 },
     assert.ok(fit.cvH >= 300 && fit.cvW >= 400, 'the picture is big: '
       + JSON.stringify(fit));
     assert.ok(fit.lineH <= 100, 'the line is narrow: ' + fit.lineH);
-    // before the start: the first condition and the button that solves it
+    // before the start: the first condition (the axis comes from machine.cfg)
     assert.match(await page.textContent('#profile-run .pstrip'),
-      /Najprv nastav otočnú os/);
+      /pálenie profilov zablokované/);
     // the conditions open by a tap on the line
     await page.locator('#profile-run [data-burn-act=checks]').tap();
     await page.waitForSelector('#profile-run .pstrip-list li');
@@ -283,7 +289,7 @@ test('export: the machine dimensions come from the core and stay '
   const u = await open(null, 'on', { stepper_x: { position_min: -42,
     position_max: 2542 }, stepper_y: { position_min: -10,
     position_max: 1260 }, stepper_z: { position_min: 0, position_max: 294 } },
-  'machine');
+  'machine', null, { chuck: {} });
   const { page } = u;
   // the work area 2500 x 1250 (not the travel), Z travel 294
   await page.waitForFunction(() => /2\D?500 × 1\D?250 mm/.test(
@@ -295,12 +301,9 @@ test('export: the machine dimensions come from the core and stay '
   assert.equal(await val('y'), '625');
   // the window ends where the torch reaches (X 2500 by the heights)
   assert.equal(await val('window'), '2400');
-  // a value the user changes stays, the others keep following the machine
-  await page.fill('#cam-body [data-k="sim:s:axisH"]', '140');
-  await page.locator('#cam-body [data-k="sim:s:axisH"]').blur();
-  await page.waitForFunction(() => document.querySelector(
-    '#cam-body [data-k="sim:s:axisH"]').value === '140');
-  assert.equal(await val('y'), '625');
+  // the values of machine.cfg are not typed into the set-up
+  assert.equal(await page.isDisabled('#cam-body [data-k="sim:s:axisH"]'),
+    true);
   assert.ok(await painted(page, 'over') > 2000);
   assert.deepEqual(u.errors, []);
   await u.close();

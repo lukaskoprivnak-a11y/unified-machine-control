@@ -11,30 +11,59 @@ import { Camera, draw } from './scene3d.js';
 import { ModelGL } from './gl-model.js';
 import { simpleMachine } from './machine-simple.js';
 import { unpack } from './glb.js';
-import { normalize } from './machine-profile.js';
+import { normalize, fromStatus } from './machine-profile.js';
 
 const RAD = Math.PI / 180;
 
-// the profile and the model of the machine, shared by every view
+// the layout (from machine.cfg, via the status of the core) and the model
+// of the machine, shared by every view
 export class MachineAssets extends EventTarget {
-  constructor(store) {
+  constructor(store, api) {
     super();
     this.store = store;
+    this.api = api;
     this.cache = null;
     this.packed = null;
+    this.pcache = null;
+    this.pkey = '';
+    if (api && api.addEventListener) {
+      api.addEventListener('status', () => this.refresh());
+    }
   }
 
-  // the profile of the machine (the default one until the user sets it)
-  profile() {
-    const raw = this.store.get('machine_profile', null);
-    if (!this.pcache || this.praw !== raw) {
-      this.praw = raw;
-      this.pcache = normalize(raw);
+  // the layout of the machine: null when machine.cfg has no [table]
+  layout() {
+    const nodes = this.store.get('machine_model_nodes', null);
+    const st = this.api ? this.api.status : null;
+    const sig = JSON.stringify([nodes, st && st.table, st && st.chuck,
+      st && Object.keys(st).filter((k) => /^plate_stop /.test(k))
+        .map((k) => st[k]), st && st.toolhead && [st.toolhead.axis_minimum,
+        st.toolhead.axis_maximum],
+      st && Object.keys(st).filter((k) => /^cnc_axis /.test(k)
+        && st[k].role === 'rotary_a').map((k) => [st[k].geometry,
+        st[k].role])]);
+    if (sig !== this.pkey) {
+      this.pkey = sig;
+      this.pcache = fromStatus(st, nodes);
+      this.changed = true;
     }
     return this.pcache;
   }
 
-  saved() { return !!this.store.get('machine_profile', null); }
+  refresh() {
+    this.layout();
+    if (this.changed) {
+      this.changed = false;
+      this.dispatchEvent(new Event('change'));
+    }
+  }
+
+  // the layout for drawing (a whole object; empty when there is none)
+  profile() { return normalize(this.layout()); }
+
+  // machine.cfg has a [table] (the plate layout) / a [chuck] (bars)
+  saved() { return !!this.layout(); }
+  hasChuck() { const l = this.layout(); return !!(l && l.chuck); }
 
   // the model made ready for drawing (null when there is none)
   model() {

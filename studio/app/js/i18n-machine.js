@@ -4,57 +4,72 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 export const MACHINE = {
-  mp_h: ['Profil stroja', 'Machine profile'],
-  mp_note: ['Rozsahy, dorazy a kontroly nárazu idú vždy z tohto profilu, '
-    + 'nikdy z obrázka. Zmeny platia po „Uložiť profil“. Profil nemení '
-    + 'nastavenie dosky ani stroja.', 'Ranges, stops and collision checks '
-    + 'always come from this profile, never from a picture. Changes apply '
-    + 'after "Save profile". The profile changes nothing in the board or '
-    + 'the machine.'],
-  mp_name: ['Názov stroja', 'Machine name'],
-  mp_axes: ['Osi', 'Axes'],
-  mp_axis: ['Os', 'Axis'],
-  mp_kind: ['Typ', 'Type'],
-  mp_linear: ['posuvná', 'linear'],
-  mp_rotary: ['otáčavá', 'rotary'],
-  mp_dir: ['Smer', 'Direction'],
-  mp_dir_p: ['kladný', 'positive'],
-  mp_dir_n: ['obrátený', 'reversed'],
-  mp_min: ['Od', 'Min'],
-  mp_max: ['Do', 'Max'],
-  mp_home: ['Domov', 'Home'],
-  mp_carries: ['Hýbe', 'Moves'],
-  mp_c_torch: ['horák', 'the torch'],
-  mp_c_table: ['stôl', 'the table'],
-  mp_a_on: ['Stroj má otáčavú os A (tyče)', 'The machine has a rotary '
-    + 'axis A (bars)'],
-  mp_pivot_y: ['Os tyče: Y', 'Bar axis: Y'],
-  mp_pivot_z: ['Os tyče: Z', 'Bar axis: Z'],
-  mp_table: ['Stôl a plech', 'Table and plate'],
-  mp_table_x: ['Plocha stola X', 'Table X'],
-  mp_table_y: ['Plocha stola Y', 'Table Y'],
-  mp_grate: ['Rošt (Z vrchu)', 'Grate (top Z)'],
-  mp_thick: ['Hrúbka plechu pre nulu Z', 'Plate thickness for Z zero'],
-  mp_safez: ['Bezpečné Z mimo plechu', 'Safe Z off the plate'],
-  mp_zero_note: ['Z 0 = vrch plechu tejto hrúbky. Z pod 0 slúži len na '
-    + 'dotyk a tenší plech.', 'Z 0 = top of a plate of this thickness. Z '
-    + 'below 0 is only for the touch and a thinner plate.'],
-  mp_stops: ['Dorazy plechu', 'Plate stops'],
-  mp_stop_h: ['Výška nad plechom', 'Height above the plate'],
-  mp_stop_m: ['Voľný okraj pri dorazoch', 'Free margin at the stops'],
-  mp_stop_edge: ['Hrana', 'Edge'],
-  mp_stop_pos: ['Poloha', 'Position'],
-  mp_stop_add: ['Pridať doraz', 'Add stop'],
-  mp_stop_del: ['Odstrániť', 'Remove'],
-  mp_stop_sample: ['Polohy dorazov sú ukážkové (ešte nezmerané)',
-    'Stop positions are samples (not measured yet)'],
-  mp_chuck: ['Skľučovadlo', 'Chuck'],
-  mp_chuck_on: ['Stroj má skľučovadlo', 'The machine has a chuck'],
-  mp_chuck_side: ['Strana', 'Side'],
-  mp_side_x0: ['pri X0 (vľavo)', 'at X0 (left)'],
-  mp_side_x1: ['pri X+ (vpravo)', 'at X+ (right)'],
-  mp_jaw: ['Koniec čeľustí na X', 'Jaw end at X'],
-  mp_reach: ['Dosah portálu k skľučovadlu', 'Gantry reach to the chuck'],
+  mp_h: ['Stroj', 'Machine'],
+  mp_note: ['Všetko o stroji je v machine.cfg a nikde inde. Tu sa hodnoty '
+    + 'len čítajú a pri každej je sekcia a kľúč. Zmena: uprav machine.cfg '
+    + '(Nastavenie → Konfigurácia) a reštartuj jadro.',
+  'Everything about the machine is in machine.cfg and nowhere else. The '
+    + 'values are only read here, each with its section and key. To change '
+    + 'one: edit machine.cfg (Settings → Configuration) and restart the '
+    + 'core.'],
+  mp_no_table: ['machine.cfg nemá sekciu [table]: stroj nemá plech ani '
+    + 'náhľad stroja a o profiloch sa nič nezobrazuje.',
+  'machine.cfg has no [table] section: the machine has no plate layout and '
+    + 'nothing about profiles is shown.'],
+  mp_no_chuck: ['machine.cfg nemá sekciu [chuck]: o profiloch sa nič '
+    + 'nezobrazuje.', 'machine.cfg has no [chuck] section: nothing about '
+    + 'profiles is shown.'],
+  mp_v_table_x: ['Plocha stola X', 'Table X'],
+  mp_v_table_y: ['Plocha stola Y', 'Table Y'],
+  mp_v_table_grate: ['Rošt (Z vrchu)', 'Grate (top Z)'],
+  mp_v_plateThickness: ['Hrúbka plechu pre nulu Z', 'Plate thickness'],
+  mp_v_safeZ: ['Bezpečné Z mimo plechu', 'Safe Z off the plate'],
+  mp_v_stops_height: ['Výška dorazov nad plechom', 'Stop height'],
+  mp_v_stops_margin: ['Voľný okraj pri dorazoch', 'Free margin at stops'],
+  mp_v_stop_edge: ['Doraz: hrana', 'Stop: edge'],
+  mp_v_stop_pos: ['Doraz: poloha', 'Stop: position'],
+  mp_v_chuck_side: ['Skľučovadlo: strana', 'Chuck: side'],
+  mp_v_chuck_y: ['Os tyče: Y', 'Bar axis: Y'],
+  mp_v_chuck_z: ['Os tyče: Z', 'Bar axis: Z'],
+  mp_v_chuck_jawEnd: ['Koniec čeľustí na X', 'Jaw end at X'],
+  mp_v_chuck_maxRadius: ['Najväčší polomer tyče', 'Largest bar radius'],
+  mp_v_chuck_workMin: ['Pracovný priestor profilu od X',
+    'Bar work window from X'],
+  mp_v_chuck_workMax: ['Pracovný priestor profilu do X',
+    'Bar work window to X'],
+  mp_v_chuck_check: ['Kontrola kolízie so skľučovadlom',
+    'Chuck collision check'],
+  mp_axis_unsaved: ['Zmeraná os tyče platí hneď, ale v machine.cfg ešte '
+    + 'nie je.', 'The measured bar axis counts at once but is not in '
+    + 'machine.cfg yet.'],
+  mp_axis_save: ['Uložiť do machine.cfg', 'Save to machine.cfg'],
+  mp_axis_saving: ['Ukladám do machine.cfg a reštartujem jadro (nikdy '
+    + 'počas úlohy).', 'Saving to machine.cfg and restarting the core '
+    + '(never during a job).'],
+  mp_mig_h: ['Prechod na jeden machine.cfg', 'Moving to one machine.cfg'],
+  mp_mig_note: ['Rozmery stroja boli dosiaľ na troch miestach (machine.cfg, '
+    + 'profil v databáze Studia, cnc_axis_a.json). Nižšie sú hodnoty, ktoré '
+    + 'sa zapíšu do machine.cfg. Kde sa miesta líšia, vyber zdroj.',
+  'The machine dimensions were in three places (machine.cfg, the profile '
+    + 'in the Studio database, cnc_axis_a.json). Below are the values to '
+    + 'write to machine.cfg. Where the places differ, choose the source.'],
+  mp_mig_key: ['Sekcia a kľúč', 'Section and key'],
+  mp_mig_value: ['Hodnota', 'Value'],
+  mp_mig_from: ['Zdroj', 'Source'],
+  mp_src_cfg: ['machine.cfg', 'machine.cfg'],
+  mp_src_json: ['cnc_axis_a.json (to jadro naozaj používalo)',
+    'cnc_axis_a.json (what the core really used)'],
+  mp_src_profile: ['profil v databáze', 'profile in the database'],
+  mp_src_default: ['predvolená hodnota', 'default value'],
+  mp_mig_keep: ['Pred zápisom sa spraví záloha. Komentáre a ručné úpravy '
+    + 'ostanú, staré kľúče sa len zakomentujú. Staré súbory sa nemažú, '
+    + 'len sa prestanú čítať.', 'A backup is made first. Comments and hand '
+    + 'made changes stay, the old keys are only commented out. The old '
+    + 'files are not deleted, only no longer read.'],
+  mp_mig_go: ['Zapísať do machine.cfg a reštartovať',
+    'Write to machine.cfg and restart'],
+  mp_migrated: ['Zapísané do machine.cfg, záloha: {file}.',
+    'Written to machine.cfg, backup: {file}.'],
   mp_model: ['Model stroja', 'Machine model'],
   mp_model_none: ['Bez modelu sa nakreslí jednoduchý stroj z rozmerov.',
     'Without a model a simple machine is drawn from the dimensions.'],
@@ -64,49 +79,4 @@ export const MACHINE = {
     'Model: {tris} triangles (simplified from {from}).'],
   mp_node: ['Uzol osi {axis}', 'Node of axis {axis}'],
   mp_node_none: ['– žiadny –', '– none –'],
-  mp_view: ['Predvolený pohľad', 'Default view'],
-  mp_yaw: ['Otočenie', 'Yaw'],
-  mp_pitch: ['Sklon', 'Pitch'],
-  mp_save: ['Uložiť profil', 'Save profile'],
-  mp_revert: ['Zrušiť zmeny', 'Discard changes'],
-  mp_export: ['Exportovať do súboru', 'Export to a file'],
-  mp_import: ['Importovať zo súboru', 'Import from a file'],
-  mp_core: ['Použiť v jadre', 'Apply to the core'],
-  mp_core_note: ['Pošle jadru geometriu skľučovadla a osi tyče (kontrola '
-    + 'nárazu na stroji).', 'Sends the chuck and bar axis geometry to the '
-    + 'core (collision check on the machine).'],
-  mp_saved: ['Profil uložený.', 'Profile saved.'],
-  mp_imported: ['Profil načítaný zo súboru – skontroluj ho a ulož.',
-    'Profile read from the file – check it and save.'],
-  mp_dirty: ['Neuložené zmeny', 'Unsaved changes'],
-  mp_admin: ['Profil môže meniť len správca.', 'Only the administrator '
-    + 'can change the profile.'],
-  mp_loading: ['Načítavam…', 'Loading…'],
-  mp_e_range: ['Os {axis}: „Do“ musí byť väčšie ako „Od“.', 'Axis {axis}: '
-    + '"Max" must be greater than "Min".'],
-  mp_e_home: ['Os {axis}: domov leží mimo rozsahu.', 'Axis {axis}: home '
-    + 'is outside the range.'],
-  mp_e_table: ['Plocha stola musí byť väčšia ako 0.', 'The table size '
-    + 'must be above 0.'],
-  mp_e_chuck_noa: ['Skľučovadlo potrebuje os A.', 'A chuck needs axis A.'],
-  mp_e_pivot: ['Os tyče leží pod roštom.', 'The bar axis is below the '
-    + 'grate.'],
-  mp_e_stops: ['Dorazy: výška musí byť nad 0 a okraj nie záporný.',
-    'Stops: the height must be above 0 and the margin not negative.'],
-  mp_e_json: ['Súbor nie je platný JSON.', 'The file is not valid JSON.'],
-  mp_e_format: ['Súbor nie je profil stroja.', 'The file is not a machine '
-    + 'profile.'],
-  glb_e_format: ['Súbor nie je platný GLB.', 'The file is not a valid '
-    + 'GLB.'],
-  glb_e_version: ['Podporovaný je len GLB 2.0.', 'Only GLB 2.0 is '
-    + 'supported.'],
-  glb_e_compressed: ['Model používa kompresiu (Draco/Meshopt). Ulož ho '
-    + 'bez kompresie.', 'The model uses compression (Draco/Meshopt). '
-    + 'Save it without compression.'],
-  glb_e_sparse: ['Model používa riedke dáta (sparse), ktoré nepodporujeme.',
-    'The model uses sparse data, which is not supported.'],
-  glb_e_type: ['Model používa nepodporovaný typ údajov.', 'The model uses '
-    + 'an unsupported data type.'],
-  glb_e_empty: ['Model neobsahuje žiadne trojuholníky.', 'The model has '
-    + 'no triangles.'],
 };

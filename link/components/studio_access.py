@@ -79,7 +79,7 @@ DEFAULT_ADMIN_GCODE = [
     'SAVE_CONFIG', 'SAVE_VARIABLE', 'CNC_TOOL_SET', 'CNC_TOOL_DELETE',
     'SET_KINEMATIC_POSITION', 'FORCE_MOVE', 'RUN_SHELL_COMMAND',
     'CNC_HORIZON', 'SET_TMC_CURRENT', 'SET_TMC_FIELD', 'FIRMWARE_UPDATE',
-    'FLUIDNC_RAW', 'CNC_AXIS_GEOMETRY']
+    'FLUIDNC_RAW', 'CNC_AXIS_GEOMETRY', 'CNC_AXIS_SAVE']
 
 # What works without a login besides plain reads: stopping and watching
 OPEN_CALLS = {
@@ -137,6 +137,7 @@ ADMIN_READS = ('/access/api_key', '/access/oneshot_token',
 # restart of the board, connection of the bridge, setup wizard scans)
 ADMIN_PREFIXES = ('/printer/fluidnc/config', '/printer/fluidnc/restart_board',
                   '/printer/fluidnc/setup', '/server/studio_setup/',
+                  '/server/studio_machine/',
                   '/server/studio_history/cost_')
 # Rates and margins of the price calculation: reading them is refused to
 # operators as well, but it is not a change worth a line in the audit log
