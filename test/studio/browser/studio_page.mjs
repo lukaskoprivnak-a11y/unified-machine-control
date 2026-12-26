@@ -49,13 +49,19 @@ export async function toProfile(page) {
   await page.waitForSelector('#cam-body .mode-bar [data-mode=profile].sel');
 }
 
-export async function launch() {
+// gl: true = software WebGL (swiftshader) for the tests of the 3D model;
+// the others run without it (the page then draws in 2D, which is cheaper)
+export async function launch(opt) {
   const base = process.env.PLAYWRIGHT_DIR;
   const require = createRequire(base ? join(base, 'x.js')
     : import.meta.url);
   const { chromium } = require('playwright-core');
-  return chromium.launch(Object.assign({ args: ['--no-sandbox', '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
+  const args = ['--no-sandbox'];
+  if (opt && opt.gl) {
+    args.push('--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+      '--ignore-gpu-blocklist');
+  }
+  return chromium.launch(Object.assign({ args },
     process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH }
       : { channel: 'chrome' }));
 }

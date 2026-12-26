@@ -247,7 +247,7 @@ const editTorch = async (u, row, field, value) => {
   await u.tab('prepare');
   await page.locator('#cam-body [data-sub=torch]').tap();
   await page.waitForSelector('#cam-body .pp-torch');
-  const k = '#cam-body [data-k="pp:t:' + row + ':' + field + '"]';
+  const k = '#cam-body [data-k="nz:t:' + row + ':' + field + '"]';
   await page.fill(k, value);
   await page.locator(k).dispatchEvent('change');
   await u.tab('run');

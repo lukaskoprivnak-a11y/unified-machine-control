@@ -24,7 +24,7 @@ let browser;
 let packed;
 before(async () => {
   srv = await serve();
-  browser = await launch();
+  browser = await launch({ gl: true });
   const g = bigModelGlb();
   packed = pack(simplify(parseGlb(g), 15000));
 });

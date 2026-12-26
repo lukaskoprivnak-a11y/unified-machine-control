@@ -16,7 +16,7 @@ let browser;
 let dir;
 before(async () => {
   srv = await serve();
-  browser = await launch();
+  browser = await launch({ gl: true });
   dir = await mkdtemp(join(tmpdir(), 'unimo-mp-'));
 });
 after(async () => {

@@ -1,4 +1,4 @@
-# Past the limit in front of the front chuck the gantry is refused
+# Past the end of the range of X the gantry is refused
 #
 # Copyright (C) 2026  Lukáš Koprivňák
 #
@@ -10,4 +10,4 @@ SHOULD_FAIL
 G28
 G90
 G0 Z250
-G0 X2501
+G0 X2541

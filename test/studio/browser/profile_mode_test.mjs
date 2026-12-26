@@ -143,8 +143,8 @@ for (const s of SCREENS) {
     await u.tab('prepare');
     // in Sheet mode the list is there too, with Open
     await u.page.locator('[data-cam=sub][data-sub=import]').tap();
-    await u.page.waitForSelector('[data-cam=step-open]');
-    await u.page.locator('[data-cam=step-open]').tap();
+    await u.page.waitForSelector('[data-cam=imp-open]');
+    await u.page.locator('[data-cam=imp-open]').tap();
     await u.page.waitForSelector('[data-cam=step-save-go]');
     const txt = await u.page.textContent('#cam-body');
     assert.match(txt, /500 \/ 460/);
