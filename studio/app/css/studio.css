@@ -1441,12 +1441,14 @@ a.btn.b-accent { color: var(--accent-soft-text); }
 .plive-cv, .plive-tools, .gl-cv { display: none; }
 .run.profile-mode #pv-canvas, .run.profile-mode .preview-top,
 .run.profile-mode .ring, .run.profile-mode .preview-bottom,
-.run.profile-mode .pv-zoom { display: none; }
-.run.profile-mode .plive-cv { display: block; position: absolute; inset: 0;
+.run.profile-mode .pv-zoom,
+.run.plate-live #pv-canvas, .run.plate-live .preview-top,
+.run.plate-live .pv-zoom { display: none; }
+.run.profile-mode .plive-cv, .run.plate-live .plive-cv { display: block; position: absolute; inset: 0;
   width: 100%; height: 100%; cursor: grab; touch-action: none; }
-.run.profile-mode .gl-cv { display: block; position: absolute; inset: 0;
+.run.profile-mode .gl-cv, .run.plate-live .gl-cv { display: block; position: absolute; inset: 0;
   width: 100%; height: 100%; pointer-events: none; }
-.run.profile-mode .plive-tools { display: flex; position: absolute;
+.run.profile-mode .plive-tools, .run.plate-live .plive-tools { display: flex; position: absolute;
   bottom: 10px; right: 12px; gap: 8px; z-index: 2; }
 .plive-tools button { min-height: 44px; padding: 0 14px; }
 .profile-run { position: relative; z-index: 6; flex: none; }
@@ -1532,3 +1534,9 @@ a.btn.b-accent { color: var(--accent-soft-text); }
   minmax(160px, 1fr)); gap: .4rem .8rem; margin: .5rem 0; }
 .cam-sum dt { color: var(--muted, inherit); font-size: .85em; }
 .cam-sum dd { margin: 0; font-weight: 600; }
+
+.pl-live { position: relative; width: 100%; height: 42vh; min-height: 260px;
+  background: var(--field); border-radius: 6px; overflow: hidden; }
+.pl-live .plive-cv, .pl-live .gl-cv { display: block; position: absolute;
+  inset: 0; width: 100%; height: 100%; touch-action: none; }
+.pl-live .gl-cv { pointer-events: none; }

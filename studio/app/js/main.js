@@ -80,6 +80,16 @@ let companyForm = null;
 let machineForm = null;
 const store = new Store(api);
 const machineAssets = new MachineAssets(store);
+// the turn of the machine view that the user saved (or the default of the
+// machine profile)
+const savedMachineView = () => {
+  const v = String(settings.get('mview') || '').split(',').map(Number);
+  if (v.length === 2 && v.every(Number.isFinite)) {
+    return { yaw: v[0], pitch: v[1] };
+  }
+  const p = machineAssets.profile().view;
+  return machineAssets.saved() ? p : null;
+};
 initKiosk();       // kiosk: no pointer until a real mouse moves
 const access = new Access(store, api);
 api.token = () => access.token();
@@ -1098,9 +1108,15 @@ function profileShown() {
   return !$('view-run').hidden || ui.tab === 'run';
 }
 
+// a sheet is shown in the machine view when the user has set up the machine
+function plateLiveOn() {
+  return !workMode.isProfile() && machineAssets.saved();
+}
+
 function renderWorkMode(ok) {
   const prof = workMode.isProfile();
   $('view-run').classList.toggle('profile-mode', prof);
+  $('view-run').classList.toggle('plate-live', plateLiveOn());
   // no switch: the type of the task decides (Prepare, Shapes)
   $('mode-run').hidden = true;
   renderProfileRun();
@@ -2715,6 +2731,8 @@ profileView = new ProfileView(Object.assign({}, ctx, { store }), () => {
 });
 prepare = new Prepare(Object.assign({}, ctx, { store, offers, workMode,
   profileView, machineProfile: () => machineAssets.profile(),
+  assets: machineAssets, savedView: savedMachineView,
+  machineSaved: () => machineAssets.saved(),
   editor: offerEditor, openCompany: () => offerEditor.openCompany(),
   goRun: () => showTab('run'), can: (a) => access.can(a),
   user: () => access.user() }));
@@ -2780,14 +2798,11 @@ prepare.profile.sim.burn = new BurnPanel({ esc, api, workMode,
 prepare.profile.live = new ProfileLive({ api, sim: prepare.profile.sim,
   burn: () => prepare.profile.sim.burn, assets: machineAssets,
   machine: () => machineInfo(),
-  savedView: () => {
-    const v = String(settings.get('mview') || '').split(',').map(Number);
-    if (v.length === 2 && v.every(Number.isFinite)) {
-      return { yaw: v[0], pitch: v[1] };
-    }
-    const p = machineAssets.profile().view;
-    return machineAssets.saved() ? p : null;
-  },
+  savedView: savedMachineView,
+  // a plate in the machine view (Operation of a sheet with a machine
+  // profile): what the plate job is
+  plateMode: () => plateLiveOn(),
+  plate: () => prepare.plateLive(),
   saveView: (v) => settings.set('mview', v.yaw.toFixed(1) + ','
     + v.pitch.toFixed(1)) });
 machineAssets.addEventListener('change', () => liveDraw());
@@ -2797,7 +2812,8 @@ let liveLast = 0;
 // the live view is drawn at most about 8 times a second: on a small host
 // (the simulation on a VM) the drawing must not take the time of the core
 function liveDraw() {
-  if (liveQueued || !workMode.isProfile() || $('view-run').hidden) return;
+  if (liveQueued || !(workMode.isProfile() || plateLiveOn())
+    || $('view-run').hidden) return;
   liveQueued = true;
   const wait = Math.max(0, 125 - (performance.now() - liveLast));
   setTimeout(() => requestAnimationFrame(() => {

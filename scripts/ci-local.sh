@@ -59,5 +59,7 @@ node --test test/studio/browser/keypad_test.mjs \
     test/studio/browser/profile_saddle_ui_test.mjs \
     test/studio/browser/plate_place_test.mjs \
     test/studio/browser/full_path_test.mjs \
+    test/studio/browser/plate_live_test.mjs \
+    test/studio/browser/update_082_test.mjs \
     | grep -E '^not ok|^# (pass|fail)'
 step "ALL OK"

@@ -40,7 +40,7 @@ async function open() {
   const sel = page.locator('.imp-list select[data-k^="imp:mat:"]').first();
   await sel.selectOption({ index: 1 });
   await page.locator('#cam-body [data-sub=nest]').tap();
-  await page.waitForSelector('#pl-svg');
+  await page.waitForSelector('#pl-cv');
   return { page, errors, close: () => ctx.close() };
 }
 

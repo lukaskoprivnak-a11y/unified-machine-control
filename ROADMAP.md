@@ -191,8 +191,9 @@ Zahŕňa zadanie LuKa z 2026-12-26 (A–H). Návrh: `docs/design/palenie-profilo
 - [x] E: Tvary profilu: konce rovné / šikmé / sedlo na rúru (uhol, obrázok, medzera), otvory kruh / štvorec / obdĺžnik, živý 3D náhľad s kótami.
 - [x] F: poloha plechu v stroji (dorazy, ťahanie, otočenie, presné zadanie, kontrola horáka voči dorazom, nájdenie rohu a otočenia, kontrola pred ŠTARTom).
 - [x] G: „Čo mám namontované“ – pomenované zostavy tryska + prúd + tabuľka podľa materiálu a hrúbky, „Na zdroji nastav X A“, ŠTART blokovaný bez hodnôt, ukážkové hodnoty označené.
-- [x] H (časť): Export / Páliť so súhrnom úlohy (kusy, rez, čas, zostava, poloha plechu), stav jedného typu úlohy v Prevádzke.
-- [ ] Nehotové: plech v 3D pohľade stroja a v živej Prevádzke (zatiaľ pôdorys v Rozložení), samostatné nahmatanie výšky v troch bodoch plechu a zastavenie pohybu pri chýbajúcom plechu v jadre, jednotná Prevádzka plechu a profilu (plech ostáva pri klasickom pohľade), ŠTART profilov na skutočnom stroji ostáva zablokovaný.
+- [x] H: Export / Páliť so súhrnom úlohy (kusy, rez, čas, zostava, poloha plechu); plech v pohľade stroja v Rozložení (ťahanie, otočenie) aj v živej Prevádzke (rovnaké rozloženie ako pri profile, ak je uložený profil stroja).
+- [x] Dotyk výšky plechu v bodoch vnútri plechu mimo rezov, hrán a dorazov (`G38.2` v programe); bez kontaktu jadro zastaví pohyb a napíše, že plech nie je tam, kde má byť.
+- [ ] Nehotové: ŠTART profilov na skutočnom stroji ostáva zablokovaný (až po overení na stroji).
 
 ## Verzia 0.8.2 – jednoduchá Prevádzka profilu, povinný materiál (stabilná, schválená 2026-12-25)
 Zahŕňa body 1–8 z testu v0.8.1-rc. Návrh: `docs/design/palenie-profilov.md`.

@@ -62,3 +62,16 @@ test('corner and turn from three points', () => {
   assert.ok(Math.abs(r.x - 100) < 40);
   assert.equal(fromEdgePoints([0, 0], [5, 0], [0, 10]), null);
 });
+
+import { toGcode } from '../../studio/app/js/cam-post.js';
+
+test('the program touches the height at the points before cutting', () => {
+  const cuts = [{ pierce: [50, 50], pts: [[50, 50], [100, 50]], note: 'a' }];
+  const g = toGcode(cuts, { name: 'S235', feed: 1000, kerf: 1.5,
+    thickness: 3 }, { dialect: 'core', safe_z: 25 }, { touch: [[200, 300]] });
+  assert.match(g, /G38\.2 Z-35 F120/);
+  assert.ok(g.indexOf('G38.2') < g.indexOf('M3'));
+  const plain = toGcode(cuts, { name: 'S235', feed: 1000, kerf: 1.5,
+    thickness: 3 }, { dialect: 'core', safe_z: 25 }, {});
+  assert.ok(!/G38/.test(plain));
+});

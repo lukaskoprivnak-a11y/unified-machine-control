@@ -10,6 +10,7 @@ import { t } from './i18n.js';
 import { MachineView } from './machine-view.js';
 import { across } from './bar-geo.js';
 import { setupOf } from './profile-sim.js';
+import { plateFrame } from './plate-live.js';
 
 const COL_DONE = '#4cd964';
 const COL_CUR = '#ffb020';
@@ -251,7 +252,10 @@ export class ProfileLive {
     const burning = !!b && b.phase === 'burning';
     if (burning && !this.wasBurning) this.follow = true;
     this.wasBurning = burning;
-    try { this.frame(cv); } catch (e) {
+    try {
+      if (this.ctx.plateMode && this.ctx.plateMode()) plateFrame(this, cv);
+      else this.frame(cv);
+    } catch (e) {
       // a drawing problem must never break the screen
       console.error('live draw: ' + e.message);
     }

@@ -472,11 +472,13 @@ class CncTool:
             if not getattr(e, 'no_contact', False):
                 raise
             raise self.printer.command_error(bi(
-                "Hlava nedosadla na plech do %.0f mm. Skontroluj plech,"
-                " nulu Z a spínač plávajúcej hlavy." % (travel,),
+                "Hlava nedosadla na plech do %.0f mm. Plech asi nie je tam,"
+                " kde má byť. Pohyb je zastavený. Skontroluj plech, jeho"
+                " polohu, nulu Z a spínač plávajúcej hlavy." % (travel,),
                 "The floating head did not touch the sheet within %.0f mm."
-                " Check the sheet, the Z zero and the switch of the head."
-                % (travel,)))
+                " The plate is probably not where it should be. Motion is"
+                " stopped. Check the plate, its position, the Z zero and the"
+                " switch of the head." % (travel,)))
         trip = probe.last_result.get('position')
         if self.batch:
             # Batch mode (tests) has no switch: the contact is assumed at

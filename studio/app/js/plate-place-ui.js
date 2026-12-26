@@ -8,6 +8,7 @@
 import { t } from './i18n.js';
 import { dec } from './fmt.js';
 import { stopBoxes } from './machine-profile.js';
+import { PlateLayoutView } from './plate-live.js';
 import { ON_STOPS, normalize, onStops, snap, corners, stopHits,
   placeWarnings, touchPoints, fromEdgePoints, transformCuts } from './plate-place.js';
 
@@ -28,6 +29,7 @@ export class PlatePlaceUI {
     this.p = null;
     this.found = [];            // points found by the machine (corner find)
     this.drag = null;
+    this.view = new PlateLayoutView(prep);
   }
 
   place() {
@@ -61,15 +63,37 @@ export class PlatePlaceUI {
     return m ? stopBoxes(m) : [];
   }
 
+  stopHeight() {
+    const m = this.profile();
+    return m ? m.stops.height : 2;
+  }
+
   margin() {
     const m = this.profile();
     return m ? m.stops.margin : 20;
   }
 
+  // after the screen is made: the machine view is drawn
+  after() { this.view.draw(); }
+
   // the problems of the plate itself (outside the table, over a stop)
   warnList() {
     const s = this.prep.sheet;
     return placeWarnings(this.place(), s.w, s.h, this.table(), this.stops());
+  }
+
+  // the height of the plate is touched by the program (the machine of the
+  // user is set up in Settings -> Machine)
+  touchOn() {
+    const c = this.prep.ctx;
+    return !!(c.machineSaved && c.machineSaved());
+  }
+
+  // the points of the touch in the table frame ([] = none found)
+  touchTable(cuts) {
+    const s = this.prep.sheet;
+    return touchPoints(cuts, this.place(), s.w, s.h, this.stops(),
+      Math.max(30, this.margin()), 3).map((q) => q.table);
   }
 
   // the cuts in the table frame: the torch must not come to a stop
@@ -89,38 +113,11 @@ export class PlatePlaceUI {
     const tb = this.table();
     const s = this.prep.sheet;
     const p = this.place();
-    const pad = 80;
-    const vb = [-pad, -pad, tb.x + 2 * pad, tb.y + 2 * pad];
-    const cs = corners(p, s.w, s.h);
     const stops = this.stops();
     const warn = placeWarnings(p, s.w, s.h, tb, stops);
     const hits = cuts ? this.hits(transformCuts(cuts, p)) : [];
     const touch = cuts ? touchPoints(cuts, p, s.w, s.h, stops, 30, 3) : [];
-    let svg = '<svg id="pl-svg" class="pl-svg" viewBox="' + vb.join(' ')
-      + '" role="img" aria-label="' + e(t('pl_h')) + '"><g transform="'
-      + 'translate(0 ' + (tb.y) + ') scale(1 -1)">'
-      + '<rect class="pl-table" x="0" y="0" width="' + tb.x + '" height="'
-      + tb.y + '"/>';
-    for (const b of stops) {
-      svg += '<rect class="pl-stop" x="' + b.x0 + '" y="' + b.y0
-        + '" width="' + (b.x1 - b.x0) + '" height="' + (b.y1 - b.y0)
-        + '"/><rect class="pl-keep" x="' + (b.x0 - this.margin()) + '" y="'
-        + (b.y0 - this.margin()) + '" width="' + (b.x1 - b.x0 + 2
-          * this.margin()) + '" height="' + (b.y1 - b.y0 + 2
-          * this.margin()) + '"/>';
-    }
-    svg += '<polygon class="pl-plate' + (warn.length ? ' bad' : '')
-      + '" points="' + cs.map((c) => c[0].toFixed(1) + ',' + c[1].toFixed(1))
-        .join(' ') + '"/>';
-    for (const q of touch) {
-      svg += '<circle class="pl-touch" cx="' + q.table[0].toFixed(1)
-        + '" cy="' + q.table[1].toFixed(1) + '" r="12"/>';
-    }
-    for (const q of this.found) {
-      svg += '<circle class="pl-found" cx="' + q[0].toFixed(1) + '" cy="'
-        + q[1].toFixed(1) + '" r="10"/>';
-    }
-    svg += '</g></svg>';
+    const svg = this.view.html();
     const inp = (k, label) => '<label class="cam-f"><span>' + e(t(label))
       + '</span><input type="number" inputmode="decimal" step="any" '
       + 'data-k="pl:' + k + '" value="' + e(String(Math.round(p[k] * 100)
@@ -205,51 +202,6 @@ export class PlatePlaceUI {
     // numbers typed by hand are what the operator measured
     p.verified = true;
     this.set(p);
-    this.prep.render();
-    return true;
-  }
-
-  // ---- dragging the plate in the picture ----------------------------------
-  pt(ev) {
-    const svg = document.getElementById('pl-svg');
-    if (!svg) return null;
-    const m = svg.getScreenCTM();
-    if (!m) return null;
-    const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(
-      m.inverse());
-    return [q.x, this.table().y - q.y];
-  }
-
-  down(ev) {
-    if (!ev.target.closest || !ev.target.closest('.pl-plate')) return false;
-    const q = this.pt(ev);
-    if (!q) return false;
-    const p = this.place();
-    this.drag = { dx: q[0] - p.x, dy: q[1] - p.y };
-    ev.preventDefault();
-    return true;
-  }
-
-  move(ev) {
-    if (!this.drag) return false;
-    const q = this.pt(ev);
-    if (!q) return true;
-    this.p = snap({ x: q[0] - this.drag.dx, y: q[1] - this.drag.dy,
-      rot: this.place().rot, verified: true });
-    const w = document.getElementById('pl-wrap');
-    if (w) {
-      const poly = w.querySelector('.pl-plate');
-      const cs = corners(this.p, this.prep.sheet.w, this.prep.sheet.h);
-      if (poly) poly.setAttribute('points', cs.map((c) => c[0].toFixed(1)
-        + ',' + c[1].toFixed(1)).join(' '));
-    }
-    return true;
-  }
-
-  up() {
-    if (!this.drag) return false;
-    this.drag = null;
-    this.set(this.p);
     this.prep.render();
     return true;
   }

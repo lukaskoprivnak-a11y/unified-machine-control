@@ -781,8 +781,6 @@ export class Prepare {
   }
 
   dragStart(ev) {
-    if (this.sub === 'nest' && !this.ctx.workMode.isProfile()
-      && this.pl.down(ev)) return;
     if (this.sub !== 'nest' || ev.button || !ev.isPrimary
       || ev.target.id !== 'cam-canvas') return;
     const i = this.hit(ev);
@@ -796,7 +794,6 @@ export class Prepare {
   }
 
   dragMove(ev) {
-    if (this.pl.drag && this.pl.move(ev)) return;
     const d = this.drag;
     if (!d || d.id !== ev.pointerId || d.i < 0) return;
     if (!d.moved && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 4) return;
@@ -815,7 +812,6 @@ export class Prepare {
   }
 
   dragEnd(ev) {
-    if (this.pl.drag) { this.pl.up(); return; }
     const d = this.drag;
     if (!d || d.id !== ev.pointerId) return;
     this.drag = null;
@@ -855,6 +851,14 @@ export class Prepare {
           d: Math.round(h.dist * 10) / 10, m: this.pl.margin() } });
       }
       warns.push(...this.pl.warnList());
+      if (this.pl.touchOn()) {
+        if (!this.pl.touchTable(cuts).length) {
+          warns.push({ key: 'pl_w_no_touch', args: {} });
+        }
+        if (this.torch.safe_z < this.pl.stopHeight() + 5) {
+          warns.push({ key: 'pl_w_safez', args: { h: this.pl.stopHeight() } });
+        }
+      }
     }
     this.result = { nest: n, cuts, warns, len: cutLength(cuts) };
     return this.result;
@@ -869,6 +873,7 @@ export class Prepare {
       type: 'sheet',
       title: this.files.map((x) => x.name).join(', ') };
     const place = this.pl.place();
+    if (this.pl.touchOn()) info.touch = this.pl.touchTable(r.cuts);
     let g = toGcode(transformCuts(r.cuts, place), mat, this.torch, info);
     const extra = [];
     if (this.sheet.rest) {
@@ -951,6 +956,7 @@ export class Prepare {
     c.setHtml($('cam-body'), '<div class="seg cam-tabs">' + tabs
       + '</div>' + body + nav);
     if (this.sub === 'nest' || this.sub === 'export') this.draw();
+    if (this.sub === 'nest') this.pl.after();
   }
 
   warnList(list) {
@@ -1058,6 +1064,16 @@ export class Prepare {
         || 0 : 0, s: s.gap, g: Math.round(this.gap() * 100) / 100 }))
       + '</p>' + info + tools + '<canvas id="cam-canvas" class="cam-canvas"></canvas>'
       + this.pl.html(r ? r.cuts : null);
+  }
+
+  // the plate job for the live view of Operation (null = no plate)
+  plateLive() {
+    const r = this.parts.length ? this.compute() : null;
+    const pl = this.pl;
+    return { sheet: { w: this.sheet.w, h: this.sheet.h,
+      t: this.thickness() || 3 }, place: pl.place(), stops: pl.stops(),
+    margin: pl.margin(), stopH: pl.stopHeight(), cuts: r ? r.cuts : [],
+    touch: [] };
   }
 
   // the jobs the assembly must have values for

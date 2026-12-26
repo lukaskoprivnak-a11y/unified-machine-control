@@ -353,6 +353,17 @@ export function toGcode(cuts, mat, torchOpts, info) {
     + ' mm/min, kerf ' + (mat.kerf || 0) + ' mm)');
   out.push('(cuts: ' + cuts.length + ', dialect: ' + torch.dialect + ')');
   out.push('G21 G90 G17 G40 G94');
+  // the height of the plate is touched at points inside the plate (away
+  // from the cuts, edges and stops); no contact stops the program
+  if (info && info.touch && info.touch.length && torch.dialect === 'core') {
+    out.push('(touch: ' + info.touch.length + ' points of the plate)');
+    for (const p of info.touch) {
+      out.push('G0 Z' + f3(torch.safe_z));
+      out.push('G0 X' + f3(p[0]) + ' Y' + f3(p[1]));
+      out.push('G38.2 Z-' + f3(torch.safe_z + 10) + ' F120');
+      out.push('G0 Z' + f3(torch.safe_z));
+    }
+  }
   if (torch.dialect === 'fluidnc') {
     const ph = Number(mat.pierce_height) || 3.8;
     const ch = Number(mat.cut_height) || 1.5;

@@ -359,6 +359,14 @@ export const LAY = {
     + 'aspoň {m} mm od dorazu. Posuň plech alebo diel.',
   'Cut {cut} is {d} mm from stop {stop}: the torch must keep at least {m} '
     + 'mm from a stop. Move the plate or the part.'],
+  pl_w_no_touch: ['Na plechu nie je miesto na dotyk výšky (vnútri plechu, '
+    + 'mimo rezov, hrán a dorazov). Uvoľni miesto alebo zmenši diely.',
+  'There is no place on the plate to touch the height (inside the plate, '
+    + 'away from the cuts, edges and stops).'],
+  pl_w_safez: ['Bezpečná výška horáka je nižšia ako doraz + 5 mm ({h} mm '
+    + 'nad plechom): presuny musia ísť nad dorazmi.', 'The safe height of '
+    + 'the torch is lower than the stop + 5 mm ({h} mm above the plate): '
+    + 'travel must go above the stops.'],
   pl_touch: ['Výšku plechu nahmatám v {n} bodoch vnútri plechu, mimo rezov, '
     + 'hrán a dorazov.', 'The height is touched at {n} points inside the '
     + 'plate, away from the cuts, edges and stops.'],
