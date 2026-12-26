@@ -1,0 +1,15 @@
+# The chuck beyond X0: a move below the limit (90 mm) is refused
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_axis_chuck_x0.cfg
+SHOULD_FAIL
+
+G28
+G90
+G0 Z250
+G0 X100
+CNC_AXIS_GEOMETRY AXIS=a KEEPOUT=1
+G0 X89

@@ -1,0 +1,14 @@
+# The chuck beyond X0: the gantry must keep away from it (X lower limit)
+#
+# Copyright (C) 2026  Lukáš Koprivňák
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+DICTIONARY linuxprocess-gpiosim.dict
+CONFIG cnc_axis_chuck_x0.cfg
+
+G28
+G90
+G0 Z250
+G0 X100
+CNC_AXIS_GEOMETRY AXIS=a KEEPOUT=1
+G0 X91

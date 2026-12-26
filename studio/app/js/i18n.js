@@ -20,6 +20,7 @@ import { RESUME } from './i18n-resume.js';
 import { START } from './i18n-start.js';
 import { COST } from './i18n-cost.js';
 import { OFFER } from './i18n-offer.js';
+import { MACHINE } from './i18n-machine.js';
 
 const T = {
   // Header and states
@@ -1061,7 +1062,8 @@ const T = {
               'Select a program in the Files tab first.'],
 };
 
-Object.assign(T, CUT, SETUP, CAM, STEP, BURN, PLAN, LAY, AXES, HIST, RESUME, COST, START, OFFER);
+Object.assign(T, CUT, SETUP, CAM, STEP, BURN, PLAN, LAY, AXES, HIST, RESUME, COST,
+  START, OFFER, MACHINE);
 
 export function t(key) {
   const v = T[key];

@@ -1487,3 +1487,22 @@ a.btn.b-accent { color: var(--accent-soft-text); }
   .run.profile-mode .plive-cv { min-height: 300px; }
   .run.profile-mode .cycle { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Settings -> Machine (profile of the machine) */
+#set-machine-profile fieldset { border: 1px solid var(--line, #444);
+  margin: 8px 0; padding: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+#set-machine-profile fieldset legend { font-weight: 600; }
+#set-machine-profile .mp-f { display: flex; flex-direction: column;
+  gap: 2px; min-width: 120px; }
+#set-machine-profile .mp-f.wide { min-width: 280px; }
+#set-machine-profile .mp-f input, #set-machine-profile .mp-f select {
+  min-height: 40px; }
+#set-machine-profile .mp-c { display: flex; align-items: center; gap: 6px;
+  width: 100%; }
+#set-machine-profile .mp-stop { display: flex; gap: 8px; align-items: end;
+  width: 100%; }
+#set-machine-profile .b-file { display: inline-flex; align-items: center;
+  gap: 6px; padding: 8px 12px; border: 1px solid var(--line, #444);
+  border-radius: 6px; cursor: pointer; }
+#set-machine-profile .err { color: var(--bad, #e66); }
+#set-machine-profile .ok { color: var(--good, #6c6); }

@@ -37,6 +37,8 @@ import { Help } from './help.js';
 import { OfferStore } from './offer-store.js';
 import { OfferEditor } from './offer-editor.js';
 import { CompanyForm } from './offer-company.js';
+import { MachineAssets } from './machine-view.js';
+import { MachineForm } from './machine-ui.js';
 import { WorkMode, modeBarHtml } from './work-mode.js';
 import { ProfileView } from './profile-view.js';
 import { BurnPanel } from './profile-burn-ui.js';
@@ -75,7 +77,9 @@ let resumeStart = null;
 let offers = null;
 let offerEditor = null;
 let companyForm = null;
+let machineForm = null;
 const store = new Store(api);
+const machineAssets = new MachineAssets(store);
 initKiosk();       // kiosk: no pointer until a real mouse moves
 const access = new Access(store, api);
 api.token = () => access.token();
@@ -1632,7 +1636,7 @@ function renderSettings() {
   case 'machine': {
     const type = machineType();
     if (fluidnc()) {
-      html = renderFluidncMachine();
+      html = renderFluidncMachine() + '<div id="set-machine-profile"></div>';
       break;
     }
     const pr = cfg.printer || {};
@@ -1658,7 +1662,7 @@ function renderSettings() {
       + '<div class="set-row"><div class="lbl"><b>' + esc(t('mt_h'))
       + '</b><span>' + esc(t('mt_row')) + '</span></div>'
       + '<button data-act="motor-test">' + esc(t('mtest_open')) + '</button>'
-      + '</div>';
+      + '</div><div id="set-machine-profile"></div>';
     break;
   }
   case 'offers':
@@ -1772,6 +1776,9 @@ function renderSettings() {
   }
   setHtml($('settings-rows'), html);
   if (ui.setSection === 'offers') companyForm.mount($('set-company'));
+  if (ui.setSection === 'machine' && $('set-machine-profile')) {
+    machineForm.mount($('set-machine-profile'));
+  }
 }
 
 async function settingsAction(act, el) {
@@ -2597,6 +2604,17 @@ const ctx = { api, esc, setHtml, fmtTime, toUnits, fmtLen, positions, ready,
   needLogin, error: (m) => showError(m),
   probeAllowed: () => probe.allowed(),
   toast: (m) => showToast(m), unitName: () => settings.get('units') };
+machineForm = new MachineForm({ can: (a) => access.can(a),
+  gcode: (g) => api.gcode(g, true), toast: ctx.toast,
+  download: (name, text) => {
+    const u = URL.createObjectURL(new Blob([text],
+      { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = u;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(u), 1000);
+  } }, machineAssets, store);
 power = new PowerMenu(ctx);
 api.addEventListener('power', (ev) => power.going(ev.detail));
 resume = new ResumePanel(Object.assign({}, ctx, {

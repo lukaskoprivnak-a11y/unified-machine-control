@@ -53,7 +53,8 @@ LOOK = 0.12            # how far ahead the steps are committed (seconds)
 MIN_V = 0.05           # slowest speed of a step (units/s)
 GEO_KEYS = ('axis_y', 'axis_height', 'table_z', 'clearance', 'max_radius',
             'chuck_length', 'chuck_dia', 'chuck_bore', 'chuck_radius',
-            'keepout_gap', 'keepout_zgap', 'keepout', 'table_x', 'table_y')
+            'keepout_gap', 'keepout_zgap', 'keepout', 'table_x', 'table_y',
+            'chuck_side')
 # text values: "z:value, z:value" (see parse_parts)
 STR_KEYS = ('gantry', 'chuck_parts')
 GEO_DEFAULT = {'axis_y': 0., 'axis_height': 150., 'table_z': 0.,
@@ -66,7 +67,12 @@ GEO_DEFAULT = {'axis_y': 0., 'axis_height': 150., 'table_z': 0.,
                'chuck_bore': 0., 'chuck_radius': 0.,
                'keepout_gap': 25., 'keepout_zgap': 5., 'keepout': 0.,
                # the work area as the user sees it (0 = from the travel)
-               'table_x': 0., 'table_y': 0.}
+               'table_x': 0., 'table_y': 0.,
+               # the side of the front chuck: 0 = beyond the maximum of X
+               # (as before), 1 = beyond X0 (the parts of the chuck then
+               # are "height : X up to which they fill" and the gantry
+               # reach counts towards -X)
+               'chuck_side': 0.}
 
 
 def parse_parts(text):
@@ -103,6 +109,24 @@ def keepout_limit(gantry, chuck, gap, zgap=None):
             if zf < zt + zgap:
                 lim = xs - gap - reach
                 if best is None or lim < best:
+                    best = lim
+    return best
+
+
+def keepout_limit_min(gantry, chuck, gap, zgap=None):
+    # The mirror of keepout_limit for a chuck beyond X0: the least X of the
+    # torch. gantry: [(z_from, reach)]: the part reaches `reach` mm beyond
+    # the torch in -X. chuck: [(z_top, x_to)]: a part of the chuck fills
+    # the heights 0..z_top up to the X x_to. Returns None when nothing can
+    # meet.
+    if zgap is None:
+        zgap = gap
+    best = None
+    for zf, reach in gantry:
+        for zt, xe in chuck:
+            if zf < zt + zgap:
+                lim = xe + gap + reach
+                if best is None or lim > best:
                     best = lim
     return best
 
@@ -290,14 +314,26 @@ class CncAxis:
         # of the machine with the torch up (assumption: they do not change
         # with Z) and the whole width of Y is taken (the beam spans it).
         g = self.geo
-        if g['keepout'] < 0.5:
+        if g['keepout'] < 0.5 or g['chuck_side'] > 0.5:
             return None
         return keepout_limit(parse_parts(g['gantry']),
                              parse_parts(g['chuck_parts']), g['keepout_gap'],
                              g['keepout_zgap'])
 
+    def keepout_xmin(self):
+        # The least X of the torch with the chuck beyond X0 (None = not
+        # checked or the chuck is on the other side)
+        g = self.geo
+        if g['keepout'] < 0.5 or g['chuck_side'] < 0.5:
+            return None
+        return keepout_limit_min(parse_parts(g['gantry']),
+                                 parse_parts(g['chuck_parts']),
+                                 g['keepout_gap'], g['keepout_zgap'])
+
     def chuck_x(self):
         parts = parse_parts(self.geo['chuck_parts'])
+        if self.geo['chuck_side'] > 0.5:
+            return max([p[1] for p in parts]) if parts else 0.
         return min([p[1] for p in parts]) if parts else 0.
 
     def _install_keepout(self):
@@ -308,6 +344,19 @@ class CncAxis:
 
         def check_move(move):
             orig(move)
+            lo = me.keepout_xmin()
+            if lo is not None and move.end_pos[0] < lo - 1e-9:
+                raise move.move_error(bi(
+                    "Zrážka so skľučovadlom pri X0: X %.1f mm je pod "
+                    "hranicou %.1f mm (suport a nosník portálu musia "
+                    "zostať %.0f mm od častí skľučovadla v rovnakej "
+                    "výške)."
+                    % (move.end_pos[0], lo, me.geo['keepout_gap']),
+                    "Collision with the chuck beyond X0: X %.1f mm is "
+                    "below the limit %.1f mm (the carriage and the gantry "
+                    "beam must stay %.0f mm from the parts of the chuck at "
+                    "the same height)."
+                    % (move.end_pos[0], lo, me.geo['keepout_gap'])))
             lim = me.keepout_xmax()
             if lim is not None and move.end_pos[0] > lim + 1e-9:
                 raise move.move_error(bi(
@@ -927,7 +976,8 @@ class CncAxis:
                  ('CHUCK_RADIUS', 'chuck_radius', 0.),
                  ('GAP', 'keepout_gap', 0.), ('ZGAP', 'keepout_zgap', 0.),
                  ('KEEPOUT', 'keepout', 0.),
-                 ('TABLE_X', 'table_x', 0.), ('TABLE_Y', 'table_y', 0.))
+                 ('TABLE_X', 'table_x', 0.), ('TABLE_Y', 'table_y', 0.),
+                 ('CHUCK_SIDE', 'chuck_side', 0.))
         new = dict(self.geo)
         for par, key in (('GANTRY', 'gantry'), ('CHUCK_PARTS',
                                                 'chuck_parts')):
@@ -1081,6 +1131,7 @@ class CncAxis:
                 'guard': True,
                 'geometry': dict(self.geo, chuck_x=self.chuck_x()),
                 'keepout_xmax': self.keepout_xmax(),
+                'keepout_xmin': self.keepout_xmin(),
                 'profile_radius': self.profile_radius,
                 'height_touched': self._height_touched(),
                 'radius': self.effective_radius(),
