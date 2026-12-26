@@ -333,3 +333,11 @@ simple 2D view. The choice is in **Settings → General → View of profiles**
 A test version on the VM is `vX.Y.Z-rc`; the Raspberry gets the same code as the
 stable `X.Y.Z` only after approval. 0.8.0 = fully prepared profile cutting,
 0.9.0 = control of the sliding table, 1.0.0 = final.
+
+## 7. Version 0.8.3: machine, import, shapes, nozzles, plate position
+* **Settings -> Machine:** name, axes (linear / rotary, direction, range, home), table, grate, stops, chuck (side and end of the jaws), GLB model (uploaded and simplified; nodes are assigned to the axes, known names `os_X`, `os_Y`, `os_Z`, `os_A` automatically), export and import of the file. Ranges and collision checks always come from here.
+* **The type of the task** is chosen only in the **Shapes** card (Sheet / Profile); the program remembers it. Prepare cards: Import, Shapes, Layout, Torch / nozzle, Export / Burn, Price, Remnants.
+* **Import:** several DXF and STEP files at once; a list under the button with a preview, type (sheet / tube / joker), size, material (required), count, Include, Open, Remove. A bent sheet is refused with an explanation.
+* **Profile shapes:** each end separately: straight, slanted (angle + turn) or **saddle on a tube** (the other tube's diameter, angle, 0 deg = T). A picture, the depth of the saddle and the gap at the wall are shown. Holes: circle / square / rectangle. A live 3D preview with dimensions. Impossible shapes are refused with a reason.
+* **Torch / nozzle:** choose **What is mounted**; add, copy and edit assemblies. The program says "Set 45 A on the source" (it does not set the current). Without a row for the material and thickness START is blocked and a button opens the table. Sample values are confirmed with a button.
+* **The plate in the machine** (Layout): the plate lies in the corner of the stops; drag it, turn it, enter the exact position. The torch must stay at least 20 mm from the stops. Off the stops the corner and turn must be found before cutting (three points). While a bar is in the chuck the plate must be off the table, and the other way round.

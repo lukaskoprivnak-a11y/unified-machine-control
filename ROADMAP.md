@@ -182,6 +182,18 @@ Preskočené 0.7.6 a 0.7.7. Návrh: `docs/design/palenie-profilov.md`. Na VM ako
 - [x] Návod SK/EN (kap. 4e), test plán podľa dosiek.
 - [ ] Test LuKa na VM (simulácia); stabilná 0.8.0 až po „schvaľujem“.
 
+## Verzia 0.8.3 – profil stroja, spoločný 3D pohľad, import a Tvary, zostavy trysiek, poloha plechu (rc na VM, 2026-12-26)
+Zahŕňa zadanie LuKa z 2026-12-26 (A–H). Návrh: `docs/design/palenie-profilov.md` (kap. 0.8.3).
+- [x] A: Nastavenie → Stroj (osi, rozsahy, smer, domov, plocha stola, dorazy, skľučovadlo ľubovoľnou stranou, model GLB s priradením uzlov, export/import súboru); jadro dostalo `chuck_side` (skľučovadlo za X0).
+- [x] B: spoločný 3D pohľad s modelom stroja (WebGL, zjednodušenie GLB pri nahratí, 2D záloha, uložený pohľad); test s vlastným GLB (70 000 trojuholníkov).
+- [x] C: bez prepínača Plech/Profil v Príprave a Prevádzke; typ úlohy sa volí len v Tvaroch a program si ho pamätá.
+- [x] D: import viacerých DXF/STEP naraz, zoznam s náhľadom, typom, rozmerom, materiálom (povinný), počtom.
+- [x] E: Tvary profilu: konce rovné / šikmé / sedlo na rúru (uhol, obrázok, medzera), otvory kruh / štvorec / obdĺžnik, živý 3D náhľad s kótami.
+- [x] F: poloha plechu v stroji (dorazy, ťahanie, otočenie, presné zadanie, kontrola horáka voči dorazom, nájdenie rohu a otočenia, kontrola pred ŠTARTom).
+- [x] G: „Čo mám namontované“ – pomenované zostavy tryska + prúd + tabuľka podľa materiálu a hrúbky, „Na zdroji nastav X A“, ŠTART blokovaný bez hodnôt, ukážkové hodnoty označené.
+- [x] H (časť): Export / Páliť so súhrnom úlohy (kusy, rez, čas, zostava, poloha plechu), stav jedného typu úlohy v Prevádzke.
+- [ ] Nehotové: plech v 3D pohľade stroja a v živej Prevádzke (zatiaľ pôdorys v Rozložení), samostatné nahmatanie výšky v troch bodoch plechu a zastavenie pohybu pri chýbajúcom plechu v jadre, jednotná Prevádzka plechu a profilu (plech ostáva pri klasickom pohľade), ŠTART profilov na skutočnom stroji ostáva zablokovaný.
+
 ## Verzia 0.8.2 – jednoduchá Prevádzka profilu, povinný materiál (stabilná, schválená 2026-12-25)
 Zahŕňa body 1–8 z testu v0.8.1-rc. Návrh: `docs/design/palenie-profilov.md`.
 - [x] Bod 8: Prevádzka v režime Profil ako pri plechu: len živý 3D pohľad (stôl, tyč, skľučovadlo, výrazný horák, otáčanie A, rezy farebne), tlačidlá Celý stôl / Sledovať horák / Popisy, úzky riadok dole (podmienka s tlačidlom, etapa, rez, čas), veľké tlačidlá Suchý beh / ŠTART / POZASTAVIŤ / STOP; prehrávanie a tabuľky preč do Príprava → Export.
