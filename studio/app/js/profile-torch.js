@@ -31,6 +31,7 @@ export const FIELDS = ['from', 'to', 'amps', 'feed', 'pierce', 'height',
 // the row for a material and a wall (the first that matches), or null
 export function rowFor(rows, material, wall) {
   const m = String(material || '').trim().toLowerCase();
-  return (rows || []).find((r) => r.material.toLowerCase() === m
-    && wall >= r.from - 1e-9 && wall <= r.to + 1e-9) || null;
+  const b = m.split(/[\s,;(]/)[0];
+  return (rows || []).find((r) => (r.material.toLowerCase() === m
+    || r.material.toLowerCase() === b) && wall >= r.from - 1e-9 && wall <= r.to + 1e-9) || null;
 }

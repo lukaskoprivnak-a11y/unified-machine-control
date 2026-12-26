@@ -188,7 +188,14 @@ const startCheck = new StartCheck({ api, esc, type: () => machineType(),
   speed: (v) => Math.round(toUnits(v))
     + (settings.get('units') === 'in' ? ' in/min' : ' mm/min'),
   materials: () => materials.list().map((m) => m.name).filter(Boolean),
-  applyMaterial: (name) => useMaterial(name), toast: (x) => showError(x) });
+  applyMaterial: (name) => useMaterial(name), toast: (x) => showError(x),
+  // the assembly mounted on the torch must have values for the plate job
+  nozzleProblem: () => (prepare && !workMode.isProfile()
+    ? prepare.nz.problem(prepare.torchJobs()) : ''),
+  plateProblem: () => (prepare && !workMode.isProfile() && prepare.parts.length
+    ? prepare.pl.problem() : ''),
+  openPlate: () => { showTab('prepare'); prepare.go('nest'); },
+  openNozzle: () => { showTab('prepare'); prepare.go('torch'); } });
 
 // Sets a material and waits until the core reports it
 async function useMaterial(name) {
@@ -2707,7 +2714,7 @@ profileView = new ProfileView(Object.assign({}, ctx, { store }), () => {
   if (ui.tab === 'prepare') prepare.render();
 });
 prepare = new Prepare(Object.assign({}, ctx, { store, offers, workMode,
-  profileView,
+  profileView, machineProfile: () => machineAssets.profile(),
   editor: offerEditor, openCompany: () => offerEditor.openCompany(),
   goRun: () => showTab('run'), can: (a) => access.can(a),
   user: () => access.user() }));

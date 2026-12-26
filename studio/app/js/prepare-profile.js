@@ -10,13 +10,10 @@ import { dec, fix } from './fmt.js';
 import { LayoutView } from './layout-view.js';
 import { saddleSvg } from './profile-saddle.js';
 import { emptyShape, emptyHole, recordOf, shapeOf } from './profile-shape.js';
-import { defaultRows, rowFor, MATERIALS, FIELDS, TORCH_VERSION }
-  from './profile-torch.js';
 import { kgPerM } from './cost-profile.js';
 
 const SUBS = ['import', 'shapes', 'nest', 'torch', 'export', 'cost',
   'rest'];
-const TORCH_KEY = 'prof_torch';
 
 function f(key, args) {
   let s = t(key);
@@ -35,29 +32,13 @@ export class ProfilePrep {
     this.sf = emptyShape('tube');
     this.sfId = '';                   // the record being changed
     this.sfErr = [];
-    this.rows = null;
     this.sim = null;                  // the simulation (profile-run.js)
   }
 
   get step() { return this.prep.step; }
 
   // ---- stored cutting parameters ----------------------------------------
-  torchRows() {
-    if (this.rows) return this.rows;
-    const v = this.prep.ctx.store.get(TORCH_KEY, null);
-    this.rows = v && v.v === TORCH_VERSION && Array.isArray(v.rows)
-      ? v.rows : defaultRows();
-    return this.rows;
-  }
-
-  async saveTorch() {
-    try {
-      await this.prep.ctx.store.set(TORCH_KEY, { v: TORCH_VERSION,
-        rows: this.rows });
-    } catch (e) {
-      this.prep.ctx.toast(f('pp_t_nosave', { err: e.message }));
-    }
-  }
+  torchRows() { return this.prep.nz.rows(); }
 
   // ---- screen ------------------------------------------------------------
   screen() {
@@ -245,6 +226,7 @@ export class ProfilePrep {
     let h = this.lay.html();
     const plan = this.lay.current();
     h += this.cut.optionsHtml();
+    h += '<p class="muted">' + e(t('pl_bar_note')) + '</p>';
     if (plan.ok) {
       const o = plan.opts;
       h += '<h4>' + e(t('pp_cuts_h')) + '</h4><p class="muted">'
@@ -257,44 +239,7 @@ export class ProfilePrep {
   }
 
   // ---- 5 Horák / tryska -------------------------------------------------
-  r_torch() {
-    const e = this.prep.ctx.esc;
-    const rows = this.torchRows();
-    let h = '<h3>' + e(t('pp_t_h')) + '</h3><p class="muted">'
-      + e(t('pp_t_intro')) + '</p><div class="plan-scroll">'
-      + '<table class="cam-table pp-torch"><thead><tr><th>'
-      + e(t('pp_material')) + '</th>' + FIELDS.map((k) => '<th class="num">'
-      + e(t('pp_t_' + k)) + '</th>').join('') + '<th></th></tr></thead>'
-      + '<tbody>';
-    rows.forEach((r, i) => {
-      h += '<tr><td><input list="pp-mats" data-k="pp:tm:' + i + '" value="'
-        + e(r.material) + '" maxlength="20" aria-label="'
-        + e(t('pp_material')) + '"></td>' + FIELDS.map((k) => '<td><input '
-        + 'type="number" inputmode="decimal" step="any" min="0" '
-        + 'data-k="pp:t:' + i + ':' + k + '" value="' + e(String(r[k]))
-        + '" aria-label="' + e(t('pp_t_' + k)) + '"></td>').join('')
-        + '<td><button class="b-dim" data-cam="pp-t-rm" data-i="' + i
-        + '">' + e(t('cam_remove')) + '</button></td></tr>';
-    });
-    h += '</tbody></table></div><datalist id="pp-mats">' + MATERIALS.map(
-      (m) => '<option value="' + e(m) + '">').join('') + '</datalist>'
-      + '<div class="seg"><button class="b-dim" data-cam="pp-t-add">+ '
-      + e(t('pp_t_add')) + '</button><button class="b-dim" '
-      + 'data-cam="pp-t-reset">' + e(t('pp_t_reset')) + '</button></div>'
-      + '<h4>' + e(t('pp_t_use_h')) + '</h4><ul class="cam-files">';
-    const list = this.step.list();
-    h += list.map((r) => {
-      const row = rowFor(rows, r.material, r.profile.wall);
-      return '<li><span>' + e(r.name) + ' <span class="muted">('
-        + e(r.material || '–') + ', ' + e(t('pp_wall')) + ' '
-        + e(dec(r.profile.wall, 2)) + ')</span></span><span>'
-        + (row ? e(f('pp_t_row', { a: row.amps, v: row.feed, p: dec(
-          row.pierce, 2), h: dec(row.height, 1) }))
-          : '<b class="cam-err">' + e(t('pp_t_none')) + '</b>')
-        + '</span></li>';
-    }).join('') + '</ul>';
-    return h;
-  }
+  r_torch() { return this.prep.nz.html(this.prep.torchJobs()); }
 
   // ---- 6 Export / Páliť --------------------------------------------------
   r_export() {
@@ -362,16 +307,6 @@ export class ProfilePrep {
       const r = this.step.list().find((x) => x.id === d.id);
       if (r) this.setQty(d.id, r.qty + Number(d.d));
       return true;
-    } else if (a === 'pp-t-add') {
-      this.torchRows().push({ material: 'S235', from: 1, to: 3, amps: 45,
-        feed: 2000, pierce: 0.5, height: 3, kerf: 1.6 });
-      this.saveTorch();
-    } else if (a === 'pp-t-rm') {
-      this.torchRows().splice(Number(d.i), 1);
-      this.saveTorch();
-    } else if (a === 'pp-t-reset') {
-      this.rows = defaultRows();
-      this.saveTorch();
     } else return false;
     this.prep.render();
     return true;
@@ -388,14 +323,6 @@ export class ProfilePrep {
     } else if (k.startsWith('pp:q:')) {
       this.setQty(k.slice(5), v);
       return true;
-    } else if (k.startsWith('pp:tm:')) {
-      this.torchRows()[Number(k.slice(6))].material = v.trim();
-      this.saveTorch();
-    } else if (k.startsWith('pp:t:')) {
-      const [, , i, key] = k.split(':');
-      this.torchRows()[Number(i)][key] = Math.max(0, +String(v)
-        .replace(',', '.') || 0);
-      this.saveTorch();
     } else return false;
     this.prep.render();
     return true;

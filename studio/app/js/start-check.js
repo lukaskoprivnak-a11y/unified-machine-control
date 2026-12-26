@@ -58,6 +58,10 @@ export class StartCheck {
   async start(pierces) {
     this.confirmed = '';
     const tl = this.tool();
+    const nz = this.ctx.nozzleProblem ? this.ctx.nozzleProblem() : '';
+    if (nz) { await this.askNozzle(nz); return false; }
+    const pl = this.ctx.plateProblem ? this.ctx.plateProblem() : '';
+    if (pl) { await this.askPlate(pl); return false; }
     if (pierces !== 0 && noMaterial(this.ctx.type(), tl)
         && !await this.askMaterial(true)) return false;
     if (pierces !== 0 && sheetMissing(this.ctx.api.status, this.tool())) {
@@ -103,6 +107,28 @@ export class StartCheck {
       c.toast(t('sc_failed'));
       return false;
     });
+  }
+
+  // the mounted assembly has no values for the job: START is blocked
+  async askNozzle(text) {
+    const e = this.ctx.esc;
+    const fix = await this.ask('<h3>' + e(t('nz_h')) + '</h3><p>' + e(text)
+      + '</p><div class="row"><button class="grow" data-a="no">'
+      + e(t('cancel')) + '</button><button class="grow b-accent" '
+      + 'data-a="fix">' + e(t('nz_fix')) + '</button></div>',
+    async (a) => a === 'fix');
+    if (fix && this.ctx.openNozzle) this.ctx.openNozzle();
+  }
+
+  // the plate is not on the stops and its corner and turn are not known
+  async askPlate(text) {
+    const e = this.ctx.esc;
+    const fix = await this.ask('<h3>' + e(t('pl_h')) + '</h3><p>' + e(text)
+      + '</p><div class="row"><button class="grow" data-a="no">'
+      + e(t('cancel')) + '</button><button class="grow b-accent" '
+      + 'data-a="fix">' + e(t('pl_fix')) + '</button></div>',
+    async (a) => a === 'fix');
+    if (fix && this.ctx.openPlate) this.ctx.openPlate();
   }
 
   askSheet() {

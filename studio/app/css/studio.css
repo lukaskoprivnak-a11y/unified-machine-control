@@ -1516,3 +1516,19 @@ a.btn.b-accent { color: var(--accent-soft-text); }
 .prof-3d .b3-dimtxt { fill: var(--muted, var(--text)); }
 .prof-3d .b3-dim { stroke: var(--muted, var(--text)); stroke-width: .8;
   stroke-dasharray: 3 2; }
+
+.pl-svg { width: 100%; max-height: 38vh; touch-action: none;
+  background: var(--field); border-radius: 6px; }
+.pl-table { fill: none; stroke: var(--text); stroke-width: 4; }
+.pl-stop { fill: var(--text); }
+.pl-keep { fill: rgba(220, 60, 60, .18); stroke: none; }
+.pl-plate { fill: rgba(80, 140, 220, .25); stroke: var(--accent);
+  stroke-width: 4; cursor: grab; }
+.pl-plate.bad { stroke: #d33; }
+.pl-touch { fill: none; stroke: var(--accent); stroke-width: 3; }
+.pl-found { fill: #d90; }
+
+.cam-sum { display: grid; grid-template-columns: repeat(auto-fit,
+  minmax(160px, 1fr)); gap: .4rem .8rem; margin: .5rem 0; }
+.cam-sum dt { color: var(--muted, inherit); font-size: .85em; }
+.cam-sum dd { margin: 0; font-weight: 600; }

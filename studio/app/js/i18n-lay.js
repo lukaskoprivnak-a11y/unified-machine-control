@@ -333,6 +333,101 @@ export const LAY = {
     + 'mm, os Z má {z} mm.',
   'The torch does not rise high enough: the corner of the profile needs '
     + '{need} mm, the Z axis has {z} mm.'],
+  pl_h: ['Plech v stroji', 'The plate in the machine'],
+  pl_intro: ['Plech leží v rohu dorazov (X0 Y0). Môžeš ho potiahnuť, otočiť '
+    + 'alebo zadať presnú polohu; pri dorazoch sa prichytí. Červené okolie '
+    + 'dorazov je zakázané pre horák.',
+  'The plate lies in the corner of the stops (X0 Y0). Drag it, turn it or '
+    + 'enter the exact position; it snaps to the stops. The red area '
+    + 'around the stops is forbidden for the torch.'],
+  pl_x: ['Roh plechu X (mm)', 'Plate corner X (mm)'],
+  pl_y: ['Roh plechu Y (mm)', 'Plate corner Y (mm)'],
+  pl_rot: ['Otočenie (°)', 'Turn (°)'],
+  pl_to_stops: ['Na dorazy', 'To the stops'],
+  pl_turn90: ['Otočiť o 90°', 'Turn by 90°'],
+  pl_turn90m: ['Otočiť o −90°', 'Turn by −90°'],
+  pl_on_stops: ['Plech je na dorazoch: pred rezom stačí nahmatať výšku.',
+    'The plate is on the stops: only the height is touched before the cut.'],
+  pl_off_stops: ['Plech nie je na dorazoch: pred rezom treba nájsť jeho roh '
+    + 'a otočenie (ak polohu nezadáš presne).', 'The plate is not on the '
+    + 'stops: its corner and turn must be found before the cut (unless you '
+    + 'enter the exact position).'],
+  pl_w_outside: ['Plech presahuje stôl.', 'The plate goes beyond the table.'],
+  pl_w_over_stop: ['Plech leží cez doraz {n}.', 'The plate lies over stop '
+    + '{n}.'],
+  pl_w_stop_hit: ['Rez {cut} je {d} mm od dorazu {stop}: horák musí byť '
+    + 'aspoň {m} mm od dorazu. Posuň plech alebo diel.',
+  'Cut {cut} is {d} mm from stop {stop}: the torch must keep at least {m} '
+    + 'mm from a stop. Move the plate or the part.'],
+  pl_touch: ['Výšku plechu nahmatám v {n} bodoch vnútri plechu, mimo rezov, '
+    + 'hrán a dorazov.', 'The height is touched at {n} points inside the '
+    + 'plate, away from the cuts, edges and stops.'],
+  pl_not_verified: ['Plech nie je na dorazoch a jeho roh a otočenie nie sú '
+    + 'overené. Nájdi ich alebo zadaj presnú polohu.', 'The plate is not on '
+    + 'the stops and its corner and turn are not verified. Find them or '
+    + 'enter the exact position.'],
+  pl_fix: ['Nájsť roh a otočenie', 'Find the corner and turn'],
+  pl_find_h: ['Nájdenie rohu a otočenia', 'Finding the corner and turn'],
+  pl_find_intro: ['Dojdi horákom ručne (posuv po osiach) na tri body '
+    + 'plechu a zakaždým stlač „Zapamätať bod“.', 'Move the torch by hand '
+    + 'to three points of the plate and press "Remember the point" each '
+    + 'time.'],
+  pl_find1: ['Bod 1 na prednej hrane (vľavo)', 'Point 1 on the front edge '
+    + '(left)'],
+  pl_find2: ['Bod 2 na prednej hrane (vpravo, ďaleko od bodu 1)', 'Point 2 '
+    + 'on the front edge (right, far from point 1)'],
+  pl_find3: ['Bod 3 na ľavej hrane', 'Point 3 on the left edge'],
+  pl_mark: ['Zapamätať bod {n}', 'Remember the point {n}'],
+  pl_find_reset: ['Znova', 'Again'],
+  pl_find_bad: ['Body 1 a 2 sú príliš blízko: zopakuj.', 'Points 1 and 2 '
+    + 'are too close: repeat.'],
+  pl_no_pos: ['Poloha stroja nie je známa.', 'The position of the machine '
+    + 'is not known.'],
+  pl_bar_note: ['Kým je v skľučovadle tyč, plech musí byť zo stola preč; a '
+    + 'naopak, pred plechom vyber tyč zo skľučovadla.', 'While a bar is in '
+    + 'the chuck, the plate must be off the table; and the other way, take '
+    + 'the bar out of the chuck before the plate.'],
+  sum_parts: ['Kusov', 'Pieces'],
+  sum_material: ['Materiál', 'Material'],
+  sum_cut: ['Rez', 'Cut'],
+  sum_pierces: ['prepálení', 'pierces'],
+  sum_time: ['Čas (odhad)', 'Time (estimate)'],
+  sum_nozzle: ['Zostava', 'Assembly'],
+  sum_place: ['Plech', 'Plate'],
+  nz_none_short: ['chýbajú hodnoty: START je zablokovaný', 'values are '
+    + 'missing: START is blocked'],
+  pl_on_stops_short: ['na dorazoch', 'on the stops'],
+  pl_off_stops_short: ['mimo dorazov', 'off the stops'],
+  nz_sheet_job: ['Plech', 'Plate'],
+  nz_h: ['Čo mám namontované', 'What is mounted'],
+  nz_intro: ['Zostava = tryska, kryt a elektróda pod jedným názvom. Má prúd '
+    + 'zdroja a tabuľku hodnôt podľa materiálu a hrúbky. Program prúd '
+    + 'nenastavuje: len ti povie, čo nastaviť na zdroji.',
+  'An assembly = nozzle, shield and electrode under one name. It has the '
+    + 'current of the source and a table of values by material and '
+    + 'thickness. The program does not set the current: it only tells you '
+    + 'what to set on the source.'],
+  nz_mounted: ['Čo mám namontované', 'What is mounted'],
+  nz_sample: ['ukážkové', 'sample'],
+  nz_add: ['Nová zostava', 'New assembly'],
+  nz_copy: ['Kopírovať', 'Copy'],
+  nz_rm: ['Zmazať zostavu', 'Delete assembly'],
+  nz_name: ['Názov zostavy', 'Name of the assembly'],
+  nz_amps: ['Prúd na zdroji (A)', 'Current on the source (A)'],
+  nz_sample_note: ['Hodnoty sú ukážkové (vymyslené), kým ich nepotvrdíš ako '
+    + 'svoje.', 'The values are samples (made up) until you confirm them '
+    + 'as yours.'],
+  nz_confirm: ['Potvrdzujem, hodnoty sú moje', 'I confirm: the values are '
+    + 'mine'],
+  nz_job_h: ['Čo platí pre túto úlohu', 'What applies to this job'],
+  nz_set_amps: ['Na zdroji nastav {a} A', 'Set {a} A on the source'],
+  nz_none_row: ['zostava „{set}“ nemá hodnoty pre tento materiál a hrúbku',
+    'the assembly "{set}" has no values for this material and thickness'],
+  nz_missing: ['Zostava „{set}“ nemá hodnoty pre {material} {t} mm: '
+    + 'doplň tabuľku alebo namontuj inú zostavu.', 'The assembly "{set}" '
+    + 'has no values for {material} {t} mm: complete the table or mount '
+    + 'another assembly.'],
+  nz_fix: ['Opraviť v zostavách', 'Fix in the assemblies'],
   sad_end: ['Koniec {n}', 'End {n}'],
   sad_t_straight: ['Rovný', 'Straight'],
   sad_t_slant: ['Šikmý', 'Slanted'],

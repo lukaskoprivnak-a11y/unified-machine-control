@@ -1,4 +1,4 @@
-// Studio in a browser: Prepare in Profile mode - the same eight cards as for
+// Studio in a browser: Prepare in Profile mode - the same seven cards as for
 // a sheet
 //
 // Copyright (C) 2026  Lukáš Koprivňák
@@ -15,7 +15,7 @@ const REC = { v: 1, type: 'profile', kind: 'tube', qty: 12, material: 'S235',
     holes: [], od: 40, wall: 2, uncertain: [] }, reserved: {} };
 const CFG = { stepper_x: { position_max: 3000 },
   stepper_y: { position_max: 1500 }, stepper_z: { position_max: 300 } };
-const CARDS = ['Import', 'Tvary', 'Kusy', 'Rozloženie', 'Horák / tryska',
+const CARDS = ['Import', 'Tvary', 'Rozloženie', 'Horák / tryska',
   'Export / Páliť', 'Cena', 'Zvyšky'];
 
 let srv;
@@ -59,7 +59,7 @@ async function open(size) {
 
 const text = (p) => p.textContent('#cam-body');
 
-test('cards: the same eight cards in the same order as for a sheet',
+test('cards: the same seven cards in the same order as for a sheet',
   async () => {
     const u = await open();
     const prof = await u.page.$$eval('#cam-body .cam-tabs button',
@@ -86,12 +86,15 @@ test('cards: Shapes - a tube by its dimensions, errors are named', async () => {
   await page.locator('[data-k="pp:s:wall"]').dispatchEvent('change');
   await page.fill('[data-k="pp:s:length"]', '700');
   await page.locator('[data-k="pp:s:length"]').dispatchEvent('change');
+  await page.locator('[data-k="pp:s:length"]').press('Tab');
+  await page.locator('[data-cam=pp-end-type][data-i="0"][data-type=slant]')
+    .tap();
   await page.fill('[data-k="pp:s:a0"]', '30');
   await page.locator('[data-k="pp:s:a0"]').dispatchEvent('change');
   await page.locator('[data-cam=pp-hole-add]').tap();
   await page.waitForSelector('[data-k="pp:h:0:d"]');
   await page.locator('[data-cam=pp-shape-save]').tap();
-  await page.waitForSelector('#cam-body .pp-parts');
+  await page.waitForSelector('#cam-body .imp-list');
   // saved like an imported one
   const list = await page.evaluate(() => window.fake.db.step_profiles.list);
   assert.equal(list.length, 2);
@@ -106,45 +109,58 @@ test('cards: Shapes - a tube by its dimensions, errors are named', async () => {
   await u.close();
 });
 
-test('cards: Parts - count, edit, remove', async () => {
+test('cards: Import list - count, open, remove', async () => {
   const u = await open();
   const { page } = u;
-  await u.go('parts');
-  assert.match(await text(page), /Spolu 12 ks, 6,00 m/);
-  await page.locator('[data-cam=pp-qty][data-d="1"]').tap();
-  await page.waitForFunction(() => /Spolu 13 ks/.test(
-    document.querySelector('#cam-body').textContent));
-  await page.fill('[data-k="pp:q:p1"]', '4');
-  await page.locator('[data-k="pp:q:p1"]').dispatchEvent('change');
-  await page.waitForFunction(() => /Spolu 4 ks/.test(
-    document.querySelector('#cam-body').textContent));
-  assert.equal(await page.evaluate(() => window.fake.db.step_profiles
-    .list[0].qty), 4);
-  await page.locator('[data-cam=step-open]').tap();
+  await u.go('import');
+  await page.waitForSelector('#cam-body .imp-list');
+  await page.locator('[data-cam=imp-qty][data-d="1"]').tap();
+  await page.waitForFunction(() => window.fake.db.step_profiles.list[0]
+    .qty === 13);
+  await page.fill('[data-k="imp:qty:rec:p1"]', '4');
+  await page.locator('[data-k="imp:qty:rec:p1"]').dispatchEvent('change');
+  await page.waitForFunction(() => window.fake.db.step_profiles.list[0]
+    .qty === 4);
+  await page.locator('[data-cam=imp-open]').tap();
   await page.waitForSelector('[data-cam=step-save]');
   await page.locator('[data-cam=step-close]').tap();
-  await page.waitForSelector('#cam-body .pp-parts');
-  await page.locator('[data-cam=step-rm]').tap();
-  await page.waitForFunction(() => !document.querySelector('.pp-parts'));
+  await page.waitForSelector('#cam-body .imp-list');
+  await page.locator('[data-cam=imp-rm]').tap();
+  await page.waitForFunction(() => !document.querySelector(
+    '#cam-body .imp-list tr'));
   assert.deepEqual(u.errors, []);
   await u.close();
 });
 
-test('cards: Torch - parameters by material and wall, kept', async () => {
-  const u = await open();
-  const { page } = u;
-  await u.go('torch');
-  assert.match(await text(page), /vymyslené/);
-  assert.match(await text(page), /30 A, 2800 mm\/min/);
-  await page.fill('[data-k="pp:t:0:feed"]', '3000');
-  await page.locator('[data-k="pp:t:0:feed"]').dispatchEvent('change');
-  await page.waitForFunction(() => /30 A, 3000 mm\/min/.test(
-    document.querySelector('#cam-body').textContent));
-  const saved = await page.evaluate(() => window.fake.db.prof_torch);
-  assert.equal(saved.rows[0].feed, 3000);
-  assert.deepEqual(u.errors, []);
-  await u.close();
-});
+test('cards: Torch - assembly mounted, what applies, values kept',
+  async () => {
+    const u = await open();
+    const { page } = u;
+    await u.go('torch');
+    assert.match(await text(page), /ukážkové/);
+    assert.match(await text(page), /Na zdroji nastav 45 A/);
+    await page.fill('[data-k="nz:t:1:feed"]', '3000');
+    await page.locator('[data-k="nz:t:1:feed"]').dispatchEvent('change');
+    await page.waitForFunction(() => window.fake.db.nozzle_sets
+      && window.fake.db.nozzle_sets.sets[0].rows[1].feed === 3000);
+    // a copy with its own name and current; the old one stays
+    await page.locator('[data-cam=nz-copy]').tap();
+    await page.waitForFunction(() => window.fake.db.nozzle_sets.sets
+      .length === 2);
+    await page.fill('[data-k="nz:amps"]', '65');
+    await page.locator('[data-k="nz:amps"]').dispatchEvent('change');
+    await page.waitForFunction(() => /Na zdroji nastav 65 A/.test(
+      document.querySelector('#cam-body').textContent));
+    // no row for the thickness: the reason is shown
+    for (const i of [0, 1]) {
+      const k = '[data-k="nz:t:' + i + ':' + (i ? 'to' : 'to') + '"]';
+      await page.fill(k, '1.5');
+      await page.locator(k).dispatchEvent('change');
+    }
+    await page.waitForSelector('.nz-job .bad');
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
 
 test('cards: Export is blocked with the reason, the simulation is there, '
   + 'Price and Remnants are there', async () => {
@@ -182,7 +198,7 @@ test('cards: fit iPad on the side and on the end and 1280x1024', async () => {
   for (const size of [{ width: 1180, height: 820 },
     { width: 820, height: 1180 }, { width: 1280, height: 1024 }]) {
     const u = await open(size);
-    for (const sub of ['shapes', 'parts', 'nest', 'torch', 'export']) {
+    for (const sub of ['import', 'shapes', 'nest', 'torch', 'export']) {
       await u.go(sub);
       const over = await u.page.evaluate(() => {
         const b = document.querySelector('#cam-body');

@@ -21,6 +21,10 @@ import { Remnants } from './prepare-rest.js';
 import { Cost } from './prepare-cost.js';
 import { previewSvg } from './cam-shape-view.js';
 import { StepImport } from './step-import.js';
+import { NozzleUI } from './nozzle-ui.js';
+import { valuesFor } from './nozzle-sets.js';
+import { PlatePlaceUI } from './plate-place-ui.js';
+import { transformCuts, onStops } from './plate-place.js';
 import { ImportList } from './import-list.js';
 import { ProfilePrep } from './prepare-profile.js';
 import { fix } from './fmt.js';
@@ -71,6 +75,8 @@ export class Prepare {
     this.step = new StepImport(this);
     this.profile = new ProfilePrep(this);
     this.imp = new ImportList(this);
+    this.nz = new NozzleUI(this);
+    this.pl = new PlatePlaceUI(this);
     this.restore();
     const root = $('view-prepare');
     root.addEventListener('click', (ev) => this.click(ev));
@@ -197,6 +203,8 @@ export class Prepare {
       this.clickShape(a, b);
     } else if (a === 'download') this.download();
     else if (a.startsWith('imp-') && this.imp.click(a, b.dataset)) return;
+    else if (a.startsWith('nz-') && this.nz.click(a, b.dataset)) return;
+    else if (a.startsWith('pl-') && this.pl.click(a, b.dataset)) return;
     else if (a === 'step-rm') this.step.remove(b.dataset.id);
     else if (a === 'step-open') this.step.open(b.dataset.id);
     else if (a === 'mode') this.setMode(b.dataset.mode);
@@ -234,6 +242,8 @@ export class Prepare {
     if (!k) return;
     if (k.startsWith('imp:') && this.imp.change(k, el)) return;
     if (k.startsWith('step:')) { this.step.edit(k.slice(5), el.value); return; }
+    if (k.startsWith('nz:') && this.nz.change(k, el.value)) return;
+    if (k.startsWith('pl:') && this.pl.change(k, el.value)) return;
     if (k.startsWith('pp:') && this.profile.change(k, el.value, el)) return;
     if (k.startsWith('lay:') && this.profile.lay.change(k, el.value)) return;
     if (k.startsWith('sim:') && this.profile.sim) {
@@ -771,6 +781,8 @@ export class Prepare {
   }
 
   dragStart(ev) {
+    if (this.sub === 'nest' && !this.ctx.workMode.isProfile()
+      && this.pl.down(ev)) return;
     if (this.sub !== 'nest' || ev.button || !ev.isPrimary
       || ev.target.id !== 'cam-canvas') return;
     const i = this.hit(ev);
@@ -784,6 +796,7 @@ export class Prepare {
   }
 
   dragMove(ev) {
+    if (this.pl.drag && this.pl.move(ev)) return;
     const d = this.drag;
     if (!d || d.id !== ev.pointerId || d.i < 0) return;
     if (!d.moved && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 4) return;
@@ -802,6 +815,7 @@ export class Prepare {
   }
 
   dragEnd(ev) {
+    if (this.pl.drag) { this.pl.up(); return; }
     const d = this.drag;
     if (!d || d.id !== ev.pointerId) return;
     this.drag = null;
@@ -832,6 +846,16 @@ export class Prepare {
       warns.push(...this.rest.warns());
       warns.push(...r.warnings);
     }
+    // the plate is where the operator says: the torch must keep away from
+    // the stops, the plate must fit the table
+    if (cuts.length) {
+      const place = this.pl.place();
+      for (const h of this.pl.hits(transformCuts(cuts, place))) {
+        warns.push({ key: 'pl_w_stop_hit', args: { cut: h.cut, stop: h.stop,
+          d: Math.round(h.dist * 10) / 10, m: this.pl.margin() } });
+      }
+      warns.push(...this.pl.warnList());
+    }
     this.result = { nest: n, cuts, warns, len: cutLength(cuts) };
     return this.result;
   }
@@ -844,15 +868,21 @@ export class Prepare {
     const info = { date: new Date().toISOString().slice(0, 10),
       type: 'sheet',
       title: this.files.map((x) => x.name).join(', ') };
-    let g = toGcode(r.cuts, mat, this.torch, info);
+    const place = this.pl.place();
+    let g = toGcode(transformCuts(r.cuts, place), mat, this.torch, info);
     const extra = [];
     if (this.sheet.rest) {
       extra.push('(sheet: ' + this.sheet.rest_label.replace(/[()]/g, '')
         + ')');
     }
-    if (this.nozzle) extra.push('(nozzle: ' + this.nozzle.replace(/[()]/g, '') + ')');
+    if (this.nz.name()) extra.push('(nozzle: ' + this.nz.name().replace(/[()]/g, '') + ')');
     for (const e of p.extra) {
       if (e.k) extra.push('(' + (e.k + ': ' + e.v).replace(/[()]/g, '') + ')');
+    }
+    if (!onStops(place)) {
+      extra.push('(plate: X' + Math.round(place.x * 100) / 100 + ' Y'
+        + Math.round(place.y * 100) / 100 + ' turn '
+        + Math.round(place.rot * 100) / 100 + ')');
     }
     if (extra.length) {
       const lines = g.split('\n');
@@ -1026,16 +1056,23 @@ export class Prepare {
       + '<select data-k="material">' + opts + '</select></label></div>'
       + '<p class="muted">' + e(f('cam_gap_sum', { k: cur ? Number(cur.kerf)
         || 0 : 0, s: s.gap, g: Math.round(this.gap() * 100) / 100 }))
-      + '</p>' + info + tools + '<canvas id="cam-canvas" class="cam-canvas"></canvas>';
+      + '</p>' + info + tools + '<canvas id="cam-canvas" class="cam-canvas"></canvas>'
+      + this.pl.html(r ? r.cuts : null);
+  }
+
+  // the jobs the assembly must have values for
+  torchJobs() {
+    if (this.ctx.workMode.isProfile()) {
+      return this.step.list().filter((r) => r.on !== false).map((r) => ({
+        name: r.name, material: r.material, thickness: r.profile.wall }));
+    }
+    return this.parts.length ? [{ name: t('nz_sheet_job'),
+      material: this.material, thickness: this.thickness() }] : [];
   }
 
   r_torch() {
     const e = this.ctx.esc;
     const p = this.sheetProfile();
-    const nz = '<option value="">' + e(t('cam_nozzle_none')) + '</option>'
-      + p.nozzles.map((n) => '<option' + (n.name === this.nozzle
-        ? ' selected' : '') + ' value="' + e(n.name) + '">' + e(n.name
-        + (n.note ? ' – ' + n.note : '')) + '</option>').join('');
     const extra = p.extra.map((x, i) => '<div class="cam-extra">'
       + '<input data-k="extra:' + i + ':k" value="' + e(x.k)
       + '" maxlength="40"><input data-k="extra:' + i + ':v" value="'
@@ -1047,13 +1084,7 @@ export class Prepare {
       + this.field('cam_lead_out', 'torch.lead_out', T.lead_out)
       + this.field('cam_safe_z', 'torch.safe_z', T.safe_z)
       + this.field('cam_min_hole', 'torch.min_hole', T.min_hole)
-      + '<label class="cam-f"><span>' + e(t('cam_nozzle')) + '</span>'
-      + '<select data-k="nozzle">' + nz + '</select></label></div>'
-      + '<div class="cam-extra"><input id="cam-nz-name" placeholder="'
-      + e(t('cam_nozzle_name')) + '" maxlength="40"><input id="cam-nz-note"'
-      + ' placeholder="' + e(t('cam_nozzle_note')) + '" maxlength="60">'
-      + '<button class="b-accent" data-cam="nozzle-add">'
-      + e(t('cam_nozzle_add')) + '</button></div>'
+      + '</div>' + this.nz.html(this.torchJobs())
       + '<h3>' + e(t('cam_extra_h')) + '</h3>' + extra
       + '<button class="b-dim" data-cam="extra-add">'
       + e(t('cam_extra_add')) + '</button>'
@@ -1061,12 +1092,40 @@ export class Prepare {
       + '<p class="muted">' + e(t('cam_torch_note')) + '</p>';
   }
 
+  // the summary of the job: what is cut, how long, what to set on the source
+  summaryHtml(r) {
+    const e = this.ctx.esc;
+    if (!r || !r.cuts.length) return '';
+    const mat = this.mat() || {};
+    const feed = Number(mat.feed) || 1000;
+    const pd = Number(mat.pierce_delay) || 0.5;
+    const secs = r.len.cut / feed * 60 + r.len.rapid / 6000 * 60
+      + r.cuts.length * (pd + 1);
+    const mm = Math.round(secs / 60);
+    const v = valuesFor(this.nz.state(), this.material, this.thickness());
+    const row = (k, val) => '<div><dt>' + e(t(k)) + '</dt><dd>' + e(val)
+      + '</dd></div>';
+    return '<dl class="cam-sum">'
+      + row('sum_parts', String(this.activeParts().reduce((a, p) => a
+        + (Number(p.qty) || 1), 0)))
+      + row('sum_material', (mat.name || '') + ', ' + this.thickness()
+        + ' mm')
+      + row('sum_cut', Math.round(r.len.cut / 10) / 100 + ' m, '
+        + r.cuts.length + ' ' + t('sum_pierces'))
+      + row('sum_time', '~' + mm + ' min')
+      + row('sum_nozzle', this.nz.name() + (v ? ': ' + f('nz_set_amps',
+        { a: Math.round(v.amps) }) : ': ' + t('nz_none_short')))
+      + row('sum_place', t(onStops(this.pl.place()) ? 'pl_on_stops_short'
+        : 'pl_off_stops_short')) + '</dl>';
+  }
+
   r_export() {
     const e = this.ctx.esc;
     const r = this.parts.length ? this.compute() : null;
     const d = this.torch.dialect;
     const can = r && r.cuts.length;
-    return '<h3>' + e(t('cam_exp_h')) + '</h3><div class="cam-grid">'
+    return '<h3>' + e(t('cam_exp_h')) + '</h3>' + this.summaryHtml(r)
+      + '<div class="cam-grid">'
       + '<label class="cam-f"><span>' + e(t('cam_dialect')) + '</span>'
       + '<select data-k="torch.dialect"><option value="core"'
       + (d === 'core' ? ' selected' : '') + '>' + e(t('cam_d_core'))
