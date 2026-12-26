@@ -88,6 +88,8 @@ export const BURN = {
   plive_follow: ['Sledovať horák', 'Follow the torch'],
   plive_aria: ['Živý 3D pohľad na stôl, tyč a horák', 'Live 3D view of the table, the bar and the torch'],
   plive_labels: ['Popisy', 'Labels'],
+  plive_saveview: ['Uložiť pohľad', 'Save view'],
+  plive_resetview: ['Pôvodný pohľad', 'Default view'],
   burn_none: ['Najprv priprav plán tyče (Príprava).', 'Prepare the bar plan '
     + 'first (Prepare).'],
 };

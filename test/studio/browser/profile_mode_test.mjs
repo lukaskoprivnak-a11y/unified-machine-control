@@ -68,31 +68,45 @@ const box = async (page, sel) => page.$eval(sel, (e) => {
 });
 
 for (const s of SCREENS) {
-  test('mode: switch in Prepare and Operation, one mode for both ('
+  test('mode: no switch in Prepare and Operation, only Shapes has one ('
     + s.name + ')', async () => {
     const u = await open(s);
     await u.tab('prepare');
-    assert.equal(await u.page.locator('#cam-body .mode-bar').count(), 1);
+    // the cards: Import, Shapes, Layout, Torch / nozzle, Export, Price,
+    // Remnants (no Parts card)
+    const names = await u.page.$$eval('#cam-body .cam-tabs button',
+      (b) => b.map((x) => x.textContent));
+    assert.deepEqual(names, ['Import', 'Tvary', 'Rozloženie',
+      'Horák / tryska', 'Export / Páliť', 'Cena', 'Zvyšky']);
+    assert.equal(await u.page.locator('#cam-body .mode-bar').count(), 0);
+    assert.equal(await u.page.locator('#mode-run [data-mode]').count(), 0);
+    await u.page.locator('#cam-body [data-sub=shapes]').tap();
+    await u.page.waitForSelector('#cam-body .mode-bar');
     await u.page.locator('#cam-body [data-mode=profile]').tap();
     // wait for the real state change (the server answers, the screen is
-    // redrawn): the sheet tabs disappear; step-pick exists in both modes
+    // redrawn)
     await u.page.waitForFunction(() => document.querySelector(
-      '#cam-body .mode-bar [data-mode=profile].sel')
-      && document.querySelector('#cam-body [data-cam=step-pick]'));
-    assert.match(await u.page.textContent('#cam-body'), /Profil/);
-    // Profile mode has the same eight cards as the sheet
+      '#cam-body .mode-bar [data-mode=profile].sel'));
     assert.equal(await u.page.locator('#cam-body .cam-tabs button').count(),
-      8);
+      7);
+    // the program remembers the type of the task
+    await u.page.waitForFunction(() => window.fake.db.task_type
+      === 'profile');
     await u.tab('run');
     await u.page.waitForSelector('#view-run.profile-mode');
-    assert.equal(await u.page.locator('#mode-run [data-mode=profile].sel')
-      .count(), 1);
+    assert.equal(await u.page.locator('#mode-run [data-mode]').count(), 0);
     assert.equal(await u.page.isVisible('#profile-run'), true);
     assert.equal(await u.page.isVisible('#pv-canvas'), false);
-    await u.page.locator('#mode-run [data-mode=sheet]').tap();
-    await u.page.waitForFunction(() => !document.querySelector(
-      '#view-run.profile-mode'));
-    assert.equal(await u.page.isVisible('#pv-canvas'), true);
+    assert.deepEqual(u.errors, []);
+    await u.close();
+  });
+
+  test('mode: the type of the last task is restored after a restart ('
+    + s.name + ')', async () => {
+    const u = await open(s, { db: { task_type: 'profile' } });
+    await u.page.waitForFunction(() => window.fake.mode === 'profile');
+    await u.tab('run');
+    await u.page.waitForSelector('#view-run.profile-mode');
     assert.deepEqual(u.errors, []);
     await u.close();
   });
@@ -103,7 +117,9 @@ for (const s of SCREENS) {
     const ids = ['#btn-estop', '#btn-start', '#btn-pause', '#btn-stop'];
     const before = [];
     for (const id of ids) before.push(await box(u.page, id));
-    await u.page.locator('#mode-run [data-mode=profile]').tap();
+    // the server (another panel) changes the mode
+    await u.page.evaluate(() => window.fake.notify(
+      'notify_studio_mode_changed', [{ mode: 'profile' }]));
     await u.page.waitForSelector('#view-run.profile-mode');
     // the row of buttons has the Dry run too, but every button is whole
     // and the buttons stay on the same row
@@ -120,15 +136,6 @@ for (const s of SCREENS) {
       /Nie je vybraný žiadny profil/);
     await u.close();
   });
-
-  test('mode: not switchable while a program runs (' + s.name + ')',
-    async () => {
-      const u = await open(s, { job: true });
-      assert.equal(await u.page.locator('#mode-run [data-mode=profile]')
-        .isDisabled(), true);
-      assert.match(await u.page.textContent('#mode-run'), /nedá prepnúť/);
-      await u.close();
-    });
 
   test('profile: a saved profile is opened, changed and goes to Profile mode ('
     + s.name + ')', async () => {

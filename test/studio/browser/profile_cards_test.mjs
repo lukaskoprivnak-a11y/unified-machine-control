@@ -6,7 +6,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, fakeApi, calm } from './studio_page.mjs';
+import { serve, launch, fakeApi, calm, toProfile } from './studio_page.mjs';
 
 const REC = { v: 1, type: 'profile', kind: 'tube', qty: 12, material: 'S235',
   id: 'p1', name: 'rura_40x2', saved: '2026-12-24',
@@ -47,7 +47,7 @@ async function open(size) {
   await page.locator('#tabs [data-tab=prepare]').tap();
   const sheet = await page.$$eval('#cam-body .cam-tabs button',
     (b) => b.map((x) => x.textContent));
-  await page.locator('#cam-body [data-mode=profile]').tap();
+  await toProfile(page);
   await page.waitForSelector('#cam-body .mode-bar [data-mode=profile].sel');
   const go = async (sub) => {
     await page.locator('#cam-body [data-sub=' + sub + ']').tap();

@@ -74,12 +74,17 @@ for (const s of SCREENS) {
     assert.ok(h >= 44, 'button height ' + h);
     await u.page.fill('[data-k="step:qty"]', '4');
     await u.page.locator('[data-k="step:qty"]').dispatchEvent('change');
+    // the material is required for a sheet as well
+    assert.equal(await u.page.isDisabled('[data-cam=step-ok]'), true);
+    await u.page.selectOption('[data-k="step:material"]', 'S235');
+    await u.page.waitForFunction(() => !document.querySelector(
+      '[data-cam=step-ok]').disabled);
     await u.page.locator('[data-cam=step-ok]').tap();
-    await u.page.waitForSelector('.cam-files li');
-    await said(u, '.cam-files', /01-plech|01_plech/);
-    await u.page.locator('[data-cam=sub][data-sub=parts]').tap();
-    await said(u, '#view-prepare', /200[.,]0 × 120[.,]0/);
-    assert.equal(await u.page.inputValue('.cam-qty'), '4');
+    await u.page.waitForSelector('.imp-list tbody tr');
+    await said(u, '.imp-list', /01-plech|01_plech/);
+    await said(u, '.imp-list', /plech 3 mm, 200×120 mm/);
+    assert.equal(await u.page.inputValue('.imp-qty input'), '4');
+    assert.equal(await u.page.inputValue('.imp-list select'), 'S235');
     assert.deepEqual(u.errors, []);
     await u.close();
   });
@@ -101,8 +106,8 @@ for (const s of SCREENS) {
     await u.page.waitForFunction(() => !document.querySelector(
       '[data-cam=step-ok]').disabled);
     await u.page.locator('[data-cam=step-ok]').tap();
-    await u.page.waitForSelector('[data-cam=step-rm]');
-    await said(u, '#view-prepare', /Ø40×2, 500 \/ 460/);
+    await u.page.waitForSelector('[data-cam=imp-rm]');
+    await said(u, '#view-prepare', /rúra 40×2, 500 \/ 460/);
     const saved = await u.page.evaluate(() => window.fake.db.step_profiles);
     assert.equal(saved.list.length, 1);
     assert.equal(saved.list[0].type, 'profile');
@@ -151,8 +156,8 @@ for (const s of SCREENS) {
       + 'garbage garbage;\nENDSEC;\n'));
     await u.page.waitForSelector('.cam-step-rej, .cam-err:has-text("broken")');
     // still usable: the page answers a tap
-    await u.page.locator('[data-cam=sub][data-sub=parts]').tap();
-    await said(u, '#view-prepare', /Kusy|Diely|Parts/i);
+    await u.page.locator('[data-cam=sub][data-sub=shapes]').tap();
+    await said(u, '#view-prepare', /Tvary|Shapes/i);
     await u.close();
   });
 
@@ -168,7 +173,7 @@ for (const s of SCREENS) {
       await u.page.locator('[data-cam=step-cancel]').tap();
       await u.page.waitForSelector('.cam-err');
       await said(u, '.cam-err', /zrušené/);
-      assert.equal(await u.page.locator('[data-cam=step-pick]').count(), 1);
+      assert.equal(await u.page.locator('[data-cam=pick]').count(), 1);
       await u.close();
     });
 }

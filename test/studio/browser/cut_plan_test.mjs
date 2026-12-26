@@ -5,7 +5,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, fakeApi, calm } from './studio_page.mjs';
+import { serve, launch, fakeApi, calm, toProfile } from './studio_page.mjs';
 
 const SCREENS = [
   { name: 'iPad', width: 1180, height: 820, touch: true },
@@ -46,7 +46,7 @@ async function open(screen, opt, ready) {
     await page.locator('#tabs [data-tab=' + name + ']').tap();
   };
   await tab('prepare');
-  await page.locator('#cam-body [data-mode=profile]').tap();
+  await toProfile(page);
   await page.waitForSelector('#cam-body [data-sub=nest]');
   await page.locator('#cam-body [data-sub=nest]').tap();
   await page.waitForSelector(ready || '#cam-body .plan-cuts');
@@ -191,7 +191,7 @@ test('plan: without a saved profile it says why', async () => {
     return b && !b.hidden && !document.querySelector('.boot:not([hidden])');
   });
   await page.locator('#tabs [data-tab=prepare]').tap();
-  await page.locator('#cam-body [data-mode=profile]').tap();
+  await toProfile(page);
   await page.waitForSelector('#cam-body [data-sub=nest]');
   await page.locator('#cam-body [data-sub=nest]').tap();
   await page.waitForSelector('#cam-body .cam-err');

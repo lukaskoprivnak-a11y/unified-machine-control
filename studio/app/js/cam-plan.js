@@ -128,11 +128,20 @@ export function overhangOf(wall, ends) {
 // the cuts of one bar, in the order they are made
 function cutsOf(bar, o, label) {
   const cuts = [];
-  const lead = o.start + o.kerf;
+  // a saddle end is cut by its own pass: the slot of a cut is one kerf
+  // wider for each saddle end at it
+  const leftSaddle = (u) => !!(u && u.part.piece.ends[0]
+    && u.part.piece.ends[0].saddle);
+  const rightSaddle = (u) => !!(u && u.part.piece.ends[1]
+    && u.part.piece.ends[1].saddle);
+  const extraAfter = (i) => (rightSaddle(bar.units[i]) ? 1 : 0)
+    + (leftSaddle(bar.units[i + 1]) ? 1 : 0);
+  const lead = o.start + o.kerf + (leftSaddle(bar.units[0]) ? o.kerf : 0);
   cuts.push({ kind: 'square', angle: 0, from: 0, width: lead, to: lead,
     label: '', turn: null });
   let p = lead;
-  for (const u of bar.units) {
+  for (let ui = 0; ui < bar.units.length; ui++) {
+    const u = bar.units[ui];
     const part = u.part;
     const pc = part.piece;
     const L = pc.length;
@@ -168,9 +177,11 @@ function cutsOf(bar, o, label) {
         tok: tk[0], lens: { long: L + sh, short: sl(pc.lengthShort) } });
       p += L + sh + kS;
     } else if (!tilt) {
-      add({ kind: 'straight', angle: 0, from: p + L, width: o.kerf,
-        to: p + L + o.kerf, label: label(part, String(n)), turn: null, tok: tk[0] });
-      p += L + o.kerf;
+      const wd = o.kerf * (1 + extraAfter(ui));
+      add({ kind: 'straight', angle: 0, from: p + L, width: wd,
+        to: p + L + wd, label: label(part, String(n)), turn: null,
+        tok: tk[0] });
+      p += L + wd;
     } else {
       add({ kind: 'slant', angle: tilt, from: p + L + sh, width: kS,
         to: p + L + sh + kS, label: label(part, String(n)), turn: null,

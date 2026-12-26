@@ -54,8 +54,12 @@ export function tubeCut(o) {
   const dir = o.dir === -1 ? -1 : 1;           // the sense of the turn of A
   const step = o.step || STEP;
   const a0 = o.a0 || 0;
-  const xAt = (th) => o.x0 + half
-    - waste * R * tan * (1 + Math.cos(th * RAD));
+  // a saddle: shiftFn(psi) = how far the end at the section angle psi is
+  // behind the longest point; the point of the section on top is at
+  // psi = psi0 + dir * th
+  const xAt = o.shiftFn ? (th) => o.x0 + waste * kerf / 2
+    - waste * o.shiftFn((o.psi0 || 0) + dir * th)
+    : (th) => o.x0 + half - waste * R * tan * (1 + Math.cos(th * RAD));
   const pt = (th, x) => ({ x: x === undefined ? xAt(th) : x, y: 0, z: R,
     a: a0 - dir * th, ds: 0 });
   const out = [];
@@ -74,7 +78,7 @@ export function tubeCut(o) {
     // speed at its ends, so it must not be cut into pieces); the run-out of
     // the overlap moves X and is cut
     let t1 = th + Math.min(step / R / RAD, total - th);
-    if (!tan && th < 360 - 1e-9) t1 = 360;
+    if (!tan && !o.shiftFn && th < 360 - 1e-9) t1 = 360;
     const p = pt(t1);
     // the run-out of the overlap leaves the line on the waste side
     if (t1 > 360) {
@@ -121,6 +125,82 @@ export function tubeHole(o) {
     const phi = -Math.PI / 2 + total * i / n;
     const p = pt(phi);
     p.ds = Math.hypot(p.x - prev.x, (p.a - prev.a) * RAD * R);
+    out.push(p);
+    prev = p;
+  }
+  return out;
+}
+
+// a closed rectangle (half sizes ax along the bar, bs across) as points
+// [u, v] from the middle of the first side, then a little beyond the start
+// (the overlap); the pieces are no longer than `step`
+function rectLoop(ax, bs, step, over) {
+  const c = [[0, -bs], [ax, -bs], [ax, bs], [-ax, bs], [-ax, -bs], [0, -bs]];
+  const pts = [c[0]];
+  for (let i = 1; i < c.length; i++) {
+    const [x0, y0] = c[i - 1];
+    const [x1, y1] = c[i];
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const n = Math.max(1, Math.ceil(len / step));
+    for (let k = 1; k <= n; k++) {
+      pts.push([x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n]);
+    }
+  }
+  // the overlap runs on along the first side
+  const m = Math.max(1, Math.ceil(over / step));
+  for (let k = 1; k <= m; k++) pts.push([Math.min(ax, over * k / m), -bs]);
+  return pts;
+}
+
+// a rectangular (or square) hole in the top wall of a tube: the centre is
+// turned up; the torch goes round the rectangle d (along the bar) by b
+// (round the tube, measured on the surface), kerf/2 inside the edge.
+export function tubeRectHole(o) {
+  const R = o.od / 2;
+  const ax = o.d / 2 - (o.kerf || 0) / 2;
+  const bs = o.b / 2 - (o.kerf || 0) / 2;
+  const dir = o.dir === -1 ? -1 : 1;
+  const lead = Math.min(o.leadIn === undefined ? LEAD_IN : o.leadIn,
+    0.4 * bs);
+  const a0 = o.a0 || 0;
+  const pt = (u, v) => ({ x: o.xc + u, y: 0, z: R,
+    a: a0 - dir * (v / R) / RAD, ds: 0 });
+  const loop = rectLoop(ax, bs, o.step || STEP, Math.min(OVERLAP, ax));
+  const out = [];
+  const p0 = pt(loop[0][0], loop[0][1]);
+  const pierce = pt(loop[0][0], loop[0][1] + lead);
+  pierce.pierce = true;
+  out.push(pierce);
+  out.push(Object.assign({}, p0, { ds: lead }));
+  let prev = p0;
+  for (let i = 1; i < loop.length; i++) {
+    const p = pt(loop[i][0], loop[i][1]);
+    p.ds = Math.hypot(p.x - prev.x, (p.a - prev.a) * RAD * R);
+    out.push(p);
+    prev = p;
+  }
+  return out;
+}
+
+// a rectangular hole in a flat wall (rectangular tube): the wall faces up
+// (A = o.a), the torch goes round d (X) by b (Y)
+export function rectRectHole(o) {
+  const ax = o.d / 2 - (o.kerf || 0) / 2;
+  const bs = o.b / 2 - (o.kerf || 0) / 2;
+  const lead = Math.min(o.leadIn === undefined ? LEAD_IN : o.leadIn,
+    0.4 * bs);
+  const pt = (u, v) => ({ x: o.xc + u, y: v, z: o.dist, a: o.a, ds: 0 });
+  const loop = rectLoop(ax, bs, o.step || STEP, Math.min(OVERLAP, ax));
+  const out = [];
+  const p0 = pt(loop[0][0], loop[0][1]);
+  const pierce = pt(loop[0][0], loop[0][1] + lead);
+  pierce.pierce = true;
+  out.push(pierce);
+  out.push(Object.assign({}, p0, { ds: lead }));
+  let prev = p0;
+  for (let i = 1; i < loop.length; i++) {
+    const p = pt(loop[i][0], loop[i][1]);
+    p.ds = Math.hypot(p.x - prev.x, p.y - prev.y);
     out.push(p);
     prev = p;
   }

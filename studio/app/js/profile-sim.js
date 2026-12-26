@@ -22,6 +22,8 @@ export const SIM_DEFAULTS = { axisH: 150, tableZ: 0, yAxis: 0, window: 2500, sid
   clearance: 5, margin: 100, standoff: 3, rapid: 12000, pushSpeed: 6000,
   feed: 2000, pierce: 0.5, zTravel: 0, chuckBore: 0, chuckX: 0, chuckR: 0,
   gap: 25, xmax: 0,
+  // the least X of the torch when the chuck is beyond X0 (0 = none)
+  xmin: 0,
   // how a rectangular section is burned: 'walls' (default) | 'smooth'
   jokerMode: 'walls',
   // limits of the axes: ASSUMPTIONS until measured on the machine. Z: ball
@@ -296,7 +298,15 @@ export function checkSetup(setup, table, recs, bar) {
   }
   // the torch reaches o.xmax (the machine), else the work area
   const reachX = o.xmax > 0 ? o.xmax : (table && table.x) || 0;
-  if (reachX > 0 && o.margin + o.window > reachX + 1e-9) {
+  if (o.side === 'left') {
+    // the chuck is beyond X0: the free end is at the far side and the
+    // torch reaches down to xmin
+    const free = ((table && table.x) || 0) - o.margin - Math.max(0, o.xmin);
+    if (table && table.x > 0 && o.window > free + 1e-9) {
+      out.push({ key: 'sim_w_window', args: { w: o.window,
+        x: Math.max(0, free) } });
+    }
+  } else if (reachX > 0 && o.margin + o.window > reachX + 1e-9) {
     out.push({ key: 'sim_w_window', args: { w: o.window,
       x: reachX - o.margin } });
   }

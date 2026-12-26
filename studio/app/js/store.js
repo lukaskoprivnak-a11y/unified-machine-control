@@ -24,6 +24,7 @@ export class Store extends EventTarget {
     } catch (e) {
       this.data = {};   // namespace does not exist yet
     }
+    this.loaded = true;
     this.dispatchEvent(new Event('change'));
   }
 

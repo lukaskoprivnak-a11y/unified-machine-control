@@ -16,6 +16,7 @@ import { timeline, stateAt, checkSetup, setupOf, speedWarnings, supportHits,
   from './profile-sim.js';
 import { simpleView } from './view-mode.js';
 import { COLORS } from './layout-view.js';
+import { barSide, chuckXLimit } from './machine-profile.js';
 
 const KEY = 'prof_run';
 const LOCAL = 'unimo_prof_run';
@@ -80,6 +81,7 @@ export class ProfileRun {
   // The machine's own values (geometry of the rotary axis, kept by the
   // core) are the defaults of the set-up; a value the user changed stays
   applyGeo() {
+    this.applyMachine();
     const g = this.ctx.geo ? this.ctx.geo() : null;
     if (!g) return;
     const map = { axisH: g.axis_height, y: g.axis_y,
@@ -99,6 +101,29 @@ export class ProfileRun {
     }
   }
 
+  // The profile of the machine (Settings -> Machine), when the user saved
+  // one: the side of the chuck, the pivot of the bar and the least X.
+  // A value the user changed stays.
+  applyMachine() {
+    const m = this.ctx.machine ? this.ctx.machine() : null;
+    if (!m || !m.saved) return;
+    const p = m.profile;
+    const a = p.axes.a;
+    if (!a) return;
+    if (this.ov.side === undefined) this.setup.side = barSide(p);
+    if (this.ov.axisH === undefined) this.setup.axisH = a.pivot.z;
+    if (this.ov.y === undefined) this.setup.y = a.pivot.y;
+    const left = this.setup.side === 'left';
+    this.setup.xmin = left ? chuckXLimit(p, this.setup.gap) || 0 : 0;
+    if (left) {
+      this.setup.xmax = 0;
+      if (this.ov.window === undefined) {
+        this.setup.window = Math.max(0, p.table.x - this.setup.margin
+          - this.setup.xmin);
+      }
+    }
+  }
+
   async saveSetup() {
     try {
       localStorage.setItem(LOCAL, JSON.stringify(Object.assign({},
@@ -112,6 +137,13 @@ export class ProfileRun {
 
   table() {
     const tb = this.ctx.table ? this.ctx.table() : { x: 0, y: 0, z: 0 };
+    const m = this.ctx.machine ? this.ctx.machine() : null;
+    if (m && m.saved) {
+      // the ranges come from the machine settings, never from a picture
+      const z = m.profile.axes.z;
+      return { x: m.profile.table.x, y: m.profile.table.y,
+        z: z.max - z.min, known: true };
+    }
     return { x: tb.x || 0, y: tb.y || 0, z: tb.z || 0, known: !!(tb.x
       && tb.y) };
   }
@@ -175,10 +207,15 @@ export class ProfileRun {
 
   // the scene with other values of the set-up (the live view of Operation:
   // the geometry the core keeps)
-  sceneWith(pi, ex, patch) {
+  // layer: the table and the chuck are drawn by the machine view
+  sceneWith(pi, ex, patch, layer) {
     const keep = this.setup;
     this.setup = Object.assign({}, keep, patch || {});
-    try { return this.scene(pi, ex); } finally { this.setup = keep; }
+    this.layer = !!layer;
+    try { return this.scene(pi, ex); } finally {
+      this.setup = keep;
+      this.layer = false;
+    }
   }
 
   scene(pi, ex) {
@@ -195,16 +232,18 @@ export class ProfileRun {
     // the table
     const TX = tb.x || 3000;
     const TY = tb.y || 1500;
-    items.push({ poly: [[0, 0, 0], [TX, 0, 0], [TX, TY, 0], [0, TY, 0]],
-      fill: '#2f343c', stroke: '#6b7280', w: 1.5, flat: true,
-      bias: -1e9 });
-    const slat = simple ? 0 : Math.max(1, Math.round(TY / 60 / 10) * 10);
-    for (let y = slat; slat && y < TY; y += 60) {
-      items.push({ line: [[0, y, 0.2], [TX, y, 0.2]], stroke: '#3c424b',
-        w: 1 });
+    if (!this.layer) {
+      items.push({ poly: [[0, 0, 0], [TX, 0, 0], [TX, TY, 0], [0, TY, 0]],
+        fill: '#2f343c', stroke: '#6b7280', w: 1.5, flat: true,
+        bias: -1e9 });
+      const slat = simple ? 0 : Math.max(1, Math.round(TY / 60 / 10) * 10);
+      for (let y = slat; slat && y < TY; y += 60) {
+        items.push({ line: [[0, y, 0.2], [TX, y, 0.2]], stroke: '#3c424b',
+          w: 1 });
+      }
+      items.push({ text: f('sim_table', { x: dec(TX, 0), y: dec(TY, 0) }),
+        at: [TX / 2, TY + 80, 0], size: 12, color: '#9aa3ae' });
     }
-    items.push({ text: f('sim_table', { x: dec(TX, 0), y: dec(TY, 0) }),
-      at: [TX / 2, TY + 80, 0], size: 12, color: '#9aa3ae' });
     // the burn window
     const wx0 = mp.xf0;
     const wx1 = mp.xf0 + mp.dir * o.window;
@@ -235,7 +274,7 @@ export class ProfileRun {
       }), at: [sp.x, mp.y0 + 110, 0], size: 11, color: '#d9b26f' });
     }
     // the fixed front chuck of the machine and the reach of the gantry
-    if (o.chuckX > 0 && o.chuckR > 0 && mp.dir > 0) {
+    if (!this.layer && o.chuckX > 0 && o.chuckR > 0 && mp.dir > 0) {
       const ring = (x, r, col, w) => {
         const pts = [];
         for (let k = 0; k <= 36; k++) {
@@ -298,12 +337,12 @@ export class ProfileRun {
     const H = Math.max(70, R * 3);
     const box = [[cx0, -H, -H], [cx1, -H, -H], [cx1, H, -H], [cx0, H, -H],
       [cx0, -H, H], [cx1, -H, H], [cx1, H, H], [cx0, H, H]];
-    for (const q of [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6],
-      [1, 2, 6, 5], [0, 3, 7, 4]]) {
+    for (const q of this.layer ? [] : [[0, 1, 2, 3], [4, 5, 6, 7],
+      [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 3, 7, 4]]) {
       items.push(barIt({ poly: q.map((i) => box[i]), fill: '#3d444d',
         stroke: '#222', w: 1, tok: '' }));
     }
-    items.push(barIt({ text: t('sim_chuck'), at: [cx0 + 80, 0, H + 40],
+    if (!this.layer) items.push(barIt({ text: t('sim_chuck'), at: [cx0 + 80, 0, H + 40],
       size: 12, color: '#c8ced6', tok: '', nospin: true }));
     // planned cuts (rings in the bar frame)
     const rec = (c) => recs.find((r) => r.id === c.part) || rec0;

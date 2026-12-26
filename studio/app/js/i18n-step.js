@@ -161,7 +161,37 @@ export const STEP = {
     + 'replaced by your own build. The full licence text is in the Studio '
     + 'package next to the library, the source code is at the links.'],
   // work mode
-  mode_label: ['Režim', 'Mode'],
+  step_queue: ['Čaká ešte {n} súborov.', '{n} more files are waiting.'],
+  step_batch: ['Potvrdiť aj ostatné s týmto materiálom',
+    'Confirm the others with this material'],
+  imp_h: ['Import súborov', 'Import files'],
+  imp_pick: ['Vybrať súbory (DXF, STEP)', 'Choose files (DXF, STEP)'],
+  imp_drop: ['Vyber alebo pretiahni naraz jeden či viac súborov DXF a STEP. '
+    + 'Plech (DXF alebo STEP), rúra a jokel (STEP) sa rozpoznajú sami; '
+    + 'výber potvrdíš alebo opravíš. Ohýbaný plech sa odmietne.',
+  'Choose or drop one or more DXF and STEP files at once. Sheet (DXF or '
+    + 'STEP), tube and rectangular tube (STEP) are recognised by themselves; '
+    + 'you confirm or correct the choice. A bent sheet is refused.'],
+  imp_none: ['Zatiaľ nič nie je nahraté.', 'Nothing is imported yet.'],
+  imp_list_h: ['Nahrané súbory', 'Imported files'],
+  imp_incl: ['Zahrnúť', 'Include'],
+  imp_type: ['Typ a rozmer', 'Type and size'],
+  imp_t_sheet: ['plech', 'sheet'],
+  imp_t_tube: ['rúra', 'tube'],
+  imp_t_rect: ['jokel', 'rect. tube'],
+  imp_mat_pick: ['– vyber materiál –', '– choose a material –'],
+  imp_need_mat: ['Materiál je povinný.', 'The material is required.'],
+  imp_bulk: ['Materiál pre všetky bez materiálu:',
+    'Material for all that have none:'],
+  imp_apply: ['Použiť', 'Apply'],
+  imp_two_tasks: ['Zahrnuté sú plech aj profil – vzniknú dve úlohy. '
+    + 'Vyber tú, ktorú pripravuješ:', 'Both sheet and profile are included '
+    + '– there are two tasks. Choose the one to prepare:'],
+  imp_task_sheet: ['Úloha: plech', 'Task: sheet'],
+  imp_task_profile: ['Úloha: profil', 'Task: profile'],
+  imp_mat_first: ['Najprv vyber materiál pri každom zahrnutom súbore.',
+    'First choose a material for every included file.'],
+  mode_label: ['Typ úlohy', 'Task type'],
   mode_sheet: ['Plech', 'Sheet'],
   mode_profile: ['Profil', 'Profile'],
   mode_locked: ['Počas behu programu sa režim nedá prepnúť.',

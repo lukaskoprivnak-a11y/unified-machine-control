@@ -6,7 +6,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import { t } from './i18n.js';
 import { dec, fix } from './fmt.js';
-import { BAR_DEFAULTS, planBars, unrolled, holeOnShell, bar3d }
+import { BAR_DEFAULTS, planBars, unrolled, holeOnShell, bar3d, barDims }
   from './cam-bar.js';
 
 const PLAN_KEY = 'bar_plan';
@@ -94,8 +94,13 @@ export class ProfileView {
       + '×</dd></div></dl>';
   }
 
-  svg3d(rec) {
+  svg3d(rec, dims) {
     const lines = bar3d(rec.profile, rec.kind, this.yaw, this.pitch);
+    const dl = dims ? barDims(rec.profile, rec.kind, this.yaw, this.pitch)
+      : [];
+    for (const d of dl) {
+      lines.push({ cls: 'dim', pts: [d.a, d.b] });
+    }
     let x0 = Infinity; let x1 = -Infinity; let y0 = Infinity; let y1 = -Infinity;
     for (const l of lines) {
       for (const [x, y] of l.pts) {
@@ -110,10 +115,16 @@ export class ProfileView {
         .join(' ')
       + '" fill="none" vector-effect="non-scaling-stroke"/>').join('');
     // (y is up on the screen; the viewBox is turned over with -y)
+    const fs = Math.max(x1 - x0, y1 - y0) * 0.045;
+    const labels = dl.map((d) => '<text class="b3-dimtxt" x="'
+      + ((d.a[0] + d.b[0]) / 2).toFixed(1) + '" y="'
+      + (-(d.a[1] + d.b[1]) / 2 - fs * 0.35).toFixed(1)
+      + '" font-size="' + fs.toFixed(1) + '" text-anchor="middle">'
+      + this.ctx.esc(d.text) + '</text>').join('');
     return '<svg class="prof-3d" viewBox="' + [vb[0], -(vb[1] + vb[3]), vb[2],
       vb[3]].map((v) => (+v).toFixed(1)).join(' ')
       + '" role="img" aria-label="' + this.ctx.esc(t('prof_3d')) + '">'
-      + body + '</svg>';
+      + body + labels + '</svg>';
   }
 
   svgShell(rec) {
@@ -133,8 +144,13 @@ export class ProfileView {
         : [h.azimuth]) {
         const [u, x] = holeOnShell(p, rec.kind, { azimuth: az % 360,
           pos: h.pos });
-        holes += '<circle cx="' + u.toFixed(1) + '" cy="' + x.toFixed(1)
-          + '" r="' + (h.d / 2).toFixed(1) + '"/>';
+        holes += h.shape === 'rect'
+          ? '<rect x="' + (u - (h.b || h.d) / 2).toFixed(1) + '" y="'
+            + (x - h.d / 2).toFixed(1) + '" width="'
+            + (h.b || h.d).toFixed(1) + '" height="' + h.d.toFixed(1)
+            + '"/>'
+          : '<circle cx="' + u.toFixed(1) + '" cy="' + x.toFixed(1)
+            + '" r="' + (h.d / 2).toFixed(1) + '"/>';
       }
     }
     const lab = rec.kind === 'tube' ? 'π·D = ' + dec(W, 1) + ' mm'

@@ -6,7 +6,7 @@
 // All names, prices and data here are made up.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, fakeApi, settle, calm } from './studio_page.mjs';
+import { serve, launch, fakeApi, settle, calm, toProfile } from './studio_page.mjs';
 import { buildPlan } from '../../../studio/app/js/cam-plan.js';
 import { profileItems } from '../../../studio/app/js/cost-profile.js';
 
@@ -67,7 +67,7 @@ for (const s of SCREENS) {
     const u = await open(s);
     const { page } = u;
     await u.tab('prepare');
-    await page.locator('#cam-body [data-mode=profile]').tap();
+    await toProfile(page);
     await page.locator('#cam-body [data-sub=cost]').tap();
     await page.waitForSelector('[data-cam=plan-offer]');
     // the rates of tubes are on this screen (admin), loaded after the button

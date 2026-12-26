@@ -61,6 +61,7 @@ export class WorkMode extends EventTarget {
       this.simulated = !!r.simulated;
       this.allowDry = !!r.allow_dry;
       this.allowBurn = !!r.allow_burn;
+      if (this.onSet) this.onSet(this.mode);
       this.changed();
       return '';
     } catch (e) {

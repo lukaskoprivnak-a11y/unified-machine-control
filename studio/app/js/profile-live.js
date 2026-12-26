@@ -7,11 +7,10 @@
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import { t } from './i18n.js';
-import { Camera, draw } from './scene3d.js';
+import { MachineView } from './machine-view.js';
 import { across } from './bar-geo.js';
 import { setupOf } from './profile-sim.js';
 
-const RAD = Math.PI / 180;
 const COL_DONE = '#4cd964';
 const COL_CUR = '#ffb020';
 const COL_TODO = '#6aa9ff';
@@ -33,16 +32,20 @@ export class ProfileLive {
   // ctx: api, sim (ProfileRun), burn() -> BurnPanel
   constructor(ctx) {
     this.ctx = ctx;
-    this.follow = false;     // follow the torch (on while a program runs)
+    this.mv = new MachineView({ assets: ctx.assets,
+      canvas: () => document.getElementById('plive-cv'),
+      glCanvas: () => document.getElementById('gl-cv'),
+      saved: ctx.savedView });
     this.labels = false;     // the labels of the scene (off by default)
-    this.cams = { all: new Camera({ yaw: -24, pitch: 38 }),
-      torch: new Camera({ yaw: -32, pitch: 28 }) };
-    this.pans = { all: { x: 0, y: 0 }, torch: { x: 0, y: 0 } };
     this.cache = null;
-    this.pts = new Map();
     this.wasBurning = false;
     this.last = null;
   }
+
+  // follow the torch (on while a program runs)
+  get follow() { return this.mv.follow; }
+
+  set follow(on) { if (on !== this.mv.follow) this.mv.setFollow(on); }
 
   axis() {
     const st = this.ctx.api.status || {};
@@ -95,6 +98,11 @@ export class ProfileLive {
 
   // the machine geometry that the program was made for
   geo() {
+    const m = this.ctx.machine ? this.ctx.machine() : null;
+    if (m && m.saved && m.profile.axes.a) {
+      // the machine settings, not the core, say where the axis of the bar is
+      return { axisH: m.profile.axes.a.pivot.z, y: m.profile.axes.a.pivot.y };
+    }
     const g = (this.axis() || {}).geometry || {};
     const patch = {};
     if (Number.isFinite(g.axis_height)) {
@@ -110,7 +118,7 @@ export class ProfileLive {
     const key = JSON.stringify([sim.key, patch, Math.round(ex * 5),
       this.labels]);
     if (this.cache && this.cache.key === key) return this.cache;
-    const sc = sim.sceneWith(pi, ex, patch);
+    const sc = sim.sceneWith(pi, ex, patch, true);
     sc.items = sc.items.filter((it) => this.labels || (!it.text && !it.lbl));
     sc.key = key;
     this.cache = sc;
@@ -124,14 +132,15 @@ export class ProfileLive {
     const w = cv.clientWidth;
     const h = cv.clientHeight;
     if (!w || !h) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
-      cv.width = Math.round(w * dpr);
-      cv.height = Math.round(h * dpr);
-    }
-    const ctx = cv.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!pi || !sim.tl) {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (cv.width !== Math.round(w * dpr)
+          || cv.height !== Math.round(h * dpr)) {
+        cv.width = Math.round(w * dpr);
+        cv.height = Math.round(h * dpr);
+      }
+      const ctx = cv.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
       ctx.font = '14px system-ui, sans-serif';
       ctx.fillStyle = '#9aa3ae';
@@ -139,8 +148,6 @@ export class ProfileLive {
       ctx.fillText(t('sim_none'), w / 2, h / 2);
       return;
     }
-    const kind = this.follow ? 'torch' : 'all';
-    const cam = this.cams[kind];
     const st = this.state(pi);
     const tb = sim.table();
     const o = setupOf(Object.assign({}, sim.setup));
@@ -149,39 +156,22 @@ export class ProfileLive {
     const TX = tb.x || 3000;
     const TY = tb.y || 1500;
     const xf0 = dir > 0 ? o.margin : TX - o.margin;
-    const barEnd = xf0 + dir * (pi.bar.length + 160);
-    const x0 = Math.min(0, TX, barEnd);
-    const x1 = Math.max(0, TX, barEnd);
+    let barEnd = xf0 + dir * (pi.bar.length + 160);
+    const jaw = this.ctx.machine ? this.ctx.machine() : null;
+    if (dir < 0 && jaw && jaw.saved && jaw.profile.chuck) {
+      // the part of the bar beyond the chuck is not shown
+      barEnd = Math.max(barEnd, jaw.profile.chuck.jawEnd - 250);
+    }
     const g = this.geo();
     const z0 = g.axisH !== undefined ? g.axisH : o.axisH;
     const y0 = g.y !== undefined ? g.y : (sim.setup.y || TY / 2);
-    // the cross size is enlarged on the whole table so that the bar and its
-    // turning can be seen (marked on the picture); near the torch it is true
-    let ex = 1;
-    if (!this.follow) {
-      const ppm = (w - 24) / ((x1 - x0) * Math.max(0.2,
-        Math.cos(cam.yaw * RAD)));
-      ex = Math.max(1, Math.min(8, 13 / (ppm * D * cam.zoom)));
-    }
+    // everything is to scale (the machine is drawn with the bar)
+    const ex = 1;
     const sc = this.scene(pi, ex);
     const mp = sc.mp;
-    // the torch where the machine is (the heights above the axis are
-    // enlarged together with the bar)
     const tipX = st.x;
-    const tipY = y0 + (st.y - y0) * ex;
-    const tipZ = z0 + (st.z - z0) * ex;
-    if (this.follow) {
-      cam.fit([[tipX - 300, y0 - 240, 0], [tipX + 300, y0 + 240, 0],
-        [tipX, y0, Math.max(tipZ + 140, z0 + D / 2 + 140)]], w, h, 10,
-      false);
-    } else {
-      cam.fit([[x0, 0, 0], [x1, 0, 0], [x0, TY, 0], [x1, TY, 0],
-        [xf0, TY / 2, z0 + 260], [barEnd, TY / 2 - 260, z0 + 260],
-        [tipX, tipY, tipZ + 150]], w, h, 12, false);
-    }
-    const pan = this.pans[kind];
-    cam.panX = pan.x;
-    cam.panY = pan.y;
+    const tipY = st.y;
+    const tipZ = st.z;
     // the cuts: done (green), the one that burns (orange), the rest (blue)
     const items = sc.items.map((it) => {
       if (it.kind !== 'plan') return it;
@@ -208,17 +198,16 @@ export class ProfileLive {
       return mp.bar(p, st.s, st.a);
     };
     // on the whole table the torch is enlarged so that it can be seen
-    const tk = Math.max(1, Math.min(14, 7 / (20 * cam.scale * cam.zoom)));
+    const cam = this.mv.cams[this.mv.kind()];
+    const tk = this.mv.usesModel() && !this.follow ? 1
+      : Math.max(1, Math.min(14, 7 / (20 * cam.scale * cam.zoom)));
     this.torchItems(items, tipX, tipY, tipZ, st.lit, tk);
-    draw(ctx, w, h, cam, items, { simple: false, xf });
+    this.mv.frame({ items, xf, pos: { x: tipX, y: tipY, z: tipZ, a: st.a },
+      fitAll: [[xf0, y0, z0 + 260], [barEnd, y0 - 260, z0 + 260],
+        [tipX, tipY, tipZ + 150]],
+      fitTorch: [[tipX - 300, y0 - 240, 0], [tipX + 300, y0 + 240, 0],
+        [tipX, y0, Math.max(tipZ + 140, z0 + D / 2 + 140)]] });
     this.last = { x: tipX, y: tipY, z: tipZ };
-    if (ex > 1.05) {
-      ctx.font = '11px system-ui, sans-serif';
-      ctx.fillStyle = '#aeb7c2';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'bottom';
-      ctx.fillText(t('sim_exag').replace('{k}', ex.toFixed(1)), 10, h - 8);
-    }
   }
 
   // a big bright torch, drawn after everything else (never behind the bar)
@@ -284,71 +273,26 @@ export class ProfileLive {
   }
 
   bind() {
-    const cv = this.canvas();
-    if (!cv || cv.dataset.bound) return;
-    cv.dataset.bound = '1';
-    const kind = () => (this.follow ? 'torch' : 'all');
-    let pinch = 0;
-    const dist = () => {
-      const a = [...this.pts.values()];
-      return a.length < 2 ? 0 : Math.hypot(a[0][0] - a[1][0],
-        a[0][1] - a[1][1]);
-    };
-    cv.addEventListener('pointerdown', (ev) => {
-      this.pts.set(ev.pointerId, [ev.clientX, ev.clientY]);
-      cv.setPointerCapture(ev.pointerId);
-      pinch = this.pts.size === 2 ? dist() : 0;
-      ev.preventDefault();
-    });
-    cv.addEventListener('pointermove', (ev) => {
-      if (!this.pts.has(ev.pointerId)) return;
-      const old = this.pts.get(ev.pointerId);
-      this.pts.set(ev.pointerId, [ev.clientX, ev.clientY]);
-      const cam = this.cams[kind()];
-      const pan = this.pans[kind()];
-      if (this.pts.size >= 2) {
-        const d = dist();
-        pan.x += (ev.clientX - old[0]) / 2;
-        pan.y += (ev.clientY - old[1]) / 2;
-        if (pinch > 0) cam.zoom = Math.max(0.4, Math.min(8, cam.zoom * d
-          / pinch));
-        pinch = d;
-      } else if (ev.buttons & 6) {
-        pan.x += ev.clientX - old[0];
-        pan.y += ev.clientY - old[1];
-      } else {
-        cam.yaw += (ev.clientX - old[0]) * 0.4;
-        cam.pitch = Math.max(5, Math.min(89, cam.pitch
-          + (ev.clientY - old[1]) * 0.3));
-      }
-      this.cache = null;
-      this.draw();
-    });
-    const up = (ev) => { this.pts.delete(ev.pointerId); pinch = 0; };
-    cv.addEventListener('pointerup', up);
-    cv.addEventListener('pointercancel', up);
-    cv.addEventListener('contextmenu', (ev) => ev.preventDefault());
-    cv.addEventListener('wheel', (ev) => {
-      ev.preventDefault();
-      const cam = this.cams[kind()];
-      cam.zoom = Math.max(0.4, Math.min(8, cam.zoom
-        * (ev.deltaY < 0 ? 1.15 : 0.87)));
-      this.cache = null;
-      this.draw();
-    }, { passive: false });
-    for (const [id, fn] of [['plive-all', () => { this.follow = false; }],
-      ['plive-follow', () => { this.follow = true; }],
-      ['plive-labels', () => { this.labels = !this.labels; }]]) {
+    this.mv.bind(() => this.draw());
+    for (const [id, fn] of [['plive-all', () => this.mv.setFollow(false)],
+      ['plive-follow', () => this.mv.setFollow(true)],
+      ['plive-labels', () => { this.labels = !this.labels; }],
+      ['plive-saveview', () => this.saveView()],
+      ['plive-resetview', () => this.mv.resetView()]]) {
       const el = document.getElementById(id);
-      if (el) {
+      if (el && !el.dataset.bound) {
+        el.dataset.bound = '1';
         el.addEventListener('click', () => {
           fn();
-          this.pans = { all: { x: 0, y: 0 }, torch: { x: 0, y: 0 } };
-          for (const c of Object.values(this.cams)) c.zoom = 1;
           this.cache = null;
           this.draw();
         });
       }
     }
+  }
+
+  saveView() {
+    const v = this.mv.saveView();
+    if (this.ctx.saveView) this.ctx.saveView(v);
   }
 }

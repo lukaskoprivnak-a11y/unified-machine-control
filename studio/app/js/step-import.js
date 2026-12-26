@@ -41,10 +41,24 @@ export class StepImport {
     this.worker = null;
     this.timer = null;
     this.editId = '';
+    this.queue = [];          // files waiting for their turn
+    this.batch = null;        // { material }: confirm the next ones alone
     this.plan = new CutPlanView(prep, this, prep.ctx.profileView);
   }
 
   // ---- reading ---------------------------------------------------------
+  // one file now, the rest in turn (one file is shown at a time)
+  enqueue(file) {
+    if (this.phase === 'idle') this.start(file);
+    else this.queue.push(file);
+  }
+
+  next() {
+    if (this.phase === 'idle' && this.queue.length) {
+      this.start(this.queue.shift());
+    } else if (!this.queue.length) this.batch = null;
+  }
+
   pick() {
     const el = document.getElementById('step-file');
     if (el) el.click();
@@ -137,6 +151,12 @@ export class StepImport {
       this.rec.name = this.name.replace(/\.[^.]*$/, '').replace(/\W+/g, '_')
         || 'step';
       this.rec.qty = 1;
+      if (this.batch && this.batch.material) {
+        // "confirm the rest with this material": nothing to look at
+        this.rec.material = this.batch.material;
+        this.confirm(false);
+        return;
+      }
     }
     this.prep.render();
   }
@@ -149,6 +169,7 @@ export class StepImport {
     this.part = null;
     this.editId = '';
     this.msg = '';
+    this.next();
     this.prep.render();
   }
 
@@ -188,8 +209,7 @@ export class StepImport {
 
   async confirm(goOn) {
     const rec = this.rec;
-    if (rec.type === 'profile' && !rec.material) return;
-    if (!rec) return;
+    if (!rec || !rec.material) return;
     rec.qty = Math.max(1, Math.floor(+rec.qty) || 1);
     const p = this.prep;
     if (rec.type === 'sheet') {
@@ -204,7 +224,12 @@ export class StepImport {
       part.fid = id;
       part.thickness = rec.sheet.thickness;
       p.parts.push(part);
-      p.files.push({ id, name: this.name, prefix, units: 'mm', n: 1 });
+      p.files.push({ id, name: this.name, prefix, units: 'mm', n: 1,
+        material: rec.material, on: true });
+      p.imp.syncSheetMaterial();
+      p.ctx.workMode.set('sheet').then((why) => {
+        if (why) p.ctx.toast(f('mode_switch_err', { err: why }));
+      });
       p.units = 'mm';
       p.fname = p.files.length === 1 ? prefix : 'unimo-cam';
       p.ctx.toast(f('step_added', { n: prefix }));
@@ -219,6 +244,10 @@ export class StepImport {
     if (!await this.saveList(list.slice(-200))) return;
     await this.setActive(rec.id);
     p.ctx.toast(f('step_saved', { n: rec.name }));
+    if (!goOn) {
+      const why = await p.ctx.workMode.set('profile');
+      if (why) p.ctx.toast(f('mode_switch_err', { err: why }));
+    }
     this.close();
     if (goOn) await this.continueToProfile();
   }
@@ -286,6 +315,10 @@ export class StepImport {
     else if (a === 'step-cancel') this.cancel();
     else if (a === 'step-ok') this.confirm();
     else if (a === 'step-close') this.close();
+    else if (a === 'step-batch') {
+      this.batch = { material: this.rec.material };
+      this.confirm(false);
+    }
   }
 
   // ---- screens -------------------------------------------------------------
@@ -297,45 +330,30 @@ export class StepImport {
       + '" step="any" min="0"></label>';
   }
 
-  // import tab: the picker, the state of the reading, the saved profiles
+  // import tab: the state of the reading (the picker and the list of the
+  // files are in the Import card, import-list.js)
   html() {
     const e = this.prep.ctx.esc;
-    let s = '<h3>' + e(t('cam_step_h')) + '</h3>'
-      + '<input id="step-file" type="file" accept=".step,.stp,.STEP,.STP" '
-      + 'hidden>';
+    let s = '<input id="step-file" type="file" accept=".step,.stp,.STEP,.STP"'
+      + ' hidden>';
     if (this.phase === 'loading') {
       const key = this.stage === 'lib' ? 'step_loading_lib'
         : (this.stage === 'recognise' ? 'step_loading_rec'
           : 'step_loading_read');
       s += '<p class="cam-step-busy">' + e(f(key, { name: this.name }))
-        + '</p><button class="b-dim" data-cam="step-cancel">'
-        + e(t('step_cancel')) + '</button>';
-    } else {
-      s += '<button class="b-accent" data-cam="step-pick">'
-        + e(t('cam_step_pick')) + '</button>';
+        + (this.queue.length ? ' ' + e(f('step_queue', {
+          n: this.queue.length })) : '') + '</p><button class="b-dim" '
+        + 'data-cam="step-cancel">' + e(t('step_cancel')) + '</button>';
     }
     if (this.phase === 'error') {
       s += '<p class="cam-err" role="alert">' + e(this.name) + ': '
-        + e(this.msg) + '</p>';
+        + e(this.msg) + '</p><button class="b-dim" data-cam="step-close">'
+        + 'OK</button>';
     }
     if (this.phase === 'reject') {
       s += '<div class="cam-step-rej" role="alert"><b>' + e(this.name)
         + ' – ' + e(t('step_rej_h')) + '</b><p>' + e(this.msg)
         + '</p><button class="b-dim" data-cam="step-close">OK</button></div>';
-    }
-    s += '<p class="muted">' + e(t('cam_step_note')) + '</p>';
-    const list = this.list();
-    s += '<h4>' + e(t('step_list_h')) + '</h4>';
-    if (!list.length) s += '<p class="muted">' + e(t('step_list_none')) + '</p>';
-    else {
-      s += '<ul class="cam-files">' + list.map((r) => '<li><span>'
-        + e(r.name) + ' <span class="muted">(' + e(this.summary(r)) + ', '
-        + e(String(r.qty)) + '×)</span></span><span class="seg"><button '
-        + 'class="b-accent" data-cam="step-open" data-id="' + e(r.id) + '">'
-        + e(t('prof_open')) + '</button><button class="b-dim" '
-        + 'data-cam="step-rm" data-id="' + e(r.id) + '">'
-        + e(t('cam_remove')) + '</button></span></li>').join('') + '</ul>'
-        + '<p class="muted">' + e(t('step_list_note')) + '</p>';
     }
     return s;
   }
@@ -358,7 +376,7 @@ export class StepImport {
     const r = this.rec;
     const unc = new Set(r.uncertain || []);
     const kind = t('step_kind_' + r.kind);
-    let s = this.modeBar() + '<h3>' + e(t('step_rev_h')) + ': ' + e(kind)
+    let s = this.batchBar() + '<h3>' + e(t('step_rev_h')) + ': ' + e(kind)
       + '</h3><p class="muted">' + e(this.name) + ' – '
       + e(t('step_rev_note')) + '</p>';
     if (r.type === 'sheet') {
@@ -366,7 +384,7 @@ export class StepImport {
     }
     s += '<div class="cam-grid">'
       + this.nameField() + this.field(t('step_f_qty'), 'qty', r.qty)
-      + (r.type === 'profile' ? this.materialField() : '');
+      + this.materialField();
     if (r.type === 'sheet') {
       const sh = r.sheet;
       s += this.field(t('step_f_thick'), 'sheet.thickness', sh.thickness,
@@ -431,7 +449,7 @@ export class StepImport {
     const e = this.prep.ctx.esc;
     // a profile cannot be saved without a material (nothing is filled in
     // silently: the part is burned with the row of its material)
-    const need = r.type === 'profile' && !r.material;
+    const need = !r.material;
     const btn = (a, key, cls) => '<button class="' + cls + '" data-cam="'
       + a + '"' + (need && /^step-(ok|save)/.test(a) ? ' disabled' : '')
       + '>' + e(t(key)) + '</button> ';
@@ -447,6 +465,16 @@ export class StepImport {
     return btn('step-ok', 'step_confirm_prof', 'b-accent')
       + btn('step-ok-go', 'prof_continue', 'b-green')
       + btn('step-close', 'step_discard', 'b-dim');
+  }
+
+  // "the same material for the files that wait"
+  batchBar() {
+    if (this.phase !== 'review' || !this.queue.length) return '';
+    const e = this.prep.ctx.esc;
+    return '<p class="cam-step-batch muted">' + e(f('step_queue', {
+      n: this.queue.length })) + ' <button class="b-dim" '
+      + 'data-cam="step-batch"' + (this.rec && this.rec.material ? ''
+        : ' disabled') + '>' + e(t('step_batch')) + '</button></p>';
   }
 
   modeBar() {

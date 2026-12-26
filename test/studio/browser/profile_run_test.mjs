@@ -6,7 +6,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, fakeApi, settle, calm } from './studio_page.mjs';
+import { serve, launch, fakeApi, settle, calm, toProfile } from './studio_page.mjs';
 
 const REC = { v: 1, type: 'profile', kind: 'tube', qty: 12, material: 'S235',
   id: 'p1', name: 'rura_40x2', saved: '2026-12-24',
@@ -53,7 +53,7 @@ async function open(size, view, settings, axes, rec) {
     await page.locator('#tabs [data-tab=' + name + ']').tap();
   };
   await tab('prepare');
-  await page.locator('#cam-body [data-mode=profile]').tap();
+  await toProfile(page);
   await page.waitForSelector('#cam-body .mode-bar [data-mode=profile].sel');
   // the playback of the simulation is in Prepare (Export), not in Operation
   await page.locator('#cam-body [data-cam=sub][data-sub=export]').tap();

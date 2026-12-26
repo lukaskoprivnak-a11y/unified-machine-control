@@ -34,6 +34,8 @@ export class MachineAssets extends EventTarget {
     return this.pcache;
   }
 
+  saved() { return !!this.store.get('machine_profile', null); }
+
   // the model made ready for drawing (null when there is none)
   model() {
     const packed = this.store.get('machine_model', null);
@@ -154,6 +156,7 @@ export class MachineView {
       const g = glCv.getContext('webgl');
       if (g) { g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); }
     }
+    if (glCv) glCv.dataset.gl = usedModel ? 'model' : 'simple';
     if (!usedModel) items.push(...simpleMachine(prof, job.pos));
     draw(ctx, w, h, cam, items, { simple: false, xf: job.xf });
     if (job.after) job.after(ctx, w, h, cam);

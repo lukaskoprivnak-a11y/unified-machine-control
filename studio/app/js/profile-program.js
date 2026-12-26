@@ -12,10 +12,11 @@
 // Order in a stage: the holes of a piece first, then the separation of the
 // piece, in the order of the cutting plan.
 import { section, endShift } from './cam-bar.js';
+import { saddle, deepestAngle } from './profile-saddle.js';
 import { rowFor } from './profile-torch.js';
 import { setupOf, stagesOf } from './profile-sim.js';
-import { tubeCut, tubeHole, rectHole, rectCuts, turnRise, toProgram,
-  PROGRAM_TYPE } from './profile-nc.js';
+import { tubeCut, tubeHole, tubeRectHole, rectHole, rectRectHole, rectCuts,
+  turnRise, toProgram, PROGRAM_TYPE } from './profile-nc.js';
 
 const RAD = Math.PI / 180;
 
@@ -27,6 +28,8 @@ function slantEnd(pr) {
 }
 
 const norm360 = (a) => ((a % 360) + 360) % 360;
+// a square or rectangular hole (b = the size across)
+const isRect = (h) => h.shape === 'rect' && h.b > 0;
 
 // The holes of one piece as operations: first the walls that face the
 // torch at the start, then the walls on the other side (holes "through
@@ -72,7 +75,7 @@ function holeOps(r, pr, c, start, X, kerf, feed, margin) {
       }
       j.dist = near(along) ? W : H;
       j.flat = (near(along) ? pr.h : pr.w) - 2 * ro;
-      if (j.h.d > j.flat + 1e-6) {
+      if (Math.max(j.h.d, isRect(j.h) ? j.h.b : 0) > j.flat + 1e-6) {
         out.problems.push({ key: 'rect_hole_corner',
           args: { label: c.label } });
         return { ops: [], problems: out.problems };
@@ -97,15 +100,21 @@ function holeOps(r, pr, c, start, X, kerf, feed, margin) {
       const label = 'hole ' + c.label + (j.second ? ' (2)' : '');
       const aMach = 90 - j.az;
       if (r.kind === 'tube') {
-        out.ops.push({ op: 'cut', feed, label, samples: tubeHole({
-          od: pr.od, d: j.h.d, xc: X(j.pos), a0: aMach, kerf }) });
+        out.ops.push({ op: 'cut', feed, label, samples: isRect(j.h)
+          ? tubeRectHole({ od: pr.od, d: j.h.d, b: j.h.b, xc: X(j.pos),
+            a0: aMach, kerf })
+          : tubeHole({ od: pr.od, d: j.h.d, xc: X(j.pos), a0: aMach,
+            kerf }) });
       } else {
         const side = pr.sideAzimuth || 0;
         const ro = Math.min(pr.rOuter || 0, pr.w / 2, pr.h / 2);
         out.ops.push({ op: 'cut', feed, label,
           lift: turnRise(pr.w, pr.h, ro, aMach + side, margin, 180),
-          samples: rectHole({ d: j.h.d, xc: X(j.pos), dist: j.dist,
-            a: aMach, kerf }) });
+          samples: isRect(j.h)
+            ? rectRectHole({ d: j.h.d, b: j.h.b, xc: X(j.pos),
+              dist: j.dist, a: aMach, kerf })
+            : rectHole({ d: j.h.d, xc: X(j.pos), dist: j.dist, a: aMach,
+              kerf }) });
       }
     }
   });
@@ -173,6 +182,39 @@ export function buildBarPrograms(bar, recs, opts) {
         const hr = holeOps(r, pr, c, start, X, kerf, feed, o.lift);
         problems.push(...hr.problems);
         ops.push(...hr.ops);
+      }
+      // a saddle at an end of this cut: the piece on the left and the
+      // piece on the right are cut by a pass of their own (the sliver of
+      // the one stays on the other and is cut off by the second pass)
+      const nextC = bar.cuts[ci + 1];
+      const rightRec = nextC && nextC.part ? byId.get(nextC.part) : null;
+      const endL = c.part && r.kind === 'tube' ? (pr.ends || [])[1] : null;
+      const endR = rightRec && rightRec.kind === 'tube'
+        ? (rightRec.profile.ends || [])[0] : null;
+      if ((endL && endL.saddle) || (endR && endR.saddle)) {
+        const turn0 = c.turn || 0;
+        const pass = (pp, end, x0s, waste, label) => {
+          const sad = end && end.saddle ? saddle({ od: pp.od, wall: pp.wall,
+            od2: end.saddle.od2, angle: end.saddle.angle }) : null;
+          if (sad && sad.ok) {
+            const az = end.azimuth || 0;
+            const psi0 = deepestAngle(sad) + az;
+            return tubeCut({ od: pp.od, x0: x0s, waste, kerf, tan: 0,
+              a0: 90 - psi0 + turn0, psi0, dir: 1,
+              shiftFn: (psi) => sad.shift(psi - az) });
+          }
+          return tubeCut({ od: pp.od, x0: x0s, waste, kerf, tan: 0,
+            a0: 90 + turn0 });
+        };
+        if (c.part) {
+          ops.push({ op: 'cut', feed, label: (c.label || 'cut') + ' 1',
+            samples: pass(pr, endL, X(c.from), dir) });
+          if (c.label) ops.push({ op: 'piece', name: r.name || c.label });
+        }
+        ops.push({ op: 'cut', feed, label: (c.label || 'start') + ' 2',
+          samples: pass((rightRec || r).profile, endR, X(c.to), -dir) });
+        tag();
+        continue;
       }
       // the separating cut
       const lead = !c.part;                  // squaring the start: waste low

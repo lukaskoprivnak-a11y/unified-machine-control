@@ -11,6 +11,8 @@
 // whose angle 0 is the reference direction of the record (the sideways
 // direction of the first slanted end, see cam-step.js).
 
+import { shiftAt } from './profile-saddle.js';
+
 export const BAR_DEFAULTS = { bar: 6000, start: 5, kerf: 3, chuck: 150 };
 const RAD = Math.PI / 180;
 
@@ -39,10 +41,17 @@ export function slant(piece) {
   return piece.ends.map((e) => e.angle || 0).filter((a) => a > 0);
 }
 
+// the saddle ends of a piece (each costs one more kerf: the sliver that
+// stays on the next piece is cut off by a second cut)
+export function saddles(piece) {
+  return (piece.ends || []).filter((e) => e && e.saddle).length;
+}
+
 export function unitUse(piece, kind, o) {
   const k = o.kerf;
   const L = piece.length;
   const tilts = slant(piece);
+  if (kind === 'single' && !tilts.length) return L + k * (1 + saddles(piece));
   if (kind === 'pair') {
     const w = piece.lengthShort ? L - piece.lengthShort : 0;
     return 2 * L - w + kerfAlong(k, tilts[0]) + k;
@@ -148,6 +157,9 @@ export function section(profile, kind, n) {
 // where the cut plane of an end lies at the section point q: how far the
 // end is moved from the tip of its longest side (>= 0)
 export function endShift(end, pts, q) {
+  if (end && end.saddle) {
+    return shiftAt(end, end.saddle.od, end.saddle.wall, q);
+  }
   const tan = Math.tan((end.angle || 0) * RAD);
   if (!tan) return 0;
   const az = (end.azimuth || 0) * RAD;
@@ -203,6 +215,37 @@ export function holeOnShell(profile, kind, h) {
 // ---- 3D view ---------------------------------------------------------
 // Wire frame of the bar with its cut ends and holes, projected on a plane
 // (yaw / pitch in degrees): lines of 2D points.
+// the projection of bar3d (x along the bar, (y, z) the section)
+export function projector(yaw, pitch) {
+  const cy = Math.cos((yaw || 0) * RAD);
+  const sy = Math.sin((yaw || 0) * RAD);
+  const cp = Math.cos((pitch === undefined ? 25 : pitch) * RAD);
+  const sp = Math.sin((pitch === undefined ? 25 : pitch) * RAD);
+  return (x, y, z) => {
+    const X = x * cy - y * sy;
+    const Y = x * sy + y * cy;
+    return [X, z * cp - Y * sp];
+  };
+}
+
+// the dimension lines of the 3D view: the length of the bar and the places
+// of the holes: [{ a, b, text, at }] (points of the picture, y up)
+export function barDims(profile, kind, yaw, pitch) {
+  const proj = projector(yaw, pitch);
+  const R = kind === 'tube' ? profile.od / 2 : Math.max(profile.w,
+    profile.h) / 2;
+  const L = profile.length;
+  const out = [{ a: proj(0, 0, -R * 1.5), b: proj(L, 0, -R * 1.5),
+    text: String(Math.round(L * 100) / 100), main: true }];
+  const holes = (profile.holes || []).slice().sort((p, q) => p.pos - q.pos);
+  holes.forEach((h, i) => {
+    out.push({ a: proj(0, 0, R * (1.5 + 0.4 * i)),
+      b: proj(h.pos, 0, R * (1.5 + 0.4 * i)),
+      text: String(Math.round(h.pos * 100) / 100) });
+  });
+  return out;
+}
+
 export function bar3d(profile, kind, yaw, pitch) {
   const pts = section(profile, kind, 48);
   const L = profile.length;
@@ -248,12 +291,22 @@ export function bar3d(profile, kind, yaw, pitch) {
       }
       const tang = [-dir[1], dir[0]];
       const ring = [];
-      for (let i = 0; i <= 24; i++) {
-        const t = 2 * Math.PI * i / 24;
-        const r = h.d / 2;
-        const x = h.pos + r * Math.cos(t);
-        const off = r * Math.sin(t);
-        ring.push(proj(x, q[0] + tang[0] * off, q[1] + tang[1] * off));
+      if (h.shape === 'rect') {
+        // a rectangle: d along the bar, b across (on the surface)
+        const ax = h.d / 2;
+        const bs = (h.b || h.d) / 2;
+        for (const [u, v] of [[-ax, -bs], [ax, -bs], [ax, bs], [-ax, bs],
+          [-ax, -bs]]) {
+          ring.push(proj(h.pos + u, q[0] + tang[0] * v, q[1] + tang[1] * v));
+        }
+      } else {
+        for (let i = 0; i <= 24; i++) {
+          const t = 2 * Math.PI * i / 24;
+          const r = h.d / 2;
+          const x = h.pos + r * Math.cos(t);
+          const off = r * Math.sin(t);
+          ring.push(proj(x, q[0] + tang[0] * off, q[1] + tang[1] * off));
+        }
       }
       lines.push({ cls: 'hole', pts: ring });
     }

@@ -8,12 +8,13 @@
 import { t } from './i18n.js';
 import { dec, fix } from './fmt.js';
 import { LayoutView } from './layout-view.js';
+import { saddleSvg } from './profile-saddle.js';
 import { emptyShape, emptyHole, recordOf, shapeOf } from './profile-shape.js';
 import { defaultRows, rowFor, MATERIALS, FIELDS, TORCH_VERSION }
   from './profile-torch.js';
 import { kgPerM } from './cost-profile.js';
 
-const SUBS = ['import', 'shapes', 'parts', 'nest', 'torch', 'export', 'cost',
+const SUBS = ['import', 'shapes', 'nest', 'torch', 'export', 'cost',
   'rest'];
 const TORCH_KEY = 'prof_torch';
 
@@ -75,7 +76,7 @@ export class ProfilePrep {
       + 'data-cam="back">' + e(t('cam_back')) + '</button>'
       + (last ? '' : '<button class="b-accent" data-cam="next">'
         + e(t('cam_next')) + '</button>') + '</div>';
-    return this.step.modeBar() + '<div class="seg cam-tabs">' + tabs
+    return '<div class="seg cam-tabs">' + tabs
       + '</div>' + body + nav;
   }
 
@@ -94,7 +95,7 @@ export class ProfilePrep {
   }
 
   // ---- 1 Import ----------------------------------------------------------
-  r_import() { return this.step.html(); }
+  r_import() { return this.prep.importCard(); }
 
   // ---- 2 Tvary -----------------------------------------------------------
   r_shapes() {
@@ -105,7 +106,8 @@ export class ProfilePrep {
       + e(t(label)) + '</span><input ' + (extra || 'type="number" '
       + 'inputmode="decimal" min="0" step="any"') + ' data-k="pp:s:' + key
       + '" value="' + e(String(s[key])) + '"></label>';
-    let h = '<h3>' + e(t('pp_sh_h')) + '</h3><p class="muted">'
+    let h = this.step.modeBar() + '<h3>' + e(t('pp_sh_h'))
+      + '</h3><p class="muted">'
       + e(t('pp_sh_intro')) + '</p><div class="seg">'
       + ['tube', 'rect'].map((k) => '<button class="' + (s.kind === k
         ? 'b-accent' : 'b-dim') + '" data-cam="pp-kind" data-kind="' + k
@@ -119,7 +121,9 @@ export class ProfilePrep {
     else h += fld('w', 'step_f_w') + fld('h', 'step_f_h')
       + fld('rOuter', 'step_f_ro');
     h += fld('wall', 'step_f_wall') + fld('length', 'pp_len_long')
-      + fld('a0', 'pp_angle0') + fld('a1', 'pp_angle1') + '</div>';
+      + '</div>';
+    const prev = recordOf(s, 'x');
+    h += this.endEditor(0, tube, prev) + this.endEditor(1, tube, prev);
     if (!tube) {
       h += '<label class="cam-f"><span>' + e(t('pp_across')) + '</span>'
         + '<select data-k="pp:s:across"><option value="w"'
@@ -127,13 +131,21 @@ export class ProfilePrep {
         + '</option><option value="h"' + (s.across === 'h' ? ' selected'
           : '') + '>' + e(t('pp_across_h')) + '</option></select></label>';
     }
-    h += '<h4>' + e(t('pp_holes_h')) + '</h4>';
+    h += '<p class="muted">' + e(t('sad_torch')) + '</p>'
+      + '<h4>' + e(t('pp_holes_h')) + '</h4>';
     s.holes.forEach((hl, i) => {
       const hf = (k, label, extra) => '<label class="cam-f"><span>'
         + e(t(label)) + '</span><input type="number" inputmode="decimal" '
         + 'step="any" data-k="pp:h:' + i + ':' + k + '" value="'
         + e(String(hl[k])) + '"' + (extra || '') + '></label>';
-      h += '<div class="cam-grid pp-hole">' + hf('d', 'pp_hole_d')
+      const sh = hl.shape || 'circle';
+      h += '<div class="seg pp-hole-shape">' + ['circle', 'square', 'rect']
+        .map((k) => '<button class="' + (sh === k ? 'b-accent' : 'b-dim')
+          + '" data-cam="pp-hole-shape" data-i="' + i + '" data-shape="' + k
+          + '">' + e(t('hole_' + k)) + '</button>').join('') + '</div>';
+      h += '<div class="cam-grid pp-hole">'
+        + hf('d', sh === 'circle' ? 'pp_hole_d' : 'hole_len')
+        + (sh === 'rect' ? hf('b', 'hole_b') : '')
         + hf('pos', 'pp_hole_pos') + hf('azimuth', 'pp_hole_az')
         + '<label class="plan-incl"><input type="checkbox" '
         + 'data-k="pp:h:' + i + ':through"' + (hl.through ? ' checked' : '')
@@ -147,7 +159,10 @@ export class ProfilePrep {
       h += '<ul class="cam-warn" role="alert">' + this.sfErr.map((x) =>
         '<li>' + e(f(x.key, x.args)) + '</li>').join('') + '</ul>';
     }
-    const prev = recordOf(s, 'x');
+    if (prev.rec) {
+      h += '<div class="pp-preview">' + this.prep.ctx.profileView
+        .svg3d(prev.rec, true) + '</div>';
+    }
     if (prev.rec && prev.rec.profile.lengthShort) {
       h += '<p class="muted">' + e(f('step_len_both', {
         a: dec(prev.rec.profile.length, 2),
@@ -158,6 +173,40 @@ export class ProfilePrep {
       + (this.sfId ? '<button class="b-dim" data-cam="pp-shape-cancel">'
         + e(t('prof_close')) + '</button>' : '') + '</div>';
     return h;
+  }
+
+  // one end: type, the turn, the angle or the other tube
+  endEditor(i, tube, prev) {
+    const e = this.prep.ctx.esc;
+    const s = this.sf;
+    const ty = s['t' + i] === 'saddle' ? 'saddle'
+      : (s['t' + i] === 'slant' || Number(s['a' + i]) > 0 ? 'slant'
+        : 'straight');
+    const inp = (key, label) => '<label class="cam-f"><span>'
+      + e(t(label)) + '</span><input type="number" inputmode="decimal" '
+      + 'step="any" data-k="pp:s:' + key + i + '" value="'
+      + e(String(s[key + i] === undefined ? '' : s[key + i]))
+      + '"></label>';
+    const types = tube ? ['straight', 'slant', 'saddle']
+      : ['straight', 'slant'];
+    let h = '<div class="pp-end"><h4>' + e(f('sad_end', { n: i + 1 }))
+      + '</h4><div class="seg">' + types.map((k) => '<button class="'
+        + (ty === k ? 'b-accent' : 'b-dim') + '" data-cam="pp-end-type" '
+        + 'data-i="' + i + '" data-type="' + k + '">' + e(t('sad_t_' + k))
+        + '</button>').join('') + '</div>';
+    if (ty === 'slant') {
+      h += '<div class="cam-grid">' + inp('a', 'pp_angle' + i)
+        + inp('z', 'sad_turn') + '</div>';
+    } else if (ty === 'saddle') {
+      const sd = prev.info && prev.info.saddles.find((x) => x.end === i);
+      h += '<div class="cam-grid">' + inp('p', 'sad_od2')
+        + inp('q', 'sad_angle') + inp('z', 'sad_turn') + '</div>'
+        + '<div class="sad-pic-box">' + saddleSvg(s['q' + i], 110)
+        + (sd ? '<p class="muted">' + e(f('sad_info', { depth: dec(sd.depth,
+          1), gap: dec(sd.gap, 1), at: Math.round(sd.gapAt) })) + '</p>'
+          : '') + '</div>';
+    }
+    return h + '</div>';
   }
 
   async saveShape() {
@@ -173,45 +222,8 @@ export class ProfilePrep {
     this.prep.ctx.toast(f('step_saved', { n: r.rec.name }));
     this.sf = emptyShape(this.sf.kind);
     this.sfId = '';
-    this.prep.sub = 'parts';
+    this.prep.sub = 'import';
     this.prep.render();
-  }
-
-  // ---- 3 Kusy ------------------------------------------------------------
-  r_parts() {
-    const e = this.prep.ctx.esc;
-    const list = this.step.list();
-    let h = '<h3>' + e(t('pp_parts_h')) + '</h3>';
-    if (!list.length) {
-      return h + '<p class="muted">' + e(t('step_list_none')) + '</p>';
-    }
-    let m = 0;
-    let kg = 0;
-    let pcs = 0;
-    h += '<ul class="cam-files pp-parts">' + list.map((r) => {
-      const on = !this.cut.off.has(r.id);
-      const len = r.profile.length * r.qty / 1000;
-      const k = kgPerM(r, { density: {} }) * len;
-      if (on) { m += len; kg += k; pcs += r.qty; }
-      return '<li><label class="plan-incl"><input type="checkbox" '
-        + 'data-k="cp:incl:' + e(r.id) + '"' + (on ? ' checked' : '')
-        + '> <span>' + e(r.name) + ' <span class="muted">('
-        + e(this.step.summary(r)) + (r.material ? ', ' + e(r.material) : '')
-        + ')</span></span></label><span class="pp-qty"><button class="b-dim" '
-        + 'data-cam="pp-qty" data-id="' + e(r.id) + '" data-d="-1" '
-        + 'aria-label="−">−</button><input type="number" '
-        + 'inputmode="numeric" min="1" step="1" data-k="pp:q:' + e(r.id)
-        + '" value="' + e(String(r.qty)) + '" aria-label="' + e(t(
-          'step_f_qty')) + '"><button class="b-dim" data-cam="pp-qty" '
-        + 'data-id="' + e(r.id) + '" data-d="1" aria-label="+">+</button>'
-        + '</span><span class="seg"><button class="b-accent" '
-        + 'data-cam="step-open" data-id="' + e(r.id) + '">'
-        + e(t('prof_open')) + '</button><button class="b-dim" '
-        + 'data-cam="step-rm" data-id="' + e(r.id) + '">'
-        + e(t('cam_remove')) + '</button></span></li>';
-    }).join('') + '</ul><p><b>' + e(f('pp_parts_sum', { n: pcs,
-      m: fix(m, 2), kg: fix(kg, 1) })) + '</b></p>';
-    return h;
   }
 
   async setQty(id, qty) {
@@ -329,6 +341,18 @@ export class ProfilePrep {
         material: this.sf.material, qty: this.sf.qty });
     } else if (a === 'pp-hole-add') this.sf.holes.push(emptyHole());
     else if (a === 'pp-hole-rm') this.sf.holes.splice(Number(d.i), 1);
+    else if (a === 'pp-end-type') {
+      const i = Number(d.i);
+      this.sf['t' + i] = d.type;
+      if (d.type !== 'slant') this.sf['a' + i] = '0';
+      if (d.type === 'saddle' && !this.sf['p' + i]) {
+        this.sf['p' + i] = String(this.sf.od);
+      }
+    } else if (a === 'pp-hole-shape') {
+      const hl = this.sf.holes[Number(d.i)];
+      hl.shape = d.shape;
+      if (d.shape === 'rect' && !hl.b) hl.b = hl.d;
+    }
     else if (a === 'pp-shape-save') { this.saveShape(); return true; }
     else if (a === 'pp-shape-cancel') {
       this.sf = emptyShape(this.sf.kind);
@@ -360,6 +384,7 @@ export class ProfilePrep {
       const [, , i, key] = k.split(':');
       const h = this.sf.holes[Number(i)];
       h[key] = key === 'through' ? !!el.checked : v;
+      if (key === 'd' && h.shape === 'square') h.b = v;
     } else if (k.startsWith('pp:q:')) {
       this.setQty(k.slice(5), v);
       return true;

@@ -333,6 +333,46 @@ export const LAY = {
     + 'mm, os Z má {z} mm.',
   'The torch does not rise high enough: the corner of the profile needs '
     + '{need} mm, the Z axis has {z} mm.'],
+  sad_end: ['Koniec {n}', 'End {n}'],
+  sad_t_straight: ['Rovný', 'Straight'],
+  sad_t_slant: ['Šikmý', 'Slanted'],
+  sad_t_saddle: ['Sedlo na rúru', 'Saddle on a tube'],
+  sad_turn: ['Natočenie konca (°)', 'Turn of the end (°)'],
+  sad_od2: ['Priemer druhej rúry (mm)', 'Diameter of the other tube (mm)'],
+  sad_angle: ['Uhol rúr (°, 0 = kolmo, T)', 'Angle of the tubes (°, 0 = T)'],
+  sad_info: ['Sedlo je hlboké {depth} mm; medzera pri stene až {gap} mm '
+    + '(na {at}°).', 'The saddle is {depth} mm deep; the gap at the wall '
+    + 'up to {gap} mm (at {at}°).'],
+  sad_torch: ['Horák ide stále zvisle; reže sa po vnútornej hrane steny.',
+    'The torch stays vertical; the cut follows the inner edge of the wall.'],
+  hole_shape: ['Tvar', 'Shape'],
+  hole_circle: ['Kruh', 'Circle'],
+  hole_square: ['Štvorec', 'Square'],
+  hole_rect: ['Obdĺžnik', 'Rectangle'],
+  hole_b: ['Šírka (mm)', 'Width (mm)'],
+  hole_len: ['Rozmer pozdĺž (mm)', 'Size along (mm)'],
+  sh_e_hole_b: ['Otvor {n}: šírka musí byť kladná a menšia ako rozmer '
+    + 'profilu.', 'Hole {n}: the width must be positive and smaller than '
+    + 'the profile.'],
+  sad_e_tube: ['Sedlo: zadaj priemer a stenu rúry.',
+    'Saddle: enter the diameter and the wall of the tube.'],
+  sad_e_od2_none: ['Koniec {n}: zadaj priemer druhej rúry.',
+    'End {n}: enter the diameter of the other tube.'],
+  sad_e_od2_small: ['Koniec {n}: druhá rúra ({od2} mm) nesmie byť menšia ako '
+    + 'tá, ktorú režeš ({od} mm).', 'End {n}: the other tube ({od2} mm) must '
+    + 'not be smaller than the one you cut ({od} mm).'],
+  sad_e_angle: ['Koniec {n}: uhol rúr musí byť 0 až {max}°.',
+    'End {n}: the angle of the tubes must be 0 to {max}°.'],
+  sad_e_none: ['Koniec {n}: takto sa rúra do druhej nezmestí (nemá priesečník).',
+    'End {n}: the tube does not meet the other one like this.'],
+  sad_e_mix: ['Sedlo sa nedá spojiť so šikmým koncom v jednom kuse.',
+    'A saddle cannot be combined with a slanted end in one piece.'],
+  sad_e_rect: ['Sedlo sa dá len na rúre, nie na jokli.',
+    'A saddle is possible only on a tube, not on a rectangular profile.'],
+  sad_e_len: ['Sedlá zaberú {depth} mm: predĺž kus.',
+    'The saddles take {depth} mm: lengthen the piece.'],
+  sad_e_hole: ['Otvor {n}: zasahuje do sedla.', 'Hole {n}: it reaches into '
+    + 'the saddle.'],
   sim_open_run: ['Simulácia aj stôl v Prevádzke', 'Simulation and table in '
     + 'Operation'],
 };

@@ -7,7 +7,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, fakeApi, calm } from './studio_page.mjs';
+import { serve, launch, fakeApi, calm, toProfile } from './studio_page.mjs';
 
 const REC = { v: 1, type: 'profile', kind: 'tube', qty: 24, material: 'S235',
   id: 'p1', name: 'rura_40x2', saved: '2026-12-24',
@@ -50,7 +50,7 @@ async function open(view, list, size) {
     await page.locator('#btn-menu').tap();
   }
   await page.locator('#tabs [data-tab=prepare]').tap();
-  await page.locator('#cam-body [data-mode=profile]').tap();
+  await toProfile(page);
   await page.waitForSelector('#cam-body [data-sub=nest]');
   await page.locator('#cam-body [data-sub=nest]').tap();
   await page.waitForSelector('#cam-body canvas.lay-cv[data-boxes]');
@@ -132,7 +132,7 @@ test('layout: the buttons move a piece, Undo and Sort automatically', async () =
     await page.locator('#btn-menu').tap();
   }
   await page.locator('#tabs [data-tab=prepare]').tap();
-  await page.locator('#cam-body [data-mode=profile]').tap();
+  await toProfile(page);
   await page.waitForSelector('#cam-body [data-sub=nest]');
   await page.locator('#cam-body [data-sub=nest]').tap();
   await page.waitForSelector('#cam-body canvas.lay-cv[data-boxes]');

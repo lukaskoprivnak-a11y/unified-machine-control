@@ -21,11 +21,12 @@ import { Remnants } from './prepare-rest.js';
 import { Cost } from './prepare-cost.js';
 import { previewSvg } from './cam-shape-view.js';
 import { StepImport } from './step-import.js';
+import { ImportList } from './import-list.js';
 import { ProfilePrep } from './prepare-profile.js';
 import { fix } from './fmt.js';
 
 const $ = (id) => document.getElementById(id);
-const SUBS = ['import', 'shapes', 'parts', 'nest', 'torch', 'export', 'cost',
+const SUBS = ['import', 'shapes', 'nest', 'torch', 'export', 'cost',
   'rest'];
 const SHAPES_KEY = 'prep_shapes';
 const INT_FIELDS = new Set(['n', 'nx', 'ny', 'qty']);
@@ -69,6 +70,7 @@ export class Prepare {
     this.cost = new Cost(this);
     this.step = new StepImport(this);
     this.profile = new ProfilePrep(this);
+    this.imp = new ImportList(this);
     this.restore();
     const root = $('view-prepare');
     root.addEventListener('click', (ev) => this.click(ev));
@@ -175,7 +177,13 @@ export class Prepare {
     if (!b) return;
     const a = b.dataset.cam;
     if (a === 'back') this.back();
-    else if (a === 'next') this.go(SUBS[SUBS.indexOf(this.sub) + 1]);
+    else if (a === 'next') {
+      if (this.sub === 'import' && this.imp.missing().length) {
+        this.ctx.toast(t('imp_mat_first'));
+        return;
+      }
+      this.go(SUBS[SUBS.indexOf(this.sub) + 1]);
+    }
     else if (a === 'sub') this.go(b.dataset.sub);
     else if (a === 'pick') $('cam-file').click();
     else if (a === 'rm') {
@@ -188,6 +196,7 @@ export class Prepare {
     else if (a.startsWith('sh-') || a === 'num' || a === 'edit-part') {
       this.clickShape(a, b);
     } else if (a === 'download') this.download();
+    else if (a.startsWith('imp-') && this.imp.click(a, b.dataset)) return;
     else if (a === 'step-rm') this.step.remove(b.dataset.id);
     else if (a === 'step-open') this.step.open(b.dataset.id);
     else if (a === 'mode') this.setMode(b.dataset.mode);
@@ -223,6 +232,7 @@ export class Prepare {
     }
     const k = el.dataset.k;
     if (!k) return;
+    if (k.startsWith('imp:') && this.imp.change(k, el)) return;
     if (k.startsWith('step:')) { this.step.edit(k.slice(5), el.value); return; }
     if (k.startsWith('pp:') && this.profile.change(k, el.value, el)) return;
     if (k.startsWith('lay:') && this.profile.lay.change(k, el.value)) return;
@@ -290,12 +300,10 @@ export class Prepare {
   }
 
   async loadMany(list) {
-    const stepFile = list.find((x) => /\.(step|stp)$/i.test(x.name));
-    if (stepFile) {           // one STEP file is one part: read it alone
-      this.step.start(stepFile);
-      list = list.filter((x) => x !== stepFile);
-      if (!list.length) return;
-    }
+    const steps = list.filter((x) => /\.(step|stp)$/i.test(x.name));
+    for (const x of steps) this.step.enqueue(x);
+    list = list.filter((x) => !steps.includes(x));
+    if (!list.length) return;
     this.warnings = [];
     this.err = '';
     const errs = [];
@@ -317,7 +325,8 @@ export class Prepare {
         parts.forEach((p) => { p.fid = id; });
         this.parts.push(...parts);
         this.files.push({ id, name: file.name, prefix, units: r.units,
-          n: parts.length });
+          n: parts.length, material: '', on: true });
+        this.ctx.workMode.set('sheet').then(() => {});
         this.units = r.units;
         this.warnings.push(...r.warnings);
       } catch (e) {
@@ -468,6 +477,9 @@ export class Prepare {
     if (!r.part) return;
     const part = r.part;
     if (this.shapeEdit !== null && this.parts[this.shapeEdit]) {
+      const old = this.parts[this.shapeEdit];
+      part.material = old.material;
+      part.on = old.on;
       this.parts[this.shapeEdit] = part;
       this.shapeEdit = null;
     } else {
@@ -600,7 +612,7 @@ export class Prepare {
       + '</button><button class="b-dim" data-cam="sh-tpl-rm" data-i="' + i
       + '">' + e(t('cam_remove')) + '</button></span></li>').join('');
     const editing = this.shapeEdit !== null && this.parts[this.shapeEdit];
-    return '<h3>' + e(t('cam_sh_h')) + '</h3>'
+    return this.step.modeBar() + '<h3>' + e(t('cam_sh_h')) + '</h3>'
       + this.segBtns('sh-type', types, curType, 'type')
       + '<div class="cam-sh"><div class="cam-sh-in">' + pre
       + '<div class="cam-nums">' + main
@@ -643,11 +655,19 @@ export class Prepare {
 
   nestInput() {
     const s = this.sheet;
-    return { parts: this.parts.map((p) => ({ name: p.name, outer: p.outer,
+    return { parts: this.activeParts().map((p) => ({ name: p.name,
+      outer: p.outer,
       holes: p.holes, bb: p.bb, qty: p.qty || 1 })),
     opts: { width: s.w, height: s.h, margin: s.margin, gap: this.gap(),
       rot: s.rot, in_holes: s.in_holes, blocks: s.blocks,
       min_hole: this.torch.min_hole } };
+  }
+
+  // the parts of the included files and shapes (the rest is left out)
+  activeParts() {
+    const off = new Set(this.files.filter((x) => x.on === false)
+      .map((x) => x.id));
+    return this.parts.filter((p) => p.on !== false && !off.has(p.fid));
   }
 
   // The finished layout, or null while it is computed in the background
@@ -796,7 +816,7 @@ export class Prepare {
     if (this.result) return this.result;
     const mat = this.mat();
     const warns = [];
-    if (!this.parts.length) return null;
+    if (!this.activeParts().length) return null;
     const L = this.getLayout();
     if (!L) return null;                      // still being computed
     const n = L.r;
@@ -898,9 +918,7 @@ export class Prepare {
       + 'data-cam="back">' + c.esc(t('cam_back')) + '</button>'
       + (last ? '' : '<button class="b-accent" data-cam="next">'
         + c.esc(t('cam_next')) + '</button>') + '</div>';
-    const mb = this.step.phase === 'review' || this.step.phase === 'edit' ? ''
-      : this.step.modeBar();
-    c.setHtml($('cam-body'), mb + '<div class="seg cam-tabs">' + tabs
+    c.setHtml($('cam-body'), '<div class="seg cam-tabs">' + tabs
       + '</div>' + body + nav);
     if (this.sub === 'nest' || this.sub === 'export') this.draw();
   }
@@ -917,58 +935,34 @@ export class Prepare {
       + '</label>';
   }
 
-  r_import() {
+  // The Import card (sheet and profile): one picker, the state of the
+  // reading, the list of the files
+  importCard() {
     const e = this.ctx.esc;
     if (this.step.phase === 'review' || this.step.phase === 'edit') {
       return this.step.review();
     }
-    const list = this.files.length ? '<ul class="cam-files">'
-      + this.files.map((x, i) => '<li><span>' + e(x.name) + ' <span '
-        + 'class="muted">(' + e(x.units) + ', ' + e(f('cam_imp_pieces',
-          { n: x.n })) + ')</span></span><button class="b-dim" '
-        + 'data-cam="rm-file" data-i="' + i + '">' + e(t('cam_remove'))
-        + '</button></li>').join('') + '</ul>'
-      : '<p class="muted">' + e(t('cam_imp_none')) + '</p>';
-    return '<h3>' + e(t('cam_imp_h')) + '</h3>'
-      + '<input id="cam-file" type="file" accept=".dxf,.DXF" multiple hidden>'
+    const sheet = !this.ctx.workMode.isProfile();
+    return '<h3>' + e(t('imp_h')) + '</h3>'
+      + '<input id="cam-file" type="file" accept=".dxf,.DXF,.step,.stp,'
+      + '.STEP,.STP" multiple hidden>'
       + '<div class="cam-drop"><button class="b-accent" data-cam="pick">'
-      + e(t('cam_imp_pick')) + '</button> '
+      + e(t('imp_pick')) + '</button> '
       + (this.files.length ? '<button class="b-dim" data-cam="clear">'
         + e(t('cam_imp_clear')) + '</button>' : '')
-      + '<p class="muted">' + e(t('cam_imp_drop')) + '</p></div>'
-      + list
-      + (this.files.length ? '<p>' + e(f('cam_imp_total', {
-        files: this.files.length, n: this.parts.length })) + '</p>' : '')
+      + '<p class="muted">' + e(t('imp_drop')) + '</p></div>'
+      + this.step.html()
       + (this.err ? '<p class="cam-err">' + e(this.err) + '</p>' : '')
       + this.warnList(this.warnings)
-      + '<p class="muted">' + e(t('cam_imp_note')) + '</p>'
-      + this.step.html()
-      + '<h3>' + e(t('cam_fusion_h')) + '</h3>'
-      + '<p><a id="cam-fusion" href="post/unimo-plasma.cps" download>'
-      + e(t('cam_fusion_dl')) + '</a></p>'
-      + '<p class="muted">' + e(t('cam_fusion_note')) + '</p>';
+      + this.imp.html()
+      + (sheet ? '<p class="muted">' + e(t('cam_imp_note')) + '</p>'
+        + '<h3>' + e(t('cam_fusion_h')) + '</h3>'
+        + '<p><a id="cam-fusion" href="post/unimo-plasma.cps" download>'
+        + e(t('cam_fusion_dl')) + '</a></p>'
+        + '<p class="muted">' + e(t('cam_fusion_note')) + '</p>' : '');
   }
 
-  r_parts() {
-    const e = this.ctx.esc;
-    if (!this.parts.length) {
-      return '<h3>' + e(t('cam_parts_h')) + '</h3><p class="muted">'
-        + e(t('cam_parts_empty')) + '</p>';
-    }
-    const rows = this.parts.map((p, i) => '<tr><td>' + e(p.name) + '</td>'
-      + '<td>' + fix(p.bb.w, 1) + ' × ' + fix(p.bb.h, 1) + ' mm</td>'
-      + '<td>' + p.holes.length + '</td>'
-      + '<td><input type="number" min="1" step="1" class="cam-qty" '
-      + 'data-k="qty:' + i + '" value="' + (p.qty || 1) + '"></td>'
-      + '<td>' + (p.shape ? '<button class="b-dim" data-cam="edit-part" '
-      + 'data-i="' + i + '">' + e(t('cam_sh_edit')) + '</button> ' : '')
-      + '<button class="b-dim" data-cam="rm" data-i="' + i + '">'
-      + e(t('cam_remove')) + '</button></td></tr>').join('');
-    return '<h3>' + e(t('cam_parts_h')) + '</h3><table class="cam-table">'
-      + '<tr><th></th><th>' + e(t('cam_size')) + '</th><th>'
-      + e(t('cam_holes')) + '</th><th>' + e(t('cam_qty')) + '</th><th></th>'
-      + '</tr>' + rows + '</table>';
-  }
+  r_import() { return this.importCard(); }
 
   r_rest() { return this.rest.render(); }
 

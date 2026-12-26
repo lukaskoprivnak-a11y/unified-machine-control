@@ -42,12 +42,20 @@ export function serve() {
   return new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(srv)));
 }
 
+// the type of the task is chosen in the Shapes card (the only switch)
+export async function toProfile(page) {
+  await page.locator('#cam-body [data-sub=shapes]').tap();
+  await page.locator('#cam-body [data-mode=profile]').tap();
+  await page.waitForSelector('#cam-body .mode-bar [data-mode=profile].sel');
+}
+
 export async function launch() {
   const base = process.env.PLAYWRIGHT_DIR;
   const require = createRequire(base ? join(base, 'x.js')
     : import.meta.url);
   const { chromium } = require('playwright-core');
-  return chromium.launch(Object.assign({ args: ['--no-sandbox'] },
+  return chromium.launch(Object.assign({ args: ['--no-sandbox', '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
     process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH }
       : { channel: 'chrome' }));
 }

@@ -39,7 +39,7 @@ import { OfferEditor } from './offer-editor.js';
 import { CompanyForm } from './offer-company.js';
 import { MachineAssets } from './machine-view.js';
 import { MachineForm } from './machine-ui.js';
-import { WorkMode, modeBarHtml } from './work-mode.js';
+import { WorkMode } from './work-mode.js';
 import { ProfileView } from './profile-view.js';
 import { BurnPanel } from './profile-burn-ui.js';
 import { ProfileRun } from './profile-run.js';
@@ -1094,11 +1094,8 @@ function profileShown() {
 function renderWorkMode(ok) {
   const prof = workMode.isProfile();
   $('view-run').classList.toggle('profile-mode', prof);
-  const bar = $('mode-run');
-  const show = !!document.querySelector('#tabs [data-tab=prepare]')
-    && !document.querySelector('#tabs [data-tab=prepare]').hidden;
-  bar.hidden = !show;
-  if (show) setHtml(bar, modeBarHtml(workMode, esc, jobRunning()));
+  // no switch: the type of the task decides (Prepare, Shapes)
+  $('mode-run').hidden = true;
   renderProfileRun();
 }
 
@@ -2691,6 +2688,20 @@ companyForm = new CompanyForm(Object.assign({}, ctx, {
   users: () => access.users(),
   saved: () => prepare.cost.companyChanged() }), offers);
 workMode = new WorkMode(api);
+// The type of the task decides the mode; the program remembers it (also
+// after a restart of the core, which starts in Sheet)
+workMode.onSet = (m) => { store.set('task_type', m).catch(() => {}); };
+let taskRestored = false;
+function restoreTask() {
+  if (taskRestored || !workMode.known || !store.loaded) return;
+  taskRestored = true;
+  const m = store.get('task_type', '');
+  if (m && m !== workMode.mode && !jobRunning()) {
+    workMode.set(m).then(() => {});
+  }
+}
+workMode.addEventListener('change', restoreTask);
+store.addEventListener('change', restoreTask);
 profileView = new ProfileView(Object.assign({}, ctx, { store }), () => {
   renderProfileRun();
   if (ui.tab === 'prepare') prepare.render();
@@ -2714,7 +2725,9 @@ function rotaryGeometry() {
 }
 workMode.hasRotary = () => Object.keys(api.status).some((k) =>
   /^cnc_axis /.test(k) && api.status[k].role === 'rotary_a');
-prepare.profile.sim = new ProfileRun({ esc, store,
+const machineInfo = () => ({ profile: machineAssets.profile(),
+  saved: machineAssets.saved() });
+prepare.profile.sim = new ProfileRun({ esc, store, machine: machineInfo,
   blocked: () => workMode.blockedText(),
   blockedBtn: () => workMode.setupButton(esc), table: () => {
   const cfg = api.settings || {};
@@ -2758,7 +2771,19 @@ prepare.profile.sim.burn = new BurnPanel({ esc, api, workMode,
   host: () => { renderProfileRun(); } });
 // the live 3D view of Operation in Profile mode: the state of the machine
 prepare.profile.live = new ProfileLive({ api, sim: prepare.profile.sim,
-  burn: () => prepare.profile.sim.burn });
+  burn: () => prepare.profile.sim.burn, assets: machineAssets,
+  machine: () => machineInfo(),
+  savedView: () => {
+    const v = String(settings.get('mview') || '').split(',').map(Number);
+    if (v.length === 2 && v.every(Number.isFinite)) {
+      return { yaw: v[0], pitch: v[1] };
+    }
+    const p = machineAssets.profile().view;
+    return machineAssets.saved() ? p : null;
+  },
+  saveView: (v) => settings.set('mview', v.yaw.toFixed(1) + ','
+    + v.pitch.toFixed(1)) });
+machineAssets.addEventListener('change', () => liveDraw());
 prepare.profile.live.bind();
 let liveQueued = false;
 let liveLast = 0;

@@ -16,6 +16,7 @@ export const DEFAULTS = {
   sleep: '10',         // minutes, '0' = never
   sound: true,
   hide_costs: false,   // price: costs and margin not on this screen
+  mview: '',           // the saved turn of the machine view: 'yaw,pitch'
   testing: false,       // offer -rc versions in updates
   // Probing cycle parameters (mm, mm/min)
   probe_thickness: 5,

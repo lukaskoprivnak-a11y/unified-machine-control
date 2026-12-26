@@ -6,7 +6,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, fakeApi, calm } from './studio_page.mjs';
+import { serve, launch, fakeApi, calm, toProfile } from './studio_page.mjs';
 
 let srv;
 let browser;
@@ -52,7 +52,7 @@ const raise = (page, z) => page.evaluate((v) => {
 // Profile mode of Operation (the extra axes have their controls there)
 const profileMode = async (u) => {
   await u.tab('prepare');
-  await u.page.locator('#cam-body [data-mode=profile]').tap();
+  await toProfile(u.page);
   await u.page.waitForSelector('#cam-body .mode-bar [data-mode=profile].sel');
   await u.tab('run');
   await u.page.waitForSelector('#view-run.profile-mode');
@@ -311,7 +311,7 @@ test('START notice: axis A set (burning blocked on a real machine until the '
   const b = await open(IPAD, { settings: CFG,
     db: { step_profiles: { v: 1, list: [REC] } } });
   await b.tab('prepare');
-  await b.page.locator('#cam-body [data-mode=profile]').tap();
+  await toProfile(b.page);
   await b.page.waitForSelector('#cam-body .mode-bar [data-mode=profile].sel');
   await b.tab('run');
   await b.page.waitForSelector('#profile-run .pstrip .ps-msg');
